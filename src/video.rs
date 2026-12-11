@@ -363,6 +363,7 @@ struct VideoJob {
     last_image: Option<String>,
     sources: Map<String, Value>,
     refs: Vec<String>,
+    keyframes: Option<Value>,
     is3d: bool,
 }
 
@@ -506,6 +507,10 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
             .collect();
         body.insert("reference_images".into(), Value::Array(refs));
     }
+    if let Some(kf) = &job.keyframes {
+        // wired keyframes win last (over any stored modelOpts copy)
+        body.insert("keyframes".into(), kf.clone());
+    }
 
     let (j, cost) = ctx.post_billed_json("/api/generate-video", &Value::Object(body))?;
     let run_id = js_str(j.get("runId"))
@@ -591,6 +596,7 @@ pub fn run_tvideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> st
             last_image: None,
             sources: Map::new(),
             refs: collect_ref_ports(inputs),
+            keyframes: None,
             model,
             prompt,
             is3d: false,
@@ -613,12 +619,45 @@ pub fn run_ivideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> st
             last_image: input_text(inputs, "endframe"),
             sources: Map::new(),
             refs: collect_ref_ports(inputs),
+            keyframes: None,
             model,
             prompt: prompt_raw(node, inputs),
             is3d: false,
         },
     )?;
     Ok(done("video", url, cost))
+}
+
+/// JS vEditTakesKeyframes: true when the catalog entry declares a
+/// `keyframes` array param (LTX-2.5 Shot Edit — REQUIRED there). Catalog
+/// miss → true (the wire was authored deliberately, like the character still).
+fn vedit_takes_keyframes(ctx: &Ctx, model: &str) -> bool {
+    let Some(catalog) = &ctx.catalog else { return true };
+    let Some(item) = cat_item(catalog, "video", model) else { return true };
+    let sp = item.get("supported_parameters");
+    let pp = sp.and_then(|s| s.get("parameters")).or(sp);
+    pp.and_then(|p| p.get("keyframes"))
+        .and_then(|k| k.get("type"))
+        .and_then(Value::as_str)
+        == Some("array")
+}
+
+/// The node's keyframe timestamp in seconds (fields.keyframeTime; default 0).
+fn keyframe_time(node: &Node) -> Value {
+    let t = node
+        .fields
+        .get("keyframeTime")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if t.is_finite() && t > 0.0 {
+        if t.fract() == 0.0 {
+            json!(t as i64)
+        } else {
+            json!(t)
+        }
+    } else {
+        json!(0)
+    }
 }
 
 pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
@@ -633,17 +672,39 @@ pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std
     } else {
         sources.insert("videoDataUrl".into(), json!(video));
     }
+    // Keyframe still (models whose catalog declares a `keyframes` array param —
+    // LTX-2.5 Shot Edit REQUIRES one): the wired still + fields.keyframeTime
+    // ride as keyframes=[{time, image_url}], applied after modelOpts in
+    // gen_video so the wire wins over any stored copy. Catalog-gated like the
+    // JS twin: a stale wire on a model without the param is never sent.
+    let keyframes = match input_text(inputs, "keyframe") {
+        Some(url) if vedit_takes_keyframes(ctx, &model) => Some(json!([{
+            "time": keyframe_time(node),
+            "image_url": url,
+        }])),
+        _ => None,
+    };
+    // A model the catalog KNOWS lacks the param never receives one — a stored
+    // modelOpts copy from an earlier keyframes model is dropped too. Catalog
+    // miss: unknowable, the blob rides as authored.
+    let mut extra = model_opts(node);
+    if let Some(catalog) = &ctx.catalog {
+        if cat_item(catalog, "video", &model).is_some() && !vedit_takes_keyframes(ctx, &model) {
+            extra.remove("keyframes");
+        }
+    }
     let (url, cost) = gen_video(
         ctx,
         VideoJob {
             dims: video_dims(ctx, node),
             lora: lora_params(node, &model)?,
-            extra: model_opts(node),
+            extra,
             // character still (Wan Animate family): catalog miss → send the wire
             image_data_url: input_text(inputs, "image"),
             last_image: None,
             sources,
             refs: collect_ref_ports(inputs),
+            keyframes,
             model,
             prompt: prompt_raw(node, inputs),
             is3d: false,
@@ -728,6 +789,7 @@ pub fn run_model3d(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
             last_image: None,
             sources: Map::new(),
             refs: Vec::new(),
+            keyframes: None,
             model,
             prompt: if takes_text { prompt } else { String::new() },
             is3d: true,
