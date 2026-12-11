@@ -116,7 +116,7 @@ pub const NODE_TYPE_NAMES: &[&str] = &[
 ];
 
 fn dynamic_input_name(port: &str) -> bool {
-    port == "audio" || port == "endframe"
+    port == "audio" || port == "endframe" || port == "keyframe"
 }
 
 /// ^img\d*$ | ^image\d*$ | ^vid\d*$ | ^clip\d*$ | ^ref\d*$  (JS DYNAMIC_INPUT_RES).
@@ -232,7 +232,7 @@ fn extra_wire_targets(ty: &str, port: &str) -> bool {
             &["prompt", "model", "size", "seed", "modelOpts", "loras", "loraUrl", "loraStrength"]
         }
         "tvideo" | "ivideo" | "vedit" => {
-            if (ty == "ivideo" && port == "endframe") || (ty == "vedit" && port == "image") {
+            if (ty == "ivideo" && port == "endframe") || (ty == "vedit" && (port == "image" || port == "keyframe")) {
                 return true;
             }
             &["prompt", "model", "resolution", "aspect", "duration", "modelOpts", "loras", "loraUrl", "loraStrength"]

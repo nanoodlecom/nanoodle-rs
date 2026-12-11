@@ -344,6 +344,54 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
 }
 
 #[test]
+fn vedit_uses_the_catalog_to_choose_whether_to_send_a_keyframe() {
+    let model = "fixture-shot-edit";
+    let plain = "fixture-plain-v2v";
+    let video = "https://fixture.invalid/clip.mp4";
+    let still = "https://fixture.invalid/key.png";
+    let graph_for = |m: &str| {
+        materialize(&json!({
+            "nodes": [
+                {"id":"clip","type":"vupload","fields":{"video":video}},
+                {"id":"still","type":"upload","fields":{"image":still}},
+                {"id":"edit","type":"vedit","fields":{"model":m,"prompt":"make it gingerbread","keyframeTime":3,
+                    "modelOpts":{"keyframes":[{"time":0,"image_url":"https://fixture.invalid/stale.jpg"}],"effect_strength":1}}},
+            ],
+            "links":[
+                {"from":{"node":"clip","port":"video"},"to":{"node":"edit","port":"video"}},
+                {"from":{"node":"still","port":"image"},"to":{"node":"edit","port":"keyframe"}},
+            ],
+        }))
+        .unwrap()
+    };
+    let with_param = json!({"video":[
+        {"id":model,"supported_parameters":{"parameters":{"keyframes":{"type":"array","required":true}}}},
+        {"id":plain,"supported_parameters":{"parameters":{"prompt":{"type":"string"}}}},
+    ]});
+    for (m, catalog, expect) in [
+        (model, Some(with_param.clone()), Some(json!([{"time":3,"image_url":still}]))),
+        (plain, Some(with_param), None),
+        // catalog miss → the wire was authored deliberately, send it
+        (model, None, Some(json!([{"time":3,"image_url":still}]))),
+    ] {
+        let submit = Reply::json(200, r#"{"runId":"job"}"#);
+        let status = Reply::json(200, r#"{"status":"completed","output":{"url":"https://fixture.invalid/edited.mp4"}}"#);
+        let requests = with_provider_requests(vec![submit, status], |ctx| {
+            let mut configured = Ctx::new(&ctx.base_url, &ctx.api_key);
+            configured.catalog = catalog;
+            let graph = graph_for(m);
+            let result = run(&graph, &configured).unwrap_or_else(|error| panic!("{}", error.message));
+            assert_eq!(result.outputs["edit"], "https://fixture.invalid/edited.mp4");
+        });
+        assert_eq!(requests[0].0, "POST /api/generate-video");
+        let payload: Value = serde_json::from_slice(&requests[0].1).unwrap();
+        assert_eq!(payload["videoUrl"], video);
+        assert_eq!(payload.get("keyframes"), expect.as_ref());
+        assert_eq!(payload["effect_strength"], 1);
+    }
+}
+
+#[test]
 fn transient_audio_polls_retry_without_counting_poll_cost() {
     let replies = vec![
         Reply {
