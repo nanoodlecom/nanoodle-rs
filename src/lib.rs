@@ -981,6 +981,16 @@ fn run_llm(
 ) -> NodeResult<NodeOutcome> {
     let prompt = prompt_of(node, inputs)
         .ok_or_else(|| NanoodleError("no prompt".into()))?;
+    let model = mdl(node)?;
+    let audio = match inputs.get("audio").and_then(Value::as_str) {
+        Some(source) => {
+            audio::check_chat_model(ctx, &model)?;
+            Some(audio::chat_part(ctx, source)?)
+        }
+        None if inputs.contains_key("audio") =>
+            return Err(NanoodleError("connect a recording to the audio input".into()).into()),
+        None => None,
+    };
     let imgs = collect_img_ports(inputs);
     // IO def backfill: an empty system field means the documented default.
     let system = node.field_str("system").unwrap_or_default();
@@ -990,13 +1000,14 @@ fn run_llm(
         system.trim().to_string()
     };
     let mut messages = vec![json!({ "role": "system", "content": system })];
-    if imgs.is_empty() {
+    if imgs.is_empty() && audio.is_none() {
         messages.push(json!({ "role": "user", "content": prompt }));
     } else {
         let mut content = vec![json!({ "type": "text", "text": prompt })];
         for u in &imgs {
             content.push(json!({ "type": "image_url", "image_url": { "url": u } }));
         }
+        content.extend(audio);
         messages.push(json!({ "role": "user", "content": content }));
     }
     let temperature = node.field_str("temperature").and_then(|s| s.parse::<f64>().ok());
@@ -1017,7 +1028,7 @@ fn run_llm(
     let (text, cost) = chat(
         ctx,
         Value::Array(messages),
-        &mdl(node)?,
+        &model,
         temperature,
         response_format,
         effort,
@@ -2171,15 +2182,20 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
             return Err(NanoodleError(message).into());
         }
     }
-    // These LLM media handles are valid in the editor, but the Rust LLM runner
-    // has no audio or video payload support. A text-only request would lose the wire.
-    if let Some(link) = graph.links.iter().find(|link| {
+    // Validate static model choices before an upstream song can incur a
+    // charge. A wired model is checked against its actual value in run_llm.
+    for link in graph.links.iter().filter(|link| {
         matches!(link.to_port.as_str(), "audio" | "video")
             && by_id.get(link.to_node.as_str()).is_some_and(|node| node.ty == "llm")
     }) {
-        return Err(NanoodleError(format!(
-            "{link} uses unsupported LLM input {:?} in the Rust executor", link.to_port
-        )).into());
+        if link.to_port == "video" {
+            return Err(NanoodleError(format!(
+                "{link} uses unsupported LLM input {:?} in the Rust executor", link.to_port
+            )).into());
+        }
+        if !graph.links.iter().any(|wire| wire.to_node == link.to_node && wire.to_port == "model") {
+            audio::check_chat_model(ctx, &mdl(by_id[link.to_node.as_str()])?)?;
+        }
     }
     let order = topo_sort(graph)?; // cycle check (names the cyclic nodes)
     let branches = BranchPlan::new(graph, &order, &by_id)?;

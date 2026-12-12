@@ -412,6 +412,7 @@ dependencies = [
 name = "nanoodle"
 version = "0.3.0"
 dependencies = [
+ "base64",
  "cc",
  "libwebp-sys",
  "serde_json",

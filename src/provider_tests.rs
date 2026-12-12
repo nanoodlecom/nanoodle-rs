@@ -68,6 +68,10 @@ fn with_provider_requests(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<
                         break;
                     }
                     if let Some((name, value)) = header.split_once(':') {
+                        if route.starts_with("GET /files/") {
+                            assert!(!name.eq_ignore_ascii_case("authorization"));
+                            assert!(!name.eq_ignore_ascii_case("x-api-key"));
+                        }
                         if name.eq_ignore_ascii_case("content-length") {
                             length = value.trim().parse().unwrap();
                         }
@@ -741,4 +745,106 @@ fn only_provider_media_ports_are_resolved() {
         assert_eq!(out["depth"], "data:image/png;base64,AA==");
     });
     assert_eq!(calls, ["GET /v1/audio/content?job=3"]);
+}
+
+fn listen_graph(recording: &str) -> super::Graph {
+    materialize(&json!({
+        "nodes":[
+            {"id":"song","type":"aupload","fields":{"audio":recording}},
+            {"id":"cover","type":"upload","fields":{"image":"data:image/png;base64,YQ=="}},
+            {"id":"review","type":"llm","fields":{"model":"listener","prompt":"Describe the mood."}}
+        ],
+        "links":[
+            {"from":{"node":"song","port":"audio"},"to":{"node":"review","port":"audio"}},
+            {"from":{"node":"cover","port":"image"},"to":{"node":"review","port":"img1"}}
+        ]
+    })).unwrap()
+}
+
+#[test]
+fn chat_audio_carries_the_recording_after_the_image_without_forwarding_the_key() {
+    for hosted in [false, true] {
+        let mut replies = vec![];
+        if hosted {
+            replies.push(Reply { headers: "Location: /files/new.mp3?signature=test\r\n", ..Reply::json(302, "") });
+            replies.push(Reply { headers: "Content-Type: audio/mpeg; codec=mp3\r\n", ..Reply::json(200, "ID3") });
+        }
+        replies.push(Reply::json(200, r#"{"choices":[{"message":{"content":"Hopeful"}}],"cost":0.01}"#));
+        let requests = with_provider_requests(replies, |ctx| {
+            let clip = if hosted {
+                format!("{}/files/original", ctx.base_url)
+            } else {
+                "data:audio/x-wav;base64,YWJj".into()
+            };
+            let result = run(&listen_graph(&clip), ctx).unwrap_or_else(|e| panic!("{}", e.message));
+            assert_eq!(result.outputs["review"], "Hopeful");
+            assert_eq!(result.cost_usd, 0.01);
+        });
+        assert_eq!(requests.len(), if hosted { 3 } else { 1 });
+        let (route, raw) = requests.last().unwrap();
+        assert_eq!(route, "POST /api/v1/chat/completions");
+        let request: Value = serde_json::from_slice(raw).unwrap();
+        assert_eq!(request["messages"][1]["content"], json!([
+            {"type":"text","text":"Describe the mood."},
+            {"type":"image_url","image_url":{"url":"data:image/png;base64,YQ=="}},
+            {"type":"input_audio","input_audio":{
+                "data":if hosted { "SUQz" } else { "YWJj" }, "format":if hosted { "mp3" } else { "wav" }
+            }}
+        ]));
+    }
+}
+
+#[test]
+fn chat_audio_rejects_invalid_or_oversized_clips_before_the_chat_request() {
+    let too_big = "data:audio/mp3;base64,".to_owned() + &"A".repeat(super::local_media::MEDIA_INLINE_MAX);
+    for (url, issue) in [
+        ("data:audio/mp3;base64,", "empty"),
+        ("data:audio/mp3;base64,!?", "base64"),
+        ("data:image/png;base64,YWJj", "audio"),
+        ("https://user:fixture@example.test/song", "HTTP"),
+        ("data:audio/mp3;base64,A", "base64"),
+        (too_big.as_str(), "too large"),
+    ] {
+        let calls = with_provider(vec![Reply::json(500, "")], |ctx| {
+            let failure = run(&listen_graph(url), ctx).unwrap_err();
+            assert!(failure.message.contains(issue), "{}", failure.message);
+        });
+        assert!(calls.is_empty());
+    }
+}
+
+#[test]
+fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
+    let mut graph = listen_graph("data:audio/wav;base64,YWJj");
+    graph.nodes[0].ty = "music".into();
+    graph.nodes[0].fields = json!({"model":"composer","prompt":"a tune"}).as_object().unwrap().clone();
+    let requests = with_provider(vec![Reply::json(500, "")], |base| {
+        let mut ctx = Ctx::new(&base.base_url, "fixture");
+        ctx.catalog = Some(json!({"chat":[
+            {"id":"listener", "capabilities":{"audio_input":false}},
+            {"id":"ears", "capabilities":{"audio_input":true}}
+        ]}));
+        let failure = run(&graph, &ctx).unwrap_err();
+        assert!(failure.message.contains("listener") && failure.message.contains("audio"), "{}", failure.message);
+        assert!(failure.result.is_none());
+    });
+    assert!(requests.is_empty());
+    let mut graph = listen_graph("data:audio/wav;base64,YWJj");
+    let override_graph = materialize(&json!({
+        "nodes":[{"id":"pick","type":"text","fields":{"text":"ears"}},
+                 {"id":"review","type":"llm","fields":{"model":"listener"}}],
+        "links":[{"from":{"node":"pick","port":"text"},"to":{"node":"review","port":"model"}}]
+    })).unwrap();
+    graph.nodes.push(override_graph.nodes[0].clone());
+    graph.links.extend(override_graph.links);
+    let requests = with_provider_requests(vec![Reply::json(200, r#"{"choices":[{"message":{"content":"Hopeful"}}]}"#)], |base| {
+        let mut ctx = Ctx::new(&base.base_url, "fixture");
+        ctx.catalog = Some(json!({"chat":[
+            {"id":"listener","capabilities":{"audio_input":false}},
+            {"id":"ears","capabilities":{"audio_input":true}}
+        ]}));
+        run(&graph, &ctx).unwrap_or_else(|e| panic!("{}", e.message));
+    });
+    let request: Value = serde_json::from_slice(&requests[0].1).unwrap();
+    assert_eq!(request["model"], "ears");
 }

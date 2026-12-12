@@ -64,6 +64,9 @@ repository, run the commands below. Neither example needs an API key.
 [First shot and Second shot](examples/join-two-shots.json) use different
 frame sizes and audio sample rates. The **Combine** step fits the second
 shot into the first shot’s frame and keeps the sound from each camera.
+To repeat a shot, connect it to another numbered video port. The first
+frame of each later shot is trimmed only when **Trim duplicate seam frame**
+is on. This example has it off so you keep every frame.
 
 The CLI returns the finished movie as a data URL. In Bash with `jq` and
 `base64` installed, save the report and extract the MP4.
@@ -225,8 +228,16 @@ requests with local responses and needs no NanoGPT account.
   destination ports. The run stops before any node executes if a wire is invalid.
 - An input accepts one active source. Rust reports competing wires before the
   consuming step runs and allows mutually exclusive Decide routes to share an input.
-- LLM audio and video wires are recognized on load and stop Rust runs before any
-  node executes. The editor and player can use those inputs.
+- Connect a recording to an LLM’s `audio` input to let the model listen.
+  In [Draw a scene from its sound](https://nanoodle.com/examples/library/#hear-it-paint-it),
+  listen for the first sound and find its source in the final illustration.
+  The runner downloads hosted recordings without a provider key and sends
+  the bytes to the selected chat model. Use **Trim audio** for long clips.
+  When the model is in your `chat` catalog, the runner checks its
+  `audio_input` capability. With no catalog entry, check the model yourself.
+- A direct video wire to an LLM still stops a Rust run before generation.
+  Use [Video to frames](examples/inspect-four-frames.json) and connect
+  `frame1` and `frame2` to `img1` and `img2` on a model that accepts images.
 - A node whose upstream errored is itself recorded `error`
   (`upstream failed: <name>`), and the error continues down the chain. A closed
   Decide gate skips the steps that depend on it without billing them.

@@ -11,15 +11,16 @@
 //! raw-body POST, so transcribe (like endpoint) drives its own ureq Agent
 //! against ctx.base_url with ctx.api_key.
 
+use crate::local_media::MEDIA_INLINE_MAX;
 use crate::{
     decode_billed_json, http_error, input_text, model_of, read_billed_json, value_text, Ctx,
     NanoodleError, Node, NodeError, NodeOutcome, NodeResult, PollStep, Result,
 };
+use base64::{engine::general_purpose::{STANDARD, STANDARD_NO_PAD}, Engine as _};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::time::Duration;
 
-const MEDIA_INLINE_MAX: f64 = 4.4 * 1024.0 * 1024.0;
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
 
 // ---------------------------------------------------------------- helpers
@@ -78,57 +79,14 @@ fn num_field(n: &Node, key: &str) -> Option<f64> {
     n.fields.get(key).and_then(num_of)
 }
 
-const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn b64_encode(bytes: &[u8]) -> String {
-    let mut s = String::with_capacity((bytes.len() + 2) / 3 * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        s.push(B64[(n >> 18) as usize & 63] as char);
-        s.push(B64[(n >> 12) as usize & 63] as char);
-        s.push(if chunk.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        s.push(if chunk.len() > 2 { B64[n as usize & 63] as char } else { '=' });
-    }
-    s
-}
-
 fn b64_decode(s: &str) -> Result<Vec<u8>> {
-    let mut table = [255u8; 256];
-    for (i, c) in B64.iter().enumerate() {
-        table[*c as usize] = i as u8;
-    }
     let clean: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-    let mut out = Vec::with_capacity(clean.len() / 4 * 3 + 3);
-    for chunk in clean.chunks(4) {
-        let mut vals = [0u8; 4];
-        let mut pad = 0;
-        for (i, c) in chunk.iter().enumerate() {
-            if *c == b'=' {
-                pad += 1;
-                vals[i] = 0;
-            } else {
-                let v = table[*c as usize];
-                if v == 255 {
-                    return Err(NanoodleError("invalid base64 in data: URL".into()));
-                }
-                vals[i] = v;
-            }
-        }
-        let n = ((vals[0] as u32) << 18) | ((vals[1] as u32) << 12) | ((vals[2] as u32) << 6) | vals[3] as u32;
-        out.push((n >> 16) as u8);
-        if pad < 2 {
-            out.push((n >> 8) as u8);
-        }
-        if pad < 1 {
-            out.push(n as u8);
-        }
-    }
-    Ok(out)
+    let engine = if clean.len() % 4 == 0 { &STANDARD } else { &STANDARD_NO_PAD };
+    engine.decode(clean).map_err(|_| NanoodleError("invalid base64 in data: URL".into()))
 }
 
 fn bytes_to_data_url(bytes: &[u8], mime: &str) -> String {
-    format!("data:{};base64,{}", mime, b64_encode(bytes))
+    format!("data:{};base64,{}", mime, STANDARD.encode(bytes))
 }
 
 /// An agent configured exactly like Ctx's (used where Ctx has no suitable
@@ -493,7 +451,7 @@ pub fn run_remix(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::result::
         }
         params.remove("audio");
     } else {
-        if !hosted && (audio.len() as f64) > MEDIA_INLINE_MAX {
+        if !hosted && audio.len() > MEDIA_INLINE_MAX {
             return Err(NanoodleError(
                 "source audio is too large to inline (~4 MB send limit) — use a shorter clip"
                     .into(),
@@ -503,6 +461,48 @@ pub fn run_remix(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::result::
     }
     let (url, cost) = gen_audio(c, &model, &text, params)?;
     Ok(done_audio(url, cost))
+}
+
+// An absent catalog is normal for offline runs. If the selected chat model
+// is in the catalog, don't spend on a text-only answer to an audio question.
+pub(crate) fn check_chat_model(ctx: &Ctx, model: &str) -> Result<()> {
+    if let Some(item) = ctx.catalog.as_ref().and_then(|c| crate::cat_item(c, "chat", model)) {
+        if item["capabilities"]["audio_input"].as_bool() != Some(true) {
+            return Err(NanoodleError(format!(
+                "the selected model {model} cannot hear audio. Choose a model with audio input."
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn chat_part(ctx: &Ctx, source: &str) -> Result<Value> {
+    let hosted;
+    let inline = if source.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("data:")) {
+        source
+    } else {
+        hosted = crate::provider_media::download_recording(ctx, source)?;
+        &hosted
+    };
+    if inline.len() > MEDIA_INLINE_MAX {
+        return Err(NanoodleError("audio clip is too large to inline. Use a shorter clip.".into()));
+    }
+    let (bytes, mime) = data_url_bytes(inline)?;
+    if bytes.is_empty() {
+        return Err(NanoodleError("the recording is empty".into()));
+    }
+    let mime = mime.to_ascii_lowercase();
+    let format = match mime.strip_prefix("audio/") {
+        Some("mpeg" | "mp3") => "mp3",
+        Some("x-wav" | "wave") => "wav",
+        Some(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)) => s,
+        _ => return Err(NanoodleError("the recording needs an audio file type".into())),
+    };
+    let data = STANDARD.encode(&bytes);
+    if data.len() + mime.len() + "data:;base64,".len() > MEDIA_INLINE_MAX {
+        return Err(NanoodleError("audio clip is too large to inline. Use a shorter clip.".into()));
+    }
+    Ok(json!({"type":"input_audio","input_audio":{"data":data,"format":format}}))
 }
 
 // ------------------------------------------------------------- transcribe

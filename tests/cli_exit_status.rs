@@ -371,6 +371,7 @@ fn distinct_image_handles_are_collected_as_separate_inputs() {
 
 #[test]
 fn unsupported_llm_media_wires_are_inspectable_and_stop_before_a_provider_call() {
+    let catalog = GraphFile::new("text-only", r#"{"chat":[{"id":"fixture","capabilities":{"audio_input":false}}]}"#);
     for (source_type, port, media) in [
         ("aupload", "audio", "data:audio/wav;base64,AAAA"),
         ("vupload", "video", "data:video/mp4;base64,AAAA"),
@@ -390,13 +391,17 @@ fn unsupported_llm_media_wires_are_inspectable_and_stop_before_a_provider_call()
         assert_eq!(report["loadWarnings"], json!([]));
 
         let request = with_chat_provider(|base_url| {
-            let output = file.command("run").args(["--base-url", base_url, "--api-key", "fixture"])
-                .output().unwrap();
+            let output = file.command("run").args(["--base-url", base_url, "--api-key", "fixture", "--catalog"])
+                .arg(&catalog.0).output().unwrap();
             let report: Value = serde_json::from_slice(&output.stdout).unwrap();
             assert_eq!(output.status.code(), Some(1), "{report}");
-            assert_eq!(report["runError"], format!(
-                "wire source.{port} → chat.{port} uses unsupported LLM input {port:?} in the Rust executor"
-            ));
+            if port == "audio" {
+                assert!(report["runError"].as_str().unwrap().contains("fixture cannot hear audio"));
+            } else {
+                assert_eq!(report["runError"], format!(
+                    "wire source.{port} → chat.{port} uses unsupported LLM input {port:?} in the Rust executor"
+                ));
+            }
             assert_eq!(report["nodes"], json!({}));
             assert_eq!(report["cost"], Value::Null);
         });

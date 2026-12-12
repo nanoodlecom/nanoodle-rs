@@ -82,7 +82,7 @@ pub(super) fn resolve_outputs(ctx: &Ctx, ty: &str, out: &mut Map<String, Value>)
     Ok(())
 }
 
-fn is_content(base: &Url, url: &Url) -> Result<bool> {
+fn check_file_url(url: &Url) -> Result<()> {
     if !matches!(url.scheme(), "https" | "http")
         || !url.username().is_empty()
         || url.password().is_some()
@@ -91,6 +91,11 @@ fn is_content(base: &Url, url: &Url) -> Result<bool> {
             "provider media needs an HTTP or HTTPS file URL".into(),
         ));
     }
+    Ok(())
+}
+
+fn is_content(base: &Url, url: &Url) -> Result<bool> {
+    check_file_url(url)?;
     if url.origin() != base.origin() {
         return Ok(false);
     }
@@ -109,7 +114,7 @@ fn not_content() -> NanoodleError {
 fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
     let base =
         Url::parse(&ctx.base_url).map_err(|_| NanoodleError("invalid provider base URL".into()))?;
-    let mut current = base
+    let current = base
         .join(raw)
         .map_err(|_| NanoodleError("invalid provider media URL".into()))?;
     if !is_content(&base, &current)? {
@@ -119,9 +124,22 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
             raw.to_owned()
         });
     }
+    fetch(ctx, current, Some(&base))
+}
+
+/// Chat accepts inline audio only. Download a hosted track without any
+/// provider credentials, even if the file redirects onto the API origin.
+pub(super) fn download_recording(ctx: &Ctx, raw: &str) -> Result<String> {
+    let url = Url::parse(raw)
+        .map_err(|_| NanoodleError("expected a hosted recording or an audio data URL".into()))?;
+    check_file_url(&url)?;
+    fetch(ctx, url, None)
+}
+
+fn fetch(ctx: &Ctx, mut current: Url, content_base: Option<&Url>) -> Result<String> {
     for _ in 0..5 {
         let mut request = ctx.agent.get(current.as_str());
-        if !ctx.api_key.is_empty() {
+        if content_base.is_some() && !ctx.api_key.is_empty() {
             request = request.header("Authorization", format!("Bearer {}", ctx.api_key));
         }
         let mut response = request
@@ -142,9 +160,13 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
                 .ok_or_else(|| {
                     NanoodleError("provider media redirect had no usable location".into())
                 })?;
-            if !is_content(&base, &current)? {
-                // Hand the signed URL to the next step. No GET to the file host.
-                return Ok(current.into());
+            if let Some(base) = content_base {
+                if !is_content(base, &current)? {
+                    // Hand the signed URL to the next step. No GET to the file host.
+                    return Ok(current.into());
+                }
+            } else {
+                check_file_url(&current)?;
             }
             continue;
         }
