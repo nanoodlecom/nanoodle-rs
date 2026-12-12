@@ -12,6 +12,7 @@ use std::{
 struct Script {
     answers: VecDeque<Value>,
     calls: Vec<String>,
+    messages: HashMap<String, Value>,
 }
 
 fn serve(mut stream: TcpStream, script: &Mutex<Script>, models: &HashMap<String, String>) {
@@ -59,6 +60,7 @@ fn serve(mut stream: TcpStream, script: &Mutex<Script>, models: &HashMap<String,
         "/api/v1/chat/completions" => {
             let id = &models[payload["model"].as_str().unwrap()];
             script.calls.push(id.clone());
+            script.messages.insert(id.clone(), payload["messages"].clone());
             json!({"choices":[{"message":{"content":id}}], "cost":0.001})
         }
         _ => panic!("unexpected request to {path}"),
@@ -95,6 +97,7 @@ fn with_decision_provider(graph: &Graph, check: impl FnOnce(&Ctx, &Mutex<Script>
     let script = Arc::new(Mutex::new(Script {
         answers: VecDeque::new(),
         calls: Vec::new(),
+        messages: HashMap::new(),
     }));
     thread::scope(|s| {
         let (send, recv) = mpsc::channel();
@@ -126,6 +129,7 @@ fn shared_branch_fixture_and_legacy_round_trip() {
             {
                 let mut state = script.lock().unwrap();
                 state.calls.clear();
+                state.messages.clear();
                 state.answers = scenario["answers"]
                     .as_array()
                     .unwrap()
@@ -137,6 +141,15 @@ fn shared_branch_fixture_and_legacy_round_trip() {
                 Ok(result) => {
                     assert_ne!(scenario["error"], true, "{name}");
                     assert_eq!(result.outputs["Answer"], scenario["output"], "{name}");
+                    let id = scenario["output"].as_str().unwrap();
+                    let writer = graph.nodes.iter().find(|n| n.id == id).unwrap();
+                    let request = graph.nodes.iter().find(|n| n.id == "n1").unwrap();
+                    let brief = format!("{}\n\nPoint to cover\nn3", request.fields["text"].as_str().unwrap());
+                    let expected = json!([
+                        {"role":"system","content":writer.fields["system"]},
+                        {"role":"user","content":brief}
+                    ]);
+                    assert_eq!(script.lock().unwrap().messages[id], expected, "{name}");
                     for id in scenario["skipped"].as_array().unwrap() {
                         let rec = &result.nodes[id.as_str().unwrap()];
                         assert_eq!(rec.status, "skipped", "{name}");
@@ -175,6 +188,7 @@ fn shared_branch_fixture_and_legacy_round_trip() {
             {
                 let mut state = script.lock().unwrap();
                 state.calls.clear();
+                state.messages.clear();
                 state.answers = [json!(0)].into();
             }
             let mut graph = fixture["legacy"].clone();
