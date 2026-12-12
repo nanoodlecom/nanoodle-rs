@@ -258,8 +258,27 @@ requests with local responses and needs no NanoGPT account.
 Use the `decide-branch` type to select a Yes or No route. The active port forwards the
 input text or, without text, the answer. Inactive routes skip without provider charges,
 joins receive active inputs, and an invalid decision opens neither route. Existing
-`decide` gates keep their previous behavior. The shared graph in
-`tests/fixtures/decider-branches.json` runs in the offline integration test.
+`decide` gates keep their previous behavior.
+
+In the [three-writer example](tests/fixtures/decider-branches.json), follow **Request**
+to the first decision. Only a No from **Technical topic?** reaches the
+**Creative topic?** step.
+
+| Try this request | Expected decisions | Writer |
+| --- | --- | --- |
+| How does a phone know which way is up? | Yes | Technical answer |
+| Tell a tiny story about a lost mitten. | No → Yes | Playful answer |
+| Make a grocery list for a picnic. | No → No | Direct answer |
+
+Each writer keeps its own instructions. The chosen writer gets the original request
+and one point from **Shared context**. **Answer** receives just that writer’s reply.
+
+Live decisions can vary and use balance. From this checkout, test all three routes
+with simulated responses for free.
+
+```sh
+cargo test --locked --test decider_branches
+```
 
 ## License
 
