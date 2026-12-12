@@ -25,6 +25,51 @@ fn static_sprite_has_a_poster_and_no_movie() {
     assert!(report.get("extraOutputs").is_none());
 }
 
+#[test]
+fn frame_report_keeps_every_still_but_no_intermediate_video() {
+    if ["ffmpeg", "ffprobe"]
+        .iter()
+        .any(|bin| Command::new(bin).arg("-version").output().is_err())
+    {
+        return;
+    }
+    let mut data: Value = serde_json::from_str(include_str!("fixtures/sprite-stack.json")).unwrap();
+    data["nodes"][2]["fields"]["yawEnd"] = json!(270);
+    // The name "r" duplicates the intermediate renderer ID. Its MP4
+    // must stay out of the report when the requested result is stills.
+    data["nodes"].as_array_mut().unwrap().push(json!({
+        "id":"stills", "name":"r", "type":"vframes",
+        "fields":{"frames":4, "dir":"start", "gap":0.125}
+    }));
+    data["links"].as_array_mut().unwrap().push(json!({
+        "from":{"node":"r","port":"video"}, "to":{"node":"stills","port":"video"}
+    }));
+    let file = GraphFile::new("frames", &data.to_string());
+    let (status, report) = file.invoke("run");
+    assert_eq!(status, 0, "{}", report["errors"]);
+    assert_eq!(report["outputs"]["r"], report["outputs"]["stills"]);
+    assert!(report["outputs"]["stills"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:image/jpeg;base64,"));
+    let extras = report["extraOutputs"].as_object().unwrap();
+    assert_eq!(extras.len(), 1);
+    let images = extras["stills"].as_object().unwrap();
+    assert_eq!(images.len(), 3);
+    for frame in ["frame2", "frame3", "frame4"] {
+        assert!(images[frame]
+            .as_str()
+            .unwrap()
+            .starts_with("data:image/jpeg;base64,"));
+    }
+
+    data["nodes"][3]["fields"]["frames"] = json!(1);
+    let file = GraphFile::new("single-frame", &data.to_string());
+    let (status, report) = file.invoke("run");
+    assert_eq!(status, 0);
+    assert!(report.get("extraOutputs").is_none());
+}
+
 struct GraphFile(PathBuf);
 
 impl GraphFile {
