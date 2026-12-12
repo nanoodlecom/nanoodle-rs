@@ -81,9 +81,24 @@ sound through the last shot. Try reversing the two wires in the
 ### Look at four stills
 
 The [lighthouse workflow](examples/inspect-four-frames.json) samples a video
-every 2.5 seconds. The CLI’s `outputs` entry shows the first still. The
-[Rust example](examples/four_frames.rs) reads each frame from the node’s
-output ports and makes a page you can view offline.
+every 2.5 seconds. From this repository, save the four pictures as JPEGs
+with Bash, `jq` and `base64`.
+
+```sh
+cargo run --locked --bin nanoodle-rs -- run examples/inspect-four-frames.json > frames.json
+jq -er '.outputs.frames | split(",")[1]' frames.json | base64 --decode > frame1.jpg
+for i in 2 3 4; do
+  jq -er --arg key "frame$i" '.extraOutputs.frames[$key] | split(",")[1]' frames.json | base64 --decode > "frame$i.jpg"
+done
+```
+
+Here `frames` is the last step’s ID. The CLI puts the first still in
+`outputs.frames` and the remaining stills in `extraOutputs.frames`, keyed by
+port name. With a shorter source you might get fewer pictures. A single
+still has no extra outputs.
+
+To see all four together, the [Rust example](examples/four_frames.rs) reads
+the same ports and makes a page you can view offline.
 
 ```sh
 cargo run --locked --example four_frames > stills.html

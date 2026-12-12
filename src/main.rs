@@ -7,6 +7,7 @@
 
 use nanoodle::{materialize, run, Ctx, Graph};
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: nanoodle-rs load <graph.json>\n       nanoodle-rs run <graph.json> [--base-url <url>] [--api-key <key>] [--catalog <file.json>]";
@@ -122,7 +123,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     };
     // A failed run can include completed sinks. Report them the same way as
-    // a successful run, including any locally rendered sprite animation.
+    // a successful run, including all frames and sprite animations.
     let (exit, result, failure) = match run(&graph, &ctx) {
         Ok(result) => (ExitCode::SUCCESS, Some(result), None),
         Err(f) => (ExitCode::FAILURE, f.result, Some(f.message)),
@@ -137,18 +138,34 @@ fn main() -> ExitCode {
     if let Some(mut result) = result {
         let mut nodes = Map::new();
         let mut extras = Map::new();
+        // Output keys include display names. A final step could be named
+        // after an intermediate step's ID, so also check the wires.
+        let connected: HashSet<_> = graph.links.iter().map(|l| l.from_node.as_str()).collect();
         for n in &graph.nodes {
             if let Some(rec) = result.nodes.get_mut(&n.id) {
                 nodes.insert(
                     n.id.clone(),
                     json!({ "status": rec.status, "error": rec.error }),
                 );
-                // The primary output remains the PNG. Only terminal render
-                // nodes belong in the report, and still poses have no video.
-                if n.ty == "sprite-stack-render" && result.outputs.contains_key(&n.id) {
-                    if let Some(video) = rec.out.remove("video") {
-                        extras.insert(n.id.clone(), json!({ "video": video }));
+                if connected.contains(n.id.as_str()) || !result.outputs.contains_key(&n.id) {
+                    continue;
+                }
+                // Keep the original primary output and move the remaining
+                // media ports into the report without copying their bytes.
+                match n.ty.as_str() {
+                    "sprite-stack-render" => {
+                        if let Some(video) = rec.out.remove("video") {
+                            extras.insert(n.id.clone(), json!({ "video": video }));
+                        }
                     }
+                    "vframes" => {
+                        rec.out.remove("frame1");
+                        if !rec.out.is_empty() {
+                            extras
+                                .insert(n.id.clone(), Value::Object(std::mem::take(&mut rec.out)));
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
