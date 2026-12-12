@@ -12,21 +12,26 @@
 //! Outputs are data: URLs. Local nodes cost Some(0.0); inpaint/lipsync bill
 //! through the API like their JS twins.
 
-use crate::{input_text, mdl, multi_image_out, prompt_of, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, Result};
+use crate::{
+    cat_item, input_text, mdl, model_of, multi_image_out, prompt_of, value_text, Ctx, NanoodleError,
+    Node, NodeError, NodeOutcome, NodeResult, PollStep, Result,
+};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::io::Read;
-use std::path::PathBuf;
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const MAX_FRAMES: i64 = 12;
+const MAX_FRAMES: i64 = 48;
 const MAX_IMAGE_DIM: u32 = 8192;
 const MAX_WAV_SAMPLES: usize = 50_000_000;
 const MEDIA_INLINE_MAX: usize = 4_610_334; // JS 4.4 * 1024 * 1024, compared on data-URL length
 const INLINE_IMAGE_BUDGET: f64 = MEDIA_INLINE_MAX as f64 - 128.0 * 1024.0;
 const PROC_TIMEOUT: Duration = Duration::from_millis(120_000);
+const PROC_STDOUT_MAX: u64 = 32 * 1024 * 1024;
+const PROC_STDERR_MAX: usize = 64 * 1024;
 
 fn err(msg: impl Into<String>) -> NanoodleError {
     NanoodleError(msg.into())
@@ -234,13 +239,26 @@ fn run_proc(bin: &str, args: &[String]) -> Result<String> {
     let mut err_pipe = child.stderr.take().unwrap();
     let t_out = std::thread::spawn(move || {
         let mut v = Vec::new();
-        let _ = out_pipe.read_to_end(&mut v);
+        let _ = out_pipe.by_ref().take(PROC_STDOUT_MAX).read_to_end(&mut v);
+        // Keep draining so a large timestamp listing does not block its subprocess.
+        let _ = io::copy(&mut out_pipe, &mut io::sink());
         v
     });
     let t_err = std::thread::spawn(move || {
-        let mut v = Vec::new();
-        let _ = err_pipe.read_to_end(&mut v);
-        v
+        let mut tail = Vec::new();
+        let mut chunk = [0; 8192];
+        loop {
+            let n = match err_pipe.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
+            let discard = (tail.len() + n).saturating_sub(PROC_STDERR_MAX);
+            drop(tail.drain(..discard));
+            tail.extend_from_slice(&chunk[..n]);
+        }
+        tail
     });
     let start = Instant::now();
     let status = loop {
@@ -282,12 +300,22 @@ fn is_missing_ffmpeg(e: &NanoodleError) -> bool {
     e.0.contains("need ffmpeg on PATH")
 }
 
+mod sprite_avif;
+mod sprite_codecs;
+mod sprite_geometry;
+mod sprite_jpeg;
+mod sprite_orientation;
+mod sprite_stack;
+mod sprite_sequence;
+mod sprite_webp;
+pub use sprite_stack::run_sprite;
+
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-struct TempDir(PathBuf);
+pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
-    fn new() -> Result<TempDir> {
+    pub(crate) fn new() -> Result<TempDir> {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
         for _ in 0..100 {
             let n = TEMP_COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -305,7 +333,7 @@ impl TempDir {
         }
         Err(err("couldn't create temp dir"))
     }
-    fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.0.join(name)
     }
 }
@@ -320,8 +348,12 @@ impl Drop for TempDir {
 /// sniffed mime for data: URLs, URL path extension for http(s).
 fn write_input(dir: &TempDir, name: &str, url: &str) -> Result<PathBuf> {
     let bytes = url_bytes(url)?;
+    write_input_bytes(dir, name, url, &bytes)
+}
+
+fn write_input_bytes(dir: &TempDir, name: &str, url: &str, bytes: &[u8]) -> Result<PathBuf> {
     let ext: String = if url.to_ascii_lowercase().starts_with("data:") {
-        let mime = sniff_mime(&bytes);
+        let mime = sniff_mime(bytes);
         if mime.contains("png") {
             ".png".to_string()
         } else if mime.contains("jpeg") {
@@ -345,7 +377,7 @@ fn write_input(dir: &TempDir, name: &str, url: &str) -> Result<PathBuf> {
         url_ext(url).unwrap_or_else(|| ".bin".to_string())
     };
     let path = dir.path(&format!("{}{}", name, ext));
-    std::fs::write(&path, &bytes).map_err(|e| err(format!("couldn't write temp file: {}", e)))?;
+    std::fs::write(&path, bytes).map_err(|e| err(format!("couldn't write temp file: {}", e)))?;
     Ok(path)
 }
 
@@ -536,45 +568,47 @@ impl<'a> BitReader<'a> {
 
 /// Canonical Huffman decoder built from code lengths.
 struct Huffman {
-    /// (code, len, symbol) sorted for linear scan — streams here are small.
-    entries: Vec<(u32, u8, u16)>,
-    max_len: u8,
+    first_code: [u32; 16],
+    first_symbol: [usize; 16],
+    counts: [usize; 16],
+    symbols: Vec<u16>,
+    max_len: usize,
 }
 
 impl Huffman {
     fn new(lengths: &[u8]) -> Huffman {
-        let mut bl_count = [0u32; 16];
-        for &l in lengths {
-            if l > 0 {
-                bl_count[l as usize] += 1;
+        let mut tree = Huffman {
+            first_code: [0; 16],
+            first_symbol: [0; 16],
+            counts: [0; 16],
+            symbols: Vec::with_capacity(lengths.len()),
+            max_len: 0,
+        };
+        for &len in lengths {
+            if len > 0 {
+                tree.counts[len as usize] += 1;
+                tree.max_len = tree.max_len.max(len as usize);
             }
         }
-        let mut next_code = [0u32; 16];
-        let mut code: u32 = 0;
-        for bits in 1..16 {
-            code = (code + bl_count[bits - 1]) << 1;
-            next_code[bits] = code;
-        }
-        let mut entries = Vec::new();
-        let mut max_len = 0u8;
-        for (sym, &l) in lengths.iter().enumerate() {
-            if l > 0 {
-                let c = next_code[l as usize];
-                next_code[l as usize] += 1;
-                entries.push((c, l, sym as u16));
-                max_len = max_len.max(l);
+        for len in 1..=tree.max_len {
+            tree.first_code[len] = (tree.first_code[len - 1] + tree.counts[len - 1] as u32) << 1;
+            tree.first_symbol[len] = tree.symbols.len();
+            for (symbol, &n) in lengths.iter().enumerate() {
+                if n as usize == len {
+                    tree.symbols.push(symbol as u16);
+                }
             }
         }
-        Huffman { entries, max_len }
+        tree
     }
+
     fn decode(&self, br: &mut BitReader) -> Result<u16> {
         let mut code: u32 = 0;
         for len in 1..=self.max_len {
             code = (code << 1) | br.bits(1)?;
-            for &(c, l, sym) in &self.entries {
-                if l == len && c == code {
-                    return Ok(sym);
-                }
+            let offset = code.wrapping_sub(self.first_code[len]) as usize;
+            if offset < self.counts[len] {
+                return Ok(self.symbols[self.first_symbol[len] + offset]);
             }
         }
         Err(err("bad huffman code in deflate stream"))
@@ -602,11 +636,17 @@ fn inflate_block(
     out: &mut Vec<u8>,
     lit: &Huffman,
     dist: &Huffman,
+    limit: usize,
 ) -> Result<bool> {
     loop {
         let sym = lit.decode(br)?;
         match sym {
-            0..=255 => out.push(sym as u8),
+            0..=255 => {
+                if out.len() == limit {
+                    return Err(err("deflate output exceeds image dimensions"));
+                }
+                out.push(sym as u8);
+            }
             256 => return Ok(true),
             257..=285 => {
                 let idx = (sym - 257) as usize;
@@ -623,6 +663,9 @@ fn inflate_block(
                 if d > out.len() {
                     return Err(err("deflate distance too far back"));
                 }
+                if len as usize > limit - out.len() {
+                    return Err(err("deflate output exceeds image dimensions"));
+                }
                 let start = out.len() - d;
                 for i in 0..len as usize {
                     let v = out[start + i];
@@ -634,7 +677,7 @@ fn inflate_block(
     }
 }
 
-fn inflate(data: &[u8]) -> Result<Vec<u8>> {
+fn inflate(data: &[u8], limit: usize) -> Result<Vec<u8>> {
     let mut br = BitReader::new(data);
     let mut out: Vec<u8> = Vec::new();
     loop {
@@ -656,6 +699,9 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
                 if from + len > data.len() {
                     return Err(err("truncated stored deflate block"));
                 }
+                if len > limit - out.len() {
+                    return Err(err("deflate output exceeds image dimensions"));
+                }
                 out.extend_from_slice(&data[from..from + len]);
                 br.pos = (from + len) * 8;
             }
@@ -665,7 +711,7 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
                 lit_lengths[256..280].fill(7);
                 let lit = Huffman::new(&lit_lengths);
                 let dist = Huffman::new(&[5u8; 30]);
-                inflate_block(&mut br, &mut out, &lit, &dist)?;
+                inflate_block(&mut br, &mut out, &lit, &dist, limit)?;
             }
             2 => {
                 let hlit = br.bits(5)? as usize + 257;
@@ -727,7 +773,7 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
                 dist_l[..hdist].copy_from_slice(&lengths[hlit..]);
                 let lit = Huffman::new(&lit_l);
                 let dist = Huffman::new(&dist_l);
-                inflate_block(&mut br, &mut out, &lit, &dist)?;
+                inflate_block(&mut br, &mut out, &lit, &dist, limit)?;
             }
             _ => return Err(err("bad deflate block type")),
         }
@@ -738,12 +784,12 @@ fn inflate(data: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// zlib stream: 0x78 0xDA + deflate payload + adler32.
-fn zlib_inflate(data: &[u8]) -> Result<Vec<u8>> {
+/// Inflate at most the number of bytes declared by the image header.
+fn zlib_inflate(data: &[u8], limit: usize) -> Result<Vec<u8>> {
     if data.len() < 2 {
         return Err(err("bad zlib stream"));
     }
-    let out = inflate(&data[2..])?;
+    let out = inflate(&data[2..], limit)?;
     if data.len() >= 6 {
         let stored = u32::from_be_bytes([
             data[data.len() - 4],
@@ -810,33 +856,39 @@ fn deflate_fixed(data: &[u8]) -> Vec<u8> {
     let mut w = BitWriter::new();
     w.bits(1, 1); // BFINAL
     w.bits(1, 2); // BTYPE = fixed
-    // hash chains on 3-byte sequences
-    let mut table: HashMap<u32, Vec<usize>> = HashMap::new();
-    let key = |d: &[u8], i: usize| -> u32 {
-        ((d[i] as u32) << 16) | ((d[i + 1] as u32) << 8) | d[i + 2] as u32
+    // RFC 1951 limits distances to 32 KiB. Keep only the hash chains that
+    // can still be referenced, even when encoding a many-megabyte atlas.
+    const WINDOW: usize = 32_768;
+    const END: usize = usize::MAX;
+    let buckets = data.len().clamp(64, 65_536).next_power_of_two();
+    let mut heads = vec![END; buckets];
+    let mut previous = vec![END; data.len().min(WINDOW)];
+    let hash = |pos: usize| -> usize {
+        let key = u32::from_be_bytes([0, data[pos], data[pos + 1], data[pos + 2]]);
+        (key.wrapping_mul(0x9e37_79b1) >> (32 - buckets.trailing_zeros())) as usize
     };
     let mut i = 0usize;
     while i < data.len() {
         let mut best_len = 0usize;
         let mut best_dist = 0usize;
         if i + 2 < data.len() {
-            if let Some(cands) = table.get(&key(data, i)) {
-                for &c in cands.iter().rev().take(32) {
-                    let max_len = (data.len() - i).min(258);
-                    let mut l = 0;
-                    while l < max_len && data[c + l] == data[i + l] {
-                        l += 1;
-                    }
-                    if l > best_len {
-                        best_len = l;
-                        best_dist = i - c;
-                        if l >= 258 {
-                            break;
-                        }
-                    }
+            let max_len = (data.len() - i).min(258);
+            let mut candidate = heads[hash(i)];
+            for _ in 0..32 {
+                if candidate == END || i - candidate > WINDOW { break; }
+                let mut length = 0;
+                while length < max_len && data[candidate + length] == data[i + length] {
+                    length += 1;
                 }
+                if length > best_len {
+                    best_len = length;
+                    best_dist = i - candidate;
+                    if length == max_len { break; }
+                }
+                candidate = previous[candidate & (WINDOW - 1)];
             }
         }
+        let start = i;
         if best_len >= 4 || (best_len == 3 && i + best_len == data.len()) {
             let len = best_len;
             let mut sym_idx = 28usize;
@@ -867,19 +919,16 @@ fn deflate_fixed(data: &[u8]) -> Vec<u8> {
             if dextra > 0 {
                 w.bits((best_dist as u32 - DIST_BASE[didx]) as u32, dextra);
             }
-            for j in i..i + len {
-                if j + 2 < data.len() {
-                    table.entry(key(data, j)).or_default().push(j);
-                }
-            }
             i += len;
         } else {
             let (code, n) = fixed_lit_code(data[i] as u16);
             w.code(code, n);
-            if i + 2 < data.len() {
-                table.entry(key(data, i)).or_default().push(i);
-            }
             i += 1;
+        }
+        for pos in start..i.min(data.len().saturating_sub(2)) {
+            let bucket = hash(pos);
+            previous[pos & (WINDOW - 1)] = heads[bucket];
+            heads[bucket] = pos;
         }
     }
     let (code, n) = fixed_lit_code(256);
@@ -913,6 +962,16 @@ fn zlib_deflate(data: &[u8]) -> Vec<u8> {
     out
 }
 
+#[cfg(test)]
+#[test]
+fn deflate_match_outside_32k_window_reencodes_as_literals() {
+    let marker = b"sprite-atlas-row";
+    let mut pixels = marker.to_vec();
+    pixels.resize(65_536, 0);
+    pixels.extend_from_slice(marker);
+    assert_eq!(zlib_inflate(&zlib_deflate(&pixels), pixels.len()).unwrap(), pixels);
+}
+
 fn crc32(data: &[u8]) -> u32 {
     let mut table = [0u32; 256];
     for n in 0..256u32 {
@@ -931,157 +990,16 @@ fn crc32(data: &[u8]) -> u32 {
 
 // ---------------------------------------------------------------- PNG codec
 
-struct PngImage {
+#[derive(Clone)]
+pub(crate) struct PngImage {
     width: u32,
     height: u32,
-    rgba: Vec<u8>, // RGBA, width*height*4
+    pub(crate) rgba: Vec<u8>, // RGBA, width*height*4
 }
 
-/// decodePng mirror: 8-bit, color types 0/2/4/6, no interlace, ≤8192 dims.
-fn decode_png(bytes: &[u8]) -> Result<PngImage> {
-    if bytes.len() < 8 || bytes[0] != 0x89 || &bytes[1..4] != b"PNG" {
-        return Err(err("couldn't read that image to resize"));
-    }
-    let mut pos = 8usize;
-    let (mut w, mut h, mut bit_depth, mut color_type, mut interlace) = (0u32, 0u32, 0u8, 0u8, 0u8);
-    let mut idat: Vec<u8> = Vec::new();
-    let mut palette: Vec<u8> = Vec::new();
-    let mut trns: Vec<u8> = Vec::new();
-    while pos + 8 <= bytes.len() {
-        let len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
-        let ty = &bytes[pos + 4..pos + 8];
-        let data_start = pos + 8;
-        if data_start + len > bytes.len() {
-            break;
-        }
-        let data = &bytes[data_start..data_start + len];
-        match ty {
-            b"IHDR" if len >= 13 => {
-                w = u32::from_be_bytes([data[0], data[1], data[2], data[3]]);
-                h = u32::from_be_bytes([data[4], data[5], data[6], data[7]]);
-                bit_depth = data[8];
-                color_type = data[9];
-                interlace = data[12];
-            }
-            b"PLTE" => palette = data.to_vec(),
-            b"tRNS" => trns = data.to_vec(),
-            b"IDAT" => idat.extend_from_slice(data),
-            b"IEND" => break,
-            _ => {}
-        }
-        pos = data_start + len + 4;
-    }
-    if w == 0 || h == 0 {
-        return Err(err("couldn't read that image to resize"));
-    }
-    if w > MAX_IMAGE_DIM || h > MAX_IMAGE_DIM {
-        return Err(err(format!(
-            "image is too large to resize in-process ({}×{}; max {}px per side)",
-            w, h, MAX_IMAGE_DIM
-        )));
-    }
-    if bit_depth != 8 || interlace != 0 || !matches!(color_type, 0 | 2 | 3 | 4 | 6) {
-        return Err(err("couldn't read that image to resize"));
-    }
-    let bpp: usize = match color_type {
-        6 => 4,
-        2 => 3,
-        4 => 2,
-        _ => 1,
-    };
-    let raw = zlib_inflate(&idat).map_err(|_| err("couldn't read that image to resize"))?;
-    let stride = w as usize * bpp;
-    let expected = (stride + 1) * h as usize;
-    if raw.len() < expected {
-        return Err(err("couldn't read that image to resize"));
-    }
-    // unfilter (index-based: the current row's left neighbors are read from
-    // the same buffer being written, exactly like the JS typed-array code)
-    let mut px = vec![0u8; stride * h as usize];
-    for y in 0..h as usize {
-        let f = raw[y * (stride + 1)];
-        let row_off = y * (stride + 1) + 1;
-        let out_off = y * stride;
-        match f {
-            0 => px[out_off..out_off + stride].copy_from_slice(&raw[row_off..row_off + stride]),
-            1 => {
-                for x in 0..stride {
-                    let a = if x >= bpp { px[out_off + x - bpp] } else { 0 };
-                    px[out_off + x] = raw[row_off + x].wrapping_add(a);
-                }
-            }
-            2 => {
-                for x in 0..stride {
-                    let b = if y > 0 { px[out_off - stride + x] } else { 0 };
-                    px[out_off + x] = raw[row_off + x].wrapping_add(b);
-                }
-            }
-            3 => {
-                for x in 0..stride {
-                    let a = if x >= bpp { px[out_off + x - bpp] as u16 } else { 0 };
-                    let b = if y > 0 { px[out_off - stride + x] as u16 } else { 0 };
-                    px[out_off + x] = raw[row_off + x].wrapping_add(((a + b) / 2) as u8);
-                }
-            }
-            4 => {
-                for x in 0..stride {
-                    let a = if x >= bpp { px[out_off + x - bpp] as i32 } else { 0 };
-                    let b = if y > 0 { px[out_off - stride + x] as i32 } else { 0 };
-                    let c = if x >= bpp && y > 0 { px[out_off - stride + x - bpp] as i32 } else { 0 };
-                    let p = a + b - c;
-                    let (pa, pb, pc) = ((p - a).abs(), (p - b).abs(), (p - c).abs());
-                    let pr = if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c };
-                    px[out_off + x] = raw[row_off + x].wrapping_add(pr as u8);
-                }
-            }
-            _ => return Err(err("couldn't read that image to resize")),
-        }
-    }
-    // expand to RGBA
-    let mut rgba = vec![0u8; w as usize * h as usize * 4];
-    let npix = w as usize * h as usize;
-    match color_type {
-        6 => rgba.copy_from_slice(&px[..npix * 4]),
-        2 => {
-            for i in 0..npix {
-                rgba[i * 4] = px[i * 3];
-                rgba[i * 4 + 1] = px[i * 3 + 1];
-                rgba[i * 4 + 2] = px[i * 3 + 2];
-                rgba[i * 4 + 3] = 255;
-            }
-        }
-        0 => {
-            for i in 0..npix {
-                let g = px[i];
-                rgba[i * 4] = g;
-                rgba[i * 4 + 1] = g;
-                rgba[i * 4 + 2] = g;
-                rgba[i * 4 + 3] = 255;
-            }
-        }
-        4 => {
-            for i in 0..npix {
-                let g = px[i * 2];
-                rgba[i * 4] = g;
-                rgba[i * 4 + 1] = g;
-                rgba[i * 4 + 2] = g;
-                rgba[i * 4 + 3] = px[i * 2 + 1];
-            }
-        }
-        3 => {
-            for i in 0..npix {
-                let idx = px[i] as usize;
-                if idx * 3 + 2 < palette.len() {
-                    rgba[i * 4] = palette[idx * 3];
-                    rgba[i * 4 + 1] = palette[idx * 3 + 1];
-                    rgba[i * 4 + 2] = palette[idx * 3 + 2];
-                }
-                rgba[i * 4 + 3] = if idx < trns.len() { trns[idx] } else { 255 };
-            }
-        }
-        _ => unreachable!(),
-    }
-    Ok(PngImage { width: w, height: h, rgba })
+/// Local media operations retain their existing per-side image limit.
+pub(crate) fn decode_png(bytes: &[u8]) -> Result<PngImage> {
+    sprite_codecs::read_png(bytes, false)
 }
 
 fn png_chunk(out: &mut Vec<u8>, ty: &[u8; 4], data: &[u8]) {
@@ -1625,15 +1543,16 @@ fn probe_duration(path: &PathBuf) -> Option<f64> {
 /// trimAudioToWavFfmpeg mirror.
 fn trim_audio_to_wav_ffmpeg(
     url: &str,
+    bytes: &[u8],
     start: f64,
     length: f64,
     target_rate: u32,
     whole_if_blank: bool,
 ) -> Result<String> {
     let dir = TempDir::new()?;
-    let in_path = write_input(&dir, "in", url)?;
+    let in_path = write_input_bytes(&dir, "in", url, bytes)?;
     let dur = probe_duration(&in_path);
-    let s = if start == 0.0 || start.is_nan() { 0.0 } else { start };
+    let s = start.max(0.0);
     if let Some(d) = dur {
         if s >= d {
             return Err(past_end_error(s, d));
@@ -1702,20 +1621,158 @@ fn trim_audio_to_wav(url: &str, start: f64, length: f64, target_rate: u32, whole
             }
         }
     }
-    trim_audio_to_wav_ffmpeg(url, start, length, target_rate, whole_if_blank)
+    trim_audio_to_wav_ffmpeg(url, &bytes, start, length, target_rate, whole_if_blank)
 }
 
 // ---------------------------------------------------------------- vframes
 
+pub(crate) fn frame_output_index(port: &str) -> Option<i64> {
+    let digits = port.strip_prefix("frame")?;
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let index = digits.parse().ok()?;
+    (1..=MAX_FRAMES).contains(&index).then_some(index)
+}
+
+pub(crate) fn vframes_count(node: &Node) -> i64 {
+    js_parse_int(field(node, "frames")).unwrap_or(1).clamp(1, MAX_FRAMES)
+}
+
+const MAX_SAFE_INTEGER: i64 = (1 << 53) - 1;
+const FRAME_TIME_EPSILON: f64 = 1e-9;
+
+struct FrameRange {
+    start: f64,
+    end: f64,
+    stride: Option<u64>,
+}
+
+impl FrameRange {
+    fn from_node(node: &Node) -> Result<Option<Self>> {
+        let setting = |name| field(node, name).filter(|v| !v.is_null() && v.as_str() != Some(""));
+        let seconds = |name| {
+            setting(name).map(|value| {
+                js_number(Some(value))
+                    .filter(|n| n.is_finite() && *n >= 0.0)
+                    .ok_or_else(|| err(format!("{name} must be a non-negative time in seconds")))
+            }).transpose()
+        };
+        let start = seconds("startSec")?;
+        let end = seconds("endSec")?;
+        let stride = setting("stride").map(|value| {
+            js_number(Some(value))
+                .filter(|n| (1.0..=MAX_SAFE_INTEGER as f64).contains(n) && n.fract() == 0.0)
+                .map(|n| n as u64)
+                .ok_or_else(|| err("stride must be a positive integer"))
+        }).transpose()?;
+        if stride.is_none() && start.is_none() && end.is_none() {
+            return Ok(None);
+        }
+
+        let start = start.unwrap_or(0.0);
+        let end = end.unwrap_or(f64::INFINITY);
+        if end < start {
+            return Err(err("endSec must be at or after startSec"));
+        }
+        Ok(Some(Self { start, end, stride }))
+    }
+}
+
+fn extract_indexed_frames(
+    in_path: &Path,
+    dir: &TempDir,
+    count: usize,
+    gap: f64,
+    from_end: bool,
+    range: FrameRange,
+) -> Result<Vec<String>> {
+    let probe = run_proc("ffprobe", &[
+        "-v".into(), "error".into(), "-select_streams".into(), "v:0".into(),
+        "-show_frames".into(), "-show_entries".into(),
+        "stream=time_base:frame=best_effort_timestamp".into(), "-of".into(), "json".into(),
+        in_path.to_string_lossy().into_owned(),
+    ])?;
+    let probe: Value = serde_json::from_str(&probe)
+        .map_err(|_| err("could not read the video frame timestamps"))?;
+    let no_timestamps = || err("video has no readable frame timestamps");
+    let (units, scale) = probe.pointer("/streams/0/time_base").and_then(Value::as_str)
+        .and_then(|base| base.split_once('/'))
+        .and_then(|(units, scale)| Some((units.parse::<f64>().ok()?, scale.parse::<f64>().ok()?)))
+        .filter(|(units, scale)| *units > 0.0 && *scale > 0.0)
+        .ok_or_else(no_timestamps)?;
+    let frames = probe["frames"].as_array().ok_or_else(no_timestamps)?;
+    let timestamp = |frame: &Value| frame["best_effort_timestamp"].as_i64()
+        .filter(|pts| (-MAX_SAFE_INTEGER..=MAX_SAFE_INTEGER).contains(pts));
+    let origin = frames.first().and_then(timestamp).ok_or_else(no_timestamps)?;
+
+    let mut available = Vec::new();
+    let mut previous = origin;
+    for (index, frame) in frames.iter().enumerate() {
+        let pts = timestamp(frame).filter(|&pts| pts >= previous)
+            .ok_or_else(|| err("video frame timestamps are missing or out of order"))?;
+        previous = pts;
+        let time = (pts - origin) as f64 * units / scale;
+        if time > range.end + FRAME_TIME_EPSILON {
+            break;
+        }
+        if time + FRAME_TIME_EPSILON >= range.start {
+            available.push((index, time));
+        }
+    }
+    if available.is_empty() {
+        return Err(err("no video frames in the requested time range"));
+    }
+    if from_end {
+        available.reverse();
+    }
+
+    let mut selected = Vec::with_capacity(count);
+    let mut last_time: Option<f64> = None;
+    for (offset, (index, time)) in available.into_iter().enumerate() {
+        let skip = match range.stride {
+            Some(stride) => offset as u64 % stride != 0,
+            None => last_time.is_some_and(|last| (time - last).abs() + FRAME_TIME_EPSILON < gap),
+        };
+        if skip {
+            continue;
+        }
+        selected.push(format!("eq(n,{index})"));
+        last_time = Some(time);
+        if selected.len() == count {
+            break;
+        }
+    }
+
+    // Decode the same first stream in display order and select frame numbers.
+    // PTS gaps and seek rounding must not alter the chosen source frames.
+    run_proc("ffmpeg", &[
+        "-y".into(), "-i".into(), in_path.to_string_lossy().into_owned(),
+        "-map".into(), "0:v:0".into(), "-vf".into(), format!("select='{}'", selected.join("+")),
+        "-fps_mode".into(), "passthrough".into(), "-frames:v".into(), selected.len().to_string(),
+        "-q:v".into(), "2".into(), "-start_number".into(), "1".into(),
+        dir.path("frame-%d.jpg").to_string_lossy().into_owned(),
+    ])?;
+    (0..selected.len()).map(|i| {
+        // FFmpeg writes selected frames in forward order even when sampling from the end.
+        let file = if from_end { selected.len() - i } else { i + 1 };
+        data_url_from_file(&dir.path(&format!("frame-{file}.jpg")), Some("image/jpeg"))
+    }).collect()
+}
+
 /// extractVideoFrames mirror.
-fn extract_video_frames(url: &str, count_in: i64, gap_in: Option<f64>, dir_field: &str) -> Result<Vec<String>> {
-    let count = if count_in == 0 { 1 } else { count_in }.clamp(1, MAX_FRAMES);
+fn extract_video_frames(
+    url: &str, count: i64, gap_in: Option<f64>, from_end: bool, range: Option<FrameRange>,
+) -> Result<Vec<String>> {
     let gap = match gap_in {
         Some(g) if g.is_finite() => g.max(0.0),
         _ => 0.5,
     };
     let dir = TempDir::new()?;
     let in_path = write_input(&dir, "in", url)?;
+    if let Some(range) = range {
+        return extract_indexed_frames(&in_path, &dir, count as usize, gap, from_end, range);
+    }
     let probe = run_proc(
         "ffprobe",
         &[
@@ -1758,7 +1815,6 @@ fn extract_video_frames(url: &str, count_in: i64, gap_in: Option<f64>, dir_field
         }
     }
     let eps = if fps > 0.0 { (1.5 / fps).max(0.04) } else { 0.1 };
-    let from_end = dir_field == "end";
     let grab = |t: f64, out_path: &PathBuf| -> Result<()> {
         run_proc(
             "ffmpeg",
@@ -1824,11 +1880,9 @@ fn mux_soundtrack(video_url: &str, audio_url: &str, loop_audio: bool) -> Result<
             args.extend(["-c:v".into(), "copy".into()]);
         }
         args.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "128k".into()]);
-        if loop_audio {
-            if let Some(d) = vdur {
-                args.push("-t".into());
-                args.push(js_num(d));
-            }
+        if let (true, Some(duration)) = (loop_audio, vdur) {
+            args.push("-t".into());
+            args.push(js_num(duration));
         } else {
             args.push("-shortest".into());
         }
@@ -2408,11 +2462,21 @@ fn concat_mp4(buffers: &[Vec<u8>]) -> std::result::Result<Vec<u8>, String> {
     }
     let mdat = bx_box("mdat", &[&mdat_data]);
 
+    let moov = movie_box(&out_tracks);
+    let mut out = Vec::with_capacity(ftyp.len() + mdat.len() + moov.len());
+    out.extend_from_slice(&ftyp);
+    out.extend_from_slice(&mdat);
+    out.extend_from_slice(&moov);
+    Ok(out)
+}
+
+/// Build the sample tables and headers for both stream-copy and freshly encoded movies.
+fn movie_box(out_tracks: &[MergedTrack]) -> Vec<u8> {
     let mv_timescale: i64 = 1000;
     let mut max_dur_ms: i64 = 0;
     let mut trak_boxes: Vec<Vec<u8>> = Vec::new();
     let mut track_id: u32 = 1;
-    for t in &out_tracks {
+    for t in out_tracks {
         let total_ticks: i64 = t.samples.iter().map(|s| s.dur).sum();
         let dur_ms = js_round(total_ticks as f64 / t.timescale as f64 * mv_timescale as f64) as i64;
         if dur_ms > max_dur_ms {
@@ -2571,12 +2635,7 @@ fn concat_mp4(buffers: &[Vec<u8>]) -> std::result::Result<Vec<u8>, String> {
     for tb in &trak_boxes {
         moov_parts.push(tb);
     }
-    let moov = bx_box("moov", &moov_parts);
-    let mut out = Vec::with_capacity(ftyp.len() + mdat.len() + moov.len());
-    out.extend_from_slice(&ftyp);
-    out.extend_from_slice(&mdat);
-    out.extend_from_slice(&moov);
-    Ok(out)
+    bx_box("moov", &moov_parts)
 }
 
 // ---------------------------------------------------------------- API legs (inpaint / lipsync)
@@ -2611,7 +2670,7 @@ fn gen_image_local(
     prompt: &str,
     image_data_url: Option<&str>,
     mask_data_url: Option<&str>,
-) -> Result<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
+) -> NodeResult<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
     let model = mdl(node)?;
     let size = node.field_str("size").filter(|s| !s.is_empty()).unwrap_or_else(|| "1024x1024".to_string());
     let mut body = Map::new();
@@ -2637,7 +2696,7 @@ fn gen_image_local(
     for (k, v) in extra {
         body.insert(k, v);
     }
-    let (j, cost) = ctx.post_json("/v1/images/generations", &Value::Object(body))?;
+    let (j, cost) = ctx.post_billed_json("/v1/images/generations", &Value::Object(body))?;
     let mut urls: Vec<String> = Vec::new();
     let mut layers: Vec<Value> = Vec::new();
     if let Some(data) = j.get("data").and_then(|d| d.as_array()) {
@@ -2673,7 +2732,7 @@ fn gen_image_local(
         }
     }
     if urls.is_empty() {
-        return Err(err("no image in response"));
+        return Err(NodeError { message: "no image in response".into(), cost });
     }
     let layers = if layers.iter().any(|l| !l.is_null()) { Some(layers) } else { None };
     Ok((urls, layers, cost))
@@ -2694,15 +2753,6 @@ fn url_encode_component(s: &str) -> String {
         }
     }
     out
-}
-
-fn http_status_prefix(msg: &str) -> Option<u32> {
-    let b = msg.as_bytes();
-    if b.len() >= 4 && b[0].is_ascii_digit() && b[1].is_ascii_digit() && b[2].is_ascii_digit() && b[3] == b':' {
-        msg[..3].parse().ok()
-    } else {
-        None
-    }
 }
 
 /// client.video mirror: submit + poll /api/video/status until terminal.
@@ -2731,7 +2781,7 @@ fn gen_video_local(
     for (k, v) in extra {
         body.insert(k.clone(), v.clone());
     }
-    let (j, cost) = ctx.post_json("/api/generate-video", &Value::Object(body))?;
+    let (j, cost) = ctx.post_billed_json("/api/generate-video", &Value::Object(body))?;
     // Everything after the submit carries its cost (JS bills at submit).
     let billed = |msg: String| NodeError { message: msg, cost };
     let run_id = match j.get("runId").or_else(|| j.get("id")) {
@@ -2742,54 +2792,41 @@ fn gen_video_local(
         return Err(billed("no runId returned".into()));
     }
     let path = format!("/api/video/status?requestId={}", url_encode_component(&run_id));
-    let deadline = Instant::now() + Duration::from_secs(3600);
-    loop {
-        std::thread::sleep(Duration::from_millis(400));
-        let sj = match ctx.get_json(&path) {
-            Ok((v, _)) => v,
-            Err(e) => {
-                // transient poll errors are swallowed; client errors are not
-                if let Some(s) = http_status_prefix(&e.0) {
-                    if (400..500).contains(&s) && s != 408 && s != 429 {
-                        return Err(billed(e.0));
+    let timeout = "video timed out (3600s) — the job may still finish; check NanoGPT history";
+    let url = ctx.poll_json(
+        &path,
+        Duration::from_millis(400),
+        Duration::from_secs(3600),
+        timeout.into(),
+        |sj| {
+            let data = sj.get("data").filter(|d| d.is_object()).unwrap_or(&sj);
+            let st = data
+                .get("status")
+                .or_else(|| sj.get("status"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_ascii_uppercase();
+            match st.as_str() {
+                "COMPLETED" | "SUCCEEDED" => {
+                    let out = data.get("output").or_else(|| sj.get("output")).unwrap_or(&Value::Null);
+                    match extract_video_url(out) {
+                        Some(u) => PollStep::Done(u),
+                        None => PollStep::Failed("completed but no video url".into()),
                     }
                 }
-                if Instant::now() > deadline {
-                    return Err(billed("video timed out (3600s) — the job may still finish; check NanoGPT history".into()));
+                "FAILED" | "ERROR" | "CANCELED" | "CANCELLED" | "CONTENT_POLICY_VIOLATION" => {
+                    let detail = data
+                        .get("error")
+                        .map(value_text)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(st);
+                    PollStep::Failed(format!("video failed: {}", detail))
                 }
-                continue;
+                _ => PollStep::Pending,
             }
-        };
-        let data = sj.get("data").filter(|d| d.is_object()).cloned().unwrap_or_else(|| sj.clone());
-        let st = data
-            .get("status")
-            .or_else(|| sj.get("status"))
-            .and_then(|v| v.as_str())
-            .unwrap_or("")
-            .to_ascii_uppercase();
-        match st.as_str() {
-            "COMPLETED" | "SUCCEEDED" => {
-                let out = data.get("output").cloned().or_else(|| sj.get("output").cloned()).unwrap_or(Value::Null);
-                let url = extract_video_url(&out);
-                return match url {
-                    Some(u) => Ok((u, cost)),
-                    None => Err(billed("completed but no video url".into())),
-                };
-            }
-            "FAILED" | "ERROR" | "CANCELED" | "CANCELLED" | "CONTENT_POLICY_VIOLATION" => {
-                let detail = data
-                    .get("error")
-                    .map(|v| value_text(v))
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or_else(|| st.clone());
-                return Err(billed(format!("video failed: {}", detail)));
-            }
-            _ => {}
-        }
-        if Instant::now() > deadline {
-            return Err(billed("video timed out (3600s) — the job may still finish; check NanoGPT history".into()));
-        }
-    }
+        },
+    ).map_err(|e| billed(e.0))?;
+    Ok((url, cost))
 }
 
 fn extract_video_url(out: &Value) -> Option<String> {
@@ -2972,10 +3009,15 @@ pub fn run_vframes(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> 
         Some(s) if !s.is_empty() => s,
         _ => return Err(err("no video input")),
     };
-    let frames_n = js_parse_int(field(node, "frames")).unwrap_or(1);
-    let gap = js_number(field(node, "gap"));
-    let dir = node.field_str("dir").filter(|s| !s.is_empty()).unwrap_or_else(|| "end".to_string());
-    let frames = extract_video_frames(&src, frames_n, gap, &dir)?;
+    let frames_n = vframes_count(node);
+    let range = FrameRange::from_node(node)?;
+    let gap = match field(node, "gap") {
+        Some(Value::Null) if range.is_some() => Some(0.0),
+        value => js_number(value),
+    };
+    let dir = node.field_str("dir").filter(|s| !s.is_empty());
+    let from_end = dir.as_deref().unwrap_or("end") == "end";
+    let frames = extract_video_frames(&src, frames_n, gap, from_end, range)?;
     let mut m = Map::new();
     for (i, f) in frames.into_iter().enumerate() {
         m.insert(format!("frame{}", i + 1), json!(f));
@@ -2983,11 +3025,169 @@ pub fn run_vframes(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> 
     Ok(done(m, Some(0.0)))
 }
 
+#[cfg(test)]
+fn has_ffmpeg() -> bool {
+    ["ffmpeg", "ffprobe"].iter().all(|bin| {
+        Command::new(bin).arg("-version").output().is_ok()
+    })
+}
+
+#[cfg(test)]
+mod vframes_tests {
+    use super::*;
+    use crate::{materialize, run};
+
+    #[test]
+    fn video_frames_supply_high_numbered_saved_wires() {
+        if !has_ffmpeg() {
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        let clip = dir.path("frames.mp4");
+        let encoded = Command::new("ffmpeg")
+            .args([
+                "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=size=32x32:rate=25",
+                "-t", "2", "-c:v", "mpeg4", "-threads", "1",
+            ])
+            .arg(&clip)
+            .output()
+            .unwrap();
+        assert!(encoded.status.success(), "{}", String::from_utf8_lossy(&encoded.stderr));
+        let video = data_url_from_file(&clip, Some("video/mp4")).unwrap();
+
+        for (requested, wired_count, output, expected) in [
+            (13, None, 13, 13),
+            (1, None, 48, 48),
+            (1, Some("1"), 3, 3),
+            (8, Some("2"), 3, 3),
+            (1, Some("5"), 3, 5),
+        ] {
+            let port = format!("frame{output}");
+            let mut data = json!({
+                "nodes": [
+                    {"id": "source", "type": "vupload", "fields": {"video": video}},
+                    {"id": "frames", "type": "vframes",
+                        "fields": {"frames": requested, "dir": "start", "gap": 0.04}},
+                    {"id": "sink", "type": "resize", "fields": {"width": 16, "height": 16}},
+                ],
+                "links": [
+                    {"from": {"node": "source", "port": "video"},
+                        "to": {"node": "frames", "port": "video"}},
+                    {"from": {"node": "frames", "port": port},
+                        "to": {"node": "sink", "port": "image"}},
+                ],
+            });
+            if let Some(count) = wired_count {
+                data["nodes"].as_array_mut().unwrap().push(json!({
+                    "id": "count", "type": "text", "fields": {"text": count},
+                }));
+                data["links"].as_array_mut().unwrap().push(json!({
+                    "from": {"node": "count", "port": "text"},
+                    "to": {"node": "frames", "port": "frames"},
+                }));
+            }
+            let graph = materialize(&data).unwrap();
+            let result = run(&graph, &Ctx::new("", "")).unwrap_or_else(|e| panic!("{}", e.message));
+            let frames = &result.nodes["frames"].out;
+            assert_eq!(frames.len(), expected);
+            assert!(frames[&port].as_str().unwrap().starts_with("data:image/jpeg;base64,"));
+            assert!(result.outputs["sink"].as_str().unwrap().starts_with("data:image/jpeg;base64,"));
+            assert_eq!(graph.nodes[1].fields["frames"], requested);
+        }
+    }
+
+    fn indexed_video(dir: &TempDir, variable_rate: bool) -> String {
+        for i in 0..24 {
+            let mut ppm = b"P6\n16 16\n255\n".to_vec();
+            ppm.extend([i * 10, 0, 0].repeat(16 * 16));
+            std::fs::write(dir.path(&format!("indexed-{i:02}.ppm")), ppm).unwrap();
+        }
+        let output = dir.path(if variable_rate { "variable.mp4" } else { "constant.mp4" });
+        let mut cmd = Command::new("ffmpeg");
+        cmd.args([
+            "-loglevel", "error", "-framerate", if variable_rate { "100" } else { "24" }, "-i",
+        ]).arg(dir.path("indexed-%02d.ppm"));
+        if variable_rate {
+            cmd.args([
+                "-vf", "setpts='if(lt(N,4),N*4,16+(N-4)*13)'", "-fps_mode", "vfr",
+                "-output_ts_offset", "2.5",
+            ]);
+        }
+        let encoded = cmd.args(["-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-q:v", "1", "-threads", "1"])
+            .arg(&output).output().unwrap();
+        assert!(encoded.status.success(), "{}", String::from_utf8_lossy(&encoded.stderr));
+        data_url_from_file(&output, Some("video/mp4")).unwrap()
+    }
+
+    fn indexed_colors(video: &str, fields: Value) -> Result<Vec<u8>> {
+        let node = Node {
+            id: "frames".into(), ty: "vframes".into(), name: None,
+            fields: fields.as_object().unwrap().clone(), unknown: false,
+        };
+        let inputs = HashMap::from([("video".into(), json!(video))]);
+        let NodeOutcome::Done(out, _) = run_vframes(&node, &inputs, &Ctx::new("", ""))? else {
+            panic!("video frames returned a gated outcome");
+        };
+        (1..=out.len()).map(|i| {
+            let url = out[&format!("frame{i}")].as_str().unwrap();
+            let (jpeg, _) = data_url_bytes(url)?;
+            let image = sprite_jpeg::decode_jpeg(&jpeg)?;
+            Ok((image.rgba[(8 * 16 + 8) * 4] as f64 / 10.0).round() as u8)
+        }).collect()
+    }
+
+    #[test]
+    fn video_frames_sample_presented_indices_within_inclusive_ranges() {
+        if !has_ffmpeg() {
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        let cfr = indexed_video(&dir, false);
+        let vfr = indexed_video(&dir, true);
+        let cases = [
+            (&cfr, json!({"frames": 4, "dir": "start", "stride": 3}), vec![0, 3, 6, 9]),
+            (&cfr, json!({"frames": 8, "dir": "start", "stride": "2", "gap": 100,
+                "startSec": "0.5", "endSec": 16.0 / 24.0}), vec![12, 14, 16]),
+            (&cfr, json!({"frames": 8, "stride": 2, "startSec": 0.071, "endSec": 0.21}), vec![5, 3]),
+            (&vfr, json!({"frames": 8, "dir": "start", "stride": 2, "startSec": 0.071, "endSec": 0.43}), vec![2, 4, 6]),
+            (&vfr, json!({"frames": 8, "stride": 2, "startSec": 0.071, "endSec": 0.43}), vec![6, 4, 2]),
+            (&vfr, json!({"frames": 8, "dir": "start", "gap": 0.1, "startSec": 0.071, "endSec": 0.43}), vec![2, 5, 6]),
+            (&vfr, json!({"frames": 8, "gap": 0.1, "startSec": 0.071, "endSec": 0.43}), vec![6, 5, 4]),
+        ];
+        for (video, fields, expected) in cases {
+            assert_eq!(indexed_colors(video, fields.clone()).unwrap(), expected, "{fields}");
+        }
+        assert_eq!(
+            indexed_colors(&cfr, json!({"startSec": 0.02, "endSec": 0.03})).unwrap_err().0,
+            "no video frames in the requested time range",
+        );
+    }
+
+    #[test]
+    fn video_frames_validate_range_settings_before_decoding() {
+        // Invalid media isolates validation from the runtime FFmpeg dependency.
+        for (fields, expected) in [
+            (json!({"stride": 1.5}), "stride must be a positive integer"),
+            (json!({"stride": 9007199254740992_u64}), "stride must be a positive integer"),
+            (json!({"startSec": "-1"}), "startSec must be a non-negative time in seconds"),
+            (json!({"endSec": "NaN"}), "endSec must be a non-negative time in seconds"),
+            (json!({"startSec": 0.8, "endSec": 0.2}), "endSec must be at or after startSec"),
+        ] {
+            assert_eq!(indexed_colors("bad-video", fields).unwrap_err().0, expected);
+        }
+    }
+}
+
 /// clipN / vidN port index (JS CLIP_PORT_RE / VID_PORT_RE).
 fn clip_port_idx(port: &str) -> Option<(i64, bool)> {
     for (prefix, is_clip) in [("clip", true), ("vid", false)] {
         if let Some(rest) = port.strip_prefix(prefix) {
-            if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
+            if rest.is_empty() {
+                return Some((1, is_clip));
+            }
+            if rest.bytes().all(|b| b.is_ascii_digit()) {
                 return rest.parse::<i64>().ok().map(|n| (n, is_clip));
             }
         }
@@ -3045,6 +3245,61 @@ pub fn run_soundtrack(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) 
     Ok(single("video", out, Some(0.0)))
 }
 
+#[cfg(test)]
+mod soundtrack_tests {
+    use super::*;
+    use crate::{materialize, run};
+
+    #[test]
+    fn looping_soundtrack_ends_with_video_that_has_no_duration_metadata() {
+        if !has_ffmpeg() {
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        // Writing Matroska to a pipe leaves the duration unset in its header.
+        let video = Command::new("ffmpeg")
+            .args([
+                "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=32x32:r=10:d=0.8",
+                "-c:v", "mpeg4", "-threads", "1", "-f", "matroska", "pipe:1",
+            ])
+            .output().unwrap();
+        assert!(video.status.success(), "{}", String::from_utf8_lossy(&video.stderr));
+        let source = dir.path("stream.mkv");
+        std::fs::write(&source, &video.stdout).unwrap();
+        assert_eq!(probe_duration(&source), None);
+
+        let sample_rate = 16_000;
+        let tone: Vec<_> = (0..sample_rate / 4).map(|i| {
+            (i as f32 * 330.0 * std::f32::consts::TAU / sample_rate as f32).sin() * 0.4
+        }).collect();
+        let audio = encode_wav_mono(&tone, sample_rate);
+        let graph = materialize(&json!({
+            "nodes": [
+                {"id":"clip","type":"vupload","fields":{"video":bytes_to_data_url(&video.stdout, Some("video/x-matroska"))}},
+                {"id":"tone","type":"aupload","fields":{"audio":bytes_to_data_url(&audio, Some("audio/wav"))}},
+                {"id":"mux","type":"soundtrack","fields":{"loop":true}},
+            ],
+            "links": [
+                {"from":{"node":"clip","port":"video"},"to":{"node":"mux","port":"video"}},
+                {"from":{"node":"tone","port":"audio"},"to":{"node":"mux","port":"audio"}},
+            ],
+        })).unwrap();
+        let result = run(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
+        let (bytes, _) = data_url_bytes(result.outputs["mux"].as_str().unwrap()).unwrap();
+        let output = dir.path("soundtrack.mp4");
+        std::fs::write(&output, bytes).unwrap();
+        assert_eq!(probe_duration(&output), Some(0.8));
+        let audio_duration = run_proc("ffprobe", &[
+            "-v".into(), "error".into(), "-select_streams".into(), "a:0".into(),
+            "-show_entries".into(), "stream=duration".into(), "-of".into(), "csv=p=0".into(),
+            output.to_string_lossy().into_owned(),
+        ]).unwrap();
+        let audio_seconds: f64 = audio_duration.trim().parse().unwrap();
+        assert!((0.6..=0.8).contains(&audio_seconds), "audio duration: {audio_seconds}");
+    }
+}
+
 pub fn run_trim(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
     let audio = match input_text(inputs, "audio") {
         Some(s) if !s.is_empty() => s,
@@ -3068,8 +3323,166 @@ pub fn run_extractaudio(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx
         Some(v) if v.is_finite() && v > 0.0 => v,
         _ => 0.0,
     };
-    let out = trim_audio_to_wav(&video, 0.0, length, 16000, true)?;
+    let out = trim_audio_to_wav(&video, field_start(node).max(0.0), length, 16000, true)?;
     Ok(single("audio", out, Some(0.0)))
+}
+
+#[cfg(test)]
+mod audio_trim_tests {
+    use super::*;
+    use crate::{materialize, run};
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    fn aac_tone(dir: &TempDir) -> PathBuf {
+        let clip = dir.path("tone.m4a");
+        let encoded = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=330:sample_rate=16000:duration=2", "-c:a", "aac"])
+            .arg(&clip).output().unwrap();
+        assert!(encoded.status.success(), "{}", String::from_utf8_lossy(&encoded.stderr));
+        clip
+    }
+
+    #[test]
+    fn trims_compressed_audio_from_zero_for_negative_starts() {
+        if !has_ffmpeg() {
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        let clip = aac_tone(&dir);
+        let mut data = json!({
+            "nodes": [
+                {"id":"source","type":"aupload","fields":{"audio":data_url_from_file(&clip, Some("audio/mp4")).unwrap()}},
+                {"id":"trim","type":"trim","fields":{"start":0,"length":0.25}},
+            ],
+            "links": [{"from":{"node":"source","port":"audio"},"to":{"node":"trim","port":"audio"}}],
+        });
+        let ctx = Ctx::new("", "");
+        let samples = |data: &Value| {
+            let graph = materialize(data).unwrap();
+            let result = run(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+            let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
+            parse_pcm_wav(&bytes).unwrap().mono
+        };
+        let expected = samples(&data);
+        assert_eq!(expected.len(), 4_000);
+
+        data["nodes"][1]["fields"]["start"] = json!(-0.25);
+        let authored = samples(&data);
+        assert_eq!(authored.len(), expected.len(), "authored negative start");
+        assert_eq!(authored, expected);
+
+        data["nodes"][1]["fields"]["start"] = json!(0.5);
+        data["nodes"].as_array_mut().unwrap().push(json!({
+            "id":"offset","type":"text","fields":{"text":"-0.25"},
+        }));
+        data["links"].as_array_mut().unwrap().push(json!({
+            "from":{"node":"offset","port":"text"},"to":{"node":"trim","port":"start"},
+        }));
+        let wired = samples(&data);
+        assert_eq!(wired.len(), expected.len(), "wired negative start");
+        assert_eq!(wired, expected);
+    }
+
+    #[test]
+    fn trims_compressed_audio_from_a_one_use_url() {
+        if !has_ffmpeg() {
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        let bytes = std::fs::read(aac_tone(&dir)).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/tone.m4a", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            drop(listener);
+            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert!(line.starts_with("GET /tone.m4a "), "{line}");
+            loop {
+                line.clear();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: audio/mp4\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", bytes.len()).unwrap();
+            stream.write_all(&bytes).unwrap();
+        });
+
+        let data = json!({
+            "nodes": [
+                {"id":"source","type":"aupload","fields":{"audio":url}},
+                {"id":"trim","type":"trim","fields":{"length":0.25}},
+            ],
+            "links": [{"from":{"node":"source","port":"audio"},"to":{"node":"trim","port":"audio"}}],
+        });
+        let graph = materialize(&data).unwrap();
+        let result = run(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
+        server.join().unwrap();
+        let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
+        assert_eq!(parse_pcm_wav(&bytes).unwrap().mono.len(), 4_000);
+    }
+
+    #[test]
+    fn extracts_audio_from_the_authored_or_wired_start() {
+        if !has_ffmpeg() {
+            return;
+        }
+
+        let dir = TempDir::new().unwrap();
+        let wav = dir.path("tones.wav");
+        let video = dir.path("tones.mp4");
+        let sample_rate = 16_000;
+        let samples: Vec<_> = (0..sample_rate * 2).map(|i| {
+            let frequency = if i < sample_rate { 300.0 } else { 900.0 };
+            (i as f32 / sample_rate as f32 * frequency * std::f32::consts::TAU).sin() * 0.4
+        }).collect();
+        std::fs::write(&wav, encode_wav_mono(&samples, sample_rate)).unwrap();
+        let encoded = Command::new("ffmpeg")
+            .args(["-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=16x16:r=10:d=2", "-i"])
+            .arg(&wav)
+            .args(["-c:v", "mpeg4", "-c:a", "aac", "-threads", "1"])
+            .arg(&video).output().unwrap();
+        assert!(encoded.status.success(), "{}", String::from_utf8_lossy(&encoded.stderr));
+
+        let mut data = json!({
+            "nodes": [
+                {"id":"source","type":"vupload","fields":{"video":data_url_from_file(&video, Some("video/mp4")).unwrap()}},
+                {"id":"audio","type":"extractaudio","fields":{"length":0.25}},
+            ],
+            "links": [{"from":{"node":"source","port":"video"},"to":{"node":"audio","port":"video"}}],
+        });
+        let ctx = Ctx::new("", "");
+        for (start, wired, high_tone) in [(-0.25, false, false), (1.25, false, true), (0.0, true, true)] {
+            let mut input = data.clone();
+            input["nodes"][1]["fields"]["start"] = json!(start);
+            if wired {
+                input["nodes"].as_array_mut().unwrap().push(json!({
+                    "id":"offset","type":"text","fields":{"text":"1.25"},
+                }));
+                input["links"].as_array_mut().unwrap().push(json!({
+                    "from":{"node":"offset","port":"text"},"to":{"node":"audio","port":"start"},
+                }));
+            }
+            let graph = materialize(&input).unwrap();
+            let result = run(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+            let (bytes, _) = data_url_bytes(result.outputs["audio"].as_str().unwrap()).unwrap();
+            let audio = parse_pcm_wav(&bytes).unwrap();
+            assert_eq!(audio.sample_rate, sample_rate);
+            assert_eq!(audio.mono.len(), sample_rate as usize / 4);
+            let rises = audio.mono.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count();
+            let expected = if high_tone { 200..245 } else { 60..90 };
+            assert!(expected.contains(&rises), "start={start}, wired={wired}: {rises} upcrossings");
+        }
+
+        data["nodes"][1]["fields"]["start"] = json!(3);
+        let failure = run(&materialize(&data).unwrap(), &ctx).unwrap_err();
+        assert!(failure.message.contains("past the end"), "{}", failure.message);
+    }
 }
 
 /// JS inpaint input resolution: wired value wins over the field unless null.
@@ -3081,13 +3494,17 @@ fn wired_or_field(node: &Node, inputs: &HashMap<String, Value>, key: &str) -> St
 }
 
 pub fn run_inpaint(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> Result<NodeOutcome> {
+    run_billed_inpaint(node, inputs, ctx).map_err(|e| NanoodleError(e.message))
+}
+
+pub(crate) fn run_billed_inpaint(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> NodeResult<NodeOutcome> {
     let source = wired_or_field(node, inputs, "image");
     if source.is_empty() {
-        return Err(err("no image — supply the image to repaint"));
+        return Err(err("no image — supply the image to repaint").into());
     }
     let mask = wired_or_field(node, inputs, "mask");
     if mask.is_empty() {
-        return Err(err("no mask — supply a B/W mask (white = repaint)"));
+        return Err(err("no mask — supply a B/W mask (white = repaint)").into());
     }
     let prompt = prompt_of(node, inputs)
         .map(|s| s.trim().to_string())
@@ -3107,11 +3524,17 @@ fn add_costs(a: Option<f64>, b: Option<f64>) -> Option<f64> {
 }
 
 pub fn run_lipsync(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
-    // No catalog access from Ctx: JS's avatarNeedsPortrait is true on a
-    // catalog miss, so the portrait requirement applies unconditionally here.
-    let image = match input_text(inputs, "image") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no image input").into()),
+    // Cataloged preset avatars take only audio. An unknown model retains the portrait requirement.
+    let requires_portrait = ctx.catalog.as_ref()
+        .and_then(|catalog| cat_item(catalog, "video", model_of(node).trim()))
+        .is_none_or(|model| {
+            model.pointer("/capabilities/image_to_video").and_then(Value::as_bool) == Some(true)
+                || model.get("i2v").and_then(Value::as_bool) == Some(true)
+        });
+    let image = if requires_portrait {
+        Some(input_text(inputs, "image").ok_or_else(|| err("no image input"))?)
+    } else {
+        None
     };
     let audio = match input_text(inputs, "audio") {
         Some(s) if !s.is_empty() => s,
@@ -3119,7 +3542,7 @@ pub fn run_lipsync(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
     };
     let prompt = prompt_of(node, inputs).map(|s| s.trim().to_string()).unwrap_or_default();
     let model = mdl(node)?;
-    let img = fit_image_inline(&image)?;
+    let img = image.as_deref().map(fit_image_inline).transpose()?;
     let extra = model_opts(node);
     let mut trim_sec: Option<f64> = None;
     // Every submit bills, including a failed attempt's (JS onCost per submit).
@@ -3144,7 +3567,7 @@ pub fn run_lipsync(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
         } else {
             AudioPart::DataUrl(audio.clone())
         };
-        match gen_video_local(ctx, &model, &prompt, Some(&img), &audio_part, &extra) {
+        match gen_video_local(ctx, &model, &prompt, img.as_deref(), &audio_part, &extra) {
             Ok((url, cost)) => return Ok(single("video", url, add_costs(spent, cost))),
             Err(e) => {
                 spent = add_costs(spent, e.cost);

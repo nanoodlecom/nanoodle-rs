@@ -10,7 +10,7 @@
 //! - Poll cadence is 10 ms with a 120 s cap (the Rust CLI has no knob flags);
 //!   JS defaults are 5 s / no deadline (25 min for 3D).
 
-use crate::{cat_item, input_text, poll_loop, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
+use crate::{cat_item, input_text, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -123,13 +123,13 @@ fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
     out
 }
 
-/// Ports matching ^ref\d+$ in port order (JS collectPorts: trailing-number
+/// Ports matching ^ref\d*$ in port order (JS collectPorts: trailing-number
 /// index, default 1), values non-empty.
 fn collect_ref_ports(inputs: &HashMap<String, Value>) -> Vec<String> {
     let mut ports: Vec<(u32, String)> = Vec::new();
     for (k, v) in inputs.iter() {
         if let Some(rest) = k.strip_prefix("ref") {
-            if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
+            if rest.is_empty() || rest.bytes().all(|b| b.is_ascii_digit()) {
                 let s = value_text(v);
                 if !s.is_empty() {
                     ports.push((rest.parse().unwrap_or(1), s));
@@ -363,8 +363,8 @@ struct VideoJob {
     last_image: Option<String>,
     sources: Map<String, Value>,
     refs: Vec<String>,
+    keyframes: Option<Value>,
     is3d: bool,
-    want_assets: bool,
 }
 
 fn url_encode(s: &str) -> String {
@@ -539,8 +539,8 @@ pub fn asset_outputs(assets: &[StatusAsset], primary_url: &str, is3d: bool) -> M
         claim("normals", &mut out, &|a: &StatusAsset| a.kind == "image" && a.label.to_ascii_lowercase().contains("normal"));
         claim("mask", &mut out, &|a: &StatusAsset| a.kind == "image" && a.label.to_ascii_lowercase().contains("mask"));
         claim("points", &mut out, &|a: &StatusAsset| {
-            a.label.to_ascii_lowercase().contains("point")
-                || a.url.to_ascii_lowercase().split(['?', '#']).next().unwrap_or("").ends_with(".ply")
+            a.kind == "model3d" && (a.label.to_ascii_lowercase().contains("point")
+                || a.url.to_ascii_lowercase().split(['?', '#']).next().unwrap_or("").ends_with(".ply"))
         });
         let mut n = 2;
         for (i, a) in assets.iter().enumerate() {
@@ -554,7 +554,7 @@ pub fn asset_outputs(assets: &[StatusAsset], primary_url: &str, is3d: bool) -> M
     } else {
         claim("matte", &mut out, &|a: &StatusAsset| a.kind == "video" && a.label.to_ascii_lowercase().contains("matte"));
         claim("cutout", &mut out, &|a: &StatusAsset| {
-            a.kind == "video"
+            a.kind == "video" && a.url != primary_url
                 && (a.label.to_ascii_lowercase().contains("cutout") || a.label.to_ascii_lowercase().contains("alpha"))
         });
     }
@@ -578,25 +578,6 @@ fn video_status_url(out: &Value) -> Option<String> {
         if let Some(Value::Object(o)) = list.first() {
             return js_str(o.get("url"));
         }
-    }
-    None
-}
-
-/// HTTP status hidden in a Ctx error, if any (http_error formats generic
-/// failures as "{status}: {body}" and auth failures as "(HTTP {status})").
-fn error_status(msg: &str) -> Option<u16> {
-    let head: String = msg.chars().take(3).collect();
-    if msg.len() > 3
-        && head.len() == 3
-        && head.bytes().all(|b| b.is_ascii_digit())
-        && msg[3..].starts_with(": ")
-    {
-        return head.parse().ok();
-    }
-    if let Some(i) = msg.find("(HTTP ") {
-        let rest = &msg[i + 6..];
-        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
-        return digits.parse().ok();
     }
     None
 }
@@ -645,8 +626,12 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
             .collect();
         body.insert("reference_images".into(), Value::Array(refs));
     }
+    if let Some(kf) = &job.keyframes {
+        // wired keyframes win last (over any stored modelOpts copy)
+        body.insert("keyframes".into(), kf.clone());
+    }
 
-    let (j, cost) = ctx.post_json("/api/generate-video", &Value::Object(body))?;
+    let (j, cost) = ctx.post_billed_json("/api/generate-video", &Value::Object(body))?;
     let run_id = js_str(j.get("runId"))
         .or_else(|| js_str(j.get("id")))
         .or_else(|| {
@@ -667,20 +652,7 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
         label,
         POLL_CAP.as_secs()
     );
-    let (url, extras) = poll_loop(POLL_INTERVAL, POLL_CAP, timeout, || {
-        let s = match ctx.get_json(&path) {
-            Ok((s, _)) => s,
-            Err(e) => {
-                // JS: a 4xx poll response (except 408/429) is terminal; any
-                // other failure is transient — stay in Pending until the cap.
-                if let Some(st) = error_status(&e.0) {
-                    if (400..500).contains(&st) && st != 408 && st != 429 {
-                        return Err(e);
-                    }
-                }
-                return Ok(PollStep::Pending);
-            }
-        };
+    let (url, extras) = ctx.poll_json(&path, POLL_INTERVAL, POLL_CAP, timeout, |s| {
         let data = s.get("data");
         let st = data
             .and_then(|d| d.get("status"))
@@ -690,31 +662,23 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
             .unwrap_or_default()
             .to_ascii_uppercase();
         if st == "COMPLETED" || st == "SUCCEEDED" {
-            // S1: jobs that ask also collect the payload's labeled companion
-            // assets as role outputs; everyone else gets an empty map.
-            let extras = |url: &str| {
-                if job.want_assets {
-                    asset_outputs(&parse_status_assets(&s), url, job.is3d)
-                } else {
-                    Map::new()
-                }
-            };
+            let extras = |url: &str| asset_outputs(&parse_status_assets(&s), url, job.is3d);
             if job.is3d {
                 let url = model3d_status_url(&s, &job.model);
                 if url.is_empty() {
-                    return Ok(PollStep::Failed("completed but no model url".into()));
+                    return PollStep::Failed("completed but no model url".into());
                 }
                 let ex = extras(&url);
-                return Ok(PollStep::Done((url, ex)));
+                return PollStep::Done((url, ex));
             }
             let out = status_output(&s);
-            return Ok(match video_status_url(&out) {
+            return match video_status_url(&out) {
                 Some(url) => {
                     let ex = extras(&url);
                     PollStep::Done((url, ex))
                 }
                 None => PollStep::Failed("completed but no video url".into()),
-            });
+            };
         }
         if ["FAILED", "ERROR", "CANCELED", "CANCELLED", "CONTENT_POLICY_VIOLATION"]
             .contains(&st.as_str())
@@ -724,9 +688,9 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
                 .map(value_text)
                 .filter(|x| !x.is_empty())
                 .unwrap_or_else(|| st.clone());
-            return Ok(PollStep::Failed(format!("{} failed: {}", label, why)));
+            return PollStep::Failed(format!("{} failed: {}", label, why));
         }
-        Ok(PollStep::Pending)
+        PollStep::Pending
     })
     .map_err(|e| NodeError { message: e.0, cost })?;
     Ok((url, cost, extras))
@@ -756,10 +720,10 @@ pub fn run_tvideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> st
             last_image: None,
             sources: Map::new(),
             refs: collect_ref_ports(inputs),
+            keyframes: None,
             model,
             prompt,
             is3d: false,
-            want_assets: true,
         },
     )?;
     Ok(done("video", url, extras, cost))
@@ -779,13 +743,45 @@ pub fn run_ivideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> st
             last_image: input_text(inputs, "endframe"),
             sources: Map::new(),
             refs: collect_ref_ports(inputs),
+            keyframes: None,
             model,
             prompt: prompt_raw(node, inputs),
             is3d: false,
-            want_assets: true,
         },
     )?;
     Ok(done("video", url, extras, cost))
+}
+
+/// JS vEditTakesKeyframes: true when the catalog entry declares a
+/// `keyframes` array param (LTX-2.5 Shot Edit — REQUIRED there). Catalog
+/// miss → true (the wire was authored deliberately, like the character still).
+fn vedit_takes_keyframes(ctx: &Ctx, model: &str) -> bool {
+    let Some(catalog) = &ctx.catalog else { return true };
+    let Some(item) = cat_item(catalog, "video", model) else { return true };
+    let sp = item.get("supported_parameters");
+    let pp = sp.and_then(|s| s.get("parameters")).or(sp);
+    pp.and_then(|p| p.get("keyframes"))
+        .and_then(|k| k.get("type"))
+        .and_then(Value::as_str)
+        == Some("array")
+}
+
+/// The node's keyframe timestamp in seconds (fields.keyframeTime; default 0).
+fn keyframe_time(node: &Node) -> Value {
+    let t = node
+        .fields
+        .get("keyframeTime")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if t.is_finite() && t > 0.0 {
+        if t.fract() == 0.0 {
+            json!(t as i64)
+        } else {
+            json!(t)
+        }
+    } else {
+        json!(0)
+    }
 }
 
 pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
@@ -800,21 +796,42 @@ pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std
     } else {
         sources.insert("videoDataUrl".into(), json!(video));
     }
+    // Keyframe still (models whose catalog declares a `keyframes` array param —
+    // LTX-2.5 Shot Edit REQUIRES one): the wired still + fields.keyframeTime
+    // ride as keyframes=[{time, image_url}], applied after modelOpts in
+    // gen_video so the wire wins over any stored copy. Catalog-gated like the
+    // JS twin: a stale wire on a model without the param is never sent.
+    let keyframes = match input_text(inputs, "keyframe") {
+        Some(url) if vedit_takes_keyframes(ctx, &model) => Some(json!([{
+            "time": keyframe_time(node),
+            "image_url": url,
+        }])),
+        _ => None,
+    };
+    // A model the catalog KNOWS lacks the param never receives one — a stored
+    // modelOpts copy from an earlier keyframes model is dropped too. Catalog
+    // miss: unknowable, the blob rides as authored.
+    let mut extra = model_opts(node);
+    if let Some(catalog) = &ctx.catalog {
+        if cat_item(catalog, "video", &model).is_some() && !vedit_takes_keyframes(ctx, &model) {
+            extra.remove("keyframes");
+        }
+    }
     let (url, cost, extras) = gen_video(
         ctx,
         VideoJob {
             dims: video_dims(ctx, node),
             lora: lora_params(node, &model)?,
-            extra: model_opts(node),
+            extra,
             // character still (Wan Animate family): catalog miss → send the wire
             image_data_url: input_text(inputs, "image"),
             last_image: None,
             sources,
             refs: collect_ref_ports(inputs),
+            keyframes,
             model,
             prompt: prompt_raw(node, inputs),
             is3d: false,
-            want_assets: true,
         },
     )?;
     Ok(done("video", url, extras, cost))
@@ -896,10 +913,10 @@ pub fn run_model3d(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
             last_image: None,
             sources: Map::new(),
             refs: Vec::new(),
+            keyframes: None,
             model,
             prompt: if takes_text { prompt } else { String::new() },
             is3d: true,
-            want_assets: true,
         },
     )?;
     Ok(done("model", url, extras, cost))
@@ -957,6 +974,20 @@ mod tests {
         assert_eq!(parsed.as_array().unwrap().len(), 5);
         // JS/Py byte shape: label,url,kind order, no spaces
         assert!(out["assets"].as_str().unwrap().starts_with("[{\"label\":"));
+    }
+
+    #[test]
+    fn number_extra_meshes_and_ignore_preview_images_for_point_clouds() {
+        let assets = parse_status_assets(&json!({"output": {"model3d_assets": [
+            {"url": "https://cdn.example/main.glb"},
+            {"url": "https://cdn.example/preview.png", "label": "point cloud preview"},
+            {"url": "https://cdn.example/second.gltf"},
+            {"url": "https://cdn.example/third.glb"}
+        ]}}));
+        let out = asset_outputs(&assets, &assets[0].url, true);
+        assert_eq!(out["model2"], assets[2].url);
+        assert_eq!(out["model3"], assets[3].url);
+        assert!(!out.contains_key("points"));
     }
 
     #[test]

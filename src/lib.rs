@@ -1,4 +1,4 @@
-//! nanoodle-rs — Rust executor for nanoodle graphs.
+//! Rust executor for nanoodle graphs.
 //!
 //! Slice 1: loader (materialize) + local nodes (text / choice / join / comment /
 //! upload family). Semantics mirror nanoodle-js `graph.mjs` / `nodes.mjs`
@@ -6,14 +6,18 @@
 //! is the contract. See `../executor-core/SPEC.md` and `RUST-BRIEF.md`.
 
 use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::time::{Duration, Instant};
 
 pub mod audio;
 pub mod endpoint;
 pub mod local_media;
+pub mod render3d;
 pub mod video;
+
+#[cfg(test)]
+mod provider_tests;
 
 // ---------------------------------------------------------------- errors
 
@@ -57,6 +61,7 @@ impl fmt::Display for NanoodleError {
 impl std::error::Error for NanoodleError {}
 
 pub type Result<T> = std::result::Result<T, NanoodleError>;
+type NodeResult<T> = std::result::Result<T, NodeError>;
 
 // ---------------------------------------------------------------- registry
 
@@ -74,6 +79,8 @@ fn node_type(ty: &str) -> Option<(&'static str, &'static [&'static str], &'stati
         "image" => ("Image", &[][..], &["image"][..]),
         "edit" => ("Edit", &[][..], &["image"][..]),
         "inpaint" => ("Inpaint", &["image", "mask"][..], &["image"][..]),
+        "slice-3d" => ("Slice 3D", &["model", "paletteImage"][..], &["sheet", "layout", "image"][..]),
+        "sprite-stack-render" => ("Sprite stack render", &["sheet"][..], &["image", "video"][..]),
         "resize" => ("Resize / crop", &["image"][..], &["image"][..]),
         "vision" => ("Vision", &["image"][..], &["text"][..]),
         "decide" => ("Decide", &["text"][..], &["text", "image"][..]),
@@ -81,7 +88,9 @@ fn node_type(ty: &str) -> Option<(&'static str, &'static [&'static str], &'stati
         "ivideo" => ("Image→Video", &["image"][..], &["video", "matte", "cutout", "assets"][..]),
         "model3d" => ("3D model", &["image", "model"][..], &["model", "depth", "normals", "mask", "points", "assets"][..]),
         "vedit" => ("Video edit", &["video"][..], &["video", "matte", "cutout", "assets"][..]),
+        // Frame extraction emits numbered ports. The registry supplies the primary sink port.
         "vframes" => ("Video → frames", &["video"][..], &["frame1"][..]),
+        "render3d" => ("Render 3D", &["model"][..], &["image", "video"][..]),
         "combine" => ("Combine videos", &[][..], &["video"][..]),
         "soundtrack" => ("Soundtrack", &["video", "audio"][..], &["video"][..]),
         "lipsync" => ("Avatar / lipsync", &["image", "audio"][..], &["video"][..]),
@@ -92,7 +101,7 @@ fn node_type(ty: &str) -> Option<(&'static str, &'static [&'static str], &'stati
         "extractaudio" => ("Extract audio", &["video"][..], &["audio"][..]),
         "transcribe" => ("Transcribe", &["audio"][..], &["text"][..]),
         "cleanvoice" => ("Clean voice", &["audio", "video"][..], &["audio"][..]),
-        "endpoint" => ("Custom endpoint", &["text", "image", "audio", "video"][..], &["text"][..]),
+        "endpoint" => ("Custom endpoint", &["text", "image", "audio", "video"][..], &["text", "image", "audio", "video"][..]),
         "comment" => ("Comment", &[][..], &[][..]),
         _ => return None,
     })
@@ -100,38 +109,23 @@ fn node_type(ty: &str) -> Option<(&'static str, &'static [&'static str], &'stati
 
 pub const NODE_TYPE_NAMES: &[&str] = &[
     "text", "upload", "aupload", "vupload", "mupload", "choice", "join", "llm",
-    "image", "edit", "inpaint", "resize", "vision", "decide", "tvideo", "ivideo",
-    "model3d", "vedit", "vframes", "combine", "soundtrack", "lipsync", "music",
+    "image", "edit", "inpaint", "resize", "slice-3d", "sprite-stack-render", "vision", "decide", "tvideo", "ivideo",
+    "model3d", "vedit", "vframes", "render3d", "combine", "soundtrack", "lipsync", "music",
     "remix", "tts", "trim", "extractaudio", "transcribe", "cleanvoice",
     "endpoint", "comment",
 ];
 
 fn dynamic_input_name(port: &str) -> bool {
-    port == "audio" || port == "endframe"
+    port == "audio" || port == "endframe" || port == "keyframe"
 }
 
-/// ^img\d+$ | ^image\d*$ | ^vid\d+$ | ^clip\d+$ | ^ref\d+$  (JS DYNAMIC_INPUT_RES;
-/// frame ports are deliberately NOT here — vframes wiring is handled apart).
+/// ^img\d*$ | ^image\d*$ | ^vid\d*$ | ^clip\d*$ | ^ref\d*$  (JS DYNAMIC_INPUT_RES).
 fn dynamic_input_re(port: &str) -> bool {
-    fn digits(s: &str) -> bool {
-        !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
-    }
-    if let Some(r) = port.strip_prefix("img") {
-        return digits(r);
-    }
-    if let Some(r) = port.strip_prefix("image") {
-        return r.is_empty() || digits(r);
-    }
-    if let Some(r) = port.strip_prefix("vid") {
-        return digits(r);
-    }
-    if let Some(r) = port.strip_prefix("clip") {
-        return digits(r);
-    }
-    if let Some(r) = port.strip_prefix("ref") {
-        return digits(r);
-    }
-    false
+    ["img", "image", "vid", "clip", "ref"].iter().any(|prefix| numbered_input_port(port, prefix))
+}
+
+fn numbered_input_port(port: &str, prefix: &str) -> bool {
+    port.strip_prefix(prefix).is_some_and(|suffix| suffix.bytes().all(|b| b.is_ascii_digit()))
 }
 
 pub fn is_input_port(node: &Node, port: &str) -> bool {
@@ -189,6 +183,129 @@ pub struct Link {
     pub to_port: String,
 }
 
+impl fmt::Display for Link {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "wire {}.{} → {}.{}", self.from_node, self.from_port, self.to_node, self.to_port)
+    }
+}
+
+fn undeclared_source_port(source: &Node, link: &Link) -> Option<String> {
+    let (_, _, ports) = node_type(&source.ty)?;
+    let port = link.from_port.as_str();
+    let possible = ports.contains(&port)
+        || match source.ty.as_str() {
+            "vframes" => local_media::frame_output_index(port).is_some(),
+            "model3d" => port.strip_prefix("model").is_some_and(|n| {
+                !n.is_empty() && !n.starts_with('0') && n != "1" && n.bytes().all(|b| b.is_ascii_digit())
+            }),
+            // Branch mode is checked separately by BranchPlan.
+            "decide" => matches!(port, "yes" | "no" | "decision"),
+            "image" | "endpoint" => port == "images",
+            "edit" | "inpaint" => matches!(port, "images" | "layers"),
+            _ => false,
+        };
+    (!possible).then(|| format!(
+        "{link} uses undeclared source port {port:?} on {}", source.display_name()
+    ))
+}
+
+/// Additional handles and wired fields beyond a node's static ports and workflow inputs.
+/// An authored setting or model can change at run time, so recognize all supported modes.
+fn extra_wire_targets(ty: &str, port: &str) -> bool {
+    let dynamic = match ty {
+        "llm" | "decide" => numbered_input_port(port, "img"),
+        "edit" => numbered_input_port(port, "image"),
+        "tvideo" | "ivideo" | "vedit" => numbered_input_port(port, "ref"),
+        "combine" => numbered_input_port(port, "clip") || numbered_input_port(port, "vid"),
+        _ => false,
+    };
+    if dynamic {
+        return true;
+    }
+    let fields: &[&str] = match ty {
+        "choice" => &["selected", "options"],
+        "join" => &["sep"],
+        "llm" => &["audio", "video", "model", "temperature", "maxTokens", "format", "reasoningEffort", "showThinking"],
+        "vision" => &["model", "q"],
+        "decide" => &["model", "mode", "question", "options", "levels", "gate"],
+        "image" | "edit" | "inpaint" => {
+            if ty == "image" && matches!(port, "variations" | "sel" | "customCivitaiAir") {
+                return true;
+            }
+            &["prompt", "model", "size", "seed", "modelOpts", "loras", "loraUrl", "loraStrength"]
+        }
+        "tvideo" | "ivideo" | "vedit" => {
+            if (ty == "ivideo" && port == "endframe") || (ty == "vedit" && (port == "image" || port == "keyframe")) {
+                return true;
+            }
+            &["prompt", "model", "resolution", "aspect", "duration", "modelOpts", "loras", "loraUrl", "loraStrength"]
+        }
+        "model3d" => &["modelOpts"],
+        "lipsync" => &["prompt", "model", "resolution", "aspect", "duration", "modelOpts"],
+        "music" => &["model", "lyrics", "instrumental", "duration", "negative_prompt", "seed", "response_format", "extraJson"],
+        "remix" => &["model", "lyrics", "duration", "response_format", "extraJson"],
+        "tts" => &["model", "voice", "speed", "instructions", "response_format", "extraJson"],
+        "transcribe" => &["model", "language"],
+        "cleanvoice" => &["model", "url"],
+        "endpoint" => &["url", "mode", "model", "auth", "system", "size"],
+        "slice-3d" => &["preset", "clip", "frames", "slices", "resolution", "palette", "outline", "upAxis"],
+        "sprite-stack-render" => &["yaw", "pitch", "spacing", "scale", "turntable", "duration", "fps", "yawStart", "yawEnd"],
+        "resize" => &["mode", "width", "height"],
+        "vframes" => &["dir", "frames", "gap", "stride", "startSec", "endSec"],
+        "render3d" => &[
+            "mode", "azimuth", "elevation", "distance", "width", "height", "background", "clipAxis", "clipPos",
+            "clipSweep", "explode", "isolate", "animClip", "animTime", "turntable", "duration", "fps",
+        ],
+        "combine" => &["dedup"],
+        "soundtrack" => &["loop"],
+        "trim" | "extractaudio" => &["start", "length"],
+        _ => &[],
+    };
+    fields.contains(&port)
+}
+
+fn undeclared_target_port(target: &Node, link: &Link) -> Option<String> {
+    let (_, inputs, _) = node_type(&target.ty)?;
+    let port = link.to_port.as_str();
+    let possible = inputs.contains(&port)
+        || input_specs(&target.ty).iter().any(|(field, ..)| *field == port)
+        || extra_wire_targets(&target.ty, port);
+    (!possible).then(|| format!(
+        "{link} uses undeclared target port {port:?} on {}", target.display_name()
+    ))
+}
+
+fn wire_issue(by_id: &HashMap<&str, &Node>, link: &Link) -> Option<String> {
+    let source_id = link.from_node.as_str();
+    let target_id = link.to_node.as_str();
+    let Some(source) = by_id.get(source_id).filter(|_| !source_id.is_empty()) else {
+        return Some(format!("{link} references missing source node {source_id:?}"));
+    };
+    let Some(target) = by_id.get(target_id).filter(|_| !target_id.is_empty()) else {
+        return Some(format!("{link} references missing target node {target_id:?}"));
+    };
+    undeclared_source_port(source, link).or_else(|| undeclared_target_port(target, link))
+}
+
+fn has_repeated_input(links: &[Link]) -> bool {
+    let mut seen = HashSet::new();
+    links.iter().any(|link| !seen.insert((link.to_node.as_str(), link.to_port.as_str())))
+}
+
+fn competing_input_issues<'a>(links: impl IntoIterator<Item = &'a Link>) -> Vec<String> {
+    let mut inputs: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
+    for link in links {
+        inputs.entry((link.to_node.as_str(), link.to_port.as_str()))
+            .or_default().insert((link.from_node.as_str(), link.from_port.as_str()));
+    }
+    inputs.into_iter().filter(|(_, sources)| sources.len() > 1)
+        .map(|((node, port), sources)| {
+            let mut sources: Vec<_> = sources.into_iter().map(|(node, port)| format!("{node}.{port}")).collect();
+            sources.sort_unstable();
+            format!("input {node}.{port} has competing wires from {}. Leave one active wire for this input.", sources.join(", "))
+        }).collect()
+}
+
 #[derive(Debug)]
 pub struct Graph {
     pub nodes: Vec<Node>,
@@ -212,6 +329,14 @@ fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<String>) {
         let v = match n.fields.get(k) {
             None | Some(Value::Null) => continue,
             Some(Value::String(s)) if s.is_empty() || is_media_url(s) => continue,
+            Some(Value::String(s)) if s.strip_prefix("examples/").is_some_and(|path| {
+                !path.is_empty() && !path.contains("..") &&
+                    path.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b))
+            }) => {
+                let url = format!("https://nanoodle.com/{s}");
+                n.fields.insert(k.to_owned(), Value::String(url));
+                continue;
+            }
             Some(v) => v.clone(),
         };
         let shown = match &v {
@@ -250,33 +375,34 @@ pub fn materialize(data: &Value) -> Result<Graph> {
     let mut warnings = Vec::new();
     let mut nodes: Vec<Node> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    for raw in raw_nodes {
-        let (id, ty) = match (raw.get("id"), raw.get("type")) {
-            (Some(i), Some(t)) if !i.is_null() => {
-                let id = match i {
-                    Value::String(s) => s.clone(),
-                    other => other.to_string(),
-                };
-                let ty = t.as_str().unwrap_or("").to_string();
-                if ty.is_empty() {
-                    continue;
-                }
-                (id, ty)
-            }
-            _ => continue,
+    for (index, raw) in raw_nodes.iter().enumerate() {
+        let position = index + 1;
+        let raw = raw.as_object().ok_or_else(|| {
+            NanoodleError(format!("node at position {position} must be an object"))
+        })?;
+        let id = match raw.get("id") {
+            Some(Value::String(id)) if !id.trim().is_empty() => id.clone(),
+            Some(Value::Number(id)) if id.as_f64().is_some_and(f64::is_finite) => id.to_string(),
+            _ => return Err(NanoodleError(format!(
+                "node at position {position} has a missing or invalid id (expected a non-empty string or finite number)"
+            ))),
         };
+        let raw_type = raw.get("type").and_then(Value::as_str)
+            .filter(|ty| !ty.trim().is_empty()).ok_or_else(|| NanoodleError(format!(
+                "node at position {position} has a missing or invalid type (expected a non-empty string)"
+            )))?;
         if !seen.insert(id.clone()) {
             return Err(NanoodleError(format!(
                 "duplicate node id \"{}\" — every node must have a unique id",
                 id
             )));
         }
-        let branching = ty == "decide-branch";
-        let ty = match ty.as_str() {
-            "audio" => "tts".into(),
-            "decide-branch" => "decide".into(),
-            _ => ty,
-        };
+        let branching = raw_type == "decide-branch";
+        let ty = match raw_type {
+            "audio" => "tts",
+            "decide-branch" => "decide",
+            _ => raw_type,
+        }.to_owned();
         let mut n = Node {
             id,
             name: raw.get("name").and_then(|v| v.as_str()).map(|s| s.to_string()),
@@ -291,7 +417,7 @@ pub fn materialize(data: &Value) -> Result<Graph> {
             n.unknown = true;
             warnings.push(format!(
                 "unknown node type \"{}\" (node {}) — kept, but running this workflow will fail; you may need a newer nanoodle library",
-                raw.get("type").and_then(|v| v.as_str()).unwrap_or(""),
+                raw_type,
                 n.id
             ));
         } else {
@@ -299,29 +425,36 @@ pub fn materialize(data: &Value) -> Result<Graph> {
         }
         nodes.push(n);
     }
-    let ids: HashSet<&str> = nodes.iter().map(|n| n.id.as_str()).collect();
     let by_id: HashMap<&str, &Node> = nodes.iter().map(|n| (n.id.as_str(), n)).collect();
     let mut links = Vec::new();
     if let Some(raw_links) = obj.get("links").and_then(|v| v.as_array()) {
         for l in raw_links {
-            let (f, t) = match (l.get("from"), l.get("to")) {
-                (Some(f), Some(t)) => (f, t),
-                _ => continue,
-            };
+            let f = l.get("from").unwrap_or(&Value::Null);
+            let t = l.get("to").unwrap_or(&Value::Null);
             let (fn_, fp) = (node_id_str(f.get("node")), port_str(f.get("port")));
             let (tn, mut tp) = (node_id_str(t.get("node")), port_str(t.get("port")));
-            if fn_.is_empty() || !ids.contains(fn_.as_str()) || !ids.contains(tn.as_str()) {
-                continue;
+            if tp == "text" && by_id.get(tn.as_str()).is_some_and(|target| matches!(target.ty.as_str(), "music" | "tts")) {
+                tp = "prompt".to_string();
             }
-            if let Some(to_node) = by_id.get(tn.as_str()) {
-                if (to_node.ty == "music" || to_node.ty == "tts") && tp == "text" {
-                    tp = "prompt".to_string();
-                }
+            let link = Link { from_node: fn_, from_port: fp, to_node: tn, to_port: tp };
+            if let Some(warning) = wire_issue(&by_id, &link) {
+                warnings.push(warning);
             }
-            links.push(Link { from_node: fn_, from_port: fp, to_node: tn, to_port: tp });
+            links.push(link);
         }
     }
-    Ok(Graph { nodes, links, warnings })
+    let mut graph = Graph { nodes, links, warnings };
+    if has_repeated_input(&graph.links) {
+        // Keep all links. A user can inspect and repair the target before the next run.
+        let by_id: HashMap<_, _> = graph.nodes.iter().map(|node| (node.id.as_str(), node)).collect();
+        if let Ok(order) = topo_sort(&graph) {
+            if let Ok(branches) = BranchPlan::new(&graph, &order, &by_id) {
+                let issues = preflight_competing_inputs(&graph, &order, &by_id, &branches);
+                graph.warnings.extend(issues);
+            }
+        }
+    }
+    Ok(graph)
 }
 
 fn node_id_str(v: Option<&Value>) -> String {
@@ -345,11 +478,14 @@ pub fn topo_sort(graph: &Graph) -> Result<Vec<String>> {
     let mut indeg: HashMap<&str, usize> = graph.nodes.iter().map(|n| (n.id.as_str(), 0)).collect();
     let mut out_adj: HashMap<&str, Vec<&str>> = graph.nodes.iter().map(|n| (n.id.as_str(), Vec::new())).collect();
     for l in &graph.links {
-        if let Some(v) = out_adj.get_mut(l.from_node.as_str()) {
-            v.push(l.to_node.as_str());
-        }
-        if let Some(d) = indeg.get_mut(l.to_node.as_str()) {
-            *d += 1;
+        // Inspection can sort the known nodes. Execution separately rejects dangling wires.
+        let from = l.from_node.as_str();
+        let to = l.to_node.as_str();
+        if !from.is_empty() && !to.is_empty() {
+            if let (Some(targets), Some(degree)) = (out_adj.get_mut(from), indeg.get_mut(to)) {
+                targets.push(to);
+                *degree += 1;
+            }
         }
     }
     let mut order = Vec::new();
@@ -389,15 +525,13 @@ pub fn topo_sort(graph: &Graph) -> Result<Vec<String>> {
 
 // ---------------------------------------------------------------- http ctx
 
-/// Execution context: where NanoGPT lives + the key. One ureq Agent = one
-/// keep-alive connection pool (the fanout lesson from BENCHMARKS.md).
 /// One classification of an async job's status response. Every NanoGPT
 /// long-running job (video, 3D, audio, lipsync) is the same implicit state
 /// machine — submit → poll → (Pending)* → Done | Failed — with transient poll
 /// errors (network, 5xx, 408, 429) staying in Pending and terminal 4xx
 /// failing fast. The families used to hand-roll this loop three times; now
-/// each step() classifies a single response and `poll_loop` owns the shared
-/// machine: cadence, deadline, timeout error.
+/// each classifier handles a single successful response and the shared loop
+/// owns the cadence and deadline.
 pub enum PollStep<T> {
     Pending,
     Done(T),
@@ -411,13 +545,27 @@ pub fn poll_loop<T>(
     timeout: String,
     mut step: impl FnMut() -> Result<PollStep<T>>,
 ) -> Result<T> {
+    poll_with_remaining(interval, cap, timeout, |_| step())
+}
+
+fn poll_with_remaining<T>(
+    interval: Duration,
+    cap: Duration,
+    timeout: String,
+    mut step: impl FnMut(Duration) -> Result<PollStep<T>>,
+) -> Result<T> {
     let start = Instant::now();
     loop {
-        std::thread::sleep(interval);
+        std::thread::sleep(interval.min(cap.saturating_sub(start.elapsed())));
+        let remaining = cap.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            return Err(NanoodleError(timeout));
+        }
+        let update = step(remaining);
         if start.elapsed() >= cap {
             return Err(NanoodleError(timeout));
         }
-        match step()? {
+        match update? {
             PollStep::Pending => continue,
             PollStep::Done(v) => return Ok(v),
             PollStep::Failed(m) => return Err(NanoodleError(m)),
@@ -436,6 +584,7 @@ pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Valu
         .find(|m| m.get("id").and_then(|v| v.as_str()) == Some(id))
 }
 
+/// Execution context holding the NanoGPT URL, key and pooled HTTP agent.
 pub struct Ctx {
     pub base_url: String,
     pub api_key: String,
@@ -459,45 +608,45 @@ impl Ctx {
         }
     }
 
-    /// POST JSON, mirroring JS client.httpError + costWithHeaders behavior.
-    /// Returns (parsed body, cost USD if known).
-    pub fn post_json(&self, path: &str, body: &Value) -> Result<(Value, Option<f64>)> {
+    fn post_response(&self, path: &str, body: &Value) -> Result<ureq::http::Response<ureq::Body>> {
         let url = format!("{}{}", self.base_url, path);
-        let mut resp = self
-            .agent
+        self.agent
             .post(&url)
             .header("Authorization", &format!("Bearer {}", self.api_key))
             .header("Content-Type", "application/json")
             .send_json(body)
-            .map_err(|e| NanoodleError(format!("request failed: {}", e)))?;
-        let status = resp.status().as_u16();
-        let pricing_header = resp
-            .headers()
-            .get("x-nanogpt-pricing")
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-        let text = resp
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
-        if !(200..300).contains(&status) {
-            return Err(http_error(status, &text));
-        }
-        let j: Value = serde_json::from_str(&text)
-            .map_err(|e| NanoodleError(format!("invalid JSON response: {}", e)))?;
-        let cost = cost_of(&j, pricing_header.as_deref());
-        Ok((j, cost))
+            .map_err(|e| NanoodleError(format!("request failed: {}", e)))
     }
 
-    /// GET JSON (video status polling). Returns (parsed body, cost if known).
-    pub fn get_json(&self, path: &str) -> Result<(Value, Option<f64>)> {
+    fn get_response(
+        &self,
+        path: &str,
+        timeout: Option<Duration>,
+    ) -> Result<ureq::http::Response<ureq::Body>> {
         let url = format!("{}{}", self.base_url, path);
-        let mut resp = self
-            .agent
+        self.agent
             .get(&url)
             .header("Authorization", &format!("Bearer {}", self.api_key))
+            .config()
+            .timeout_global(timeout)
+            .build()
             .call()
-            .map_err(|e| NanoodleError(format!("request failed: {}", e)))?;
+            .map_err(|e| NanoodleError(format!("request failed: {}", e)))
+    }
+
+    /// POST JSON, mirroring JS client.httpError + costWithHeaders behavior.
+    /// Returns (parsed body, cost USD if known).
+    pub fn post_json(&self, path: &str, body: &Value) -> Result<(Value, Option<f64>)> {
+        self.post_billed_json(path, body).map_err(|e| NanoodleError(e.message))
+    }
+
+    fn post_billed_json(&self, path: &str, body: &Value) -> NodeResult<(Value, Option<f64>)> {
+        read_billed_json(self.post_response(path, body)?)
+    }
+
+    /// GET JSON. Returns (parsed body, cost if known).
+    pub fn get_json(&self, path: &str) -> Result<(Value, Option<f64>)> {
+        let mut resp = self.get_response(path, None)?;
         let status = resp.status().as_u16();
         let text = resp
             .body_mut()
@@ -512,45 +661,96 @@ impl Ctx {
         Ok((j, cost))
     }
 
+    fn poll_json<T>(
+        &self,
+        path: &str,
+        interval: Duration,
+        cap: Duration,
+        timeout: String,
+        mut classify: impl FnMut(Value) -> PollStep<T>,
+    ) -> Result<T> {
+        poll_with_remaining(interval, cap, timeout, |remaining| {
+            let Ok(mut response) = self.get_response(path, Some(remaining)) else {
+                return Ok(PollStep::Pending);
+            };
+            let status = response.status().as_u16();
+            match status {
+                200..=299 => Ok(response
+                    .body_mut()
+                    .read_json::<Value>()
+                    .map(&mut classify)
+                    .unwrap_or(PollStep::Pending)),
+                // The HTTP status alone explains these failures, even if the
+                // server leaves the error body incomplete.
+                401 | 402 | 403 => Err(http_error(status, "")),
+                400..=499 if !matches!(status, 408 | 429) => {
+                    let text = response.body_mut().read_to_string().unwrap_or_default();
+                    Err(http_error(status, &text))
+                }
+                _ => Ok(PollStep::Pending),
+            }
+        })
+    }
+
     /// POST raw bytes with an explicit content type (TTS/music return audio
     /// bytes; callers that need them use this). Returns (status, content-type,
-    /// bytes, cost) — cost comes from the x-nanogpt-pricing header when the
-    /// body is binary (JS reads it there too).
+    /// bytes, cost). Binary responses report price in the headers.
     pub fn post_bytes(&self, path: &str, body: &Value) -> Result<(u16, String, Vec<u8>, Option<f64>)> {
-        let url = format!("{}{}", self.base_url, path);
-        let mut resp = self
-            .agent
-            .post(&url)
-            .header("Authorization", &format!("Bearer {}", self.api_key))
-            .header("Content-Type", "application/json")
-            .send_json(body)
-            .map_err(|e| NanoodleError(format!("request failed: {}", e)))?;
-        let status = resp.status().as_u16();
-        let ctype = resp
-            .headers()
-            .get("Content-Type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        let pricing_header = resp
-            .headers()
-            .get("x-nanogpt-pricing")
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-        let bytes = resp
-            .body_mut()
-            .read_to_vec()
-            .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
-        let cost = pricing_header
-            .as_deref()
-            .and_then(|h| serde_json::from_str::<Value>(h).ok())
-            .and_then(|p| {
-                ["costUsd", "cost", "amount"]
-                    .iter()
-                    .find_map(|k| p.get(k).and_then(|v| v.as_f64()))
-            });
-        Ok((status, ctype, bytes, cost))
+        self.post_billed_bytes(path, body).map_err(|e| NanoodleError(e.message))
     }
+
+    fn post_billed_bytes(
+        &self,
+        path: &str,
+        body: &Value,
+    ) -> NodeResult<(u16, String, Vec<u8>, Option<f64>)> {
+        read_provider_body(self.post_response(path, body)?)
+    }
+}
+
+/// Read price headers before consuming a body that might fail mid-stream.
+fn read_provider_body(
+    mut response: ureq::http::Response<ureq::Body>,
+) -> NodeResult<(u16, String, Vec<u8>, Option<f64>)> {
+    let status = response.status().as_u16();
+    let headers = response.headers();
+    let content_type = headers
+        .get("content-type")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    let header_cost = headers
+        .get("x-nanogpt-pricing")
+        .and_then(|value| serde_json::from_slice(value.as_bytes()).ok())
+        .and_then(|pricing| pricing_cost(&pricing))
+        .or_else(|| {
+            ["x-cost", "x-nano-cost"].iter().find_map(|key| {
+                let amount = headers.get(*key)?.to_str().ok()?.trim().parse::<f64>().ok()?;
+                amount.is_finite().then_some(amount)
+            })
+        });
+    let bytes = response.body_mut().read_to_vec().map_err(|error| NodeError {
+        message: format!("response read failed: {error}"),
+        cost: if (200..300).contains(&status) { header_cost } else { None },
+    })?;
+    Ok((status, content_type, bytes, header_cost))
+}
+
+fn read_billed_json(response: ureq::http::Response<ureq::Body>) -> NodeResult<(Value, Option<f64>)> {
+    let (status, _, bytes, header_cost) = read_provider_body(response)?;
+    if !(200..300).contains(&status) {
+        return Err(http_error(status, &String::from_utf8_lossy(&bytes)).into());
+    }
+    decode_billed_json(&bytes, header_cost)
+}
+
+fn decode_billed_json(bytes: &[u8], header_cost: Option<f64>) -> NodeResult<(Value, Option<f64>)> {
+    let json = serde_json::from_slice(bytes).map_err(|error| NodeError {
+        message: format!("invalid JSON response: {error}"),
+        cost: header_cost,
+    })?;
+    let cost = cost_of(&json, header_cost);
+    Ok((json, cost))
 }
 
 fn http_error(status: u16, body: &str) -> NanoodleError {
@@ -574,22 +774,22 @@ fn http_error(status: u16, body: &str) -> NanoodleError {
     NanoodleError(format!("{}: {}", status, body.chars().take(160).collect::<String>()))
 }
 
+fn pricing_cost(pricing: &Value) -> Option<f64> {
+    ["costUsd", "cost", "amount"].iter()
+        .find_map(|key| pricing.get(key).and_then(Value::as_f64))
+}
+
 /// USD cost priority (JS costFromJson): j.cost (>0) → x_nanogpt_pricing.
 /// (costUsd|cost|amount) → metadata.cost → j.cost even when 0 → header pricing.
-fn cost_of(j: &Value, pricing_header: Option<&str>) -> Option<f64> {
+fn cost_of(j: &Value, header_cost: Option<f64>) -> Option<f64> {
     let num = |v: &Value| v.as_f64();
     if let Some(c) = j.get("cost").and_then(num) {
         if c > 0.0 {
             return Some(c);
         }
     }
-    let from_pricing = |p: &Value| {
-        ["costUsd", "cost", "amount"]
-            .iter()
-            .find_map(|k| p.get(k).and_then(num))
-    };
     if let Some(p) = j.get("x_nanogpt_pricing") {
-        if let Some(c) = from_pricing(p) {
+        if let Some(c) = pricing_cost(p) {
             return Some(c);
         }
     }
@@ -599,12 +799,7 @@ fn cost_of(j: &Value, pricing_header: Option<&str>) -> Option<f64> {
     if let Some(c) = j.get("cost").and_then(num) {
         return Some(c);
     }
-    if let Some(h) = pricing_header {
-        if let Ok(p) = serde_json::from_str::<Value>(h) {
-            return from_pricing(&p);
-        }
-    }
-    None
+    header_cost
 }
 
 // ---------------------------------------------------------------- engine
@@ -646,11 +841,11 @@ fn run_node(
     ctx: &Ctx,
 ) -> std::result::Result<NodeOutcome, NodeError> {
     match node.ty.as_str() {
-        "llm" => run_llm(node, inputs, ctx).map_err(Into::into),
-        "vision" => run_vision(node, inputs, ctx).map_err(Into::into),
+        "llm" => run_llm(node, inputs, ctx),
+        "vision" => run_vision(node, inputs, ctx),
         "decide" => run_decide(node, inputs, ctx),
-        "image" => run_image(node, inputs, ctx).map_err(Into::into),
-        "edit" => run_edit(node, inputs, ctx).map_err(Into::into),
+        "image" => run_image(node, inputs, ctx),
+        "edit" => run_edit(node, inputs, ctx),
         "tvideo" => video::run_tvideo(node, inputs, ctx),
         "ivideo" => video::run_ivideo(node, inputs, ctx),
         "vedit" => video::run_vedit(node, inputs, ctx),
@@ -658,16 +853,18 @@ fn run_node(
         "music" => audio::run_music(node, inputs, ctx),
         "tts" => audio::run_tts(node, inputs, ctx),
         "remix" => audio::run_remix(node, inputs, ctx),
-        "transcribe" => audio::run_transcribe(node, inputs, ctx).map_err(Into::into),
+        "transcribe" => audio::run_billed_transcribe(node, inputs, ctx),
         "cleanvoice" => audio::run_cleanvoice(node, inputs, ctx),
         "endpoint" => endpoint::run_endpoint(node, inputs, ctx).map_err(Into::into),
+        "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs).map_err(Into::into),
         "resize" => local_media::run_resize(node, inputs, ctx).map_err(Into::into),
         "vframes" => local_media::run_vframes(node, inputs, ctx).map_err(Into::into),
+        "render3d" => render3d::run_render3d(node, inputs, ctx).map_err(Into::into),
         "combine" => local_media::run_combine(node, inputs, ctx).map_err(Into::into),
         "soundtrack" => local_media::run_soundtrack(node, inputs, ctx).map_err(Into::into),
         "trim" => local_media::run_trim(node, inputs, ctx).map_err(Into::into),
         "extractaudio" => local_media::run_extractaudio(node, inputs, ctx).map_err(Into::into),
-        "inpaint" => local_media::run_inpaint(node, inputs, ctx).map_err(Into::into),
+        "inpaint" => local_media::run_billed_inpaint(node, inputs, ctx),
         "lipsync" => local_media::run_lipsync(node, inputs, ctx),
         _ => run_local_node(node, inputs)
             .map(|out| NodeOutcome::Done(out, Some(0.0)))
@@ -685,10 +882,10 @@ fn collect_img_ports(inputs: &HashMap<String, Value>) -> Vec<String> {
         .iter()
         .filter_map(|(k, v)| {
             let rest = k.strip_prefix("img")?;
-            if !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()) {
+            if rest.is_empty() || rest.bytes().all(|b| b.is_ascii_digit()) {
                 if let Value::String(s) = v {
                     if !s.is_empty() {
-                        return Some((rest.parse().unwrap_or(0), s));
+                        return Some((rest.parse().unwrap_or(1), s));
                     }
                 }
             }
@@ -724,7 +921,7 @@ fn chat(
     reasoning_effort: Option<&str>,
     show_thinking: bool,
     max_tokens: Option<i64>,
-) -> Result<(String, Option<f64>)> {
+) -> NodeResult<(String, Option<f64>)> {
     let mut body = json!({ "model": model, "messages": messages });
     // max_tokens only when the caller explicitly opted in (D1 ruling:
     // default-off, honored exactly when set — mirrors JS llmOpts / Py _run_llm).
@@ -742,7 +939,7 @@ fn chat(
             body["reasoning_effort"] = json!(e);
         }
     }
-    let (j, cost) = ctx.post_json("/api/v1/chat/completions", &body)?;
+    let (j, cost) = ctx.post_billed_json("/api/v1/chat/completions", &body)?;
     let msg = j
         .get("choices")
         .and_then(|c| c.get(0))
@@ -757,7 +954,7 @@ fn chat(
             .map(|p| p.get("text").and_then(|t| t.as_str()).unwrap_or(""))
             .collect::<Vec<_>>()
             .join(""),
-        _ => return Err(NanoodleError("no text in response".into())),
+        _ => return Err(NodeError { message: "no text in response".into(), cost }),
     };
     if show_thinking {
         if let Some(r) = msg.get("reasoning").and_then(|r| r.as_str()) {
@@ -771,7 +968,7 @@ fn run_llm(
     node: &Node,
     inputs: &HashMap<String, Value>,
     ctx: &Ctx,
-) -> Result<NodeOutcome> {
+) -> NodeResult<NodeOutcome> {
     let prompt = prompt_of(node, inputs)
         .ok_or_else(|| NanoodleError("no prompt".into()))?;
     let imgs = collect_img_ports(inputs);
@@ -826,7 +1023,7 @@ fn run_vision(
     node: &Node,
     inputs: &HashMap<String, Value>,
     ctx: &Ctx,
-) -> Result<NodeOutcome> {
+) -> NodeResult<NodeOutcome> {
     let img = input_text(inputs, "image")
         .ok_or_else(|| NanoodleError("no image input".into()))?;
     let q = node.field_str("q").unwrap_or_default();
@@ -1010,9 +1207,9 @@ fn run_decide(
         }
         Value::Array(parts)
     };
-    let send = |state: Value| -> Result<(Value, Option<f64>)> {
+    let send = |state: Value| -> NodeResult<(Value, Option<f64>)> {
         let body = json!({ "model": model, "state": state, "questions": { "answer": q } });
-        let (j, c) = ctx.post_json("/api/v1/decisions", &body)?;
+        let (j, c) = ctx.post_billed_json("/api/v1/decisions", &body)?;
         // Standard cost extraction first (same as every other family); the
         // decisions API also reports usage.cost — keep it as a fallback.
         // (Was: usage.cost only, which silently dropped top-level cost.)
@@ -1030,7 +1227,12 @@ fn run_decide(
             let (j1, c1) = send(state_for(&fwd))?;
             // A failed second send still billed the first (JS onCost per send).
             let (j2, c2) = send(state_for(&rev))
-                .map_err(|e| NodeError { message: e.0, cost: c1 })?;
+                .map_err(|mut e| {
+                    if let Some(first_cost) = c1 {
+                        e.cost = Some(first_cost + e.cost.unwrap_or_default());
+                    }
+                    e
+                })?;
             let probs_of = |j: &Value| -> Map<String, Value> {
                 j.pointer("/answers/answer/probabilities")
                     .and_then(|p| p.as_object())
@@ -1087,7 +1289,7 @@ fn run_decide(
             let ans = j
                 .pointer("/answers/answer")
                 .cloned()
-                .ok_or_else(|| NanoodleError("the decision model returned no answer".into()))?;
+                .ok_or_else(|| NodeError { message: "the decision model returned no answer".into(), cost: c })?;
             let (t, im) = match mode {
                 "choose" => (
                     ans.get("choice").and_then(|v| v.as_str()).unwrap_or("").to_string(),
@@ -1202,7 +1404,7 @@ fn gen_image(
     mask_data_url: Option<&str>,
     extra: Map<String, Value>,
     n: i64,
-) -> Result<(Vec<String>, Option<f64>)> {
+) -> NodeResult<(Vec<String>, Option<f64>)> {
     let (urls, _layers, cost) =
         gen_image_full(ctx, model, prompt, size, image_data_url, mask_data_url, extra, n)?;
     Ok((urls, cost))
@@ -1217,7 +1419,7 @@ fn gen_image_full(
     mask_data_url: Option<&str>,
     extra: Map<String, Value>,
     n: i64,
-) -> Result<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
+) -> NodeResult<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
     let mut body = Map::new();
     body.insert("model".into(), json!(model));
     body.insert("size".into(), json!(if size.is_empty() { "1024x1024" } else { size }));
@@ -1237,7 +1439,7 @@ fn gen_image_full(
     for (k, v) in extra {
         body.insert(k, v);
     }
-    let (j, cost) = ctx.post_json("/v1/images/generations", &Value::Object(body))?;
+    let (j, cost) = ctx.post_billed_json("/v1/images/generations", &Value::Object(body))?;
     let mut urls = Vec::new();
     let mut layers: Vec<Value> = Vec::new();
     if let Some(data) = j.get("data").and_then(|d| d.as_array()) {
@@ -1254,7 +1456,7 @@ fn gen_image_full(
         }
     }
     if urls.is_empty() {
-        return Err(NanoodleError("no image in response".into()));
+        return Err(NodeError { message: "no image in response".into(), cost });
     }
     let layers = if layers.iter().any(|l| !l.is_null()) { Some(layers) } else { None };
     Ok((urls, layers, cost))
@@ -1273,7 +1475,7 @@ fn gen_image_items(
     mask_data_url: Option<&str>,
     extra: Map<String, Value>,
     n: i64,
-) -> Result<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
+) -> NodeResult<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
     gen_image_full(ctx, model, prompt, size, image_data_url, mask_data_url, extra, n)
 }
 
@@ -1325,7 +1527,7 @@ fn run_image(
     node: &Node,
     inputs: &HashMap<String, Value>,
     ctx: &Ctx,
-) -> Result<NodeOutcome> {
+) -> NodeResult<NodeOutcome> {
     let prompt = prompt_of(node, inputs)
         .ok_or_else(|| NanoodleError("no prompt".into()))?;
     let want: i64 = node
@@ -1359,14 +1561,14 @@ fn run_edit(
     node: &Node,
     inputs: &HashMap<String, Value>,
     ctx: &Ctx,
-) -> Result<NodeOutcome> {
+) -> NodeResult<NodeOutcome> {
     let imgs = collect_edit_ports(inputs);
     if imgs.is_empty() {
-        return Err(NanoodleError("no image input".into()));
+        return Err(NanoodleError("no image input".into()).into());
     }
     let prompt = prompt_of(node, inputs).unwrap_or_default();
     if prompt.is_empty() {
-        return Err(NanoodleError("no edit instruction".into()));
+        return Err(NanoodleError("no edit instruction".into()).into());
     }
     let src = if imgs.len() > 1 {
         json!(imgs)
@@ -1472,12 +1674,8 @@ fn run_local_node(
 enum Gathered {
     /// comment nodes never run.
     Comment,
-    /// A direct upstream errored: this node errors too, naming it
-    /// (JS/Py "upstream failed: X" — it cascades down the chain).
-    UpstreamFailed(String),
-    /// Every inbound wire comes from an onError:"skip" node that failed:
-    /// JS errors "all inputs were skipped after failing: X, Y".
-    AllSkipped(String),
+    /// An upstream failure or competing active wires prevent execution.
+    InputError(String),
     /// An upstream gated shut (or was gate-skipped): skipped, unbilled.
     Blocked,
     /// Inputs + the effective node (field overrides applied).
@@ -1493,6 +1691,7 @@ fn gather_step<'a>(
     outputs_by_node: &HashMap<String, Map<String, Value>>,
     records: &HashMap<String, NodeRecord>,
     links: impl Iterator<Item = &'a Link> + Clone,
+    frame_floor: Option<i64>,
 ) -> Gathered {
     if node.ty == "comment" {
         return Gathered::Comment;
@@ -1501,8 +1700,14 @@ fn gather_step<'a>(
     let mut effective: Option<Node> = None;
     let mut failed: Option<String> = None;
     let mut skipped_err: Vec<String> = Vec::new();
+    let mut skipped_in = 0usize;
     let mut gate_blocked = false;
     let mut inbound = 0usize;
+    let mut repeated_input = false;
+    let emitted_value = |link: &Link| outputs_by_node
+        .get(&link.from_node)
+        .and_then(|out| out.get(&link.from_port))
+        .filter(|value| !value.is_null());
     for l in links.clone() {
         inbound += 1;
         if let Some(rec) = records.get(&l.from_node) {
@@ -1525,6 +1730,7 @@ fn gather_step<'a>(
                 }
                 // onError:"skip" records carry their error under "skipped"
                 "skipped" if rec.error.is_some() => {
+                    skipped_in += 1;
                     let name = src_name();
                     if !skipped_err.contains(&name) {
                         skipped_err.push(name);
@@ -1534,13 +1740,15 @@ fn gather_step<'a>(
                 _ => {}
             }
         }
-        let v = outputs_by_node
-            .get(&l.from_node)
-            .and_then(|m| m.get(&l.from_port))
-            .cloned()
-            .unwrap_or(Value::Null);
-        inputs.insert(l.to_port.clone(), v.clone());
-        if !is_input_port(node, &l.to_port) && !(node.ty == "decide" && l.to_port == "branch") {
+        let Some(v) = emitted_value(l).cloned() else { continue; };
+        repeated_input |= inputs.insert(l.to_port.clone(), v.clone()).is_some();
+        // The endpoint resolver needs the authored base URL and mode even
+        // when a wire supplies a relative path or leaves its mode blank.
+        let endpoint_route = node.ty == "endpoint" && matches!(l.to_port.as_str(), "url" | "mode");
+        if !is_input_port(node, &l.to_port)
+            && !endpoint_route
+            && !(node.ty == "decide" && l.to_port == "branch")
+        {
             effective
                 .get_or_insert_with(|| node.clone())
                 .fields
@@ -1548,28 +1756,26 @@ fn gather_step<'a>(
         }
     }
     if let Some(name) = failed {
-        return Gathered::UpstreamFailed(name);
+        return Gathered::InputError(format!("upstream failed: {name}"));
     }
-    if inbound > 0 && skipped_err.len() > 0 {
-        let skipped_sources = links
-            .filter(|l| {
-                records
-                    .get(&l.from_node)
-                    .map(|r| r.status == "skipped" && r.error.is_some())
-                    .unwrap_or(false)
-            })
-            .count();
-        if skipped_sources == inbound {
-            return Gathered::AllSkipped(skipped_err.join(", "));
-        }
+    if inbound > 0 && skipped_in == inbound {
+        return Gathered::InputError(format!("all inputs were skipped after failing: {}", skipped_err.join(", ")));
     }
     if gate_blocked {
         return Gathered::Blocked;
     }
-    Gathered::Ready {
-        node: effective.unwrap_or_else(|| node.clone()),
-        inputs,
+    if repeated_input {
+        let emitted = links.filter(|link| emitted_value(link).is_some());
+        if let Some(issue) = competing_input_issues(emitted).into_iter().next() {
+            return Gathered::InputError(issue);
+        }
     }
+    let mut effective = effective.unwrap_or_else(|| node.clone());
+    // Outgoing frame wires set a minimum on the resolved count, including a wired count.
+    if let Some(floor) = frame_floor.filter(|&floor| floor > local_media::vframes_count(&effective)) {
+        effective.fields.insert("frames".into(), json!(floor));
+    }
+    Gathered::Ready { node: effective, inputs }
 }
 
 /// Execute a gathered step: returns (record, out, blocks_downstream, error).
@@ -1587,17 +1793,7 @@ fn execute_step(g: Gathered, ctx: &Ctx) -> (NodeRecord, Map<String, Value>, bool
             true,
             None,
         ),
-        Gathered::UpstreamFailed(name) => {
-            let msg = format!("upstream failed: {}", name);
-            (
-                NodeRecord { status: "error".into(), out: Map::new(), error: Some(msg.clone()), cost: None },
-                Map::new(),
-                true,
-                Some(msg),
-            )
-        }
-        Gathered::AllSkipped(names) => {
-            let msg = format!("all inputs were skipped after failing: {}", names);
+        Gathered::InputError(msg) => {
             (
                 NodeRecord { status: "error".into(), out: Map::new(), error: Some(msg.clone()), cost: None },
                 Map::new(),
@@ -1717,6 +1913,56 @@ impl<'a> BranchPlan<'a> {
             .and_then(Value::as_str);
         matches!(selected, Some("yes" | "no")) && selected != Some(link.from_port.as_str())
     }
+}
+
+fn preflight_competing_inputs(
+    graph: &Graph,
+    order: &[String],
+    by_id: &HashMap<&str, &Node>,
+    branches: &BranchPlan<'_>,
+) -> Vec<String> {
+    // A legacy Decide gate can skip its downstream regardless of which ports they receive.
+    let wired: HashSet<_> = graph.links.iter().filter(|link| matches!(link.to_port.as_str(), "mode" | "gate"))
+        .map(|link| (link.to_node.as_str(), link.to_port.as_str())).collect();
+    let gates: HashSet<_> = graph.nodes.iter().filter(|node| {
+        let id = node.id.as_str();
+        node.ty == "decide" && !branch_decider(node)
+            && (flag_is_true(node.fields.get("gate")) || wired.contains(&(id, "gate")))
+            && (node.field_str("mode").as_deref() == Some("yesno") || wired.contains(&(id, "mode")))
+    }).map(|node| node.id.as_str()).collect();
+    let mut conditional: HashSet<_> = branches.selectors.keys().copied().collect();
+    if !gates.is_empty() {
+        let mut outgoing: HashMap<_, Vec<_>> = HashMap::new();
+        for link in &graph.links {
+            outgoing.entry(link.from_node.as_str()).or_default().push(link.to_node.as_str());
+        }
+        for id in order.iter().map(String::as_str) {
+            if gates.contains(id) || conditional.contains(id) {
+                conditional.extend(outgoing.get(id).into_iter().flatten().copied());
+            }
+        }
+    }
+
+    competing_input_issues(graph.links.iter().filter(|link| {
+        if conditional.contains(link.to_node.as_str()) || wire_issue(by_id, link).is_some() {
+            return false;
+        }
+        let source = by_id[link.from_node.as_str()];
+        if source.fields.get("onError").and_then(Value::as_str) == Some("skip") {
+            return false;
+        }
+        // Some declared ports only emit in particular modes or when enough media exists.
+        match source.ty.as_str() {
+            "endpoint" | "render3d" => false,
+            "vframes" => link.from_port == "frame1",
+            "model3d" => link.from_port == "model",
+            "tvideo" | "ivideo" | "vedit" => link.from_port == "video",
+            "sprite-stack-render" => link.from_port == "image",
+            "edit" | "inpaint" => link.from_port != "layers",
+            "decide" => matches!(link.from_port.as_str(), "text" | "image"),
+            _ => true,
+        }
+    }))
 }
 
 /// Run a materialized graph; unknown types fail fast exactly like JS run().
@@ -1872,7 +2118,9 @@ fn derive_inputs(graph: &Graph) -> Vec<InputEntry> {
             continue;
         }
         for (field, label, optional, spec_def) in input_specs(&n.ty) {
-            if !fed(&n.id, field) {
+            let wired = fed(&n.id, field)
+                || (n.ty == "endpoint" && *field == "prompt" && fed(&n.id, "text"));
+            if !wired {
                 mk(&mut raw, n, field, label, *optional, *spec_def);
             }
         }
@@ -1924,9 +2172,30 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
         ))
         .into());
     }
-    let order = topo_sort(graph)?; // cycle check (names the cyclic nodes)
     let by_id: HashMap<&str, &Node> = graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
+    // Validate the current links, including graphs built or edited through the Rust API.
+    for link in &graph.links {
+        if let Some(message) = wire_issue(&by_id, link) {
+            return Err(NanoodleError(message).into());
+        }
+    }
+    // These LLM media handles are valid in the editor, but the Rust LLM runner
+    // has no audio or video payload support. A text-only request would lose the wire.
+    if let Some(link) = graph.links.iter().find(|link| {
+        matches!(link.to_port.as_str(), "audio" | "video")
+            && by_id.get(link.to_node.as_str()).is_some_and(|node| node.ty == "llm")
+    }) {
+        return Err(NanoodleError(format!(
+            "{link} uses unsupported LLM input {:?} in the Rust executor", link.to_port
+        )).into());
+    }
+    let order = topo_sort(graph)?; // cycle check (names the cyclic nodes)
     let branches = BranchPlan::new(graph, &order, &by_id)?;
+    if has_repeated_input(&graph.links) {
+        if let Some(issue) = preflight_competing_inputs(graph, &order, &by_id, &branches).into_iter().next() {
+            return Err(NanoodleError(issue).into());
+        }
+    }
     let total = graph.nodes.len();
 
     // Required-input validation (JS workflow.run): a derived input whose
@@ -1964,10 +2233,18 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
     let mut pending: HashMap<String, usize> =
         graph.nodes.iter().map(|n| (n.id.clone(), 0)).collect();
     let mut dependents: HashMap<String, Vec<String>> = HashMap::new();
+    let mut frame_floors: HashMap<&str, i64> = HashMap::new();
     {
         let mut seen: HashSet<(&str, &str)> = HashSet::new();
         for l in &graph.links {
-            if seen.insert((l.from_node.as_str(), l.to_node.as_str())) {
+            let source = l.from_node.as_str();
+            if by_id.get(source).is_some_and(|n| n.ty == "vframes") {
+                if let Some(floor) = local_media::frame_output_index(&l.from_port) {
+                    let count = frame_floors.entry(source).or_insert(1);
+                    *count = (*count).max(floor);
+                }
+            }
+            if seen.insert((source, l.to_node.as_str())) {
                 if let Some(p) = pending.get_mut(&l.to_node) {
                     *p += 1;
                 }
@@ -1998,6 +2275,7 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
     let cvar = std::sync::Condvar::new();
     let dependents_ref = &dependents;
     let by_id_ref = &by_id;
+    let frame_floors_ref = &frame_floors;
     let branches_ref = &branches;
     let state_ref = &state;
     let cvar_ref = &cvar;
@@ -2019,7 +2297,10 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
                         let links = graph.links.iter().enumerate()
                             .filter(|(idx, link)| link.to_node == id && !branches_ref.closed(*idx, link, &st))
                             .map(|(_, link)| link);
-                        gather_step(by_id_ref[id.as_str()], graph, &st.outputs_by_node, &st.records, links)
+                        gather_step(
+                            by_id_ref[id.as_str()], graph, &st.outputs_by_node, &st.records, links,
+                            frame_floors_ref.get(id.as_str()).copied(),
+                        )
                     };
                     break (id, g);
                 }
@@ -2102,14 +2383,28 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
     let sink_ids: HashSet<String> = sinks.iter().map(|n| n.id.to_lowercase()).collect();
     let mut used: HashSet<String> = HashSet::new();
     let mut key_hints: HashMap<String, usize> = HashMap::new();
+    let mut error_skips = Vec::new();
     for n in &sinks {
         let key = unique_key(&n.display_name(), &mut used, &sink_ids, &n.id.to_lowercase(), &mut key_hints);
         let rec = match result.nodes.get(&n.id) {
             Some(r) if r.status == "done" || (r.status == "gated" && !r.out.is_empty()) => r,
+            Some(r) if r.status == "skipped" => {
+                if let Some(error) = &r.error {
+                    error_skips.push((key, error));
+                }
+                continue;
+            }
             _ => continue,
         };
         let (_, _, ports) = node_type(&n.ty).unwrap_or(("", &[], &[]));
-        if let Some(v) = rec.out.get(ports[0]) {
+        let value = if matches!(n.ty.as_str(), "endpoint" | "render3d") {
+            // These runners emit the port for the resolved mode. The endpoint's
+            // mode can also come from a wire or route prefix.
+            ports.iter().find_map(|port| rec.out.get(*port))
+        } else {
+            rec.out.get(ports[0])
+        };
+        if let Some(v) = value {
             result.outputs.insert(key, v.clone());
             result.outputs.insert(n.id.clone(), v.clone());
         }
@@ -2118,8 +2413,6 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
     // JS run() throws RunError when any sink (output) node errored — the
     // error CARRIES the result (records, outputs, cost), like JS/Py.
     // Non-sink errors are collected in result.errors and never throw.
-    // (The JS "every output skipped after failing" branch needs
-    // onError:"skip" settings, which this engine does not take yet.)
     for n in &graph.nodes {
         if has_outgoing.contains(n.id.as_str()) || n.ty == "comment" {
             continue;
@@ -2136,6 +2429,17 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
                 });
             }
         }
+    }
+    if !sinks.is_empty() && error_skips.len() == sinks.len() {
+        let detail = error_skips
+            .into_iter()
+            .map(|(key, error)| format!("\"{key}\": {error}"))
+            .collect::<Vec<_>>()
+            .join("; ");
+        return Err(RunFailure {
+            message: format!("run failed — every output was skipped after failing: {detail}"),
+            result: Some(result),
+        });
     }
     Ok(result)
 }
