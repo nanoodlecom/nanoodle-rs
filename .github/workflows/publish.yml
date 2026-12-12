@@ -43,6 +43,14 @@ jobs:
           persist-credentials: false
       - name: Install the Rust toolchain
         run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Enable local video tests
+        run: |
+          if ! command -v ffmpeg || ! command -v ffprobe; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Test the crate
         run: |
           if ! NANOODLE_CHROME="$(command -v google-chrome)"; then

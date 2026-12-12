@@ -491,3 +491,26 @@ fn successful_load_and_run_exit_with_success() {
         })
     );
 }
+
+#[test]
+fn readme_greeting_works_before_and_after_an_edit() {
+    let example = include_str!("../examples/greeting.json");
+    let file = GraphFile::new("greeting", example);
+    let (status, load) = file.invoke("load");
+    assert_eq!(status, 0);
+    assert_eq!(load["loadOnly"]["nodeCount"], 3);
+    assert_eq!(load["loadWarnings"], json!([]));
+
+    for (text, expected) in [("world!", "Hello, world!"), ("reader!", "Hello, reader!")] {
+        let mut graph: Value = serde_json::from_str(example).unwrap();
+        assert_eq!(graph["nodes"][1]["id"], "n2");
+        assert_eq!(graph["nodes"][1]["fields"]["text"], "world!");
+        graph["nodes"][1]["fields"]["text"] = json!(text);
+        fs::write(&file.0, graph.to_string()).unwrap();
+        let (status, report) = file.invoke("run");
+        assert_eq!(status, 0);
+        assert_eq!(report["outputs"]["Greeting"], expected);
+        assert_eq!(report["cost"], 0.0);
+        assert_eq!(report["errors"], json!([]));
+    }
+}
