@@ -10,6 +10,21 @@ use std::{
     time::Duration,
 };
 
+#[test]
+fn static_sprite_has_a_poster_and_no_movie() {
+    let mut graph: Value =
+        serde_json::from_str(include_str!("fixtures/sprite-stack.json")).unwrap();
+    graph["nodes"][2]["fields"]["turntable"] = Value::Bool(false);
+    let file = GraphFile::new("still", &graph.to_string());
+    let (status, report) = file.invoke("run");
+    assert_eq!(status, 0);
+    assert!(report["outputs"]["r"]
+        .as_str()
+        .unwrap()
+        .starts_with("data:image/png;base64,"));
+    assert!(report.get("extraOutputs").is_none());
+}
+
 struct GraphFile(PathBuf);
 
 impl GraphFile {

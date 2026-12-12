@@ -47,4 +47,6 @@ fn turntable_runs_with_an_empty_executable_search_path() {
     let video = result.nodes["r"].out["video"].as_str().unwrap();
     assert!(video.starts_with("data:video/mp4;base64,"));
     assert!(video.len() > 128);
+    assert_eq!(report["extraOutputs"]["r"]["video"], video);
+    assert_eq!(report["outputs"]["r"], result.nodes["r"].out["image"]);
 }

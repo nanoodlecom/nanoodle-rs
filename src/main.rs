@@ -121,63 +121,48 @@ fn main() -> ExitCode {
         );
         return ExitCode::SUCCESS;
     };
-    match run(&graph, &ctx) {
-        Ok(result) => {
-            let mut nodes = Map::new();
-            for n in &graph.nodes {
-                if let Some(rec) = result.nodes.get(&n.id) {
-                    nodes.insert(
-                        n.id.clone(),
-                        json!({ "status": rec.status, "error": rec.error }),
-                    );
-                }
-            }
-            println!(
-                "{}",
-                json!({
-                    "loadWarnings": warnings,
-                    "outputs": result.outputs,
-                    "nodes": nodes,
-                    "cost": result.cost_usd,
-                    "errors": result.errors,
-                })
-                .to_string()
-            );
-            ExitCode::SUCCESS
-        }
-        Err(f) => {
-            // A failed run carries its partial result (JS RunError.result):
-            // emit the records/outputs/cost alongside the error.
-            let mut nodes = Map::new();
-            let mut outputs = json!({});
-            let mut cost = json!(null);
-            let mut errors = json!([]);
-            if let Some(result) = &f.result {
-                for n in &graph.nodes {
-                    if let Some(rec) = result.nodes.get(&n.id) {
-                        nodes.insert(
-                            n.id.clone(),
-                            json!({ "status": rec.status, "error": rec.error }),
-                        );
+    // A failed run can include completed sinks. Report them the same way as
+    // a successful run, including any locally rendered sprite animation.
+    let (exit, result, failure) = match run(&graph, &ctx) {
+        Ok(result) => (ExitCode::SUCCESS, Some(result), None),
+        Err(f) => (ExitCode::FAILURE, f.result, Some(f.message)),
+    };
+    let mut report = json!({
+        "loadWarnings": warnings,
+        "outputs": {},
+        "nodes": {},
+        "cost": null,
+        "errors": [],
+    });
+    if let Some(mut result) = result {
+        let mut nodes = Map::new();
+        let mut extras = Map::new();
+        for n in &graph.nodes {
+            if let Some(rec) = result.nodes.get_mut(&n.id) {
+                nodes.insert(
+                    n.id.clone(),
+                    json!({ "status": rec.status, "error": rec.error }),
+                );
+                // The primary output remains the PNG. Only terminal render
+                // nodes belong in the report, and still poses have no video.
+                if n.ty == "sprite-stack-render" && result.outputs.contains_key(&n.id) {
+                    if let Some(video) = rec.out.remove("video") {
+                        extras.insert(n.id.clone(), json!({ "video": video }));
                     }
                 }
-                outputs = json!(result.outputs);
-                cost = json!(result.cost_usd);
-                errors = json!(result.errors);
             }
-            println!(
-                "{}",
-                json!({
-                    "loadWarnings": warnings,
-                    "runError": f.message,
-                    "outputs": outputs,
-                    "nodes": nodes,
-                    "cost": cost,
-                    "errors": errors,
-                })
-                .to_string()
-            );
-            ExitCode::FAILURE
         }
+        if !extras.is_empty() {
+            report["extraOutputs"] = Value::Object(extras);
+        }
+        report["outputs"] = Value::Object(result.outputs);
+        report["nodes"] = Value::Object(nodes);
+        report["cost"] = json!(result.cost_usd);
+        report["errors"] = json!(result.errors);
     }
+    if let Some(message) = failure {
+        report["runError"] = json!(message);
+    }
+    println!("{report}");
+    exit
 }
