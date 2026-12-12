@@ -468,3 +468,79 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
     });
     assert_eq!(requests, ["GET /status"]);
 }
+
+#[test]
+fn video_examples_keep_their_image_and_dimensions() {
+    let beach = "https://nanoodle.com/examples/field-notes/media/11-background.png";
+    let clip = "https://nanoodle.com/examples/field-notes/media/11-clip.mp4";
+    let song = "https://nanoodle.com/examples/field-notes/media/02-song.wav";
+    let make_edit = |format: &str, image: &str| {
+        materialize(&json!({
+            "nodes":[
+                {"id":"clip","type":"vupload","fields":{"video":clip}},
+                {"id":"bg","type":"upload","fields":{"image":image}},
+                {"id":"swap","type":"vedit","fields":{"model":"remover","modelOpts":{
+                    "background_image":"https://fixture.invalid/stale.jpg","output_format":format
+                }}}
+            ],
+            "links":[
+                {"from":{"node":"bg","port":"image"},"to":{"node":"swap","port":"background"}},
+                {"from":{"node":"clip","port":"video"},"to":{"node":"swap","port":"video"}}
+            ]
+        })).unwrap()
+    };
+    let submit = |graph: &super::Graph, catalog| {
+        assert!(graph.warnings.is_empty(), "{:?}", graph.warnings);
+        let replies = vec![
+            Reply::json(200, r#"{"runId":"job"}"#),
+            Reply::json(200, r#"{"status":"completed","output":{"url":"https://fixture.invalid/edited.mp4"}}"#),
+        ];
+        let requests = with_provider_requests(replies, |ctx| {
+            let mut configured = Ctx::new(&ctx.base_url, &ctx.api_key);
+            configured.catalog = catalog;
+            run(graph, &configured).unwrap_or_else(|error| panic!("{}", error.message));
+        });
+        assert_eq!(requests[0].0, "POST /api/generate-video");
+        serde_json::from_slice::<Value>(&requests[0].1).unwrap()
+    };
+
+    let swap = make_edit("mp4", beach);
+    let supported = json!({"video":[{"id":"remover","supported_parameters":{"parameters":{"background_image":{"type":"string"}}}}]});
+    for catalog in [None, Some(supported)] {
+        let payload = submit(&swap, catalog);
+        assert_eq!(payload["videoUrl"], clip);
+        assert_eq!(payload["background_image"], beach);
+        assert_eq!(payload["output_format"], "mp4");
+    }
+    let plain = submit(&swap, Some(json!({"video":[{"id":"remover"}]})));
+    assert!(plain.get("background_image").is_none());
+
+    for (graph, reason) in [
+        (make_edit("webm", beach), "MP4"),
+        (make_edit("mp4", "http://fixture.invalid/unsafe.png"), "HTTPS"),
+    ] {
+        let requests = with_provider(vec![Reply::json(400, "unexpected request")], |ctx| {
+            let failure = run(&graph, ctx).unwrap_err();
+            assert!(failure.message.contains(reason), "{}", failure.message);
+        });
+        assert!(requests.is_empty());
+    }
+
+    let music_video = materialize(&json!({
+        "nodes":[
+            {"id":"audio","type":"aupload","fields":{"audio":song}},
+            {"id":"mv","type":"lipsync","fields":{"model":"music-video","resolution":"720p",
+              "aspect":"16:9","duration":5,"modelOpts":{"style":"Woolen Felt","resolution":"360p"}}}
+        ],
+        "links":[{"from":{"node":"audio","port":"audio"},"to":{"node":"mv","port":"audio"}}]
+    })).unwrap();
+    let payload = submit(&music_video, Some(json!({"video":[{"id":"music-video",
+        "capabilities":{"image_to_video":false},
+        "supported_parameters":{"parameters":{"aspect_ratio":{},"resolution":{}}}
+    }]})));
+    assert_eq!(payload["audioUrl"], song);
+    assert_eq!(payload["style"], "Woolen Felt");
+    assert_eq!(payload["resolution"], "720p");
+    assert_eq!(payload["aspect_ratio"], "16:9");
+    assert!(payload.get("duration").is_none());
+}

@@ -63,7 +63,7 @@ fn model_opts(node: &Node) -> Map<String, Value> {
 /// catalog (or a catalog miss) the param table is empty: resolution is
 /// omitted, aspect takes the most-common spelling, and tvideo/ivideo
 /// soft-send aspect+duration while vedit/lipsync forward only declared dims.
-fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
+pub(crate) fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
     let mut out = Map::new();
     let empty = Map::new();
     let p = ctx
@@ -812,10 +812,29 @@ pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std
     // modelOpts copy from an earlier keyframes model is dropped too. Catalog
     // miss: unknowable, the blob rides as authored.
     let mut extra = model_opts(node);
-    if let Some(catalog) = &ctx.catalog {
-        if cat_item(catalog, "video", &model).is_some() && !vedit_takes_keyframes(ctx, &model) {
-            extra.remove("keyframes");
+    let item = ctx.catalog.as_ref().and_then(|c| cat_item(c, "video", &model));
+    if item.is_some() && !vedit_takes_keyframes(ctx, &model) {
+        extra.remove("keyframes");
+    }
+    // A wired background takes precedence over saved model options. A known
+    // model that lacks this input must receive neither value after a switch.
+    let accepts_background = item.is_none_or(|entry| {
+        entry.get("supported_parameters")
+            .and_then(|sp| sp.get("parameters").unwrap_or(sp).get("background_image"))
+            .is_some_and(|v| !v.is_null() && v != false)
+    });
+    if !accepts_background {
+        extra.remove("background_image");
+    } else if let Some(url) = input_text(inputs, "background") {
+        if !matches!(extra.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
+            return Err(NanoodleError("Choose MP4 to use a background image.".into()).into());
         }
+        if !url.split_once("://").is_some_and(|(scheme, rest)| {
+            scheme.eq_ignore_ascii_case("https") && !rest.is_empty() && !rest.contains(char::is_whitespace)
+        }) {
+            return Err(NanoodleError("Use the sample background or connect an image with a public HTTPS URL.".into()).into());
+        }
+        extra.insert("background_image".into(), json!(url));
     }
     let (url, cost, extras) = gen_video(
         ctx,

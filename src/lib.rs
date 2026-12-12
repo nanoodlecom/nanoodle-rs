@@ -235,7 +235,9 @@ fn extra_wire_targets(ty: &str, port: &str) -> bool {
             &["prompt", "model", "size", "seed", "modelOpts", "loras", "loraUrl", "loraStrength"]
         }
         "tvideo" | "ivideo" | "vedit" => {
-            if (ty == "ivideo" && port == "endframe") || (ty == "vedit" && (port == "image" || port == "keyframe")) {
+            if (ty == "ivideo" && port == "endframe")
+                || (ty == "vedit" && matches!(port, "image" | "keyframe" | "background"))
+            {
                 return true;
             }
             &["prompt", "model", "resolution", "aspect", "duration", "modelOpts", "loras", "loraUrl", "loraStrength"]

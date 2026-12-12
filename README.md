@@ -1,62 +1,136 @@
-# nanoodle
+# Run Nanoodle workflows in Rust
 
-A Rust executor for [nanoodle](https://nanoodle.com) workflow graphs — the
-third implementation of the same frozen graph format, alongside the
-JavaScript (`nanoodle`) and Python (`nanoodle`) SDKs. It runs saved editor graphs for
-chat, image, video, audio, 3D (generation and mesh processing such
-as Hyper3D Rigging), Decide gates, custom endpoints, and the local media
-nodes (resize, trim, frame extraction, combine, soundtrack, lipsync,
-inpaint, Slice 3D and Sprite stack render).
+Start with a graph that joins two pieces of text. Then try a file from the
+[example library](https://nanoodle.com/examples/library/) or export your own
+graph from [Nanoodle](https://nanoodle.com/). The same JSON opens in the
+editor and in the JavaScript and Python runners.
 
-The compiled CLI embeds the sprite renderer and runs independent nodes concurrently.
+The Rust runner executes independent steps in parallel. It supports chat,
+image, video, audio, 3D, Decide gates and custom endpoints. Local tools can
+resize images, cut and combine video, extract frames, add a soundtrack or
+render a sprite stack.
 
 ## Install
 
-Install the `nanoodle-rs` command from crates.io.
+Install the `nanoodle-rs` command from [crates.io](https://crates.io/crates/nanoodle).
 
 ```sh
 cargo install nanoodle --locked
 ```
 
-You can also install the CLI directly from GitHub.
+For the video examples below, use the current source. It keeps the sound
+in sync when joining clips with different sample rates. It also passes the
+background image to the [fox on the beach](https://nanoodle.com/#field=fox-beach)
+workflow and the selected size to the [music video](https://nanoodle.com/#field=vibemv-kid)
+model.
 
 ```sh
 cargo install --git https://github.com/nanoodlecom/nanoodle-rs.git --locked
 ```
 
-To use the library in a Rust project, add the crate.
-
-```sh
-cargo add nanoodle
-```
+To use the library in a Rust project, see the
+[complete Rust example](https://nanoodle.com/guide/run-headless#rust).
+It uses `cargo add nanoodle serde_json`.
 
 ## Run your first workflow
 
-1. Export a workflow from [Nanoodle](https://nanoodle.com) as a JSON file and
-   save it as `workflow.json`.
-2. Validate the file locally. The JSON report includes the node count and any
-   load warnings.
+Save [greeting.json](https://nanoodle.com/guide/greeting.json) to an empty
+folder and open a terminal there. A checkout of this repository includes
+the [same file](examples/greeting.json) in `examples/`. This exercise runs
+locally without an account, API key or model charge.
 
-   ```sh
-   nanoodle-rs load workflow.json
-   ```
+```sh
+nanoodle-rs load greeting.json
+nanoodle-rs run greeting.json
+```
 
-3. Run the workflow. For graphs that call hosted models, enter your
-   [NanoGPT](https://nano-gpt.com) API key when prompted.
+1. **Check the graph.** The load report should show three nodes and no warnings.
+   Two Text nodes feed one Join node.
+2. **Find the result.** Look for `"Greeting":"Hello, world!"` under `outputs`.
+   The comma and space come from the Join node. The cost is zero.
+3. **Make one change.** In `greeting.json`, replace `world!` in node `n2` with
+   `reader!`. Save the file and run the second command again. You should get
+   `Hello, reader!`.
 
-   ```bash
-   read -rsp 'NanoGPT API key: ' NANOGPT_API_KEY
-   printf '\n'
-   nanoodle-rs run workflow.json --api-key "$NANOGPT_API_KEY"
-   ```
+## Edit video without a model
 
-The run report includes the outputs, node statuses, cost, and errors.
-If the run fails, it includes the error and any results produced so far.
-Load and run failures exit with status 1 and still write a JSON report to stdout.
-Use `--base-url` for a compatible provider or `--catalog catalog.json` to
-supply a local model catalog. Catalog files must contain a JSON object with
-arrays for any model sections they include, such as `chat` or `video`.
-Invalid arguments or catalog files exit with status 2 and write a diagnostic to stderr.
+These examples download public sample clips and process them locally.
+You need `ffmpeg` and `ffprobe` on your path. From a checkout of this
+repository, run the commands below. Neither example needs an API key.
+
+### Join two shots
+
+[First shot and Second shot](examples/join-two-shots.json) use different
+frame sizes and audio sample rates. The **Combine** step fits the second
+shot into the first shot’s frame and keeps the sound from each camera.
+
+The CLI returns the finished movie as a data URL. In Bash with `jq` and
+`base64` installed, save the report and extract the MP4.
+
+```sh
+cargo run --locked --bin nanoodle-rs -- run examples/join-two-shots.json > shots.json
+jq -er '.outputs.combine | split(",")[1]' shots.json | base64 --decode > shots.mp4
+```
+
+Play `shots.mp4`. You should see two angles over 10.2 seconds and hear
+sound through the last shot. Try reversing the two wires in the
+[editor](https://nanoodle.com/#library=join-two-shots) after choosing
+**Use sample**. The opening shot now sets a slightly wider frame.
+
+### Look at four stills
+
+The [lighthouse workflow](examples/inspect-four-frames.json) samples a video
+every 2.5 seconds. The CLI’s `outputs` entry shows the first still. The
+[Rust example](examples/four_frames.rs) reads each frame from the node’s
+output ports and makes a page you can view offline.
+
+```sh
+cargo run --locked --example four_frames > stills.html
+```
+
+Open `stills.html` in a browser. The four frames show the lighthouse
+before and after the cat turns on the light. To change the interval,
+[open the graph](https://nanoodle.com/#library=inspect-four-frames), choose
+**Use sample**, change the gap and select **Run**.
+
+## Try a saved example
+
+In the [field notes](https://nanoodle.com/guide/field-notes/), pick an
+example and choose **Download graph JSON**. Save it as `workflow.json`.
+Run `nanoodle-rs load workflow.json` before using a provider. Open the JSON
+or the editor to check which models the file selects and where your text
+and files will go. The load report lists node types and wiring warnings.
+
+For a video model, download the public [video model list](https://nano-gpt.com/api/v1/video-models).
+Save its `data` array under the key `video` in a new file. You can do this
+with `curl` and `jq`.
+
+```sh
+curl -fsSL https://nano-gpt.com/api/v1/video-models | jq '{video: .data}' > catalog.json
+```
+
+Use `--catalog catalog.json` so the runner knows which models accept a
+background, a still at a specific time or an audio track without a portrait.
+The fox example needs a public HTTPS background image and MP4 output.
+Only connect media you want to share with the provider.
+
+**Running a model can spend NanoGPT balance.** When you're ready, use a
+[NanoGPT API key](https://nano-gpt.com/) in Bash. The command passes the
+key as a process argument, so use a trusted machine.
+
+```bash
+read -rsp 'NanoGPT API key: ' NANOGPT_API_KEY
+printf '\n'
+nanoodle-rs run workflow.json --catalog catalog.json --api-key "$NANOGPT_API_KEY"
+unset NANOGPT_API_KEY
+```
+
+The run report includes outputs, node statuses, cost and errors. If the run
+fails, it includes any results produced so far. Load and run failures exit
+with status 1 and still write a JSON report to stdout. Invalid arguments or
+catalog files exit with status 2 and write a diagnostic to stderr. Use
+`--base-url` for a compatible provider. A catalog can also contain arrays
+such as `chat`, `image` and `audio`.
 
 ## Sprite stacking
 
@@ -80,18 +154,17 @@ The binary is at `target/release/nanoodle-rs`.
 
 ## Compatibility
 
-The graph format is frozen — this executor changes nothing about it. Where
-the JavaScript and Python executors diverge, nanoodle-rs follows the
-JavaScript SDK, the reference implementation. Compatibility is proven, not
-asserted: a shared three-engine conformance suite (125 cases — hand-built
-node cases, the full awesome-noodles and editor-gallery corpora, catalog
-variants, and failure/gating semantics) runs the same graphs through all
-three executors against a scripted mock and diffs requests, outputs, node
-statuses, and costs. nanoodle-rs is green across the whole suite, and two
-fuzzers (synthetic graphs and mutations of real graphs) run the same
-three-way comparison.
+The Rust runner reads the same saved graphs as the editor. Use
+`nanoodle-rs load` to check a graph without running it. A clean report
+doesn't guarantee that a model is available or a media file can be decoded.
 
-Execution semantics worth knowing:
+To check the runner after a change, run `cargo test --locked` in this
+repository. The tests include both versions of the greeting and verify
+the video inputs against a local server. For the model checks across
+all three languages, see the
+[example testing instructions](https://github.com/nanoodlecom/nanoodle/blob/main/CONTRIBUTING.md).
+
+### How the runner handles connections
 
 - A malformed node record stops loading. The error identifies its position in
   the nodes array and the required shape of the record, ID, or type.
@@ -102,8 +175,8 @@ Execution semantics worth knowing:
 - LLM audio and video wires are recognized on load and stop Rust runs before any
   node executes. The editor and player can use those inputs.
 - A node whose upstream errored is itself recorded `error`
-  (`upstream failed: <name>`), cascading down the chain; a closed Decide
-  gate instead skips its downstream, unbilled.
+  (`upstream failed: <name>`), and the error continues down the chain. A closed
+  Decide gate skips the steps that depend on it without billing them.
 - `fields.onError: "skip"` records a failure as `skipped` and lets
   dependents run on their remaining inputs.
 - Video → frames uses `ffmpeg` and `ffprobe` on `PATH` and exposes up to 48
@@ -113,9 +186,8 @@ Execution semantics worth knowing:
   range, `stride` selects every Nth frame in the chosen direction. If you
   leave stride blank, `gap` is the minimum time between selected frames.
   The node can return fewer frames than requested when the range runs out.
-- Every model-driven runner requires `fields.model` — there are no silent
-  defaults (exceptions: model3d defaults to Tripo, cleanvoice has a
-  default model).
+- Set `fields.model` for model steps. The `model3d` step defaults to Tripo
+  and `cleanvoice` has a default model.
 
 ### Conditional Decide
 

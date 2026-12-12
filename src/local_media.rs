@@ -300,6 +300,10 @@ fn is_missing_ffmpeg(e: &NanoodleError) -> bool {
     e.0.contains("need ffmpeg on PATH")
 }
 
+mod combine;
+use combine::concat_videos;
+#[cfg(test)]
+mod combine_tests;
 mod sprite_avif;
 mod sprite_codecs;
 mod sprite_geometry;
@@ -1901,119 +1905,6 @@ fn mux_soundtrack(video_url: &str, audio_url: &str, loop_audio: bool) -> Result<
     }
 }
 
-// ---------------------------------------------------------------- combine (ffmpeg fallback)
-
-/// concatVideosFfmpeg mirror: optional first-frame dedup trims (re-encode),
-/// concat demuxer, -c copy with a re-encode retry.
-fn concat_videos_ffmpeg(urls: &[String], dedup: bool) -> Result<String> {
-    let dir = TempDir::new()?;
-    let mut parts: Vec<PathBuf> = Vec::new();
-    for (i, u) in urls.iter().enumerate() {
-        parts.push(write_input(&dir, &format!("c{}", i), u)?);
-    }
-    if dedup && parts.len() > 1 {
-        for i in 1..parts.len() {
-            let trimmed = dir.path(&format!("t{}.mp4", i));
-            run_proc(
-                "ffmpeg",
-                &[
-                    "-y".into(),
-                    "-ss".into(),
-                    "0.033".into(),
-                    "-i".into(),
-                    parts[i].to_string_lossy().into_owned(),
-                    "-c:v".into(),
-                    "libx264".into(),
-                    "-preset".into(),
-                    "ultrafast".into(),
-                    "-crf".into(),
-                    "18".into(),
-                    "-c:a".into(),
-                    "aac".into(),
-                    "-b:a".into(),
-                    "128k".into(),
-                    "-movflags".into(),
-                    "+faststart".into(),
-                    trimmed.to_string_lossy().into_owned(),
-                ],
-            )?;
-            parts[i] = trimmed;
-        }
-    }
-    let list_path = dir.path("list.txt");
-    let list: String = parts
-        .iter()
-        .map(|p| format!("file '{}'\n", p.to_string_lossy().replace('\'', "'\\''")))
-        .collect();
-    std::fs::write(&list_path, list).map_err(|e| err(format!("couldn't write temp file: {}", e)))?;
-    let out_path = dir.path("out.mp4");
-    let build_args = |reencode: bool| -> Vec<String> {
-        let mut args: Vec<String> = vec![
-            "-y".into(),
-            "-f".into(),
-            "concat".into(),
-            "-safe".into(),
-            "0".into(),
-            "-i".into(),
-            list_path.to_string_lossy().into_owned(),
-        ];
-        if reencode {
-            args.extend([
-                "-c:v".into(),
-                "libx264".into(),
-                "-preset".into(),
-                "ultrafast".into(),
-                "-crf".into(),
-                "18".into(),
-                "-c:a".into(),
-                "aac".into(),
-                "-b:a".into(),
-                "128k".into(),
-            ]);
-        } else {
-            args.extend(["-c".into(), "copy".into()]);
-        }
-        args.extend(["-movflags".into(), "+faststart".into(), out_path.to_string_lossy().into_owned()]);
-        args
-    };
-    match run_proc("ffmpeg", &build_args(false)) {
-        Ok(_) => data_url_from_file(&out_path, Some("video/mp4")),
-        Err(e) => {
-            if is_missing_ffmpeg(&e) {
-                return Err(e);
-            }
-            run_proc("ffmpeg", &build_args(true))?;
-            data_url_from_file(&out_path, Some("video/mp4"))
-        }
-    }
-}
-
-/// concatVideos mirror: MP4CAT lossless remux when every clip is an mp4 with
-/// matching params, else the ffmpeg path. The remux NEVER applies dedup.
-fn concat_videos(urls: &[String], dedup: bool) -> Result<String> {
-    if urls.len() < 2 {
-        return Err(err("wire at least two clips to combine"));
-    }
-    let mut bufs: Vec<Vec<u8>> = Vec::new();
-    let mut all_mp4 = true;
-    for u in urls {
-        let b = url_bytes(u)?;
-        if !is_mp4(&b) {
-            all_mp4 = false;
-        }
-        bufs.push(b);
-    }
-    if all_mp4 && mp4_params_match(&bufs) {
-        match concat_mp4(&bufs) {
-            Ok(out) => return Ok(bytes_to_data_url(&out, Some("video/mp4"))),
-            Err(_) => {
-                // MP4CAT parse issues fall through to ffmpeg, like JS
-            }
-        }
-    }
-    concat_videos_ffmpeg(urls, dedup)
-}
-
 // ---------------------------------------------------------------- MP4CAT port (mp4cat.mjs)
 
 fn be_u16(b: &[u8], off: usize) -> std::result::Result<u16, String> {
@@ -2156,10 +2047,17 @@ fn parse_mp4(buf: &[u8]) -> std::result::Result<Vec<Mp4Track>, String> {
             .or_else(|| scan_for_box(&stsd_raw, "av1C"));
         let (mut width, mut height) = (0u32, 0u32);
         if kind == "video" {
-            if let Some(tkhd) = find_box(&tb, "tkhd") {
-                width = be_u16(buf, tkhd.end - 8)? as u32;
-                height = be_u16(buf, tkhd.end - 4)? as u32;
+            let tkhd = find_box(&tb, "tkhd").ok_or_else(|| "no video track header".to_string())?;
+            // Our remuxer writes an identity display matrix. Let FFmpeg
+            // apply phone rotation or other transforms before concatenation.
+            let identity = [65536, 0, 0, 0, 65536, 0, 0, 0, 1073741824];
+            if tkhd.end - tkhd.body < 44 || identity.iter().enumerate().any(|(i, v)| {
+                be_u32(buf, tkhd.end - 44 + i * 4).ok() != Some(*v)
+            }) {
+                return Err("video needs its display transform".into());
             }
+            width = be_u16(buf, tkhd.end - 8)? as u32;
+            height = be_u16(buf, tkhd.end - 4)? as u32;
         }
         let (mut channels, mut sample_rate) = (0u32, 0u32);
         if kind == "audio" {
@@ -3543,7 +3441,10 @@ pub fn run_lipsync(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
     let prompt = prompt_of(node, inputs).map(|s| s.trim().to_string()).unwrap_or_default();
     let model = mdl(node)?;
     let img = image.as_deref().map(fit_image_inline).transpose()?;
-    let extra = model_opts(node);
+    let mut extra = model_opts(node);
+    // A music-video model can accept an aspect ratio and resolution even
+    // without a portrait. Keep the same dimensions if the audio needs a retry.
+    extra.extend(crate::video::video_dims(ctx, node));
     let mut trim_sec: Option<f64> = None;
     // Every submit bills, including a failed attempt's (JS onCost per submit).
     let mut spent: Option<f64> = None;
