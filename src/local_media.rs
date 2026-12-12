@@ -3126,21 +3126,18 @@ pub fn run_combine(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> 
         }
     }
     wired.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    let mut urls: Vec<String> = Vec::new();
-    for (_, _, t) in wired {
-        if !urls.contains(&t) {
-            urls.push(t);
-        }
-    }
+    // A repeated take on a later port is an edit. The dedup setting trims
+    // one seam frame and must never discard a whole clip.
+    let urls: Vec<_> = wired.into_iter().map(|(_, _, url)| url).collect();
     if urls.len() < 2 {
         return Err(err("wire at least two clips to combine"));
     }
     let dedup = match node.fields.get("dedup") {
         None | Some(Value::Null) => true,
         Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s != "false",
-        Some(Value::Number(n)) => n.as_f64() != Some(0.0),
-        _ => true,
+        Some(Value::String(s)) => s.eq_ignore_ascii_case("true") || s == "1",
+        Some(Value::Number(n)) => n.as_f64() == Some(1.0),
+        _ => false,
     };
     let out = concat_videos(&urls, dedup)?;
     Ok(single("video", out, Some(0.0)))

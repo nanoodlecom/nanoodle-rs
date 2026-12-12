@@ -35,19 +35,33 @@ struct DeadlineSocket {
     deadline: Instant,
 }
 
+// A process signal can interrupt a socket operation before it transfers
+// any bytes. Retry that operation only, with the original command deadline.
+// Resending the entire DevTools command could duplicate a completed write.
+fn socket_io<T>(deadline: Instant, mut operation: impl FnMut(Duration) -> io::Result<T>) -> io::Result<T> {
+    loop {
+        match operation(remaining(deadline)?) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result,
+        }
+    }
+}
+
 impl Read for DeadlineSocket {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
-        self.stream
-            .set_read_timeout(Some(remaining(self.deadline)?))?;
-        self.stream.read(buf)
+        socket_io(self.deadline, |left| {
+            self.stream.set_read_timeout(Some(left))?;
+            self.stream.read(buf)
+        })
     }
 }
 
 impl Write for DeadlineSocket {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.stream
-            .set_write_timeout(Some(remaining(self.deadline)?))?;
-        self.stream.write(buf)
+        socket_io(self.deadline, |left| {
+            self.stream.set_write_timeout(Some(left))?;
+            self.stream.write(buf)
+        })
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -391,6 +405,29 @@ mod tests {
     use super::*;
     use std::net::TcpListener;
     use tungstenite::protocol::Role;
+
+    #[test]
+    fn interrupted_socket_operations_keep_the_deadline_and_stop_on_other_errors() {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let mut attempts = 0;
+        let transferred = socket_io(deadline, |_| {
+            attempts += 1;
+            if attempts == 1 {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            Ok(7)
+        });
+        assert_eq!(transferred.unwrap(), 7);
+        assert_eq!(attempts, 2);
+        let reset = socket_io::<()>(deadline, |_| {
+            attempts += 1;
+            Err(io::ErrorKind::ConnectionReset.into())
+        });
+        assert_eq!(reset.unwrap_err().kind(), io::ErrorKind::ConnectionReset);
+        assert_eq!(attempts, 3);
+        let expired = socket_io::<()>(Instant::now(), |_| panic!("past deadline"));
+        assert_eq!(expired.unwrap_err().kind(), io::ErrorKind::TimedOut);
+    }
 
     #[test]
     fn stalled_cdp_commands_report_the_deadline_in_use() {

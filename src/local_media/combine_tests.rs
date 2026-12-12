@@ -115,6 +115,29 @@ fn exercise(file: &str, videos: &[(&str, &str, &[u8])]) -> crate::RunResult {
 }
 
 #[test]
+fn join_two_shots_keeps_repeated_takes_on_separate_ports() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let saved = include_str!("../../examples/join-two-shots.json");
+    let take = clip("testsrc2=s=160x120:r=25:d=1", None);
+    for (trim, count) in [(json!(false), 50), (json!("0"), 50), (json!(true), 49)] {
+        let mut graph: Value = serde_json::from_str(saved).unwrap();
+        let combine = graph["nodes"].as_array_mut().unwrap().iter_mut()
+            .find(|n| n["id"] == "combine").unwrap();
+        combine["fields"]["dedup"] = trim;
+        let shots = exercise(
+            &graph.to_string(),
+            &[("take", "cam-a-take-grok.mp4", &take), ("cam-c", "cam-c-h3lite.mp4", &take)],
+        );
+        let (video, _) = data_url_bytes(shots.outputs["combine"].as_str().unwrap()).unwrap();
+        let tracks = parse_mp4(&video).unwrap();
+        let v = tracks.iter().find(|t| t.kind == "video").unwrap();
+        assert_eq!(v.samples.len(), count);
+    }
+}
+
+#[test]
 fn readme_edits_keep_both_shots_and_all_four_stills() {
     if !has_ffmpeg() {
         return;
