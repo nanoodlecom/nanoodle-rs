@@ -544,3 +544,37 @@ fn video_examples_keep_their_image_and_dimensions() {
     assert_eq!(payload["aspect_ratio"], "16:9");
     assert!(payload.get("duration").is_none());
 }
+
+#[test]
+fn minimax_cover_matches_the_editor_source_field() {
+    let hosted = "https://fixture.invalid/song.mp3";
+    let saved = "https://fixture.invalid/other.mp3";
+    let inline = "data:audio/mpeg;base64,U1JD";
+    let cover = "minimax/music-cover";
+    for (model, src, extra, field, expected) in [
+        (cover, hosted, json!({}), "audio_url", hosted),
+        (cover, hosted, json!({"audio_url": saved, "audio": "unused"}), "audio_url", saved),
+        (cover, inline, json!({"audio_url": saved}), "audio_url", saved),
+        (cover, hosted, json!({"audio_url": " "}), "audio_url", hosted),
+        (cover, inline, json!({}), "audio", inline),
+        ("ace-step-cover", hosted, json!({}), "audio", hosted),
+    ] {
+        let graph = materialize(&json!({
+            "nodes": [
+                {"id":"song","type":"aupload","fields":{"audio":src}},
+                {"id":"cover","type":"remix","fields":{
+                    "model": model, "prompt":"try jazz", "extraJson":extra.to_string()
+                }}
+            ],
+            "links":[{"from":{"node":"song","port":"audio"},"to":{"node":"cover","port":"audio"}}]
+        })).unwrap();
+        let reply = Reply::json(200, r#"{"url":"https://fixture.invalid/result.mp3"}"#);
+        let requests = with_provider_requests(vec![reply], |ctx| {
+            run(&graph, ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        });
+        assert_eq!(requests.len(), 1);
+        assert_eq!(requests[0].0, "POST /api/v1/audio/speech");
+        let body: Value = serde_json::from_slice(&requests[0].1).unwrap();
+        assert_eq!(body, json!({"model":model,"input":"try jazz",(field):expected}));
+    }
+}
