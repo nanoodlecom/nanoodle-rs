@@ -84,10 +84,10 @@ fn node_type(ty: &str) -> Option<(&'static str, &'static [&'static str], &'stati
         "resize" => ("Resize / crop", &["image"][..], &["image"][..]),
         "vision" => ("Vision", &["image"][..], &["text"][..]),
         "decide" => ("Decide", &["text"][..], &["text", "image"][..]),
-        "tvideo" => ("Text→Video", &[][..], &["video"][..]),
-        "ivideo" => ("Image→Video", &["image"][..], &["video"][..]),
-        "model3d" => ("3D model", &["image", "model"][..], &["model"][..]),
-        "vedit" => ("Video edit", &["video"][..], &["video"][..]),
+        "tvideo" => ("Text→Video", &[][..], &["video", "matte", "cutout", "assets"][..]),
+        "ivideo" => ("Image→Video", &["image"][..], &["video", "matte", "cutout", "assets"][..]),
+        "model3d" => ("3D model", &["image", "model"][..], &["model", "depth", "normals", "mask", "points", "assets"][..]),
+        "vedit" => ("Video edit", &["video"][..], &["video", "matte", "cutout", "assets"][..]),
         // Frame extraction emits numbered ports. The registry supplies the primary sink port.
         "vframes" => ("Video → frames", &["video"][..], &["frame1"][..]),
         "render3d" => ("Render 3D", &["model"][..], &["image", "video"][..]),
@@ -195,6 +195,9 @@ fn undeclared_source_port(source: &Node, link: &Link) -> Option<String> {
     let possible = ports.contains(&port)
         || match source.ty.as_str() {
             "vframes" => local_media::frame_output_index(port).is_some(),
+            "model3d" => port.strip_prefix("model").is_some_and(|n| {
+                !n.is_empty() && !n.starts_with('0') && n != "1" && n.bytes().all(|b| b.is_ascii_digit())
+            }),
             // Branch mode is checked separately by BranchPlan.
             "decide" => matches!(port, "yes" | "no" | "decision"),
             "image" | "endpoint" => port == "images",
@@ -1952,6 +1955,8 @@ fn preflight_competing_inputs(
         match source.ty.as_str() {
             "endpoint" | "render3d" => false,
             "vframes" => link.from_port == "frame1",
+            "model3d" => link.from_port == "model",
+            "tvideo" | "ivideo" | "vedit" => link.from_port == "video",
             "sprite-stack-render" => link.from_port == "image",
             "edit" | "inpaint" => link.from_port != "layers",
             "decide" => matches!(link.from_port.as_str(), "text" | "image"),
