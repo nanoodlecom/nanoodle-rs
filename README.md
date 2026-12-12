@@ -18,7 +18,8 @@ Install the `nanoodle-rs` command from [crates.io](https://crates.io/crates/nano
 cargo install nanoodle --locked
 ```
 
-For the video examples below, use the current source. It keeps the sound
+For the video examples below, use the current source. It includes the MP4
+for animated sprites alongside the first pose. It keeps the sound
 in sync when joining clips with different sample rates. It also passes the
 background image to the [fox on the beach](https://nanoodle.com/#field=fox-beach)
 workflow and the selected size to the [music video](https://nanoodle.com/#field=vibemv-kid)
@@ -92,6 +93,24 @@ Open `stills.html` in a browser. The four frames show the lighthouse
 before and after the cat turns on the light. To change the interval,
 [open the graph](https://nanoodle.com/#library=inspect-four-frames), choose
 **Use sample**, change the gap and select **Run**.
+
+### Watch a fox walk
+
+Save the [fox workflow](https://nanoodle.com/examples/gallery/slice-3d/graph.json)
+as `fox-walk.json`. Use the [source install](#install). The runner fetches the
+public Fox model and renders the poses locally, without an API key. Use Bash
+with `jq` and `base64` to save the video.
+
+```sh
+nanoodle-rs run fox-walk.json > walk.json
+jq -er '.extraOutputs.render.video | split(",")[1]' walk.json | base64 --decode > walk.mp4
+```
+
+Watch the paws change places in `walk.mp4`. The camera stays still for
+all 12 poses. The report keeps a PNG of the first pose in `outputs.render`.
+Here `render` is the ID of the last step. To compare the movement, change
+`Walk` to `Run` in `fox-walk.json` and repeat both commands. With 12 poses
+in each, the full Run clip lasts about 1.16 seconds and Walk about 0.71.
 
 ## Try a saved example
 
