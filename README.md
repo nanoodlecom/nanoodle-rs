@@ -18,12 +18,12 @@ Install the `nanoodle-rs` command from [crates.io](https://crates.io/crates/nano
 cargo install nanoodle --locked
 ```
 
-For the video examples below, use the current source. It includes the MP4
-for animated sprites alongside the first pose. It keeps the sound
-in sync when joining clips with different sample rates. It also passes the
-background image to the [fox on the beach](https://nanoodle.com/#field=fox-beach)
-workflow and the selected size to the [music video](https://nanoodle.com/#field=vibemv-kid)
-model.
+Use the current source for the video, SVG and song cover examples below.
+It handles animated sprites, clips with different audio sample rates and
+video extension. It also sends the background image for the
+[fox on the beach](https://nanoodle.com/#field=fox-beach), the selected
+size for the [music video](https://nanoodle.com/#field=vibemv-kid) and the
+original track for a [song cover](https://nanoodle.com/#field=remix-song).
 
 ```sh
 cargo install --git https://github.com/nanoodlecom/nanoodle-rs.git --locked
@@ -197,6 +197,25 @@ repository. The tests include both versions of the greeting and verify
 the video inputs against a local server. For the model checks across
 all three languages, see the
 [example testing instructions](https://github.com/nanoodlecom/nanoodle/blob/main/CONTRIBUTING.md).
+
+### Follow a file from one step to the next
+
+In [Trace a dragon sticker as an SVG](https://nanoodle.com/guide/field-notes/#dragon-svg),
+the first model draws the sticker. **Vectorize (SVG)** traces those pixels.
+Its prompt is empty on purpose. The `ideogram/vector` model takes
+`vector_operation: "convert"` from `modelOpts`. Upscalers can also work
+from an image alone. Other Edit steps need an instruction.
+
+In [Extend a five-second take twice](https://nanoodle.com/guide/field-notes/#extend-a-shot),
+each extension needs the video returned by the previous step. The runner
+resolves provider content links before passing the clip on. If the provider
+redirects to a file, the next step receives its URL. If the provider sends
+the file directly, the runner uses a data URL up to about 4.4 MiB including
+the encoding. For larger clips, use a hosted file. A download can fail after
+the job has incurred a charge. Check the reported cost before trying again.
+
+Both workflows use paid models. `cargo test --locked` exercises these
+requests with local responses and needs no NanoGPT account.
 
 ### How the runner handles connections
 

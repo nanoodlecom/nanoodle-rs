@@ -27,7 +27,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const MAX_FRAMES: i64 = 48;
 const MAX_IMAGE_DIM: u32 = 8192;
 const MAX_WAV_SAMPLES: usize = 50_000_000;
-const MEDIA_INLINE_MAX: usize = 4_610_334; // JS 4.4 * 1024 * 1024, compared on data-URL length
+pub(crate) const MEDIA_INLINE_MAX: usize = 4_610_334; // JS 4.4 * 1024 * 1024, compared on data-URL length
 const INLINE_IMAGE_BUDGET: f64 = MEDIA_INLINE_MAX as f64 - 128.0 * 1024.0;
 const PROC_TIMEOUT: Duration = Duration::from_millis(120_000);
 const PROC_STDOUT_MAX: u64 = 32 * 1024 * 1024;
@@ -102,7 +102,23 @@ fn b64_decode(s: &str) -> Result<Vec<u8>> {
 
 // ---------------------------------------------------------------- data URLs / mime
 
-/// JS sniffMime (media.mjs), verbatim order.
+// SVG is text. A mention of "<svg" inside a comment or a longer tag
+// name is not sufficient. Never parse external declarations.
+fn is_svg_prefix(bytes: &[u8]) -> bool {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let mut s = bytes.trim_ascii_start();
+    if s.starts_with(b"<?xml") {
+        let Some(end) = s.windows(2).position(|w| w == b"?>") else { return false };
+        s = s[end + 2..].trim_ascii_start();
+    }
+    while s.starts_with(b"<!--") {
+        let Some(end) = s.windows(3).position(|w| w == b"-->") else { return false };
+        s = s[end + 3..].trim_ascii_start();
+    }
+    s.len() >= 5 && s[..4].eq_ignore_ascii_case(b"<svg")
+        && (s[4].is_ascii_whitespace() || s[4] == b'>' || s[4..].starts_with(b"/>"))
+}
+
 fn sniff_mime(b: &[u8]) -> &'static str {
     let ascii = |off: usize, s: &str| -> bool {
         b.len() >= off + s.len() && &b[off..off + s.len()] == s.as_bytes()
@@ -140,10 +156,13 @@ fn sniff_mime(b: &[u8]) -> &'static str {
     if b.len() >= 4 && ascii(0, "glTF") {
         return "model/gltf-binary";
     }
+    if is_svg_prefix(&b[..b.len().min(3072)]) {
+        return "image/svg+xml";
+    }
     "application/octet-stream"
 }
 
-fn bytes_to_data_url(bytes: &[u8], mime: Option<&str>) -> String {
+pub(crate) fn bytes_to_data_url(bytes: &[u8], mime: Option<&str>) -> String {
     format!("data:{};base64,{}", mime.unwrap_or_else(|| sniff_mime(bytes)), b64_encode(bytes))
 }
 
@@ -2538,18 +2557,29 @@ fn movie_box(out_tracks: &[MergedTrack]) -> Vec<u8> {
 
 // ---------------------------------------------------------------- API legs (inpaint / lipsync)
 
-fn b64_image_mime(b64: &str) -> &'static str {
-    if b64.starts_with("/9j/") {
-        "image/jpeg"
-    } else if b64.starts_with("iVBOR") {
-        "image/png"
-    } else if b64.starts_with("R0lG") {
-        "image/gif"
-    } else if b64.starts_with("UklGR") {
-        "image/webp"
-    } else {
-        "image/png"
+pub(crate) fn b64_image_mime(b64: &str) -> &'static str {
+    // A prefix is enough, even for an SVG with an XML declaration.
+    let head: String = b64.chars().take(4096).collect();
+    let bytes = b64_decode(&head).unwrap_or_default();
+    let mime = sniff_mime(&bytes);
+    if mime.starts_with("image/") { mime } else { "image/png" }
+}
+
+#[test]
+fn vector_outputs_retain_their_mime_without_matching_arbitrary_text() {
+    for text in [
+        "<svg/>", "<svg viewBox='0 0 10 10'>", "\u{feff}  <?xml version='1.0'?>\n<!-- drawing -->\n<svg>",
+    ] {
+        assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/svg+xml");
     }
+    for text in [
+        "", "<svg", "<svg-other>", "<!-- <svg/> -->", "<html><svg>", "<?xml <svg/>", "<!-- <svg/>",
+    ] {
+        assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/png");
+    }
+    assert_eq!(b64_image_mime("R0lGODlh"), "image/gif");
+    assert_eq!(b64_image_mime("/9j/4A=="), "image/jpeg");
+    assert_eq!(b64_image_mime("UklGRgAAAABXRUJQ"), "image/webp");
 }
 
 fn model_opts(node: &Node) -> Map<String, Value> {
@@ -2585,15 +2615,7 @@ fn gen_image_local(
     if let Some(u) = mask_data_url {
         body.insert("maskDataUrl".into(), json!(u));
     }
-    let mut extra = model_opts(node);
-    if let Some(n) = node.fields.get("seed") {
-        if n.is_number() {
-            extra.insert("seed".into(), n.clone());
-        }
-    }
-    for (k, v) in extra {
-        body.insert(k, v);
-    }
+    body.extend(crate::img_extra(node));
     let (j, cost) = ctx.post_billed_json("/v1/images/generations", &Value::Object(body))?;
     let mut urls: Vec<String> = Vec::new();
     let mut layers: Vec<Value> = Vec::new();
