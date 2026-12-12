@@ -76,7 +76,8 @@ fn with_provider_requests(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<
                 let mut body = Vec::new();
                 reader.take(length).read_to_end(&mut body).unwrap();
                 requests.push((route, body));
-                write!(stream, "HTTP/1.1 {} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n{}\r\n{}",
+                let mime = if reply.headers.starts_with("Content-Type:") { "" } else { "Content-Type: application/json\r\n" };
+                write!(stream, "HTTP/1.1 {} Fixture\r\n{mime}Content-Length: {}\r\nConnection: close\r\n{}\r\n{}",
                     reply.status, reply.length.unwrap_or(reply.body.len()), reply.headers, reply.body).unwrap();
                 if reply.stall {
                     let _ = stop.recv_timeout(Duration::from_secs(2));
@@ -577,4 +578,167 @@ fn minimax_cover_matches_the_editor_source_field() {
         let body: Value = serde_json::from_slice(&requests[0].1).unwrap();
         assert_eq!(body, json!({"model":model,"input":"try jazz",(field):expected}));
     }
+}
+
+#[test]
+fn conversion_and_enlargement_use_the_image_without_a_text_instruction() {
+    let photo = "data:image/png;base64,iVBORw0KGgo=";
+    for (model, operation, allowed) in [
+        ("ideogram/vector", "convert", true),
+        ("ideogram/vector", "generate", false),
+        ("ideogram/vector-other", "convert", false),
+        ("pruna-ai/p-image/upscale", "", true),
+        ("topaz-image-upscale", "", true),
+        ("ordinary-edit", "", false),
+    ] {
+        let reply = r#"{"data":[{"b64_json":"PHN2Zy8+"}],"cost":0.02}"#;
+        let calls = with_provider_requests(vec![Reply::json(200, reply)], |ctx| {
+            let graph = materialize(&json!({
+                "nodes":[
+                    {"id":"drawing","type":"upload","fields":{"image":photo}},
+                    {"id":"convert","type":"edit","fields":{"model":model,"prompt":" ",
+                        "modelOpts":{"vector_operation": operation, "mode":"default",
+                                     "prompt":"ignored", "imageDataUrl":"ignored", "model":"wrong",
+                                     "n":9, "response_format":"wrong", "api_key":"unused"}}},
+                ],
+                "links":[{"from":{"node":"drawing","port":"image"},"to":{"node":"convert","port":"image"}}]
+            })).unwrap();
+            if allowed {
+                let result = run(&graph, ctx).unwrap_or_else(|error| panic!("{model}: {}", error.message));
+                assert_eq!(result.outputs["convert"], "data:image/svg+xml;base64,PHN2Zy8+");
+                assert_eq!(result.cost_usd, 0.02);
+            } else {
+                assert!(run(&graph, ctx).unwrap_err().message.contains("no edit instruction"));
+            }
+        });
+        if allowed {
+            assert_eq!(calls.len(), 1);
+            let payload: Value = serde_json::from_slice(&calls[0].1).unwrap();
+            assert_eq!(payload, json!({
+                "model":model, "imageDataUrl":photo, "n":1, "response_format":"b64_json",
+                "vector_operation":operation, "mode":"default", "size":"1024x1024"
+            }));
+        } else {
+            assert!(calls.is_empty());
+        }
+    }
+}
+
+#[test]
+fn chained_edits_use_the_redirect_then_the_returned_clip_bytes() {
+    let job = r#"{"runId":"boat","cost":0.1}"#;
+    let relative = r#"{"status":"COMPLETED","output":{"video":{"url":"/api/generate-video/content?runId=boat"}}}"#;
+    let finished = r#"{"status":"COMPLETED","output":{"video":{"url":"https://example.test/final.mp4"}}}"#;
+    let calls = with_provider_requests(vec![
+        Reply::json(200, job),
+        Reply::json(200, relative),
+        Reply { headers: "Location: https://example.test/first.mp4?take=1\r\n", ..Reply::json(307, "") },
+        Reply::json(200, job),
+        Reply::json(200, relative),
+        Reply { headers: "Content-Type: video/mp4\r\n", ..Reply::json(200, "clip") },
+        Reply::json(200, job),
+        Reply::json(200, finished),
+    ], |ctx| {
+        let graph = materialize(&json!({
+            "nodes":[
+                {"id":"open","type":"tvideo","fields":{"model":"grok-imagine-video-1.5-lite","prompt":"a boat"}},
+                {"id":"step","type":"vedit","fields":{"model":"minimax/h3-max-turbo/extend-video","prompt":"down a step",
+                  "modelOpts":{"output":"extended"}}},
+                {"id":"puddle","type":"vedit","fields":{"model":"minimax/h3-max-turbo/extend-video","prompt":"into a puddle",
+                  "modelOpts":{"output":"extended"}}}
+            ],
+            "links":[
+                {"from":{"node":"open","port":"video"},"to":{"node":"step","port":"video"}},
+                {"from":{"node":"step","port":"video"},"to":{"node":"puddle","port":"video"}}
+            ]
+        })).unwrap();
+        let result = run(&graph, ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.outputs["puddle"], "https://example.test/final.mp4");
+        assert!((result.cost_usd - 0.3).abs() < 1e-9);
+    });
+    assert_eq!(calls.len(), 8);
+    assert_eq!(calls[2].0, "GET /api/generate-video/content?runId=boat");
+    assert_eq!(calls[5].0, calls[2].0);
+    let first: Value = serde_json::from_slice(&calls[3].1).unwrap();
+    let second: Value = serde_json::from_slice(&calls[6].1).unwrap();
+    assert_eq!(first["videoUrl"], "https://example.test/first.mp4?take=1");
+    assert!(first.get("videoDataUrl").is_none());
+    assert_eq!(second["videoDataUrl"], "data:video/mp4;base64,Y2xpcA==");
+    assert!(second.get("videoUrl").is_none());
+    assert_eq!(first["output"], "extended");
+    assert_eq!(second["output"], "extended");
+}
+
+#[test]
+fn selected_image_and_image_batch_share_one_download_after_a_relative_redirect() {
+    let job = r#"{"data":[{"url":"/api/images/content?job=drawing"}],"cost":0.05}"#;
+    let calls = with_provider(vec![
+        Reply::json(200, job),
+        Reply { headers: "Location: ?job=vector\r\n", ..Reply::json(302, "") },
+        Reply { headers: "Content-Type: application/octet-stream\r\n", ..Reply::json(200, "<svg/>") },
+    ], |ctx| {
+        let result = node_run("image", ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        let svg = "data:image/svg+xml;base64,PHN2Zy8+";
+        assert_eq!(result.outputs["work"], svg);
+        assert_eq!(result.nodes["work"].out["images"], json!([svg]));
+    });
+    assert_eq!(calls, [
+        "POST /v1/images/generations",
+        "GET /api/images/content?job=drawing",
+        "GET /api/images/content?job=vector"
+    ]);
+}
+
+#[test]
+fn failed_content_download_keeps_the_charge_without_exposing_credentials_or_links() {
+    let job = r#"{"data":[{"url":"/api/images/content?signature=private"}],"cost":0.05}"#;
+    for (reply, explanation) in [
+        (Reply::json(404, "fixture private"), "HTTP 404"),
+        (Reply::json(200, ""), "empty"),
+        (Reply::json(200, r#"{"error":"fixture"}"#), "instead of a media file"),
+        (Reply { headers: "Content-Type: text/html\r\n", ..Reply::json(200, "<h1>private</h1>") }, "instead of a media file"),
+        (Reply::json(206, "partial"), "HTTP 206"),
+        (Reply { length: Some(10_000_000), ..Reply::json(200, "") }, "too large"),
+        (Reply::json(302, ""), "no usable location"),
+        (Reply { headers: "Location: /api/images/content/extra?private\r\n", ..Reply::json(307, "") }, "not a provider content file"),
+        (Reply { headers: "Location: /v1/models\r\n", ..Reply::json(302, "") }, "not a provider content file"),
+        (Reply { headers: "Location: file:///private\r\n", ..Reply::json(307, "") }, "HTTP or HTTPS"),
+        (Reply { headers: "Location: https://fixture:private@example.test/x\r\n", ..Reply::json(302, "") }, "HTTP or HTTPS"),
+    ] {
+        let calls = with_provider(vec![Reply::json(200, job), reply], |ctx| {
+            let failure = node_run("image", ctx).unwrap_err();
+            assert!(failure.message.contains(explanation), "{}", failure.message);
+            assert!(!failure.message.contains("fixture") && !failure.message.contains("private"));
+            let partial = failure.result.unwrap();
+            assert_eq!(partial.cost_usd, 0.05);
+            assert_eq!(partial.nodes["work"].cost, Some(0.05));
+        });
+        assert_eq!(calls.len(), 2);
+    }
+}
+
+#[test]
+fn only_provider_media_ports_are_resolved() {
+    let calls = with_provider(vec![Reply {
+        headers: "Content-Type: Audio/Wav; rate=24000\r\n", ..Reply::json(200, "wave")
+    }], |ctx| {
+        let file = "/v1/audio/content?job=3";
+        let hosted = "https://files.example.test/api/images/content?a=%2B%20%2f";
+        let mut out = json!({
+            "text":file, "audio":file, "layers":[file], "model2":"/static/side.glb",
+            "image":hosted, "depth":"data:image/png;base64,AA=="
+        }).as_object().unwrap().clone();
+        for ty in ["endpoint", "upload", "text"] {
+            super::provider_media::resolve_outputs(ctx, ty, &mut out).unwrap();
+            assert_eq!(out["audio"], file);
+        }
+        super::provider_media::resolve_outputs(ctx, "model3d", &mut out).unwrap();
+        assert_eq!(out["text"], file);
+        assert_eq!(out["layers"], json!([file]));
+        assert_eq!(out["audio"], "data:audio/wav;base64,d2F2ZQ==");
+        assert_eq!(out["model2"], format!("{}/static/side.glb", ctx.base_url));
+        assert_eq!(out["image"], hosted);
+        assert_eq!(out["depth"], "data:image/png;base64,AA==");
+    });
+    assert_eq!(calls, ["GET /v1/audio/content?job=3"]);
 }

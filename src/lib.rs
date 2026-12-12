@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 pub mod audio;
 pub mod endpoint;
 pub mod local_media;
+mod provider_media;
 pub mod render3d;
 pub mod video;
 
@@ -842,7 +843,7 @@ fn run_node(
     inputs: &HashMap<String, Value>,
     ctx: &Ctx,
 ) -> std::result::Result<NodeOutcome, NodeError> {
-    match node.ty.as_str() {
+    let result: NodeResult<_> = match node.ty.as_str() {
         "llm" => run_llm(node, inputs, ctx),
         "vision" => run_vision(node, inputs, ctx),
         "decide" => run_decide(node, inputs, ctx),
@@ -871,7 +872,14 @@ fn run_node(
         _ => run_local_node(node, inputs)
             .map(|out| NodeOutcome::Done(out, Some(0.0)))
             .map_err(Into::into),
+    };
+    let mut outcome = result?;
+    if let NodeOutcome::Done(out, cost) = &mut outcome {
+        // A failed download must keep any cost already incurred by the job.
+        provider_media::resolve_outputs(ctx, &node.ty, out)
+            .map_err(|err| NodeError { message: err.0, cost: *cost })?;
     }
+    Ok(outcome)
 }
 
 pub fn input_text(inputs: &HashMap<String, Value>, port: &str) -> Option<String> {
@@ -1334,42 +1342,18 @@ fn run_decide(
 
 // ---- image family (POST /v1/images/generations — note: not /api/v1)
 
-fn b64_image_mime(b64: &str) -> &'static str {
-    // tiny base64 prefix sniff (JS b64ImageMime): decode the first bytes' worth.
-    let head: String = b64.chars().take(24).collect();
-    let mut bytes = Vec::new();
-    let mut acc: u32 = 0;
-    let mut nbits = 0;
-    for c in head.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => break,
-        };
-        acc = (acc << 6) | v as u32;
-        nbits += 6;
-        if nbits >= 8 {
-            nbits -= 8;
-            bytes.push((acc >> nbits) as u8);
-        }
-        if bytes.len() >= 12 {
-            break;
-        }
-    }
-    if bytes.starts_with(&[0x89, 0x50, 0x4E, 0x47]) {
-        "image/png"
-    } else if bytes.starts_with(&[0xFF, 0xD8]) {
-        "image/jpeg"
-    } else if bytes.starts_with(b"GIF") {
-        "image/gif"
-    } else if bytes.starts_with(b"RIFF") && bytes.len() >= 12 && &bytes[8..12] == b"WEBP" {
-        "image/webp"
-    } else {
-        "image/png"
-    }
+// The graph owns the route, credential, source pixels and number of images.
+// Keep model-specific controls such as vector_operation without allowing
+// modelOpts to replace those fields. Matches both other headless runners.
+fn image_option(key: &str) -> bool {
+    let name = key.replace(['-', '_'], "").to_ascii_lowercase();
+    !matches!(name.as_str(),
+        "model" | "prompt" | "size" | "n" | "responseformat" | "image" | "images" |
+        "imageurl" | "imagedataurl" | "mask" | "maskurl" | "maskdataurl" | "key" |
+        "apikey" | "xapikey" | "token" | "accesstoken" | "authorization" | "auth" |
+        "headers" | "url" | "endpoint" | "baseurl" | "method" | "body" | "credentials" |
+        "proxy" | "runid" | "requestid" | "isapirequest" | "paymentsource" | "paymentid" |
+        "tojson" | "proto" | "prototype" | "constructor")
 }
 
 /// fields.modelOpts passthrough + numeric seed (JS imgExtra, minus the
@@ -1378,7 +1362,9 @@ fn img_extra(node: &Node) -> Map<String, Value> {
     let mut e = Map::new();
     if let Some(Value::Object(mo)) = node.fields.get("modelOpts") {
         for (k, v) in mo {
-            e.insert(k.clone(), v.clone());
+            if image_option(k) {
+                e.insert(k.clone(), v.clone());
+            }
         }
     }
     if let Some(s) = node.fields.get("seed") {
@@ -1447,7 +1433,7 @@ fn gen_image_full(
     if let Some(data) = j.get("data").and_then(|d| d.as_array()) {
         for d in data {
             let url = if let Some(b) = d.get("b64_json").and_then(|v| v.as_str()) {
-                Some(format!("data:{};base64,{}", b64_image_mime(b), b))
+                Some(format!("data:{};base64,{}", local_media::b64_image_mime(b), b))
             } else {
                 d.get("url").and_then(|v| v.as_str()).map(|u| u.to_string())
             };
@@ -1569,7 +1555,11 @@ fn run_edit(
         return Err(NanoodleError("no image input".into()).into());
     }
     let prompt = prompt_of(node, inputs).unwrap_or_default();
-    if prompt.is_empty() {
+    let model = mdl(node)?;
+    let extra = img_extra(node);
+    let convert = model == "ideogram/vector"
+        && extra.get("vector_operation").and_then(Value::as_str) == Some("convert");
+    if prompt.is_empty() && !convert && !model.to_ascii_lowercase().contains("upscal") {
         return Err(NanoodleError("no edit instruction".into()).into());
     }
     let src = if imgs.len() > 1 {
@@ -1580,12 +1570,12 @@ fn run_edit(
     let size = node.field_str("size").unwrap_or_default();
     let (urls, layers, cost) = gen_image_items(
         ctx,
-        &mdl(node)?,
+        &model,
         Some(&prompt),
         &size,
         Some(src),
         None,
-        img_extra(node),
+        extra,
         1,
     )?;
     Ok(NodeOutcome::Done(multi_image_out(urls, layers), cost))

@@ -656,20 +656,6 @@ fn endpoint_not_json_error(mode: &str, ct: &str, raw: &str) -> NanoodleError {
 }
 
 /// media.mjs b64ImageMime: base64 prefix sniff.
-fn b64_image_mime(b64: &str) -> &'static str {
-    if b64.starts_with("/9j/") {
-        "image/jpeg"
-    } else if b64.starts_with("iVBOR") {
-        "image/png"
-    } else if b64.starts_with("R0lG") {
-        "image/gif"
-    } else if b64.starts_with("UklG") {
-        "image/webp"
-    } else {
-        "image/png"
-    }
-}
-
 const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn b64_encode(bytes: &[u8]) -> String {
@@ -716,7 +702,7 @@ fn parse_image(j: &Value) -> Result<Map<String, Value>> {
     if let Some(data) = j.get("data").and_then(|d| d.as_array()) {
         for d in data {
             if let Some(b) = d.get("b64_json").and_then(|v| v.as_str()) {
-                urls.push(format!("data:{};base64,{}", b64_image_mime(b), b));
+                urls.push(format!("data:{};base64,{}", crate::local_media::b64_image_mime(b), b));
             } else if let Some(u) = d.get("url").and_then(|v| v.as_str()) {
                 urls.push(u.to_string());
             }
