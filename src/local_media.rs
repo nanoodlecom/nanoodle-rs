@@ -1711,7 +1711,7 @@ fn extract_indexed_frames(
     range: FrameRange,
 ) -> Result<Vec<String>> {
     let probe = run_proc("ffprobe", &[
-        "-v".into(), "error".into(), "-select_streams".into(), "v:0".into(),
+        "-v".into(), "error".into(), "-select_streams".into(), "V:0".into(),
         "-show_frames".into(), "-show_entries".into(),
         "stream=time_base:frame=best_effort_timestamp".into(), "-of".into(), "json".into(),
         in_path.to_string_lossy().into_owned(),
@@ -1771,7 +1771,7 @@ fn extract_indexed_frames(
     // PTS gaps and seek rounding must not alter the chosen source frames.
     run_proc("ffmpeg", &[
         "-y".into(), "-i".into(), in_path.to_string_lossy().into_owned(),
-        "-map".into(), "0:v:0".into(), "-vf".into(), format!("select='{}'", selected.join("+")),
+        "-map".into(), "0:V:0".into(), "-vf".into(), format!("select='{}'", selected.join("+")),
         "-fps_mode".into(), "passthrough".into(), "-frames:v".into(), selected.len().to_string(),
         "-q:v".into(), "2".into(), "-start_number".into(), "1".into(),
         dir.path("frame-%d.jpg").to_string_lossy().into_owned(),
@@ -1802,7 +1802,7 @@ fn extract_video_frames(
             "-v".into(),
             "error".into(),
             "-select_streams".into(),
-            "v:0".into(),
+            "V:0".into(),
             "-show_entries".into(),
             "stream=duration,avg_frame_rate".into(),
             "-show_entries".into(),
@@ -1837,7 +1837,9 @@ fn extract_video_frames(
             fps = num / den;
         }
     }
-    let eps = if fps > 0.0 { (1.5 / fps).max(0.04) } else { 0.1 };
+    // Seek halfway between the last two pictures. A fixed 40 ms floor
+    // would select an earlier picture on a 60 or 120 fps clip.
+    let eps = if fps > 0.0 { 1.5 / fps } else { 0.1 };
     let grab = |t: f64, out_path: &PathBuf| -> Result<()> {
         run_proc(
             "ffmpeg",
@@ -1847,6 +1849,8 @@ fn extract_video_frames(
                 js_num(t),
                 "-i".into(),
                 in_path.to_string_lossy().into_owned(),
+                "-map".into(),
+                "0:V:0".into(),
                 "-frames:v".into(),
                 "1".into(),
                 "-q:v".into(),
@@ -1869,6 +1873,19 @@ fn extract_video_frames(
                 }
                 grab((t - 0.5).max(0.0), &frame_path)?;
             }
+        }
+        if !frame_path.metadata().is_ok_and(|m| m.len() > 0) {
+            // The container may outlast the last picture. FFmpeg can then
+            // exit successfully without writing a JPEG. Use frame timestamps
+            // and keep the remaining output ports populated.
+            let left = (count - i) as usize;
+            let range = FrameRange { start: 0.0, end: f64::INFINITY, stride: None };
+            let take = if from_end && gap > 0.0 { left } else { 1 };
+            let tail = extract_indexed_frames(&in_path, &dir, take, gap, true, range)?;
+            for j in 0..left {
+                out.push(tail[j.min(tail.len() - 1)].clone());
+            }
+            break;
         }
         out.push(data_url_from_file(&frame_path, Some("image/jpeg"))?);
     }
@@ -3018,16 +3035,23 @@ mod vframes_tests {
     }
 
     fn indexed_video(dir: &TempDir, variable_rate: bool) -> String {
+        indexed_at_rate(dir, if variable_rate { "100" } else { "24" }, variable_rate, false, false)
+    }
+
+    fn indexed_at_rate(dir: &TempDir, rate: &str, variable_rate: bool, long_audio: bool, mkv: bool) -> String {
         for i in 0..24 {
             let mut ppm = b"P6\n16 16\n255\n".to_vec();
             ppm.extend([i * 10, 0, 0].repeat(16 * 16));
             std::fs::write(dir.path(&format!("indexed-{i:02}.ppm")), ppm).unwrap();
         }
-        let output = dir.path(if variable_rate { "variable.mp4" } else { "constant.mp4" });
+        let output = dir.path(&format!("indexed-{rate}.{}", if mkv { "mkv" } else { "mp4" }));
         let mut cmd = Command::new("ffmpeg");
-        cmd.args([
-            "-loglevel", "error", "-framerate", if variable_rate { "100" } else { "24" }, "-i",
-        ]).arg(dir.path("indexed-%02d.ppm"));
+        cmd.args(["-loglevel", "error", "-framerate", rate, "-i"])
+            .arg(dir.path("indexed-%02d.ppm"));
+        if long_audio {
+            cmd.args(["-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+                "-map", "0:v", "-map", "1:a", "-c:a", "aac"]);
+        }
         if variable_rate {
             cmd.args([
                 "-vf", "setpts='if(lt(N,4),N*4,16+(N-4)*13)'", "-fps_mode", "vfr",
@@ -3037,7 +3061,7 @@ mod vframes_tests {
         let encoded = cmd.args(["-c:v", "mpeg4", "-pix_fmt", "yuv420p", "-q:v", "1", "-threads", "1"])
             .arg(&output).output().unwrap();
         assert!(encoded.status.success(), "{}", String::from_utf8_lossy(&encoded.stderr));
-        data_url_from_file(&output, Some("video/mp4")).unwrap()
+        data_url_from_file(&output, Some(if mkv { "video/x-matroska" } else { "video/mp4" })).unwrap()
     }
 
     fn indexed_colors(video: &str, fields: Value) -> Result<Vec<u8>> {
@@ -3055,6 +3079,33 @@ mod vframes_tests {
             let image = sprite_jpeg::decode_jpeg(&jpeg)?;
             Ok((image.rgba[(8 * 16 + 8) * 4] as f64 / 10.0).round() as u8)
         }).collect()
+    }
+
+    #[test]
+    fn video_frames_hero_ad_uses_the_last_picture_at_low_and_high_frame_rates() {
+        if !has_ffmpeg() {
+            return;
+        }
+        let dir = TempDir::new().unwrap();
+        for fps in ["20", "24", "60", "120"] {
+            let video = indexed_at_rate(&dir, fps, false, false, false);
+            assert_eq!(indexed_colors(&video, json!({})).unwrap(), [23], "{fps} fps");
+        }
+    }
+
+    #[test]
+    fn video_frames_count_from_the_picture_when_sound_lasts_longer() {
+        if !has_ffmpeg() {
+            return;
+        }
+        let dir = TempDir::new().unwrap();
+        for mkv in [false, true] {
+            let video = indexed_at_rate(&dir, "24", false, true, mkv);
+            let tail = json!({"frames": 3, "gap": 0.25});
+            assert_eq!(indexed_colors(&video, tail).unwrap(), [23, 17, 11]);
+            let head = json!({"frames": 3, "gap": 0.5, "dir": "start"});
+            assert_eq!(indexed_colors(&video, head).unwrap(), [0, 12, 23]);
+        }
     }
 
     #[test]
