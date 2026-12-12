@@ -481,16 +481,26 @@ pub fn run_remix(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::result::
     let text = prompt_of_js(n, i, "no prompt — describe the cover / extension first")?;
     let model = mdl(n)?;
     let mut params = audio_params(n)?;
-    // https source rides as-is; a data: source is inlined under the size cap.
-    if !audio.to_ascii_lowercase().starts_with("https:") && !audio.to_ascii_lowercase().starts_with("http:") {
-        if (audio.len() as f64) > MEDIA_INLINE_MAX {
+    // MiniMax Cover expects a hosted track in audio_url. As in the editor,
+    // an explicit saved URL overrides the wire and only one source is sent.
+    let hosted = audio.get(..6).is_some_and(|s| s.eq_ignore_ascii_case("https:"))
+        || audio.get(..5).is_some_and(|s| s.eq_ignore_ascii_case("http:"));
+    let saved = params.get("audio_url").and_then(Value::as_str)
+        .is_some_and(|s| !s.trim().is_empty());
+    if model.eq_ignore_ascii_case("minimax/music-cover") && (saved || hosted) {
+        if !saved {
+            params.insert("audio_url".into(), json!(audio));
+        }
+        params.remove("audio");
+    } else {
+        if !hosted && (audio.len() as f64) > MEDIA_INLINE_MAX {
             return Err(NanoodleError(
                 "source audio is too large to inline (~4 MB send limit) — use a shorter clip"
                     .into(),
             ).into());
         }
+        params.insert("audio".into(), json!(audio));
     }
-    params.insert("audio".into(), json!(audio));
     let (url, cost) = gen_audio(c, &model, &text, params)?;
     Ok(done_audio(url, cost))
 }
