@@ -1853,6 +1853,10 @@ fn extract_video_frames(
                 "0:V:0".into(),
                 "-frames:v".into(),
                 "1".into(),
+                // FFmpeg 8 needs an explicit JPEG format if a late
+                // seek returns no picture to negotiate one from.
+                "-pix_fmt".into(),
+                "yuvj420p".into(),
                 "-q:v".into(),
                 "2".into(),
                 out_path.to_string_lossy().into_owned(),
@@ -3103,6 +3107,8 @@ mod vframes_tests {
             let video = indexed_at_rate(&dir, "24", false, true, mkv);
             let tail = json!({"frames": 3, "gap": 0.25});
             assert_eq!(indexed_colors(&video, tail).unwrap(), [23, 17, 11]);
+            let same = json!({"frames": 3, "gap": 0});
+            assert_eq!(indexed_colors(&video, same).unwrap(), [23, 23, 23]);
             let head = json!({"frames": 3, "gap": 0.5, "dir": "start"});
             assert_eq!(indexed_colors(&video, head).unwrap(), [0, 12, 23]);
         }
