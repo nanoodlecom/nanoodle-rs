@@ -1898,13 +1898,36 @@ fn extract_video_frames(
 
 // ---------------------------------------------------------------- soundtrack
 
-/// muxSoundtrack mirror: stream-copy video, AAC audio, -shortest (or -t when
-/// looping to a known video duration); one re-encode retry.
+// The old audio track can outlast the picture. Exclude cover images.
+// Streaming Matroska can omit the duration, so fall back to measuring
+// the final time of a video-only decode.
+fn picture_duration(path: &Path) -> Result<f64> {
+    let probe = run_proc("ffprobe", &[
+        "-v".into(), "error".into(), "-select_streams".into(), "V:0".into(),
+        "-show_entries".into(), "stream=duration".into(),
+        "-of".into(), "default=noprint_wrappers=1:nokey=1".into(),
+        path.to_string_lossy().into_owned(),
+    ]).ok().and_then(|s| s.trim().parse::<f64>().ok());
+    if let Some(seconds) = probe.filter(|d| d.is_finite() && *d > 0.0) {
+        return Ok(seconds);
+    }
+    let stats = run_proc("ffmpeg", &[
+        "-v".into(), "error".into(), "-i".into(), path.to_string_lossy().into_owned(),
+        "-map".into(), "0:V:0".into(), "-vsync".into(), "0".into(),
+        "-f".into(), "null".into(), "-".into(), "-progress".into(), "pipe:1".into(),
+    ])?;
+    stats.lines().rev().find_map(|s| s.strip_prefix("out_time_us=")?.parse::<u64>().ok())
+        .filter(|&t| t > 0)
+        .map(|t| t as f64 / 1_000_000.0)
+        .ok_or_else(|| err("video has no readable duration"))
+}
+
+/// Keep every picture and fill the remaining time with repeated audio or silence.
 fn mux_soundtrack(video_url: &str, audio_url: &str, loop_audio: bool) -> Result<String> {
     let dir = TempDir::new()?;
     let v_path = write_input(&dir, "v", video_url)?;
     let a_path = write_input(&dir, "a", audio_url)?;
-    let vdur = probe_duration(&v_path);
+    let duration = js_num(picture_duration(&v_path)?);
     let out_path = dir.path("out.mp4");
     let build_args = |reencode: bool| -> Vec<String> {
         let mut args: Vec<String> = vec!["-y".into(), "-i".into(), v_path.to_string_lossy().into_owned()];
@@ -1915,7 +1938,7 @@ fn mux_soundtrack(video_url: &str, audio_url: &str, loop_audio: bool) -> Result<
         args.push("-i".into());
         args.push(a_path.to_string_lossy().into_owned());
         args.push("-map".into());
-        args.push("0:v:0".into());
+        args.push("0:V:0".into());
         args.push("-map".into());
         args.push("1:a:0".into());
         if reencode {
@@ -1923,13 +1946,13 @@ fn mux_soundtrack(video_url: &str, audio_url: &str, loop_audio: bool) -> Result<
         } else {
             args.extend(["-c:v".into(), "copy".into()]);
         }
-        args.extend(["-c:a".into(), "aac".into(), "-b:a".into(), "128k".into()]);
-        if let (true, Some(duration)) = (loop_audio, vdur) {
-            args.push("-t".into());
-            args.push(js_num(duration));
-        } else {
-            args.push("-shortest".into());
+        // Count decoded samples so MP3 encoder delay doesn't add a gap at each seam.
+        let mut clock = String::from("asettb=1/sr,asetpts=N");
+        if !loop_audio {
+            clock.push_str(&format!(",apad=whole_dur={duration}"));
         }
+        args.extend(["-af".into(), clock, "-c:a".into(), "aac".into(), "-b:a".into(), "128k".into()]);
+        args.extend(["-t".into(), duration.clone()]);
         args.extend(["-movflags".into(), "+faststart".into(), out_path.to_string_lossy().into_owned()]);
         args
     };
@@ -3223,6 +3246,45 @@ pub fn run_soundtrack(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) 
 mod soundtrack_tests {
     use super::*;
     use crate::{materialize, run};
+
+    #[test]
+    fn soundtrack_preserves_frames_and_the_mp3_sample_clock() {
+        if !has_ffmpeg() {
+            return;
+        }
+        // lavfi: 30 purple frames, an old audio track longer than the
+        // picture, and a 0.32 s 440 Hz MP3 with encoder delay.
+        let clip = bytes_to_data_url(include_bytes!("../tests/fixtures/media/picture.mp4"), Some("video/mp4"));
+        let beat = bytes_to_data_url(include_bytes!("../tests/fixtures/media/beat.mp3"), Some("audio/mpeg"));
+        let dir = TempDir::new().unwrap();
+        for repeat in [false, true] {
+            let url = mux_soundtrack(&clip, &beat, repeat).unwrap();
+            let output = dir.path("soundtrack.mp4");
+            std::fs::write(&output, data_url_bytes(&url).unwrap().0).unwrap();
+            let probe = run_proc("ffprobe", &[
+                "-v".into(), "error".into(), "-show_entries".into(),
+                "stream=duration,nb_frames:packet=stream_index,duration".into(), "-of".into(),
+                "json".into(), output.to_string_lossy().into_owned(),
+            ]).unwrap();
+            let probe: Value = serde_json::from_str(&probe).unwrap();
+            assert_eq!(probe["streams"][0]["nb_frames"], "30");
+            let duration: f64 = probe["streams"][1]["duration"].as_str().unwrap().parse().unwrap();
+            assert!((duration - 1.2).abs() < 0.025, "audio duration {duration}");
+            let ticks: Vec<_> = probe["packets"].as_array().unwrap().iter()
+                .filter(|p| p["stream_index"] == 1).map(|p| p["duration"].as_u64().unwrap()).collect();
+            assert!(ticks.len() > 50);
+            assert!(ticks[1..ticks.len() - 1].iter().all(|&t| t == 1024), "gap at MP3 seam");
+            let pcm = Command::new("ffmpeg")
+                .args(["-v", "error", "-i"]).arg(&output)
+                .args(["-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "pipe:1"])
+                .output().unwrap();
+            assert!(pcm.status.success());
+            let peak = |start: usize| pcm.stdout[start * 2..(start + 800) * 2].chunks_exact(2)
+                .map(|b| i16::from_le_bytes([b[0], b[1]]).unsigned_abs()).max().unwrap();
+            assert!(peak(800) > 500);
+            assert!(if repeat { peak(8000) > 500 } else { peak(8000) < 5 });
+        }
+    }
 
     #[test]
     fn looping_soundtrack_ends_with_video_that_has_no_duration_metadata() {
