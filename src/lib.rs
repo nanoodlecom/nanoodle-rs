@@ -15,7 +15,10 @@ pub mod endpoint;
 pub mod local_media;
 mod provider_media;
 pub mod render3d;
+mod unset;
 pub mod video;
+
+use unset::is_unset;
 
 #[cfg(test)]
 mod provider_tests;
@@ -727,9 +730,13 @@ fn read_provider_body(
         .and_then(|value| serde_json::from_slice(value.as_bytes()).ok())
         .and_then(|pricing| pricing_cost(&pricing))
         .or_else(|| {
+            // An x-cost that is not a cost counts as absent, so x-nano-cost is read.
+            // A header sent on several lines is read as its lines joined by
+            // ", ", as fetch reads it: that is no plain decimal, so a repeated
+            // x-cost is not a cost either.
             ["x-cost", "x-nano-cost"].iter().find_map(|key| {
-                let amount = headers.get(*key)?.to_str().ok()?.trim().parse::<f64>().ok()?;
-                amount.is_finite().then_some(amount)
+                let lines = headers.get_all(*key).iter().map(|value| value.to_str().ok());
+                reported_usd_text(&lines.collect::<Option<Vec<_>>>()?.join(", "))
             })
         });
     let bytes = response.body_mut().read_to_vec().map_err(|error| NodeError {
@@ -777,32 +784,53 @@ fn http_error(status: u16, body: &str) -> NanoodleError {
     NanoodleError(format!("{}: {}", status, body.chars().take(160).collect::<String>()))
 }
 
+/// A reported cost as money, or None when it is not one. A run can only
+/// spend, so a negative or infinite figure is unknown rather than a refund:
+/// added to the run total it would lower what was spent. Text counts only
+/// when it is a plain decimal number (" 0.01 ", ".5", "1.5e-3"); blank text,
+/// true, a list, "0x10" or "12abc" are not figures, although JavaScript's
+/// Number() reads some of them as one.
+fn reported_usd(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64().filter(|c| c.is_finite() && *c >= 0.0),
+        Value::String(s) => reported_usd_text(s),
+        _ => None,
+    }
+}
+
+fn reported_usd_text(s: &str) -> Option<f64> {
+    let t = unset::js_trim(s);
+    let digits = t.strip_prefix('+').unwrap_or(t);
+    if !unset::js_decimal(digits) {
+        return None;
+    }
+    digits.parse::<f64>().ok().filter(|c| c.is_finite() && *c >= 0.0)
+}
+
+/// A figure that is not a cost (see reported_usd) counts as absent, so the
+/// next key is read.
 fn pricing_cost(pricing: &Value) -> Option<f64> {
     ["costUsd", "cost", "amount"].iter()
-        .find_map(|key| pricing.get(key).and_then(Value::as_f64))
+        .find_map(|key| pricing.get(key).and_then(reported_usd))
 }
 
 /// USD cost priority (JS costFromJson): j.cost (>0) → x_nanogpt_pricing.
 /// (costUsd|cost|amount) → metadata.cost → j.cost even when 0 → header pricing.
+/// A figure that is not a cost counts as absent, so the next source is read.
 fn cost_of(j: &Value, header_cost: Option<f64>) -> Option<f64> {
-    let num = |v: &Value| v.as_f64();
-    if let Some(c) = j.get("cost").and_then(num) {
-        if c > 0.0 {
-            return Some(c);
-        }
+    let top = j.get("cost").filter(|c| c.is_number()).and_then(reported_usd);
+    if let Some(c) = top.filter(|c| *c > 0.0) {
+        return Some(c);
     }
     if let Some(p) = j.get("x_nanogpt_pricing") {
         if let Some(c) = pricing_cost(p) {
             return Some(c);
         }
     }
-    if let Some(c) = j.get("metadata").and_then(|m| m.get("cost")).and_then(num) {
+    if let Some(c) = j.get("metadata").and_then(|m| m.get("cost")).and_then(reported_usd) {
         return Some(c);
     }
-    if let Some(c) = j.get("cost").and_then(num) {
-        return Some(c);
-    }
-    header_cost
+    top.or(header_cost)
 }
 
 // ---------------------------------------------------------------- engine
@@ -1016,15 +1044,17 @@ fn run_llm(
     let effort = effort.as_deref().filter(|e| !e.is_empty() && *e != "default");
     let show_thinking = matches!(node.fields.get("showThinking"), Some(Value::Bool(true)))
         || node.field_str("showThinking").as_deref() == Some("true");
-    // D1 ruling (2026-11-18): maxTokens opt-in — truthy + numeric field →
-    // max_tokens = trunc(+v); absent/non-numeric → nothing sent.
+    // D1 ruling (2026-11-18): maxTokens opt-in — a set, finite field →
+    // max_tokens = trunc(+v); absent/non-numeric → nothing sent. A blank or
+    // zero cap (" ", "0") or a list is no cap either (is_unset).
     let max_tokens = match node.fields.get("maxTokens") {
-        Some(Value::String(s)) if !s.is_empty() => {
-            s.parse::<f64>().ok().map(|v| v.trunc() as i64)
-        }
-        Some(Value::Number(n)) => n.as_f64().filter(|v| *v != 0.0).map(|v| v.trunc() as i64),
+        v if is_unset(v) => None,
+        Some(Value::String(s)) => Some(unset::js_number(s)),
+        Some(Value::Number(n)) => n.as_f64(),
         _ => None,
-    };
+    }
+    .filter(|v| v.is_finite())
+    .map(|v| v.trunc() as i64);
     let (text, cost) = chat(
         ctx,
         Value::Array(messages),
@@ -1235,7 +1265,7 @@ fn run_decide(
         // decisions API also reports usage.cost — keep it as a fallback.
         // (Was: usage.cost only, which silently dropped top-level cost.)
         let cost = c.or_else(|| {
-            j.get("usage").and_then(|u| u.get("cost")).and_then(|v| v.as_f64())
+            j.get("usage").and_then(|u| u.get("cost")).filter(|v| v.is_number()).and_then(reported_usd)
         });
         Ok((j, cost))
     };
@@ -1394,11 +1424,20 @@ fn img_extra(node: &Node) -> Map<String, Value> {
     e
 }
 
+/// The size an image request sends: the node's, as written, else 1024x1024
+/// when it is blank, zero or not text or a number (is_unset).
+pub(crate) fn image_size(node: &Node) -> Value {
+    match node.fields.get("size") {
+        Some(size) if !is_unset(Some(size)) => size.clone(),
+        _ => json!("1024x1024"),
+    }
+}
+
 fn gen_image(
     ctx: &Ctx,
     model: &str,
     prompt: Option<&str>,
-    size: &str,
+    size: Value,
     image_data_url: Option<Value>,
     mask_data_url: Option<&str>,
     extra: Map<String, Value>,
@@ -1413,7 +1452,7 @@ fn gen_image_full(
     ctx: &Ctx,
     model: &str,
     prompt: Option<&str>,
-    size: &str,
+    size: Value,
     image_data_url: Option<Value>,
     mask_data_url: Option<&str>,
     extra: Map<String, Value>,
@@ -1421,7 +1460,8 @@ fn gen_image_full(
 ) -> NodeResult<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
     let mut body = Map::new();
     body.insert("model".into(), json!(model));
-    body.insert("size".into(), json!(if size.is_empty() { "1024x1024" } else { size }));
+    // A blank or zero size (is_unset: " ", "0") is no size: the default goes out.
+    body.insert("size".into(), if is_unset(Some(&size)) { json!("1024x1024") } else { size });
     body.insert("n".into(), json!(n));
     body.insert("response_format".into(), json!("b64_json"));
     if let Some(p) = prompt {
@@ -1469,7 +1509,7 @@ fn gen_image_items(
     ctx: &Ctx,
     model: &str,
     prompt: Option<&str>,
-    size: &str,
+    size: Value,
     image_data_url: Option<Value>,
     mask_data_url: Option<&str>,
     extra: Map<String, Value>,
@@ -1534,12 +1574,11 @@ fn run_image(
         .and_then(|s| s.parse::<i64>().ok())
         .unwrap_or(1)
         .max(1);
-    let size = node.field_str("size").unwrap_or_default();
     let (urls, cost) = gen_image(
         ctx,
         &mdl(node)?,
         Some(&prompt),
-        &size,
+        image_size(node),
         None,
         None,
         img_extra(node),
@@ -1578,12 +1617,11 @@ fn run_edit(
     } else {
         json!(imgs[0])
     };
-    let size = node.field_str("size").unwrap_or_default();
     let (urls, layers, cost) = gen_image_items(
         ctx,
         &model,
         Some(&prompt),
-        &size,
+        image_size(node),
         Some(src),
         None,
         extra,
@@ -1975,45 +2013,53 @@ fn preflight_competing_inputs(
 /// observable semantics (the JS engine's allSettled shape): a node only ever
 /// reads its own upstreams' final outputs, so statuses, gating and cost are
 /// identical to a sequential topo walk; only the wall clock changes.
-/// JS io.mjs uniqueKey: first free of base, "base 2", "base 3", … compared
-/// case-insensitively against used keys and a reserved set (for outputs: the
-/// other sinks' node ids, so a display name can never shadow an id key).
-/// `reserved` holds ALL sinks' ids and `res_exempt` is the current sink's
-/// own id — exempting it inline keeps this O(1) per check instead of
-/// rebuilding a per-sink set (which made the epilogue O(sinks^2)).
-/// `hints` caches the next suffix to try per base: keys are only ever
-/// added to `used` and `reserved` is fixed during a derivation, so every
-/// suffix below the hint is still blocked — probing from the hint finds
-/// exactly the key a from-2 probe would, in amortized O(1). (Without it,
-/// N same-named sinks cost O(N^2) probes: "Join", "Join 2", … "Join N".)
+/// JS io.mjs keyAllocator: the first of base, "base 2", "base 3", … that is
+/// not used yet and not reserved for another owner, compared
+/// case-insensitively. `reserved` holds every lowercase key set aside (for
+/// outputs: the sinks' node ids, so a display name can never shadow an id
+/// key) and `owned` the one among them the current entry may take (its own
+/// id, unless another sink's id differs from it only in case).
+/// `hints` caches, per lowercase base, the first suffix that is neither used
+/// nor reserved at all: keys are only ever added to `used` and `reserved` is
+/// fixed during a derivation, so every suffix below the hint stays blocked.
+/// Keying it by the lowercase base matters: names that differ only in case
+/// share one key sequence, and probing each from the start made thousands
+/// of them quadratic. A key reserved for this entry may lie below the hint,
+/// so it is checked separately.
 fn unique_key(
     base: &str,
     used: &mut HashSet<String>,
     reserved: &HashSet<String>,
-    res_exempt: &str,
+    owned: Option<&str>,
     hints: &mut HashMap<String, usize>,
 ) -> String {
-    // Probe order mirrors JS exactly: base, then "base 2", "base 3", …
-    // The hint only skips probes that are provably still blocked: a
-    // suffixed key was handed out before (hint > 2) only after the base
-    // itself was found blocked, and blocked keys never free up.
-    let mut suffix = hints.get(base).copied().unwrap_or(2).max(2);
-    let mut key = if suffix > 2 {
-        format!("{} {}", base, suffix)
-    } else {
-        base.to_string()
-    };
+    let lower = base.to_lowercase();
+    let candidate = |suffix: usize| if suffix == 1 { base.to_string() } else { format!("{base} {suffix}") };
+    let mut suffix = hints.get(&lower).copied().unwrap_or(1);
     loop {
-        let lk = key.to_lowercase();
-        let blocked = used.contains(&lk) || (lk != res_exempt && reserved.contains(&lk));
-        if !blocked {
+        let key = candidate(suffix).to_lowercase();
+        if !used.contains(&key) && !reserved.contains(&key) {
             break;
         }
-        key = format!("{} {}", base, suffix);
         suffix += 1;
     }
+    hints.insert(lower.clone(), suffix);
+    if let Some(own) = owned.filter(|own| !used.contains(*own)) {
+        let own_suffix = if own == lower {
+            Some(1)
+        } else {
+            own.strip_prefix(lower.as_str())
+                .and_then(|tail| tail.strip_prefix(' '))
+                .filter(|tail| !tail.starts_with('0') && tail.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|tail| tail.parse::<usize>().ok())
+                .filter(|s| *s >= 2)
+        };
+        if let Some(s) = own_suffix.filter(|s| *s < suffix && candidate(*s).to_lowercase() == own) {
+            suffix = s;
+        }
+    }
+    let key = candidate(suffix);
     used.insert(key.to_lowercase());
-    hints.insert(base.to_string(), suffix);
     key
 }
 
@@ -2060,9 +2106,10 @@ fn flag_is_true(v: Option<&Value>) -> bool {
 /// JS io.mjs deriveInputs: INPUT_SPECS fields not fed by a wire, plus the
 /// inpaint / choice special cases, each with a unique friendly key.
 fn derive_inputs(graph: &Graph) -> Vec<InputEntry> {
-    let fed = |id: &str, port: &str| {
-        graph.links.iter().any(|l| l.to_node == id && l.to_port == port)
-    };
+    // One pass over the wires, so per-node questions do not rescan every link.
+    let wired: HashSet<(&str, &str)> =
+        graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
+    let fed = |id: &str, port: &str| wired.contains(&(id, port));
     struct Raw {
         node_id: String,
         field: String,
@@ -2155,7 +2202,7 @@ fn derive_inputs(graph: &Graph) -> Vec<InputEntry> {
             || (req == 0 && total == 1);
         let custom = names.get(e.node_id.as_str()).copied().unwrap_or("");
         let base = if !custom.trim().is_empty() && names_it { custom.trim().to_string() } else { e.label.clone() };
-        let key = unique_key(&base, &mut used, &HashSet::new(), "", &mut key_hints);
+        let key = unique_key(&base, &mut used, &HashSet::new(), None, &mut key_hints);
         entries.push(InputEntry {
             key,
             node_id: e.node_id.clone(),
@@ -2318,6 +2365,9 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
         let (rec, out, is_blocked, err) = execute_step(gathered, ctx);
         let (released, finished) = {
             let mut st = state_ref.lock().unwrap();
+            // Each figure was checked where it was read (reported_usd), so a
+            // node's cost is money spent, even when its calls add up past the
+            // largest number and the sum is infinite.
             if let Some(c) = rec.cost {
                 st.cost += c;
             }
@@ -2388,12 +2438,20 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
                 && !node_type(&n.ty).map(|t| t.2.is_empty()).unwrap_or(true)
         })
         .collect();
-    let sink_ids: HashSet<String> = sinks.iter().map(|n| n.id.to_lowercase()).collect();
+    // Every sink's id addresses it, so no other sink may take that id as its
+    // key. Two ids that differ only in case reserve it for neither.
+    let mut id_owners: HashMap<String, usize> = HashMap::new();
+    for n in &sinks {
+        *id_owners.entry(n.id.to_lowercase()).or_default() += 1;
+    }
+    let sink_ids: HashSet<String> = id_owners.keys().cloned().collect();
     let mut used: HashSet<String> = HashSet::new();
     let mut key_hints: HashMap<String, usize> = HashMap::new();
     let mut error_skips = Vec::new();
     for n in &sinks {
-        let key = unique_key(&n.display_name(), &mut used, &sink_ids, &n.id.to_lowercase(), &mut key_hints);
+        let own_id = n.id.to_lowercase();
+        let owned = (id_owners[&own_id] == 1).then_some(own_id.as_str());
+        let key = unique_key(&n.display_name(), &mut used, &sink_ids, owned, &mut key_hints);
         let rec = match result.nodes.get(&n.id) {
             Some(r) if r.status == "done" || (r.status == "gated" && !r.out.is_empty()) => r,
             Some(r) if r.status == "skipped" => {

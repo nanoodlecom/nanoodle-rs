@@ -1,8 +1,9 @@
 use super::{materialize, poll_loop, run, run_node, Ctx, PollStep, RunResult};
 use serde_json::{json, Value};
 use std::{
+    collections::HashMap,
     io::{self, BufRead, BufReader, Read, Write},
-    net::TcpListener,
+    net::{SocketAddr, TcpListener, TcpStream},
     sync::mpsc::{self, RecvTimeoutError},
     thread,
     time::{Duration, Instant},
@@ -847,4 +848,530 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
     });
     let request: Value = serde_json::from_slice(&requests[0].1).unwrap();
     assert_eq!(request["model"], "ears");
+}
+
+// ------------------------------------------------ settings left empty
+
+const PNG: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const WAV: &str = "data:audio/wav;base64,UklGRiQAAABXQVZF";
+
+/// Public catalog snapshot, not a payment receipt, plus shapes it does not
+/// cover: a length list with no default under the "seconds" wire name, a
+/// pricing-block default only, models with no length parameter, lengths the
+/// catalog itself spells as text, and per-second music models.
+fn settings_catalog() -> Value {
+    let mut catalog: Value =
+        serde_json::from_str(include_str!("../tests/fixtures/unset-settings-catalog.json")).unwrap();
+    catalog["video"].as_array_mut().unwrap().extend([
+        json!({"id":"test/seconds-no-default","supported_parameters":{"parameters":{"seconds":{"type":"select","options":["4","8","12"]}}},
+            "pricing":{"per_second":0.1}}),
+        json!({"id":"test/pricing-default","supported_parameters":{"parameters":{"duration":{"type":"integer","min":2,"max":20}}},
+            "pricing":{"per_second":0.05,"default_duration":6}}),
+        json!({"id":"test/no-length-param","supported_parameters":{"parameters":{"resolution":{"type":"select","default":"720p","options":["720p"]}}},
+            "pricing":{"per_second":0.1}}),
+        json!({"id":"test/flat-no-length-param","supported_parameters":{"parameters":{}},"pricing":{"per_video":0.3}}),
+        json!({"id":"test/spelt-lengths","supported_parameters":{"parameters":{"duration":{"type":"select","default":"5s",
+            "options":[{"value":"5s"},{"value":"10s"}]}}},"pricing":{"per_second":0.1}}),
+    ]);
+    catalog["audio"].as_array_mut().unwrap().extend([
+        json!({"id":"test/music-per-second","supported_parameters":{"min_duration":5,"max_duration":300},"pricing":{"per_second":0.01,"minimum":0}}),
+        json!({"id":"test/remix-per-second","supported_parameters":{"min_duration":5,"max_duration":120},"pricing":{"per_second":0.02,"minimum":0}}),
+    ]);
+    catalog
+}
+
+fn model_ids(catalog: &Value, kind: &str) -> Vec<String> {
+    catalog[kind].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_owned()).collect()
+}
+
+fn inputs(pairs: &[(&str, &str)]) -> HashMap<String, Value> {
+    pairs.iter().map(|(port, value)| (port.to_string(), json!(value))).collect()
+}
+
+fn with_field(node: &Value, field: &str, value: Option<&Value>) -> Value {
+    let mut node = node.clone();
+    let fields = node["fields"].as_object_mut().unwrap();
+    match value {
+        Some(v) => fields.insert(field.into(), v.clone()),
+        None => fields.remove(field),
+    };
+    node
+}
+
+/// Stops the refusing provider even when a case panics, so the test fails instead of hanging.
+struct StopOnDrop(SocketAddr);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        let _ = TcpStream::connect(self.0).and_then(|mut s| s.write_all(b"GET /stop HTTP/1.1\r\n\r\n"));
+    }
+}
+
+/// The JSON body each node's run sends, or None when it sends nothing. The
+/// provider refuses every request, so nothing is billed and each run sends
+/// at most one; the cases run one after another against it.
+fn refused_bodies(catalog: &Value, cases: &[(Value, HashMap<String, Value>)]) -> Vec<Option<Value>> {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut ctx = Ctx::new(&format!("http://{addr}"), "fixture");
+    ctx.catalog = Some(catalog.clone());
+    let (sent, received) = mpsc::channel::<Value>();
+    thread::scope(|scope| {
+        scope.spawn(move || loop {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut request = String::new();
+            reader.read_line(&mut request).unwrap();
+            if request.starts_with("GET /stop ") {
+                return;
+            }
+            let mut length = 0;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).unwrap();
+                if header.trim().is_empty() {
+                    break;
+                }
+                if let Some((name, value)) = header.split_once(':') {
+                    if name.eq_ignore_ascii_case("content-length") {
+                        length = value.trim().parse().unwrap();
+                    }
+                }
+            }
+            let mut body = Vec::new();
+            reader.take(length).read_to_end(&mut body).unwrap();
+            // Recorded before the reply, so the run that sent it finds it on return.
+            sent.send(serde_json::from_slice(&body).unwrap()).unwrap();
+            let refusal = r#"{"error":"test stops here"}"#;
+            write!(stream, "HTTP/1.1 400 Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{refusal}",
+                refusal.len()).unwrap();
+        });
+        let _stop = StopOnDrop(addr);
+        cases.iter().map(|(node, inputs)| {
+            let graph = materialize(&json!({"nodes": [node]})).unwrap();
+            let _ = run_node(&graph.nodes[0], inputs, &ctx);
+            received.try_recv().ok()
+        }).collect()
+    })
+}
+
+/// For each value, the runner sends exactly the request it sends with the
+/// field left out. Returns how many values were checked.
+fn assert_sent_as_absent(catalog: &Value, groups: &[(Value, &str, HashMap<String, Value>)], values: &[Value]) -> usize {
+    let mut cases = Vec::new();
+    for (node, field, inputs) in groups {
+        cases.push((with_field(node, field, None), inputs.clone()));
+        cases.extend(values.iter().map(|v| (with_field(node, field, Some(v)), inputs.clone())));
+    }
+    let bodies = refused_bodies(catalog, &cases);
+    assert_eq!(bodies.len(), cases.len());
+    let mut checked = 0;
+    for ((node, field, _), sent) in groups.iter().zip(bodies.chunks(values.len() + 1)) {
+        let what = format!("{} {} {field}", node["type"], node["fields"]["model"]);
+        let absent = sent[0].as_ref().unwrap_or_else(|| panic!("{what}: the runner sent a request"));
+        for (v, body) in values.iter().zip(&sent[1..]) {
+            assert_eq!(body.as_ref(), Some(absent), "{what}={v}: the runner sends what it sends for an empty field");
+            checked += 1;
+        }
+    }
+    checked
+}
+
+fn video_node(ty: &str, model: &str) -> (Value, HashMap<String, Value>) {
+    let node = json!({"id":"v","type":ty,"fields":{"model":model,"prompt":"a fox"}});
+    let inputs = match ty {
+        "ivideo" => inputs(&[("image", PNG)]),
+        "vedit" => inputs(&[("video", "https://media.invalid/in.mp4")]),
+        "lipsync" => inputs(&[("image", PNG), ("audio", "https://media.invalid/voice.mp3")]),
+        _ => HashMap::new(),
+    };
+    (node, inputs)
+}
+
+#[test]
+fn every_empty_video_duration_resolution_and_aspect_is_sent_as_an_empty_field() {
+    let catalog = settings_catalog();
+    let values = super::unset::unset_values();
+    let models = model_ids(&catalog, "video");
+    let mut groups = Vec::new();
+    for model in &models {
+        for ty in ["tvideo", "ivideo"] {
+            let (node, inputs) = video_node(ty, model);
+            for field in ["duration", "resolution", "aspect"] {
+                groups.push((node.clone(), field, inputs.clone()));
+            }
+        }
+    }
+    let checked = assert_sent_as_absent(&catalog, &groups, &values);
+    assert_eq!(checked, models.len() * 2 * 3 * values.len());
+}
+
+#[test]
+fn an_empty_video_edit_or_avatar_length_is_sent_as_an_empty_field() {
+    let catalog = settings_catalog();
+    let values = super::unset::unset_values();
+    let models = model_ids(&catalog, "video");
+    let mut groups = Vec::new();
+    for model in &models {
+        for ty in ["vedit", "lipsync"] {
+            let (node, inputs) = video_node(ty, model);
+            groups.push((node, "duration", inputs));
+        }
+    }
+    let checked = assert_sent_as_absent(&catalog, &groups, &values);
+    assert_eq!(checked, models.len() * 2 * values.len());
+}
+
+#[test]
+fn a_video_edit_or_avatar_step_sends_no_length_to_a_model_without_one() {
+    let catalog = settings_catalog();
+    let mut cases = Vec::new();
+    for model in catalog["video"].as_array().unwrap() {
+        let params = &model["supported_parameters"]["parameters"];
+        if !params["duration"].is_null() || !params["seconds"].is_null() || model["pricing"]["unit"] == "input_video_second" {
+            continue;
+        }
+        for ty in ["vedit", "lipsync"] {
+            let (node, inputs) = video_node(ty, model["id"].as_str().unwrap());
+            for d in ["1", "3", "10"] {
+                cases.push((with_field(&node, "duration", Some(&json!(d))), inputs.clone()));
+            }
+        }
+    }
+    assert!(cases.len() >= 6, "{}", cases.len());
+    for ((node, _), body) in cases.iter().zip(refused_bodies(&catalog, &cases)) {
+        let body = body.unwrap_or_else(|| panic!("{node}: the runner sent a request"));
+        assert!(body.get("duration").is_none(), "{node}: no length is sent");
+    }
+}
+
+#[test]
+fn a_length_goes_out_to_a_model_that_lists_no_duration_parameter() {
+    // Text/Image→Video sends the node's length anyway; the provider may ignore a parameter it does not list.
+    let catalog = settings_catalog();
+    let cases: Vec<_> = ["tvideo", "ivideo"].iter().map(|ty| {
+        let (node, inputs) = video_node(ty, "test/no-length-param");
+        (with_field(&node, "duration", Some(&json!("1"))), inputs)
+    }).collect();
+    for body in refused_bodies(&catalog, &cases) {
+        assert_eq!(body.unwrap()["duration"], "1");
+    }
+}
+
+#[test]
+fn a_zero_video_duration_sends_the_default_length() {
+    // Each was sent as written (0, "0", …) while the provider billed its own default.
+    let catalog = settings_catalog();
+    let zeros = [json!(0), json!(-0.0), json!("0"), json!("00"), json!(" 0 "), json!(false)];
+    let mut cases = Vec::new();
+    let mut wanted = Vec::new();
+    for (model, wire) in [
+        ("google/gemini-omni-flash/v1.1", json!("8")),
+        ("pruna-ai/p-video-2/text-to-video", json!("5")),
+        ("kling-4.0", json!("5")),
+        ("sand-ai/magi-2", json!(5)),
+        ("copycat/interview", json!(15)),
+    ] {
+        for zero in &zeros {
+            let (node, inputs) = video_node("tvideo", model);
+            cases.push((with_field(&node, "duration", Some(zero)), inputs));
+            wanted.push((format!("{model} {zero}"), wire.clone()));
+        }
+    }
+    for ((what, wire), body) in wanted.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert_eq!(body.unwrap()["duration"], *wire, "{what}: the runner sends the default length");
+    }
+}
+
+#[test]
+fn a_length_in_a_list_or_another_value_that_is_not_text_or_a_number_is_not_sent() {
+    let catalog = settings_catalog();
+    // Music: [0] went out as duration 0.
+    let music = json!({"id":"a","type":"music","fields":{"model":"mirelo-ai/sfx2.0","prompt":"a song"}});
+    let odd = [json!([0]), json!(["0"]), json!([" 0 "]), json!([[0]]), json!(["00"]), json!([]), json!([""]), json!(["30"]), json!(true)];
+    let cases: Vec<_> = odd.iter().map(|v| (with_field(&music, "duration", Some(v)), HashMap::new())).collect();
+    for (v, body) in odd.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert!(body.unwrap().get("duration").is_none(), "music {v}: no length is sent");
+    }
+    // Video: a list went out as written; now the default length goes out.
+    let odd = [json!([0]), json!(["0"]), json!(["4"]), json!([]), json!([""]), json!(true), json!({})];
+    let mut cases = Vec::new();
+    for model in ["kling-4.0", "kling-v30-std"] {
+        let (node, inputs) = video_node("tvideo", model);
+        cases.extend(odd.iter().map(|v| (with_field(&node, "duration", Some(v)), inputs.clone())));
+    }
+    for ((node, _), body) in cases.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert_eq!(body.unwrap()["duration"], "5", "{node}: the runner sends the default length");
+    }
+}
+
+#[test]
+fn a_video_length_in_other_text_goes_out_as_written() {
+    let catalog = settings_catalog();
+    let spelt = [
+        json!("5s"), json!("0s"), json!("-5"), json!(-5), json!("0:0"), json!("1e-9"), json!("0x5"), json!("null"),
+        json!("NaN"), json!("off"), json!("Infinity"), json!("\u{ff15}"), json!("auto"), json!("\u{85}0"),
+    ];
+    let mut cases = Vec::new();
+    for ty in ["tvideo", "ivideo"] {
+        let (node, inputs) = video_node(ty, "kling-4.0");
+        cases.extend(spelt.iter().map(|v| (with_field(&node, "duration", Some(v)), inputs.clone())));
+    }
+    for ((node, _), body) in cases.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert_eq!(body.unwrap()["duration"], node["fields"]["duration"], "{node}: sent as written");
+    }
+    // A Music length goes out as a number, read from text as JavaScript reads it.
+    let music = json!({"id":"a","type":"music","fields":{"model":"test/music-per-second","prompt":"x"}});
+    let lengths = [(json!("-5"), -5.0), (json!(-5), -5.0), (json!("-0.5"), -0.5), (json!(" 30 "), 30.0), (json!("0x1e"), 30.0),
+        (json!("0x8000000000000401"), 9_223_372_036_854_777_856.0)];
+    let cases: Vec<_> = lengths.iter().map(|(v, _)| (with_field(&music, "duration", Some(v)), HashMap::new())).collect();
+    for ((v, want), body) in lengths.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert_eq!(body.unwrap()["duration"].as_f64(), Some(*want), "music {v}");
+    }
+}
+
+#[test]
+fn an_empty_image_size_or_variation_count_is_sent_as_an_empty_field() {
+    let catalog = settings_catalog();
+    let values = super::unset::unset_values();
+    let models = model_ids(&catalog, "image");
+    let mut sized = Vec::new();
+    for model in &models {
+        let image = json!({"id":"i","type":"image","fields":{"model":model,"prompt":"a fox"}});
+        sized.push((image.clone(), "size", HashMap::new()));
+        sized.push((json!({"id":"i","type":"edit","fields":{"model":model,"prompt":"a fox"}}), "size",
+            inputs(&[("image", PNG), ("image2", PNG), ("image3", PNG)])));
+        sized.push((json!({"id":"i","type":"inpaint","fields":{"model":model,"prompt":"a fox"}}), "size",
+            inputs(&[("image", PNG), ("mask", PNG)])));
+    }
+    let checked = assert_sent_as_absent(&catalog, &sized, &values);
+    assert_eq!(checked, models.len() * 3 * values.len());
+    // The variation count reads as a whole number; none of these asks for more than one image.
+    let counted: Vec<_> = models.iter().map(|model| {
+        (json!({"id":"i","type":"image","fields":{"model":model,"prompt":"a fox"}}), "variations", HashMap::new())
+    }).collect();
+    let counts: Vec<Value> = values.into_iter().filter(|v| *v != json!([5]) && *v != json!(["5"])).collect();
+    assert_eq!(assert_sent_as_absent(&catalog, &counted, &counts), models.len() * counts.len());
+    // A size that is set goes out as written, text or number.
+    let image = json!({"id":"i","type":"image","fields":{"model":"flux-realism","prompt":"a fox"}});
+    let sizes = [json!("512x512"), json!(" 0x1 "), json!(512), json!("auto")];
+    let cases: Vec<_> = sizes.iter().map(|v| (with_field(&image, "size", Some(v)), HashMap::new())).collect();
+    for (v, body) in sizes.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert_eq!(body.unwrap()["size"], *v);
+    }
+}
+
+#[test]
+fn an_empty_music_or_remix_length_is_sent_as_an_empty_field() {
+    let catalog = settings_catalog();
+    let values = super::unset::unset_values();
+    let models = model_ids(&catalog, "audio");
+    let mut groups = Vec::new();
+    for model in &models {
+        groups.push((json!({"id":"a","type":"music","fields":{"model":model,"prompt":"a song"}}), "duration", HashMap::new()));
+        groups.push((json!({"id":"a","type":"remix","fields":{"model":model,"prompt":"a cover"}}), "duration",
+            inputs(&[("audio", WAV)])));
+    }
+    let checked = assert_sent_as_absent(&catalog, &groups, &values);
+    assert_eq!(checked, models.len() * 2 * values.len());
+    // A length the runner cannot read as a number ("30s") is not sent.
+    let unread = [json!("30s"), json!("inf"), json!("1_0")];
+    let groups = [
+        (json!({"id":"a","type":"music","fields":{"model":"test/music-per-second","prompt":"x"}}), "duration", HashMap::new()),
+        (json!({"id":"a","type":"remix","fields":{"model":"test/remix-per-second","prompt":"x"}}), "duration", inputs(&[("audio", WAV)])),
+    ];
+    assert_eq!(assert_sent_as_absent(&catalog, &groups, &unread), 2 * unread.len());
+}
+
+#[test]
+fn a_music_seed_or_speech_speed_of_only_a_byte_order_mark_is_not_sent() {
+    // JavaScript's trim() removes U+FEFF and Rust's keeps it. Text made only
+    // of it is blank, so it is not sent, although Number() would read it as 0.
+    let catalog = settings_catalog();
+    let groups = [
+        (json!({"id":"a","type":"music","fields":{"model":"test/music-per-second","prompt":"x"}}), "seed", HashMap::new()),
+        (json!({"id":"a","type":"tts","fields":{"model":"mirelo-ai/sfx2.0","prompt":"x"}}), "speed", HashMap::new()),
+    ];
+    let blank = [json!("\u{feff}"), json!("\u{feff}\u{feff}"), json!(" \u{feff} ")];
+    assert_eq!(assert_sent_as_absent(&catalog, &groups, &blank), groups.len() * blank.len());
+    // A seed or speed that is set still goes out, read as JavaScript reads it.
+    let set = [(json!("\u{feff}5"), 5.0), (json!("0x10"), 16.0), (json!(" 2 "), 2.0)];
+    for (node, field, _) in &groups {
+        let cases: Vec<_> = set.iter().map(|(v, _)| (with_field(node, field, Some(v)), HashMap::new())).collect();
+        for ((v, want), body) in set.iter().zip(refused_bodies(&catalog, &cases)) {
+            assert_eq!(body.unwrap()[*field].as_f64(), Some(*want), "{} {field} {v}", node["type"]);
+        }
+    }
+}
+
+#[test]
+fn an_empty_llm_token_cap_sends_none() {
+    let catalog = settings_catalog();
+    let values = super::unset::unset_values();
+    let models = model_ids(&catalog, "chat");
+    let groups: Vec<_> = models.iter().map(|model| {
+        (json!({"id":"c","type":"llm","fields":{"model":model,"prompt":"hi"}}), "maxTokens", HashMap::new())
+    }).collect();
+    assert_eq!(assert_sent_as_absent(&catalog, &groups, &values), models.len() * values.len());
+    // Text that is no finite number sends no cap either.
+    let unread = [json!("inf"), json!("Infinity"), json!("1e400"), json!("12abc")];
+    assert_eq!(assert_sent_as_absent(&catalog, &groups, &unread), models.len() * unread.len());
+    // A set cap goes out as its whole-number part, read as JavaScript reads it.
+    let llm = &groups[0].0;
+    let caps = [(json!("0.5"), 0), (json!("-5"), -5), (json!(-100000), -100000), (json!("-0.9"), 0),
+        (json!(" 7 "), 7), (json!("0x10"), 16), (json!("1e3"), 1000), (json!(300), 300),
+        (json!("0x200000000000011"), 144_115_188_075_855_904_i64)];
+    let cases: Vec<_> = caps.iter().map(|(v, _)| (with_field(llm, "maxTokens", Some(v)), HashMap::new())).collect();
+    for ((v, want), body) in caps.iter().zip(refused_bodies(&catalog, &cases)) {
+        assert_eq!(body.unwrap()["max_tokens"], *want, "maxTokens {v}");
+    }
+}
+
+// ------------------------------------------------ reported costs
+
+#[test]
+fn a_reported_cost_that_is_not_money_is_unknown_and_the_next_source_is_read() {
+    use super::cost_of;
+    // Negative, infinite and blank figures are unknown, not money.
+    for j in [
+        json!({"x_nanogpt_pricing":{"costUsd":-0.005}}),
+        json!({"x_nanogpt_pricing":{"cost":"-1"}}),
+        json!({"x_nanogpt_pricing":{"amount":""}}),
+        json!({"x_nanogpt_pricing":{"amount":"  "}}),
+        json!({"x_nanogpt_pricing":{"costUsd":"Infinity"}}),
+        json!({"x_nanogpt_pricing":{"costUsd":"1e400"}}),
+        json!({"metadata":{"cost":-2}}),
+        json!({"cost":-0.5}),
+        json!({"x_nanogpt_pricing":{"costUsd":true}}),
+        json!({"x_nanogpt_pricing":{"costUsd":[0.1]}}),
+        json!({"x_nanogpt_pricing":{"costUsd":"0x10"}}),
+        json!({"metadata":{"cost":"1e3e"}}),
+    ] {
+        assert_eq!(cost_of(&j, None), None, "{j}");
+    }
+    // A bad figure falls through to the next source, as a missing one does.
+    assert_eq!(cost_of(&json!({"x_nanogpt_pricing":{"costUsd":-0.005},"metadata":{"cost":0.002}}), None), Some(0.002));
+    assert_eq!(cost_of(&json!({"cost":-1,"x_nanogpt_pricing":{"amount":"0.004"}}), None), Some(0.004));
+    assert_eq!(cost_of(&json!({"x_nanogpt_pricing":{"costUsd":"bad","cost":0.003}}), None), Some(0.003));
+    assert_eq!(cost_of(&json!({"cost":-1}), Some(0.02)), Some(0.02));
+    // Honest figures are unchanged: zero is still known-free, and decimal text reads.
+    assert_eq!(cost_of(&json!({"cost":0}), None), Some(0.0));
+    assert_eq!(cost_of(&json!({"x_nanogpt_pricing":{"amount":"0.004"}}), None), Some(0.004));
+    assert_eq!(cost_of(&json!({"x_nanogpt_pricing":{"costUsd":0}}), None), Some(0.0));
+    assert_eq!(cost_of(&json!({"x_nanogpt_pricing":{"costUsd":"+0.25"}}), None), Some(0.25));
+    assert_eq!(cost_of(&json!({"metadata":{"cost":" .5 "}}), None), Some(0.5));
+}
+
+#[test]
+fn a_long_cost_string_is_read_in_linear_time() {
+    // Only the sizes are built here; a failure prints none of the strings.
+    use super::{cost_of, reported_usd_text};
+    let digits = "9".repeat(40_000);
+    let start = Instant::now();
+    assert_eq!(reported_usd_text(&(digits.clone() + "x")), None);
+    assert_eq!(cost_of(&json!({"x_nanogpt_pricing":{"costUsd":digits.clone() + "x"}}), None), None);
+    assert_eq!(cost_of(&json!({"metadata":{"cost":format!("1e{digits}x")}}), None), None);
+    assert_eq!(reported_usd_text(&format!("1{}x", " ".repeat(40_000))), None);
+    assert!(start.elapsed() < Duration::from_millis(1500), "{:?}", start.elapsed());
+}
+
+#[test]
+fn a_bad_cost_header_is_unknown_and_falls_through_to_the_next() {
+    let reply = r#"{"choices":[{"message":{"content":"ok"}}]}"#;
+    for (headers, cost) in [
+        ("x-cost: -0.01\r\n", None),
+        ("x-cost: Infinity\r\n", None),
+        ("x-nano-cost: -3\r\n", None),
+        ("x-cost: 0x10\r\n", None),
+        ("x-cost: 12abc\r\n", None),
+        ("x-cost: 0.01,0.02\r\n", None),
+        ("x-cost: 0\r\n", Some(0.0)),
+        ("x-cost:  0.01 \r\n", Some(0.01)),
+        ("x-nano-cost: 1.5e-3\r\n", Some(0.0015)),
+        ("x-cost: .5\r\n", Some(0.5)),
+        ("x-cost: bad\r\nx-nano-cost: 0.01\r\n", Some(0.01)),
+        ("x-cost: -1\r\nx-nano-cost: 0.01\r\n", Some(0.01)),
+        ("x-cost: \r\nx-nano-cost: 0.01\r\n", Some(0.01)),
+        ("x-cost: 0.02\r\nx-nano-cost: 0.01\r\n", Some(0.02)),
+        ("x-cost: bad\r\nx-nano-cost: -3\r\n", None),
+        ("x-nanogpt-pricing: {\"costUsd\":-1}\r\nx-cost: 0.02\r\n", Some(0.02)),
+        // A header sent on several lines reads as the lines joined by ", "
+        // (as fetch reads it), which is no plain decimal, so the next is read.
+        ("x-cost: 0.01\r\nx-cost: 0.02\r\nx-nano-cost: 0.05\r\n", Some(0.05)),
+        ("X-Cost: 0.01\r\nx-cost: 0.02\r\nx-nano-cost: 0.05\r\n", Some(0.05)),
+        ("x-cost: 0.01\r\nx-cost: 0.01\r\n", None),
+        ("x-cost: \r\nx-cost: 0.01\r\n", None),
+        ("x-cost: 0.01\r\nx-cost: \r\n", None),
+        ("x-cost: \r\nx-cost: \r\nx-nano-cost: 0.03\r\n", Some(0.03)),
+        ("x-nano-cost: 0.01\r\nx-nano-cost: 0.02\r\n", None),
+        ("x-cost: 0.04\r\nx-nano-cost: 0.01\r\nx-nano-cost: 0.02\r\n", Some(0.04)),
+    ] {
+        with_provider(vec![Reply { headers, ..Reply::json(200, reply) }], |ctx| {
+            let result = node_run("llm", ctx).unwrap_or_else(|error| panic!("{}", error.message));
+            assert_eq!(result.nodes["work"].cost, cost, "{headers:?}");
+            assert_eq!(result.cost_usd, cost.unwrap_or_default(), "{headers:?}");
+        });
+    }
+    // A bad JSON figure no longer hides a good header figure.
+    with_provider(vec![Reply {
+        headers: "x-cost: 0.02\r\n",
+        ..Reply::json(200, r#"{"choices":[{"message":{"content":"ok"}}],"x_nanogpt_pricing":{"costUsd":-1}}"#)
+    }], |ctx| {
+        let result = node_run("llm", ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.nodes["work"].cost, Some(0.02));
+    });
+}
+
+#[test]
+fn a_negative_per_call_cost_never_lowers_the_run_total() {
+    // A chat call reports a negative cost and an image call a positive one.
+    let chat = Reply::json(200, r#"{"choices":[{"message":{"content":"a red fox"}}],"x_nanogpt_pricing":{"costUsd":-0.005}}"#);
+    let image = Reply::json(200, r#"{"data":[{"b64_json":"iVBORw0KGgo="}],"x_nanogpt_pricing":{"costUsd":0.009}}"#);
+    let requests = with_provider(vec![chat, image], |ctx| {
+        let graph = materialize(&json!({
+            "nodes":[
+                {"id":"t","type":"llm","fields":{"model":"chat-model","prompt":"describe a fox"}},
+                {"id":"i","type":"image","fields":{"model":"image-model","size":"1024x1024"}}
+            ],
+            "links":[{"from":{"node":"t","port":"text"},"to":{"node":"i","port":"prompt"}}]
+        })).unwrap();
+        let result = run(&graph, ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert!(result.errors.is_empty(), "{:?}", result.errors);
+        assert_eq!(result.cost_usd, 0.009);
+        assert_eq!(result.nodes["t"].cost, None);
+        assert_eq!(result.nodes["i"].cost, Some(0.009));
+    });
+    assert_eq!(requests, ["POST /api/v1/chat/completions", "POST /v1/images/generations"]);
+}
+
+#[test]
+fn a_node_cost_that_adds_up_past_the_largest_number_is_kept_in_the_run_total() {
+    // A pick asks twice, and each call reports a finite cost. Their sum is
+    // too large for a number and comes out infinite. That is still money the
+    // node spent, so it counts, as the JavaScript engine counts it; leaving
+    // it out would make the node look free and the run cheaper than it was.
+    for (body, spent) in [
+        (r#"{"answers":{"answer":{"type":"choice","probabilities":{"image_1":0.7,"image_2":0.3}}},"usage":{"cost":1e308}}"#, f64::INFINITY),
+        (r#"{"answers":{"answer":{"type":"choice","probabilities":{"image_1":0.7,"image_2":0.3}}},"usage":{"cost":0.25}}"#, 0.5),
+    ] {
+        let requests = with_provider(vec![Reply::json(200, body), Reply::json(200, body)], |ctx| {
+            let graph = materialize(&json!({
+                "nodes":[
+                    {"id":"a","type":"upload","fields":{"image":PNG}},
+                    {"id":"b","type":"upload","fields":{"image":PNG}},
+                    {"id":"d","type":"decide","fields":{"model":"decider","mode":"pick"}}
+                ],
+                "links":[
+                    {"from":{"node":"a","port":"image"},"to":{"node":"d","port":"img1"}},
+                    {"from":{"node":"b","port":"image"},"to":{"node":"d","port":"img2"}}
+                ]
+            })).unwrap();
+            let result = run(&graph, ctx).unwrap_or_else(|error| panic!("{}", error.message));
+            assert!(result.errors.is_empty(), "{:?}", result.errors);
+            assert_eq!(result.nodes["d"].cost, Some(spent), "{body}");
+            assert_eq!(result.cost_usd, spent, "{body}");
+        });
+        assert_eq!(requests, ["POST /api/v1/decisions", "POST /api/v1/decisions"]);
+    }
 }

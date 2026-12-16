@@ -162,7 +162,11 @@ nanoodle-rs run workflow.json --catalog catalog.json --api-key "$NANOGPT_API_KEY
 unset NANOGPT_API_KEY
 ```
 
-The run report includes outputs, node statuses, cost and errors. If the run
+The run report includes outputs, node statuses, cost and errors. The cost
+adds up the prices the provider reported. A negative, infinite or blank
+figure, or text that isn't a plain decimal number (`0x10`, `12abc`), counts
+as unknown and is never subtracted from the total. So does a cost header
+sent on more than one line. If the run
 fails, it includes any results produced so far. Load and run failures exit
 with status 1 and still write a JSON report to stdout. Invalid arguments or
 catalog files exit with status 2 and write a diagnostic to stderr. Use
@@ -252,6 +256,31 @@ requests with local responses and needs no NanoGPT account.
   The node can return fewer frames than requested when the range runs out.
 - Set `fields.model` for model steps. The `model3d` step defaults to Tripo
   and `cleanvoice` has a default model.
+
+### How the runner sends settings
+
+A setting that is blank, `false` or zero (`0`, `"0"`, `" 0 "`, `"00"`) is
+empty. So is a value that isn't text or a number, such as a list (`[0]`,
+`["5"]`), an object or `true`. The runner sends an empty setting the same
+way as a missing one.
+
+- An empty video `duration` or `aspect` goes out as the catalog default.
+  Without a default, the runner leaves it out. An empty `resolution` is
+  always left out.
+- An empty image `size` goes out as `1024x1024`. A size that is set goes
+  out as written.
+- An empty Music or Remix `duration` is left out. So is a length that
+  doesn't read as a number, such as `"30s"`.
+- An empty LLM `maxTokens` sends no cap. A cap that is set goes out as its
+  whole-number part, so `"0.5"` sends `0`.
+
+Other text in a video setting, such as `"5s"` or `"auto"`, goes out as
+written. A video `duration` of `0` therefore asks for the default length,
+not the shortest one. These rules match the JavaScript runner. One
+difference remains: this runner does not read the audio catalog, so a Music
+or Remix `duration` that is set always goes out, where the JavaScript runner
+leaves it out for a model that lists no duration range (for Remix, also
+one with no per-second price).
 
 ### Conditional Decide
 
