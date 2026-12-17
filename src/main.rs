@@ -3,6 +3,8 @@
 //!   nanoodle-rs run  <graph.json> [--base-url <url>] [--api-key <key>]
 //!                                  [--catalog <file.json>]
 //!                                  → run report (JSON)
+//!   nanoodle-rs --help | --version
+//! Without --api-key, run reads NANOGPT_API_KEY, like the JavaScript CLI.
 //! Output shapes match the conformance suite's runner protocol.
 
 use nanoodle::{materialize, run, Ctx, Graph};
@@ -11,6 +13,7 @@ use std::collections::HashSet;
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: nanoodle-rs load <graph.json>\n       nanoodle-rs run <graph.json> [--base-url <url>] [--api-key <key>] [--catalog <file.json>]";
+const KEY_HELP: &str = "Without --api-key, run uses the NANOGPT_API_KEY environment variable.";
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("{message}\n{USAGE}");
@@ -47,27 +50,32 @@ fn run_context(options: &[String]) -> Result<Ctx, String> {
     let mut api_key = None;
     let mut catalog_path = None;
     let mut args = options.iter().map(String::as_str);
-    while let Some(option) = args.next() {
+    while let Some(arg) = args.next() {
+        // Accept both "--name value" and "--name=value".
+        let (option, inline) = match arg.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(value)),
+            _ => (arg, None),
+        };
         let target = match option {
             "--base-url" => &mut base_url,
             "--api-key" => &mut api_key,
             "--catalog" => &mut catalog_path,
-            _ if option.starts_with('-') => {
-                let name = option.split_once('=').map_or(option, |(name, _)| name);
-                return Err(format!("unknown option {name}"));
-            }
+            _ if option.starts_with('-') => return Err(format!("unknown option {option}")),
             _ => return Err("unexpected argument after the graph path".into()),
         };
-        let value = args
-            .next()
-            .filter(|value| positional_value(value))
-            .ok_or_else(|| format!("{option} requires a value"))?;
+        let value = match inline {
+            Some(value) => Some(value).filter(|value| !value.trim().is_empty()),
+            None => args.next().filter(|value| positional_value(value)),
+        }
+        .ok_or_else(|| format!("{option} requires a value"))?;
         *target = Some(value);
     }
     let catalog = catalog_path.map(read_catalog).transpose()?;
+    let env_key = std::env::var("NANOGPT_API_KEY").ok();
+    let env_key = env_key.as_deref().map(str::trim).filter(|key| !key.is_empty());
     let mut ctx = Ctx::new(
         base_url.unwrap_or("https://nano-gpt.com"),
-        api_key.unwrap_or(""),
+        api_key.or(env_key).unwrap_or(""),
     );
     ctx.catalog = catalog;
     Ok(ctx)
@@ -82,6 +90,17 @@ fn load_graph(path: &str) -> Result<(Value, Graph), String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.first().map(String::as_str) {
+        Some("--help" | "-h" | "help") => {
+            println!("{USAGE}\n{KEY_HELP}");
+            return ExitCode::SUCCESS;
+        }
+        Some("--version" | "-V") => {
+            println!("nanoodle-rs {}", env!("CARGO_PKG_VERSION"));
+            return ExitCode::SUCCESS;
+        }
+        _ => {}
+    }
     let [mode, path, options @ ..] = args.as_slice() else {
         return usage_error("expected a command and graph file");
     };

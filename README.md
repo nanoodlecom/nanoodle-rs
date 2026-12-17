@@ -152,15 +152,22 @@ The fox example needs a public HTTPS background image and MP4 output.
 Only connect media you want to share with the provider.
 
 **Running a model can spend NanoGPT balance.** When you're ready, use a
-[NanoGPT API key](https://nano-gpt.com/) in Bash. The command passes the
-key as a process argument, so use a trusted machine.
+[NanoGPT API key](https://nano-gpt.com/) in Bash. The runner reads it from
+`NANOGPT_API_KEY`, as the JavaScript CLI does, so the key stays out of the
+process list.
 
 ```bash
 read -rsp 'NanoGPT API key: ' NANOGPT_API_KEY
 printf '\n'
-nanoodle-rs run workflow.json --catalog catalog.json --api-key "$NANOGPT_API_KEY"
+export NANOGPT_API_KEY
+nanoodle-rs run workflow.json --catalog catalog.json
 unset NANOGPT_API_KEY
 ```
+
+`--api-key <key>` overrides the variable, but other users of the machine
+can see a key passed as an argument. Every option also accepts the
+`--name=value` form. Run `nanoodle-rs --help` for the options and
+`nanoodle-rs --version` for the installed version.
 
 The run report includes outputs, node statuses, cost and errors. The cost
 adds up the prices the provider reported. A negative, infinite or blank

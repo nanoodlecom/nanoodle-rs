@@ -239,6 +239,64 @@ fn run_accepts_the_documented_provider_options() {
 }
 
 #[test]
+fn help_and_version_print_to_stdout_and_succeed() {
+    for flag in ["--help", "-h", "help"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs")).arg(flag).output().unwrap();
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(output.status.code(), Some(0), "{flag}");
+        assert!(output.stderr.is_empty(), "{flag}: {:?}", output.stderr);
+        assert!(stdout.starts_with("usage: nanoodle-rs load <graph.json>\n"), "{stdout}");
+        assert!(stdout.contains("NANOGPT_API_KEY"), "{stdout}");
+    }
+    for flag in ["--version", "-V"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs")).arg(flag).output().unwrap();
+        assert_eq!(output.status.code(), Some(0), "{flag}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            format!("nanoodle-rs {}\n", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
+#[test]
+fn run_reads_the_key_from_the_environment_or_an_equals_option() {
+    let graph = chat_graph("model-with-key-sources");
+    for (args, env_key, sent) in [
+        (&[][..], Some("from-env"), "from-env"),
+        (&["--api-key", "from-flag"][..], Some("from-env"), "from-flag"),
+        (&["--api-key=from-equals"][..], None, "from-equals"),
+    ] {
+        let request = with_chat_provider(|base_url| {
+            let mut command = graph.command("run");
+            command.arg(format!("--base-url={base_url}")).args(args).env_remove("NANOGPT_API_KEY");
+            if let Some(key) = env_key {
+                command.env("NANOGPT_API_KEY", key);
+            }
+            let output = command.output().unwrap();
+            assert!(output.status.success(), "{:?}", String::from_utf8_lossy(&output.stderr));
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(report["outputs"]["Result"], "provider output");
+        })
+        .unwrap();
+        assert!(
+            request.to_ascii_lowercase().contains(&format!("\r\nauthorization: bearer {sent}\r\n")),
+            "{request}"
+        );
+    }
+    for arg in ["--api-key=", "--catalog= "] {
+        let option = arg.split_once('=').unwrap().0;
+        assert_usage_error(
+            graph.command("run").arg(arg).output().unwrap(),
+            &format!("{option} requires a value"),
+        );
+    }
+    assert_usage_error(
+        graph.command("run").arg("--unknown=1").output().unwrap(),
+        "unknown option --unknown",
+    );
+}
+
+#[test]
 fn malformed_wires_are_reported_before_a_provider_can_use_the_fallback() {
     let mut data = json!({
         "nodes": [
