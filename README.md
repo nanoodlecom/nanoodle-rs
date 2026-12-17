@@ -170,10 +170,13 @@ sent on more than one line. If the run
 fails, it includes any results produced so far.
 
 The runner checks a video, 3D or avatar job every 5 seconds and audio
-every 3 seconds. It waits for a video until the job ends, for a 3D model
-up to 25 minutes and for audio up to 5 minutes. A job keeps running at
-NanoGPT after the runner stops waiting, so that error names its request ID.
-In the library, change these limits with `Ctx::polling`. Load and run failures exit
+every 3 seconds. It waits for a video up to an hour, for a 3D model up to
+25 minutes and for audio up to 5 minutes, and stops after 10 status checks
+in a row that get no answer or an error status. When a job is submitted it
+prints `nanoodle: <node> submitted <kind> job <request ID>` on stderr. A job
+keeps running at NanoGPT after the runner stops waiting, so that error
+names its request ID too. In the library, change these limits with
+`Ctx::polling` (a `video_timeout` of `None` waits until the job ends). Load and run failures exit
 with status 1 and still write a JSON report to stdout. Invalid arguments or
 catalog files exit with status 2 and write a diagnostic to stderr. Use
 `--base-url` for a compatible provider. A catalog can also contain arrays

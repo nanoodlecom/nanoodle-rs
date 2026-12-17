@@ -38,6 +38,7 @@ fn fixture_ctx(base_url: &str, api_key: &str) -> Ctx {
         model3d_timeout: Duration::from_secs(120),
         audio_interval: Duration::from_millis(10),
         audio_timeout: Duration::from_secs(120),
+        max_failed_polls: 10,
     };
     ctx
 }
@@ -438,14 +439,61 @@ fn transient_audio_polls_retry_without_counting_poll_cost() {
 #[test]
 fn provider_jobs_poll_like_the_javascript_runner_and_wait_for_video() {
     // The runner used to check every 10 ms and give up on a paid video or
-    // 3D job after two minutes, which most real renders outlast.
+    // 3D job after two minutes, which most real renders outlast. A video
+    // still has a deadline: the CLI has no --timeout, and a job that never
+    // ends must not hold a run forever.
     assert_eq!(Ctx::new("", "").polling, Polling {
         video_interval: Duration::from_secs(5),
-        video_timeout: None,
+        video_timeout: Some(Duration::from_secs(3600)),
         model3d_timeout: Duration::from_secs(25 * 60),
         audio_interval: Duration::from_secs(3),
         audio_timeout: Duration::from_secs(300),
+        max_failed_polls: 10,
     });
+}
+
+#[test]
+fn a_job_whose_status_checks_keep_failing_stops_and_names_its_request_id() {
+    // A transport error or a 5xx used to count as "still running", so with no
+    // deadline a job whose status endpoint was gone was polled forever.
+    for (node_type, label) in [("tvideo", "video"), ("model3d", "3D"), ("tts", "audio")] {
+        let submit = Reply {
+            headers: "x-cost: 0.5\r\n",
+            ..Reply::json(200, r#"{"runId":"job-9"}"#)
+        };
+        let down = || Reply::json(503, r#"{"error":"unavailable"}"#);
+        let requests = with_provider(vec![submit, down(), down(), down()], |ctx| {
+            let mut ctx = fixture_ctx(&ctx.base_url, &ctx.api_key);
+            ctx.polling.video_timeout = None;
+            ctx.polling.max_failed_polls = 3;
+            let error = node_run(node_type, &ctx).unwrap_err();
+            assert!(
+                error.message.contains(&format!("{label} status checks failed 3 times in a row (last: HTTP 503)")),
+                "{}", error.message
+            );
+            assert!(error.message.ends_with("(request ID job-9)"), "{}", error.message);
+            assert_eq!(error.result.unwrap().cost_usd, 0.5);
+        });
+        assert_eq!(requests.len(), 4);
+    }
+}
+
+#[test]
+fn an_answered_status_check_resets_the_failure_count() {
+    let submit = Reply {
+        headers: "x-cost: 0.5\r\n",
+        ..Reply::json(200, r#"{"runId":"job"}"#)
+    };
+    let down = || Reply::json(502, "bad gateway");
+    let pending = Reply::json(200, r#"{"data":{"status":"IN_PROGRESS"}}"#);
+    let done = Reply::json(200, r#"{"status":"COMPLETED","output":{"video":{"url":"https://fixture.invalid/v.mp4"}}}"#);
+    let requests = with_provider(vec![submit, down(), down(), pending, down(), down(), done], |ctx| {
+        let mut ctx = fixture_ctx(&ctx.base_url, &ctx.api_key);
+        ctx.polling.max_failed_polls = 3;
+        let result = node_run("tvideo", &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.outputs["work"], "https://fixture.invalid/v.mp4");
+    });
+    assert_eq!(requests.len(), 7);
 }
 
 #[test]
@@ -479,6 +527,8 @@ fn a_job_the_runner_stops_waiting_for_names_its_request_id() {
             ctx.polling.video_timeout = Some(Duration::from_millis(200));
             ctx.polling.model3d_timeout = Duration::from_millis(200);
             ctx.polling.audio_timeout = Duration::from_millis(200);
+            // The fixture stops answering after one reply: let the deadline end it.
+            ctx.polling.max_failed_polls = u32::MAX;
             let error = node_run(node_type, &ctx).unwrap_err();
             assert!(error.message.contains(&format!("{label} timed out (0s)")), "{}", error.message);
             assert!(error.message.ends_with("(request ID job-42)"), "{}", error.message);
@@ -530,11 +580,11 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
                 "/status",
                 Duration::ZERO,
                 Some(Duration::from_millis(150)),
-                "timeout".into(),
+                &super::Job { node: "Clip", label: "video", id: "job" },
                 |_| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
-        assert_eq!(err.0, "timeout");
+        assert!(err.0.starts_with("video timed out"), "{}", err.0);
         assert!(start.elapsed() < Duration::from_secs(1));
     });
     assert_eq!(requests, ["GET /status"]);
