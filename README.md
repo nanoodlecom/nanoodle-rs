@@ -271,7 +271,10 @@ requests with local responses and needs no NanoGPT account.
   leave stride blank, `gap` is the minimum time between selected frames.
   The node can return fewer frames than requested when the range runs out.
 - Set `fields.model` for model steps. The `model3d` step defaults to Tripo
-  and `cleanvoice` has a default model.
+  and `cleanvoice` has a default model. A step with no model stops the run
+  before any step runs, so earlier steps aren't billed. A model on a wire, a
+  step with `onError: "skip"` and a step behind a Decide route are checked
+  when they run.
 
 ### How the runner sends settings
 

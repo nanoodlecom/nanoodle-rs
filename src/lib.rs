@@ -1025,6 +1025,13 @@ fn collect_img_ports(inputs: &HashMap<String, Value>) -> Vec<String> {
     ports.into_iter().map(|(_, s)| s.clone()).collect()
 }
 
+/// Step types whose runner stops with "pick a model first" when the model
+/// is blank. model3d and cleanvoice have default models.
+const MODEL_STEPS: &[&str] = &[
+    "llm", "vision", "decide", "image", "edit", "inpaint", "tvideo", "ivideo", "vedit",
+    "music", "tts", "remix", "transcribe", "lipsync",
+];
+
 pub fn model_of(node: &Node) -> String {
     node.field_str("model").unwrap_or_default()
 }
@@ -2047,12 +2054,9 @@ impl<'a> BranchPlan<'a> {
     }
 }
 
-fn preflight_competing_inputs(
-    graph: &Graph,
-    order: &[String],
-    by_id: &HashMap<&str, &Node>,
-    branches: &BranchPlan<'_>,
-) -> Vec<String> {
+/// Steps that a Decide can switch off: those behind a Yes/No route and
+/// everything downstream of a legacy Decide gate.
+fn conditional_nodes<'a>(graph: &'a Graph, order: &'a [String], branches: &BranchPlan<'a>) -> HashSet<&'a str> {
     // A legacy Decide gate can skip its downstream regardless of which ports they receive.
     let wired: HashSet<_> = graph.links.iter().filter(|link| matches!(link.to_port.as_str(), "mode" | "gate"))
         .map(|link| (link.to_node.as_str(), link.to_port.as_str())).collect();
@@ -2074,7 +2078,16 @@ fn preflight_competing_inputs(
             }
         }
     }
+    conditional
+}
 
+fn preflight_competing_inputs(
+    graph: &Graph,
+    order: &[String],
+    by_id: &HashMap<&str, &Node>,
+    branches: &BranchPlan<'_>,
+) -> Vec<String> {
+    let conditional = conditional_nodes(graph, order, branches);
     competing_input_issues(graph.links.iter().filter(|link| {
         if conditional.contains(link.to_node.as_str()) || wire_issue(by_id, link).is_some() {
             return false;
@@ -2343,6 +2356,25 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
         }
     }
     let total = graph.nodes.len();
+
+    // A step with no model fails as soon as it starts, often after earlier
+    // steps have billed. Find it first. A model on a wire, a step that skips
+    // its own failure and a step a Decide can switch off are still checked
+    // when they run.
+    let wired_model: HashSet<&str> = graph.links.iter()
+        .filter(|link| link.to_port == "model")
+        .map(|link| link.to_node.as_str())
+        .collect();
+    let conditional = conditional_nodes(graph, &order, &branches);
+    if let Some(node) = graph.nodes.iter().find(|node| {
+        MODEL_STEPS.contains(&node.ty.as_str())
+            && model_of(node).trim().is_empty()
+            && !wired_model.contains(node.id.as_str())
+            && node.field_str("onError").as_deref() != Some("skip")
+            && !conditional.contains(node.id.as_str())
+    }) {
+        return Err(NanoodleError(format!("pick a model first (node {})", node.id)).into());
+    }
 
     // Required-input validation (JS workflow.run): a derived input whose
     // field is empty and has no default fails the run before anything runs.
