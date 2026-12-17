@@ -582,9 +582,7 @@ fn transcribe(
                         .next()
                         .unwrap_or("audio/mpeg")
                         .to_string();
-                    let data = resp
-                        .body_mut()
-                        .read_to_vec()
+                    let data = crate::read_body(resp.body_mut())
                         .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
                     got = Some((data, ct));
                     break;

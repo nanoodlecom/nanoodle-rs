@@ -210,6 +210,25 @@ fn provider_errors_retain_known_cost_without_billing_rejected_requests() {
 }
 
 #[test]
+fn a_paid_image_larger_than_ten_megabytes_is_kept() {
+    // Twelve megabytes of base64 is an ordinary answer for a batch of
+    // large images. Reading stopped at ureq's 10 MB default after billing.
+    let picture = format!("iVBORw0KGgo{}", "A".repeat(12 * 1024 * 1024));
+    let body: &'static str = Box::leak(format!(r#"{{"data":[{{"b64_json":"{picture}"}}]}}"#).into_boxed_str());
+    let reply = Reply {
+        headers: "x-cost: 0.04\r\n",
+        ..Reply::json(200, body)
+    };
+    let requests = with_provider(vec![reply], |ctx| {
+        let result = node_run("image", ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        let image = result.outputs["work"].as_str().unwrap();
+        assert_eq!(image, format!("data:image/png;base64,{picture}"));
+        assert_eq!(result.cost_usd, 0.04);
+    });
+    assert_eq!(requests, ["POST /v1/images/generations"]);
+}
+
+#[test]
 fn audio_auth_refusal_stops_polling_and_keeps_the_submit_charge() {
     for status in [401, 402, 403] {
         let mut submit = Reply::json(

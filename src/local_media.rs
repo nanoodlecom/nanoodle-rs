@@ -225,9 +225,7 @@ fn url_bytes(url: &str) -> Result<Vec<u8>> {
         let mut resp = ureq::get(url)
             .call()
             .map_err(|e| err(format!("can't download media: {}", e)))?;
-        return resp
-            .body_mut()
-            .read_to_vec()
+        return crate::read_body(resp.body_mut())
             .map_err(|e| err(format!("can't download media: {}", e)));
     }
     Err(err("media must be a data: or http(s) URL"))
@@ -3456,6 +3454,43 @@ mod audio_trim_tests {
             "links": [{"from":{"node":"source","port":"audio"},"to":{"node":"trim","port":"audio"}}],
         });
         let graph = materialize(&data).unwrap();
+        let result = run(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
+        server.join().unwrap();
+        let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
+        assert_eq!(parse_pcm_wav(&bytes).unwrap().mono.len(), 4_000);
+    }
+
+    #[test]
+    fn trims_a_hosted_recording_larger_than_ten_megabytes() {
+        // A six-minute 16 kHz recording is about 11.5 MB. The download
+        // used to stop at ureq's 10 MB default.
+        let wav = encode_wav_mono(&vec![0.25; 16_000 * 360], 16_000);
+        assert!(wav.len() > 10 * 1024 * 1024);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/long.wav", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            drop(listener);
+            stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", wav.len()).unwrap();
+            stream.write_all(&wav).unwrap();
+        });
+
+        let graph = materialize(&json!({
+            "nodes": [
+                {"id":"source","type":"aupload","fields":{"audio":url}},
+                {"id":"trim","type":"trim","fields":{"start":300,"length":0.25}},
+            ],
+            "links": [{"from":{"node":"source","port":"audio"},"to":{"node":"trim","port":"audio"}}],
+        })).unwrap();
         let result = run(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
         server.join().unwrap();
         let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();

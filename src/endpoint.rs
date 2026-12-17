@@ -952,9 +952,7 @@ pub fn run_endpoint(n: &Node, i: &HashMap<String, Value>, _c: &Ctx) -> Result<No
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_string();
-    let bytes = resp
-        .body_mut()
-        .read_to_vec()
+    let bytes = crate::read_body(resp.body_mut())
         .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
     if !(200..300).contains(&status) {
         let text = String::from_utf8_lossy(&bytes).to_string();
