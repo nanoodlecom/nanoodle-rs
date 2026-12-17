@@ -7,16 +7,12 @@
 //! Deliberate simplifications vs JS (documented in the workstream report):
 //! - fitImage is identity here: JS only rewrites data: URLs over the ~4 MB
 //!   inline budget (local-media territory); smaller media passes unchanged.
-//! - Poll cadence is 10 ms with a 120 s cap (the Rust CLI has no knob flags);
-//!   JS defaults are 5 s / no deadline (25 min for 3D).
+//! - Poll cadence and deadlines come from `Ctx::polling`, whose defaults
+//!   match JS: every 5 s, no deadline for video and 25 min for 3D.
 
-use crate::{cat_item, input_text, is_unset, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
+use crate::{cat_item, input_text, is_unset, job_timeout_message, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::time::Duration;
-
-const POLL_INTERVAL: Duration = Duration::from_millis(10);
-const POLL_CAP: Duration = Duration::from_secs(120);
 
 // ---------------------------------------------------------------- helpers
 
@@ -630,12 +626,9 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
 
     let label = if job.is3d { "3D" } else { "video" };
     let path = format!("/api/video/status?requestId={}", url_encode(&run_id));
-    let timeout = format!(
-        "{} timed out ({}s) — the job may still be running on NanoGPT's side",
-        label,
-        POLL_CAP.as_secs()
-    );
-    let (url, extras) = ctx.poll_json(&path, POLL_INTERVAL, POLL_CAP, timeout, |s| {
+    let cap = if job.is3d { Some(ctx.polling.model3d_timeout) } else { ctx.polling.video_timeout };
+    let timeout = job_timeout_message(label, cap, &run_id);
+    let (url, extras) = ctx.poll_json(&path, ctx.polling.video_interval, cap, timeout, |s| {
         let data = s.get("data");
         let st = data
             .and_then(|d| d.get("status"))

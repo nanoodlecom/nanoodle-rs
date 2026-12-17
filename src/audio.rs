@@ -20,7 +20,6 @@ use crate::{
 use base64::{engine::general_purpose::{STANDARD, STANDARD_NO_PAD}, Engine as _};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::time::Duration;
 
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
 
@@ -297,12 +296,12 @@ fn poll_audio(ctx: &Ctx, model: &str, j: &Value) -> Result<String> {
         }
     }
     let path = format!("/api/tts/status?{}", qs);
-    let cap = Duration::from_millis(300_000); // JS client default timeouts.audio
+    let cap = ctx.polling.audio_timeout;
     ctx.poll_json(
         &path,
-        Duration::from_millis(50),
-        cap,
-        "audio timed out (300s) — the job may still be running on NanoGPT's side".into(),
+        ctx.polling.audio_interval,
+        Some(cap),
+        crate::job_timeout_message("audio", Some(cap), &run_id),
         |s| {
             let st = s
                 .get("status")

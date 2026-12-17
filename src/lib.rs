@@ -551,24 +551,31 @@ pub fn poll_loop<T>(
     timeout: String,
     mut step: impl FnMut() -> Result<PollStep<T>>,
 ) -> Result<T> {
-    poll_with_remaining(interval, cap, timeout, |_| step())
+    poll_with_remaining(interval, Some(cap), timeout, |_| step())
 }
 
+/// How long one status request may take. Without a deadline for the job,
+/// a stalled request would otherwise hold the run forever.
+const POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A `cap` of None waits until the job ends, like the JavaScript runner's
+/// default for video.
 fn poll_with_remaining<T>(
     interval: Duration,
-    cap: Duration,
+    cap: Option<Duration>,
     timeout: String,
     mut step: impl FnMut(Duration) -> Result<PollStep<T>>,
 ) -> Result<T> {
     let start = Instant::now();
+    let left = || cap.map_or(Duration::MAX, |cap| cap.saturating_sub(start.elapsed()));
     loop {
-        std::thread::sleep(interval.min(cap.saturating_sub(start.elapsed())));
-        let remaining = cap.saturating_sub(start.elapsed());
+        std::thread::sleep(interval.min(left()));
+        let remaining = left();
         if remaining.is_zero() {
             return Err(NanoodleError(timeout));
         }
-        let update = step(remaining);
-        if start.elapsed() >= cap {
+        let update = step(remaining.min(POLL_REQUEST_TIMEOUT));
+        if left().is_zero() {
             return Err(NanoodleError(timeout));
         }
         match update? {
@@ -597,7 +604,43 @@ pub struct Ctx {
     /// Opt-in model catalog ({chat, image, video, audio} raw arrays), never
     /// fetched by the library — the caller supplies it, like the JS SDK.
     pub catalog: Option<Value>,
+    /// How often to ask about provider jobs and how long to wait for them.
+    pub polling: Polling,
     agent: ureq::Agent,
+}
+
+/// Status checks for long-running provider jobs. The defaults match the
+/// JavaScript runner: check a video, 3D or lip-sync job every 5 seconds and
+/// wait for a video until it ends, stop waiting for a 3D model after
+/// 25 minutes, and check audio every 3 seconds for up to 5 minutes. A job
+/// keeps running at the provider after the runner stops waiting, so the
+/// timeout message names its request ID.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Polling {
+    pub video_interval: Duration,
+    /// None waits until the job ends.
+    pub video_timeout: Option<Duration>,
+    pub model3d_timeout: Duration,
+    pub audio_interval: Duration,
+    pub audio_timeout: Duration,
+}
+
+impl Default for Polling {
+    fn default() -> Self {
+        Polling {
+            video_interval: Duration::from_secs(5),
+            video_timeout: None,
+            model3d_timeout: Duration::from_secs(25 * 60),
+            audio_interval: Duration::from_secs(3),
+            audio_timeout: Duration::from_secs(300),
+        }
+    }
+}
+
+/// The message for a job the runner stopped waiting for.
+pub(crate) fn job_timeout_message(label: &str, cap: Option<Duration>, run_id: &str) -> String {
+    let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
+    format!("{label} timed out{waited} — the job may still be running on NanoGPT's side (request ID {run_id})")
 }
 
 impl Ctx {
@@ -610,6 +653,7 @@ impl Ctx {
             base_url: base_url.trim_end_matches('/').to_string(),
             api_key: api_key.to_string(),
             catalog: None,
+            polling: Polling::default(),
             agent,
         }
     }
@@ -671,7 +715,7 @@ impl Ctx {
         &self,
         path: &str,
         interval: Duration,
-        cap: Duration,
+        cap: Option<Duration>,
         timeout: String,
         mut classify: impl FnMut(Value) -> PollStep<T>,
     ) -> Result<T> {

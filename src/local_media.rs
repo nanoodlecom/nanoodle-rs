@@ -2755,12 +2755,12 @@ fn gen_video_local(
         return Err(billed("no runId returned".into()));
     }
     let path = format!("/api/video/status?requestId={}", url_encode_component(&run_id));
-    let timeout = "video timed out (3600s) — the job may still finish; check NanoGPT history";
+    let cap = ctx.polling.video_timeout;
     let url = ctx.poll_json(
         &path,
-        Duration::from_millis(400),
-        Duration::from_secs(3600),
-        timeout.into(),
+        ctx.polling.video_interval,
+        cap,
+        crate::job_timeout_message("video", cap, &run_id),
         |sj| {
             let data = sj.get("data").filter(|d| d.is_object()).unwrap_or(&sj);
             let st = data
