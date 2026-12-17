@@ -551,24 +551,31 @@ pub fn poll_loop<T>(
     timeout: String,
     mut step: impl FnMut() -> Result<PollStep<T>>,
 ) -> Result<T> {
-    poll_with_remaining(interval, cap, timeout, |_| step())
+    poll_with_remaining(interval, Some(cap), timeout, |_| step())
 }
 
+/// How long one status request may take. Without a deadline for the job,
+/// a stalled request would otherwise hold the run forever.
+const POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// A `cap` of None waits until the job ends, like the JavaScript runner's
+/// default for video.
 fn poll_with_remaining<T>(
     interval: Duration,
-    cap: Duration,
+    cap: Option<Duration>,
     timeout: String,
     mut step: impl FnMut(Duration) -> Result<PollStep<T>>,
 ) -> Result<T> {
     let start = Instant::now();
+    let left = || cap.map_or(Duration::MAX, |cap| cap.saturating_sub(start.elapsed()));
     loop {
-        std::thread::sleep(interval.min(cap.saturating_sub(start.elapsed())));
-        let remaining = cap.saturating_sub(start.elapsed());
+        std::thread::sleep(interval.min(left()));
+        let remaining = left();
         if remaining.is_zero() {
             return Err(NanoodleError(timeout));
         }
-        let update = step(remaining);
-        if start.elapsed() >= cap {
+        let update = step(remaining.min(POLL_REQUEST_TIMEOUT));
+        if left().is_zero() {
             return Err(NanoodleError(timeout));
         }
         match update? {
@@ -597,7 +604,56 @@ pub struct Ctx {
     /// Opt-in model catalog ({chat, image, video, audio} raw arrays), never
     /// fetched by the library — the caller supplies it, like the JS SDK.
     pub catalog: Option<Value>,
+    /// How often to ask about provider jobs and how long to wait for them.
+    pub polling: Polling,
     agent: ureq::Agent,
+}
+
+/// Status checks for long-running provider jobs. Check a video, 3D or
+/// lip-sync job every 5 seconds and stop waiting for a video after an hour
+/// and for a 3D model after 25 minutes; check audio every 3 seconds for up
+/// to 5 minutes. Stop after `max_failed_polls` status checks in a row that
+/// got no answer or an error status. A job keeps running at the provider
+/// after the runner stops waiting, so the runner prints each job's request
+/// ID on stderr when it is submitted and names it again in the error.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Polling {
+    pub video_interval: Duration,
+    /// None waits until the job ends, as the JavaScript runner does.
+    pub video_timeout: Option<Duration>,
+    pub model3d_timeout: Duration,
+    pub audio_interval: Duration,
+    pub audio_timeout: Duration,
+    /// Status checks in a row that may fail (no answer, or an HTTP status
+    /// that could clear up, like 429 or 503) before the runner gives up.
+    pub max_failed_polls: u32,
+}
+
+impl Default for Polling {
+    fn default() -> Self {
+        Polling {
+            video_interval: Duration::from_secs(5),
+            video_timeout: Some(Duration::from_secs(3600)),
+            model3d_timeout: Duration::from_secs(25 * 60),
+            audio_interval: Duration::from_secs(3),
+            audio_timeout: Duration::from_secs(300),
+            max_failed_polls: 10,
+        }
+    }
+}
+
+/// A provider job the runner waits for: the node that sent it, its kind
+/// ("video", "3D", "audio") and the provider's request ID.
+pub(crate) struct Job<'a> {
+    pub node: &'a str,
+    pub label: &'a str,
+    pub id: &'a str,
+}
+
+/// The message for a job the runner stopped waiting for.
+pub(crate) fn job_timeout_message(label: &str, cap: Option<Duration>, run_id: &str) -> String {
+    let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
+    format!("{label} timed out{waited} — the job may still be running on NanoGPT's side (request ID {run_id})")
 }
 
 impl Ctx {
@@ -610,6 +666,7 @@ impl Ctx {
             base_url: base_url.trim_end_matches('/').to_string(),
             api_key: api_key.to_string(),
             catalog: None,
+            polling: Polling::default(),
             agent,
         }
     }
@@ -667,19 +724,42 @@ impl Ctx {
         Ok((j, cost))
     }
 
+    /// Poll a submitted provider job. The job's request ID goes to stderr
+    /// first, so a run that is interrupted while it waits can still be traced.
     fn poll_json<T>(
         &self,
         path: &str,
         interval: Duration,
-        cap: Duration,
-        timeout: String,
+        cap: Option<Duration>,
+        job: &Job,
         mut classify: impl FnMut(Value) -> PollStep<T>,
     ) -> Result<T> {
+        let node: String = job.node.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+        eprintln!("nanoodle: {node} submitted {} job {}", job.label, job.id);
+        let timeout = job_timeout_message(job.label, cap, job.id);
+        let mut failed = 0u32;
+        let max = self.polling.max_failed_polls.max(1);
+        // A status check with no answer, or one that may clear up (408, 429,
+        // 5xx), is tried again, but not forever: the job may be gone.
+        let fail = |failed: &mut u32, what: String| -> Result<PollStep<T>> {
+            *failed += 1;
+            if *failed >= max {
+                return Err(NanoodleError(format!(
+                    "{} status checks failed {} times in a row (last: {what}) — the job may still be running on NanoGPT's side (request ID {})",
+                    job.label, *failed, job.id
+                )));
+            }
+            Ok(PollStep::Pending)
+        };
         poll_with_remaining(interval, cap, timeout, |remaining| {
-            let Ok(mut response) = self.get_response(path, Some(remaining)) else {
-                return Ok(PollStep::Pending);
+            let mut response = match self.get_response(path, Some(remaining)) {
+                Ok(response) => response,
+                Err(error) => return fail(&mut failed, error.0),
             };
             let status = response.status().as_u16();
+            if (200..300).contains(&status) {
+                failed = 0;
+            }
             match status {
                 200..=299 => Ok(response
                     .body_mut()
@@ -693,7 +773,7 @@ impl Ctx {
                     let text = response.body_mut().read_to_string().unwrap_or_default();
                     Err(http_error(status, &text))
                 }
-                _ => Ok(PollStep::Pending),
+                _ => fail(&mut failed, format!("HTTP {status}")),
             }
         })
     }

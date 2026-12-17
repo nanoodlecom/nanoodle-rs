@@ -20,7 +20,6 @@ use crate::{
 use base64::{engine::general_purpose::{STANDARD, STANDARD_NO_PAD}, Engine as _};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::time::Duration;
 
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
 
@@ -276,7 +275,7 @@ fn form_encode(s: &str) -> String {
 }
 
 /// JS client._pollAudio: GET /api/tts/status until completed / failed / timeout.
-fn poll_audio(ctx: &Ctx, model: &str, j: &Value) -> Result<String> {
+fn poll_audio(ctx: &Ctx, node: &Node, model: &str, j: &Value) -> Result<String> {
     let run_id = match j.get("runId").or_else(|| j.get("id")) {
         Some(Value::String(s)) => s.clone(),
         Some(v) => value_text(v),
@@ -297,12 +296,11 @@ fn poll_audio(ctx: &Ctx, model: &str, j: &Value) -> Result<String> {
         }
     }
     let path = format!("/api/tts/status?{}", qs);
-    let cap = Duration::from_millis(300_000); // JS client default timeouts.audio
     ctx.poll_json(
         &path,
-        Duration::from_millis(50),
-        cap,
-        "audio timed out (300s) — the job may still be running on NanoGPT's side".into(),
+        ctx.polling.audio_interval,
+        Some(ctx.polling.audio_timeout),
+        &crate::Job { node: &node.display_name(), label: "audio", id: &run_id },
         |s| {
             let st = s
                 .get("status")
@@ -343,6 +341,7 @@ fn poll_audio(ctx: &Ctx, model: &str, j: &Value) -> Result<String> {
 /// Returns (audio URL or data: URL, cost if known).
 fn gen_audio(
     ctx: &Ctx,
+    node: &Node,
     model: &str,
     input: &str,
     extra: Map<String, Value>,
@@ -393,7 +392,7 @@ fn gen_audio(
         }
         if j.get("runId").is_some() || j.get("id").is_some() {
             // A failed poll still billed the submit (JS onCost at submit).
-            let u = poll_audio(ctx, model, &j)
+            let u = poll_audio(ctx, node, model, &j)
                 .map_err(|e| NodeError { message: e.0, cost })?;
             return Ok((u, cost));
         }
@@ -422,14 +421,14 @@ fn done_audio(url: String, cost: Option<f64>) -> NodeOutcome {
 pub fn run_music(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
     let text = prompt_of_js(n, i, "no prompt — describe the track")?;
     let model = mdl(n)?;
-    let (url, cost) = gen_audio(c, &model, &text, audio_params(n)?)?;
+    let (url, cost) = gen_audio(c, n, &model, &text, audio_params(n)?)?;
     Ok(done_audio(url, cost))
 }
 
 pub fn run_tts(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
     let text = prompt_of_js(n, i, "no text — give the Speech node something to say")?;
     let model = mdl(n)?;
-    let (url, cost) = gen_audio(c, &model, &text, audio_params(n)?)?;
+    let (url, cost) = gen_audio(c, n, &model, &text, audio_params(n)?)?;
     Ok(done_audio(url, cost))
 }
 
@@ -459,7 +458,7 @@ pub fn run_remix(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::result::
         }
         params.insert("audio".into(), json!(audio));
     }
-    let (url, cost) = gen_audio(c, &model, &text, params)?;
+    let (url, cost) = gen_audio(c, n, &model, &text, params)?;
     Ok(done_audio(url, cost))
 }
 
@@ -755,7 +754,7 @@ pub fn run_cleanvoice(n: &Node, i: &HashMap<String, Value>, c: &Ctx) -> std::res
     let mut extra = Map::new();
     extra.insert("audio".into(), json!(url));
     extra.insert("duration".into(), json!(CLEANVOICE_FALLBACK_SECS));
-    match gen_audio(c, &model, "", extra) {
+    match gen_audio(c, n, &model, "", extra) {
         Ok((url, cost)) => Ok(done_audio(url, cost)),
         Err(e) => Err(cleanvoice_error(e)),
     }

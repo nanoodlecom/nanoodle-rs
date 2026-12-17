@@ -2719,6 +2719,7 @@ fn url_encode_component(s: &str) -> String {
 /// client.video mirror: submit + poll /api/video/status until terminal.
 fn gen_video_local(
     ctx: &Ctx,
+    node: &Node,
     model: &str,
     prompt: &str,
     image_data_url: Option<&str>,
@@ -2753,12 +2754,12 @@ fn gen_video_local(
         return Err(billed("no runId returned".into()));
     }
     let path = format!("/api/video/status?requestId={}", url_encode_component(&run_id));
-    let timeout = "video timed out (3600s) — the job may still finish; check NanoGPT history";
+    let cap = ctx.polling.video_timeout;
     let url = ctx.poll_json(
         &path,
-        Duration::from_millis(400),
-        Duration::from_secs(3600),
-        timeout.into(),
+        ctx.polling.video_interval,
+        cap,
+        &crate::Job { node: &node.display_name(), label: "video", id: &run_id },
         |sj| {
             let data = sj.get("data").filter(|d| d.is_object()).unwrap_or(&sj);
             let st = data
@@ -3640,7 +3641,7 @@ pub fn run_lipsync(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
         } else {
             AudioPart::DataUrl(audio.clone())
         };
-        match gen_video_local(ctx, &model, &prompt, img.as_deref(), &audio_part, &extra) {
+        match gen_video_local(ctx, node, &model, &prompt, img.as_deref(), &audio_part, &extra) {
             Ok((url, cost)) => return Ok(single("video", url, add_costs(spent, cost))),
             Err(e) => {
                 spent = add_costs(spent, e.cost);

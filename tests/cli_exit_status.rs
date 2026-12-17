@@ -579,3 +579,68 @@ fn readme_greeting_works_before_and_after_an_edit() {
         assert_eq!(report["errors"], json!([]));
     }
 }
+
+#[test]
+fn a_submitted_video_job_is_named_on_stderr_before_the_run_waits_for_it() {
+    // The CLI has no --timeout: if the run is stopped while it waits, the
+    // request ID printed at submit is the only way to find the paid job.
+    use std::process::Stdio;
+    let graph = GraphFile::new(
+        "video-job",
+        r#"{"nodes":[{"id":"clip","type":"tvideo","name":"Teaser","fields":{"model":"fixture","prompt":"hello"}}]}"#,
+    );
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let base_url = format!("http://{}", listener.local_addr().unwrap());
+    let server = thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut reader = BufReader::new(&mut stream);
+        let mut request = String::new();
+        reader.read_line(&mut request).unwrap();
+        let mut content_length = 0;
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line.trim().is_empty() {
+                break;
+            }
+            if let Some((name, value)) = line.split_once(':') {
+                if name.eq_ignore_ascii_case("content-length") {
+                    content_length = value.trim().parse().unwrap();
+                }
+            }
+        }
+        reader.take(content_length).read_to_end(&mut Vec::new()).unwrap();
+        let body = r#"{"runId":"job-7"}"#;
+        write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        request
+    });
+    let mut child = graph
+        .command("run")
+        .args(["--base-url", &base_url, "--api-key", "fixture"])
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let (line_tx, line_rx) = mpsc::channel();
+    let stderr = child.stderr.take().unwrap();
+    thread::spawn(move || {
+        for line in BufReader::new(stderr).lines().map_while(io::Result::ok) {
+            if line_tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let mut seen = Vec::new();
+    let found = loop {
+        match line_rx.recv_timeout(Duration::from_secs(10)) {
+            Ok(line) if line == "nanoodle: Teaser submitted video job job-7" => break true,
+            Ok(line) => seen.push(line),
+            Err(_) => break false,
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    assert!(found, "stderr: {seen:?}");
+    assert!(server.join().unwrap().starts_with("POST /api/generate-video "));
+}

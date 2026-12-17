@@ -7,16 +7,12 @@
 //! Deliberate simplifications vs JS (documented in the workstream report):
 //! - fitImage is identity here: JS only rewrites data: URLs over the ~4 MB
 //!   inline budget (local-media territory); smaller media passes unchanged.
-//! - Poll cadence is 10 ms with a 120 s cap (the Rust CLI has no knob flags);
-//!   JS defaults are 5 s / no deadline (25 min for 3D).
+//! - Poll cadence and deadlines come from `Ctx::polling`: every 5 s, as in
+//!   JS, up to 1 h for video (JS sets no deadline) and 25 min for 3D.
 
-use crate::{cat_item, input_text, is_unset, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
+use crate::{cat_item, input_text, is_unset, value_text, Job, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::time::Duration;
-
-const POLL_INTERVAL: Duration = Duration::from_millis(10);
-const POLL_CAP: Duration = Duration::from_secs(120);
 
 // ---------------------------------------------------------------- helpers
 
@@ -337,6 +333,8 @@ fn lora_params(node: &Node, model: &str) -> Result<Map<String, Value>> {
 // ---------------------------------------------------------------- submit + poll
 
 struct VideoJob {
+    /// The node's display name, for the line that names the submitted job.
+    node: String,
     model: String,
     prompt: String,
     dims: Map<String, Value>,
@@ -630,12 +628,9 @@ fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f6
 
     let label = if job.is3d { "3D" } else { "video" };
     let path = format!("/api/video/status?requestId={}", url_encode(&run_id));
-    let timeout = format!(
-        "{} timed out ({}s) — the job may still be running on NanoGPT's side",
-        label,
-        POLL_CAP.as_secs()
-    );
-    let (url, extras) = ctx.poll_json(&path, POLL_INTERVAL, POLL_CAP, timeout, |s| {
+    let cap = if job.is3d { Some(ctx.polling.model3d_timeout) } else { ctx.polling.video_timeout };
+    let submitted = Job { node: &job.node, label, id: &run_id };
+    let (url, extras) = ctx.poll_json(&path, ctx.polling.video_interval, cap, &submitted, |s| {
         let data = s.get("data");
         let st = data
             .and_then(|d| d.get("status"))
@@ -696,6 +691,7 @@ pub fn run_tvideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> st
     let (url, cost, extras) = gen_video(
         ctx,
         VideoJob {
+            node: node.display_name(),
             dims: video_dims(ctx, node),
             lora: lora_params(node, &model)?,
             extra: model_opts(node),
@@ -719,6 +715,7 @@ pub fn run_ivideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> st
     let (url, cost, extras) = gen_video(
         ctx,
         VideoJob {
+            node: node.display_name(),
             dims: video_dims(ctx, node),
             lora: lora_params(node, &model)?,
             extra: model_opts(node),
@@ -822,6 +819,7 @@ pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std
     let (url, cost, extras) = gen_video(
         ctx,
         VideoJob {
+            node: node.display_name(),
             dims: video_dims(ctx, node),
             lora: lora_params(node, &model)?,
             extra,
@@ -908,6 +906,7 @@ pub fn run_model3d(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> s
     let (url, cost, extras) = gen_video(
         ctx,
         VideoJob {
+            node: node.display_name(),
             dims: Map::new(),
             lora: Map::new(),
             extra,

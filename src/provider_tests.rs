@@ -1,4 +1,4 @@
-use super::{materialize, poll_loop, run, run_node, Ctx, PollStep, RunResult};
+use super::{materialize, poll_loop, run, run_node, Ctx, PollStep, Polling, RunResult};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -29,6 +29,20 @@ impl Reply {
     }
 }
 
+/// The fixture replies at once, so poll it without the real pauses.
+fn fixture_ctx(base_url: &str, api_key: &str) -> Ctx {
+    let mut ctx = Ctx::new(base_url, api_key);
+    ctx.polling = Polling {
+        video_interval: Duration::from_millis(10),
+        video_timeout: Some(Duration::from_secs(120)),
+        model3d_timeout: Duration::from_secs(120),
+        audio_interval: Duration::from_millis(10),
+        audio_timeout: Duration::from_secs(120),
+        max_failed_polls: 10,
+    };
+    ctx
+}
+
 fn with_provider(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<String> {
     with_provider_requests(replies, check).into_iter().map(|(route, _)| route).collect()
 }
@@ -36,7 +50,7 @@ fn with_provider(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<String> {
 fn with_provider_requests(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<(String, Vec<u8>)> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.set_nonblocking(true).unwrap();
-    let ctx = Ctx::new(
+    let ctx = fixture_ctx(
         &format!("http://{}", listener.local_addr().unwrap()),
         "fixture",
     );
@@ -343,7 +357,7 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
         };
         let status = Reply::json(200, r#"{"status":"completed","output":{"url":"https://fixture.invalid/video.mp4"}}"#);
         let requests = with_provider_requests(vec![submit, status], |ctx| {
-            let mut configured = Ctx::new(&ctx.base_url, &ctx.api_key);
+            let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = Some(catalog.clone());
             let result = run(graph, &configured).unwrap_or_else(|error| panic!("{}", error.message));
             assert_eq!(result.outputs["avatar"], "https://fixture.invalid/video.mp4");
@@ -359,7 +373,7 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
 
     for catalog in [None, Some(json!({"video":[]})), Some(image_required)] {
         let requests = with_provider(vec![Reply::json(400, "unexpected request")], |ctx| {
-            let mut configured = Ctx::new(&ctx.base_url, &ctx.api_key);
+            let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = catalog;
             let failure = run(&audio_only, &configured).unwrap_err();
             assert_eq!(failure.result.unwrap().nodes["avatar"].error.as_deref(), Some("no image input"));
@@ -402,7 +416,7 @@ fn vedit_uses_the_catalog_to_choose_whether_to_send_a_keyframe() {
         let submit = Reply::json(200, r#"{"runId":"job"}"#);
         let status = Reply::json(200, r#"{"status":"completed","output":{"url":"https://fixture.invalid/edited.mp4"}}"#);
         let requests = with_provider_requests(vec![submit, status], |ctx| {
-            let mut configured = Ctx::new(&ctx.base_url, &ctx.api_key);
+            let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = catalog;
             let graph = graph_for(m);
             let result = run(&graph, &configured).unwrap_or_else(|error| panic!("{}", error.message));
@@ -439,6 +453,107 @@ fn transient_audio_polls_retry_without_counting_poll_cost() {
         assert_eq!(result.cost_usd, 0.21);
     });
     assert_eq!(requests.len(), 6);
+}
+
+#[test]
+fn provider_jobs_poll_like_the_javascript_runner_and_wait_for_video() {
+    // The runner used to check every 10 ms and give up on a paid video or
+    // 3D job after two minutes, which most real renders outlast. A video
+    // still has a deadline: the CLI has no --timeout, and a job that never
+    // ends must not hold a run forever.
+    assert_eq!(Ctx::new("", "").polling, Polling {
+        video_interval: Duration::from_secs(5),
+        video_timeout: Some(Duration::from_secs(3600)),
+        model3d_timeout: Duration::from_secs(25 * 60),
+        audio_interval: Duration::from_secs(3),
+        audio_timeout: Duration::from_secs(300),
+        max_failed_polls: 10,
+    });
+}
+
+#[test]
+fn a_job_whose_status_checks_keep_failing_stops_and_names_its_request_id() {
+    // A transport error or a 5xx used to count as "still running", so with no
+    // deadline a job whose status endpoint was gone was polled forever.
+    for (node_type, label) in [("tvideo", "video"), ("model3d", "3D"), ("tts", "audio")] {
+        let submit = Reply {
+            headers: "x-cost: 0.5\r\n",
+            ..Reply::json(200, r#"{"runId":"job-9"}"#)
+        };
+        let down = || Reply::json(503, r#"{"error":"unavailable"}"#);
+        let requests = with_provider(vec![submit, down(), down(), down()], |ctx| {
+            let mut ctx = fixture_ctx(&ctx.base_url, &ctx.api_key);
+            ctx.polling.video_timeout = None;
+            ctx.polling.max_failed_polls = 3;
+            let error = node_run(node_type, &ctx).unwrap_err();
+            assert!(
+                error.message.contains(&format!("{label} status checks failed 3 times in a row (last: HTTP 503)")),
+                "{}", error.message
+            );
+            assert!(error.message.ends_with("(request ID job-9)"), "{}", error.message);
+            assert_eq!(error.result.unwrap().cost_usd, 0.5);
+        });
+        assert_eq!(requests.len(), 4);
+    }
+}
+
+#[test]
+fn an_answered_status_check_resets_the_failure_count() {
+    let submit = Reply {
+        headers: "x-cost: 0.5\r\n",
+        ..Reply::json(200, r#"{"runId":"job"}"#)
+    };
+    let down = || Reply::json(502, "bad gateway");
+    let pending = Reply::json(200, r#"{"data":{"status":"IN_PROGRESS"}}"#);
+    let done = Reply::json(200, r#"{"status":"COMPLETED","output":{"video":{"url":"https://fixture.invalid/v.mp4"}}}"#);
+    let requests = with_provider(vec![submit, down(), down(), pending, down(), down(), done], |ctx| {
+        let mut ctx = fixture_ctx(&ctx.base_url, &ctx.api_key);
+        ctx.polling.max_failed_polls = 3;
+        let result = node_run("tvideo", &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.outputs["work"], "https://fixture.invalid/v.mp4");
+    });
+    assert_eq!(requests.len(), 7);
+}
+
+#[test]
+fn a_video_without_a_deadline_is_polled_until_it_finishes() {
+    let submit = Reply {
+        headers: "x-cost: 0.5\r\n",
+        ..Reply::json(200, r#"{"runId":"job"}"#)
+    };
+    let pending = || Reply::json(200, r#"{"data":{"status":"IN_PROGRESS"}}"#);
+    let done = Reply::json(200, r#"{"status":"COMPLETED","output":{"video":{"url":"https://fixture.invalid/v.mp4"}}}"#);
+    let requests = with_provider(vec![submit, pending(), pending(), pending(), done], |ctx| {
+        let mut ctx = fixture_ctx(&ctx.base_url, &ctx.api_key);
+        ctx.polling.video_timeout = None;
+        let result = node_run("tvideo", &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.outputs["work"], "https://fixture.invalid/v.mp4");
+        assert_eq!(result.cost_usd, 0.5);
+    });
+    assert_eq!(requests.len(), 5);
+}
+
+#[test]
+fn a_job_the_runner_stops_waiting_for_names_its_request_id() {
+    for (node_type, label) in [("tvideo", "video"), ("model3d", "3D"), ("tts", "audio")] {
+        let submit = Reply {
+            headers: "x-cost: 0.5\r\n",
+            ..Reply::json(200, r#"{"runId":"job-42"}"#)
+        };
+        let pending = Reply::json(200, r#"{"status":"IN_PROGRESS"}"#);
+        with_provider(vec![submit, pending], |ctx| {
+            let mut ctx = fixture_ctx(&ctx.base_url, &ctx.api_key);
+            ctx.polling.video_timeout = Some(Duration::from_millis(200));
+            ctx.polling.model3d_timeout = Duration::from_millis(200);
+            ctx.polling.audio_timeout = Duration::from_millis(200);
+            // The fixture stops answering after one reply: let the deadline end it.
+            ctx.polling.max_failed_polls = u32::MAX;
+            let error = node_run(node_type, &ctx).unwrap_err();
+            assert!(error.message.contains(&format!("{label} timed out (0s)")), "{}", error.message);
+            assert!(error.message.ends_with("(request ID job-42)"), "{}", error.message);
+            assert_eq!(error.result.unwrap().cost_usd, 0.5);
+        });
+    }
 }
 
 #[test]
@@ -483,12 +598,12 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
             .poll_json::<()>(
                 "/status",
                 Duration::ZERO,
-                Duration::from_millis(150),
-                "timeout".into(),
+                Some(Duration::from_millis(150)),
+                &super::Job { node: "Clip", label: "video", id: "job" },
                 |_| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
-        assert_eq!(err.0, "timeout");
+        assert!(err.0.starts_with("video timed out"), "{}", err.0);
         assert!(start.elapsed() < Duration::from_secs(1));
     });
     assert_eq!(requests, ["GET /status"]);
@@ -521,7 +636,7 @@ fn video_examples_keep_their_image_and_dimensions() {
             Reply::json(200, r#"{"status":"completed","output":{"url":"https://fixture.invalid/edited.mp4"}}"#),
         ];
         let requests = with_provider_requests(replies, |ctx| {
-            let mut configured = Ctx::new(&ctx.base_url, &ctx.api_key);
+            let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = catalog;
             run(graph, &configured).unwrap_or_else(|error| panic!("{}", error.message));
         });
@@ -839,7 +954,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
     graph.nodes[0].ty = "music".into();
     graph.nodes[0].fields = json!({"model":"composer","prompt":"a tune"}).as_object().unwrap().clone();
     let requests = with_provider(vec![Reply::json(500, "")], |base| {
-        let mut ctx = Ctx::new(&base.base_url, "fixture");
+        let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
             {"id":"listener", "capabilities":{"audio_input":false}},
             {"id":"ears", "capabilities":{"audio_input":true}}
@@ -858,7 +973,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
     graph.nodes.push(override_graph.nodes[0].clone());
     graph.links.extend(override_graph.links);
     let requests = with_provider_requests(vec![Reply::json(200, r#"{"choices":[{"message":{"content":"Hopeful"}}]}"#)], |base| {
-        let mut ctx = Ctx::new(&base.base_url, "fixture");
+        let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
             {"id":"listener","capabilities":{"audio_input":false}},
             {"id":"ears","capabilities":{"audio_input":true}}
@@ -932,7 +1047,7 @@ impl Drop for StopOnDrop {
 fn refused_bodies(catalog: &Value, cases: &[(Value, HashMap<String, Value>)]) -> Vec<Option<Value>> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
-    let mut ctx = Ctx::new(&format!("http://{addr}"), "fixture");
+    let mut ctx = fixture_ctx(&format!("http://{addr}"), "fixture");
     ctx.catalog = Some(catalog.clone());
     let (sent, received) = mpsc::channel::<Value>();
     thread::scope(|scope| {
