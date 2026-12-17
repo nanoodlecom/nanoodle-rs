@@ -714,6 +714,17 @@ impl Ctx {
     }
 }
 
+/// The most a provider answer or a downloaded media file may hold. ureq
+/// stops at 10 MB unless told otherwise, but a paid image batch in base64
+/// or a generated clip is often larger. The JavaScript runner reads both
+/// whole, so allow far more than any of them needs.
+pub(crate) const MAX_RESPONSE_BYTES: u64 = 1 << 30;
+
+/// Read a whole response body up to MAX_RESPONSE_BYTES.
+pub(crate) fn read_body(body: &mut ureq::Body) -> std::result::Result<Vec<u8>, ureq::Error> {
+    body.with_config().limit(MAX_RESPONSE_BYTES).read_to_vec()
+}
+
 /// Read price headers before consuming a body that might fail mid-stream.
 fn read_provider_body(
     mut response: ureq::http::Response<ureq::Body>,
@@ -739,7 +750,7 @@ fn read_provider_body(
                 reported_usd_text(&lines.collect::<Option<Vec<_>>>()?.join(", "))
             })
         });
-    let bytes = response.body_mut().read_to_vec().map_err(|error| NodeError {
+    let bytes = read_body(response.body_mut()).map_err(|error| NodeError {
         message: format!("response read failed: {error}"),
         cost: if (200..300).contains(&status) { header_cost } else { None },
     })?;
