@@ -370,6 +370,60 @@ fn distinct_image_handles_are_collected_as_separate_inputs() {
 }
 
 #[test]
+fn a_later_step_with_no_model_stops_the_run_before_any_charge() {
+    let chain = |image: Value| GraphFile::new("no-model-after-chat", &json!({
+        "nodes": [
+            {"id":"idea","type":"text","fields":{"text":"a cat"}},
+            {"id":"chat","type":"llm","fields":{"model":"fixture"}},
+            image,
+        ],
+        "links": [
+            {"from":{"node":"idea","port":"text"},"to":{"node":"chat","port":"prompt"}},
+            {"from":{"node":"chat","port":"text"},"to":{"node":"picture","port":"prompt"}},
+        ],
+    }).to_string());
+    for image in [
+        json!({"id":"picture","type":"image","fields":{}}),
+        json!({"id":"picture","type":"image","fields":{"model":"  "}}),
+    ] {
+        let graph = chain(image);
+        let request = with_chat_provider(|base_url| {
+            let output = graph
+                .command("run")
+                .args(["--base-url", base_url, "--api-key", "fixture"])
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(1));
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(report["runError"], "pick a model first (node picture)");
+            assert_eq!(report["cost"], Value::Null);
+        });
+        assert!(request.is_none(), "the chat step was billed: {request:?}");
+    }
+
+    // A model that arrives on a wire is checked when the step runs.
+    let wired = GraphFile::new("wired-model", &json!({
+        "nodes": [
+            {"id":"choice","type":"text","fields":{"text":"fixture"}},
+            {"id":"chat","type":"llm","name":"Result","fields":{"prompt":"hello"}},
+        ],
+        "links": [{"from":{"node":"choice","port":"text"},"to":{"node":"chat","port":"model"}}],
+    }).to_string());
+    let request = with_chat_provider(|base_url| {
+        let output = wired
+            .command("run")
+            .args(["--base-url", base_url, "--api-key", "fixture"])
+            .output()
+            .unwrap();
+        let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(report["outputs"]["Result"], "provider output", "{report}");
+    })
+    .unwrap();
+    let body: Value = serde_json::from_str(request.split_once("\r\n\r\n").unwrap().1).unwrap();
+    assert_eq!(body["model"], "fixture");
+}
+
+#[test]
 fn unsupported_llm_media_wires_are_inspectable_and_stop_before_a_provider_call() {
     let catalog = GraphFile::new("text-only", r#"{"chat":[{"id":"fixture","capabilities":{"audio_input":false}}]}"#);
     for (source_type, port, media) in [

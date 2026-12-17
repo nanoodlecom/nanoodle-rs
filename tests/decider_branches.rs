@@ -294,3 +294,27 @@ fn branch_or_legacy_gate_checks_live_conflicts_before_calling_the_consumer() {
         });
     }
 }
+
+#[test]
+fn a_step_with_no_model_on_a_closed_route_does_not_stop_the_run() {
+    let graph = materialize(&json!({
+        "nodes": [
+            {"id":"n1","type":"text","fields":{"text":"a request"}},
+            {"id":"n2","type":"decide-branch","fields":{"model":"fixture","question":"Draw it?"}},
+            {"id":"draw","type":"image"},
+            {"id":"n4","type":"llm","fields":{"model":"writer"}},
+        ],
+        "links": [
+            wire("n1", "text", "n2", "text"),
+            wire("n2", "yes", "draw", "prompt"),
+            wire("n2", "no", "n4", "prompt"),
+        ],
+    })).unwrap();
+    with_decision_provider(&graph, |ctx, script| {
+        script.lock().unwrap().answers = [json!(0)].into();
+        let result = run(&graph, ctx).unwrap_or_else(|e| panic!("{}", e.message));
+        assert_eq!(result.nodes["draw"].status, "skipped");
+        assert_eq!(result.outputs["n4"], "n4");
+        assert_eq!(script.lock().unwrap().calls, ["n2", "n4"]);
+    });
+}
