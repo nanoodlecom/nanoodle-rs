@@ -2644,10 +2644,9 @@ fn gen_image_local(
     mask_data_url: Option<&str>,
 ) -> NodeResult<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
     let model = mdl(node)?;
-    let size = node.field_str("size").filter(|s| !s.is_empty()).unwrap_or_else(|| "1024x1024".to_string());
     let mut body = Map::new();
     body.insert("model".into(), json!(model));
-    body.insert("size".into(), json!(size));
+    body.insert("size".into(), crate::image_size(node));
     body.insert("n".into(), json!(1));
     body.insert("response_format".into(), json!("b64_json"));
     if !prompt.is_empty() {

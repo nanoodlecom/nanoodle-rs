@@ -1,11 +1,12 @@
 use nanoodle::{materialize, run, topo_sort, Ctx};
 use serde_json::{json, Value};
 use std::{
+    collections::HashSet,
     io::{self, BufRead, BufReader, Read, Write},
     net::TcpListener,
     sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[test]
@@ -413,4 +414,109 @@ fn an_error_skip_keeps_other_outputs_and_their_keys() {
     assert!(result.outputs.get("Output").is_none());
     assert_eq!(result.outputs["Output 2"], "kept");
     assert_eq!(result.outputs["second"], "kept");
+}
+
+/// Each sink's display-name key, in graph order. Every node is a Text sink whose
+/// text names it, so a key is found by the value it holds.
+fn name_keys(nodes: &[Value]) -> Vec<String> {
+    let graph = materialize(&json!({ "nodes": nodes, "links": [] })).unwrap();
+    let result = run(&graph, &Ctx::new("http://127.0.0.1:1", "offline-fixture"))
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    assert_eq!(result.nodes.len(), nodes.len());
+    graph.nodes.iter().map(|n| {
+        let text = n.fields["text"].as_str().unwrap();
+        let mut keys = result.outputs.iter().filter(|(_, v)| *v == text).map(|(k, _)| k.as_str());
+        keys.find(|k| *k != n.id).unwrap_or(&n.id).to_owned()
+    }).collect()
+}
+
+fn text_sink(id: &str, name: Option<&str>, text: &str) -> Value {
+    let mut node = json!({ "id": id, "type": "text", "fields": { "text": text } });
+    if let Some(name) = name {
+        node["name"] = json!(name);
+    }
+    node
+}
+
+/// The output-key rule, one suffix at a time: the first of "Name", "Name 2", …
+/// not used yet and not another sink's id, compared case-insensitively.
+fn one_suffix_at_a_time(sinks: &[(String, String)]) -> Vec<String> {
+    let mut used = HashSet::new();
+    sinks.iter().map(|(id, name)| {
+        let others: HashSet<String> = sinks.iter().filter(|(other, _)| other != id).map(|(other, _)| other.to_lowercase()).collect();
+        let mut key = name.clone();
+        let mut suffix = 2;
+        while used.contains(&key.to_lowercase()) || others.contains(&key.to_lowercase()) {
+            key = format!("{name} {suffix}");
+            suffix += 1;
+        }
+        used.insert(key.to_lowercase());
+        key
+    }).collect()
+}
+
+#[test]
+fn output_keys_keep_their_exact_names() {
+    // A node id squatting on a suffix pushes the second "Text" past it; the id's owner keeps it.
+    let squat = [text_sink("n1", None, "1"), text_sink("Text 2", None, "2"), text_sink("n3", None, "3")];
+    assert_eq!(name_keys(&squat), ["Text", "Text 2", "Text 3"]);
+    let late_owner = [text_sink("a", None, "1"), text_sink("c", None, "2"), text_sink("Text 2", None, "3")];
+    assert_eq!(name_keys(&late_owner), ["Text", "Text 3", "Text 2"]);
+    // Case variants share one key sequence.
+    let cats = [text_sink("x1", Some("Cat"), "1"), text_sink("x2", Some("CAT"), "2"), text_sink("x3", Some("cat"), "3")];
+    assert_eq!(name_keys(&cats), ["Cat", "CAT 2", "cat 3"]);
+    // Two ids that differ only in case keep that key from both sinks' names.
+    let twins = [text_sink("A", Some("a"), "1"), text_sink("a", Some("x"), "2")];
+    assert_eq!(name_keys(&twins), ["a 2", "x"]);
+}
+
+#[test]
+fn output_keys_match_the_one_suffix_at_a_time_rule_on_tricky_graphs() {
+    // Deterministic, so a failure reproduces. Ids and names chosen to collide:
+    // suffixes, case variants, spaces and a final sigma.
+    let mut seed: u64 = 4242;
+    let mut rand = move || {
+        seed = (seed * 1103515245 + 12345) & 0x7fff_ffff;
+        seed as f64 / 0x7fff_ffff as f64
+    };
+    const IDS: [&str; 24] = ["Text", "text", "TEXT", "Text 2", "text 3", "Text 10", "Prompt", "prompt 2", "Out", "out 2",
+        "a", "A", "a.text", "Text 2 2", " Text", "Choice", "ΟΔΟΣ", "οδος 2", "Join", "join 2", "1", "2", "LLM", "llm 2"];
+    const NAMES: [&str; 14] = ["", "", "", "Text", "text", "Text 2", "Prompt", "Out", "out", "Choice", "ΟΔΟΣ", "Join", "a", "LLM 2"];
+    for round in 0..400 {
+        let count = 2 + (rand() * 14.0) as usize;
+        let mut nodes = Vec::new();
+        let mut sinks = Vec::new();
+        let mut seen = HashSet::new();
+        for i in 0..count {
+            let mut id = IDS[(rand() * IDS.len() as f64) as usize].to_owned();
+            if !seen.insert(id.clone()) {
+                id = format!("{id}#{i}");
+                seen.insert(id.clone());
+            }
+            let name = NAMES[(rand() * NAMES.len() as f64) as usize];
+            nodes.push(text_sink(&id, (!name.is_empty()).then_some(name), &format!("value {i}")));
+            sinks.push((id, if name.trim().is_empty() { "Text".to_owned() } else { name.trim().to_owned() }));
+        }
+        assert_eq!(name_keys(&nodes), one_suffix_at_a_time(&sinks), "round {round}: {}", json!(nodes));
+    }
+}
+
+#[test]
+fn thousands_of_names_that_differ_only_in_case_get_their_keys_quickly() {
+    // Each new spelling used to try every taken suffix again from the start.
+    let names: Vec<String> = (0..7000).map(|i: usize| {
+        "abcdefghijklm".chars().enumerate()
+            .map(|(bit, c)| if (i >> bit) & 1 == 1 { c.to_ascii_uppercase() } else { c })
+            .collect()
+    }).collect();
+    let nodes: Vec<Value> = names.iter().enumerate().map(|(i, name)| text_sink(&i.to_string(), Some(name), "same")).collect();
+    let graph = materialize(&json!({ "nodes": nodes, "links": [] })).unwrap();
+    let start = Instant::now();
+    let result = run(&graph, &Ctx::new("http://127.0.0.1:1", "offline-fixture"))
+        .unwrap_or_else(|e| panic!("{}", e.message));
+    let elapsed = start.elapsed();
+    assert_eq!(result.outputs.len(), 14_000);
+    assert!(result.outputs.contains_key("abcdefghijklm"));
+    assert!(result.outputs.contains_key(&format!("{} 7000", names[6999])));
+    assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }

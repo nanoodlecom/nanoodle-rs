@@ -12,8 +12,9 @@
 //! against ctx.base_url with ctx.api_key.
 
 use crate::local_media::MEDIA_INLINE_MAX;
+use crate::unset::{js_number, js_trim};
 use crate::{
-    decode_billed_json, http_error, input_text, model_of, read_billed_json, value_text, Ctx,
+    decode_billed_json, http_error, input_text, is_unset, model_of, read_billed_json, value_text, Ctx,
     NanoodleError, Node, NodeError, NodeOutcome, NodeResult, PollStep, Result,
 };
 use base64::{engine::general_purpose::{STANDARD, STANDARD_NO_PAD}, Engine as _};
@@ -62,14 +63,12 @@ fn non_empty(v: Option<&Value>) -> bool {
 fn num_of(v: &Value) -> Option<f64> {
     match v {
         Value::Number(n) => n.as_f64(),
-        Value::String(s) => {
-            let t = s.trim();
-            if t.is_empty() {
-                Some(0.0) // JS Number("") === 0; callers gate on non_empty first
-            } else {
-                t.parse::<f64>().ok()
-            }
-        }
+        // Text is read as JS Number() reads it ("0x1e" is 30, "inf" is NaN).
+        // Blank text is no number here, though Number("") is 0: JS skips
+        // blank text before it reads a number, but non_empty uses Rust's
+        // trim(), which keeps U+FEFF, so text of only U+FEFF reaches this.
+        Value::String(s) if js_trim(s).is_empty() => None,
+        Value::String(s) => Some(js_number(s)).filter(|x| !x.is_nan()),
         Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
         _ => None,
     }
@@ -125,7 +124,8 @@ fn audio_params(n: &Node) -> Result<Map<String, Value>> {
             {
                 body.insert("instrumental".into(), json!(true));
             }
-            if non_empty(f.get("duration")) {
+            // A zero, false or listed length (is_unset) is no length: left out.
+            if !is_unset(f.get("duration")) {
                 if let Some(d) = num_field(n, "duration") {
                     body.insert("duration".into(), json!(d));
                 }
@@ -166,7 +166,7 @@ fn audio_params(n: &Node) -> Result<Map<String, Value>> {
             if non_empty(f.get("lyrics")) {
                 body.insert("lyrics".into(), f.get("lyrics").cloned().unwrap_or(Value::Null));
             }
-            if non_empty(f.get("duration")) {
+            if !is_unset(f.get("duration")) {
                 if let Some(d) = num_field(n, "duration") {
                     body.insert("duration".into(), json!(d));
                 }

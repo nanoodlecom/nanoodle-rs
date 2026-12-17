@@ -10,7 +10,7 @@
 //! - Poll cadence is 10 ms with a 120 s cap (the Rust CLI has no knob flags);
 //!   JS defaults are 5 s / no deadline (25 min for 3D).
 
-use crate::{cat_item, input_text, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
+use crate::{cat_item, input_text, is_unset, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -38,15 +38,6 @@ fn prompt_raw(node: &Node, inputs: &HashMap<String, Value>) -> String {
         None => node.field_str("prompt").unwrap_or_default(),
     };
     raw.trim().to_string()
-}
-
-/// A raw field value worth sending: present, not null, not "" (JS checks).
-fn field_raw(node: &Node, key: &str) -> Option<Value> {
-    match node.fields.get(key) {
-        None | Some(Value::Null) => None,
-        Some(Value::String(s)) if s.is_empty() => None,
-        Some(v) => Some(v.clone()),
-    }
 }
 
 fn model_opts(node: &Node) -> Map<String, Value> {
@@ -90,23 +81,15 @@ pub(crate) fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
         (None, "duration")
     };
     let soft = node.ty != "vedit" && node.ty != "lipsync";
-    // JS backfill: only a non-null, non-empty catalog default fills a blank.
-    let default_of = |param: Option<&Value>| -> Option<Value> {
-        param
-            .and_then(|x| x.get("default"))
-            .filter(|v| !v.is_null() && v.as_str() != Some(""))
-            .cloned()
-    };
-    let mut asp = field_raw(node, "aspect");
-    let mut dur = field_raw(node, "duration");
-    if asp.is_none() {
-        asp = default_of(a_param);
-    }
-    if dur.is_none() {
-        dur = default_of(d_param);
-    }
+    // An empty, false or zero dim (is_unset: 0, "0", " ", a list, …) is no
+    // setting: it backfills the catalog default like a blank one, and never
+    // goes out. Only a default that is itself set fills it.
+    let set = |v: Option<&Value>| v.filter(|v| !is_unset(Some(v))).cloned();
+    let default_of = |param: Option<&Value>| set(param.and_then(|x| x.get("default")));
+    let asp = set(node.fields.get("aspect")).or_else(|| default_of(a_param));
+    let dur = set(node.fields.get("duration")).or_else(|| default_of(d_param));
     if p.contains_key("resolution") {
-        if let Some(r) = field_raw(node, "resolution") {
+        if let Some(r) = set(node.fields.get("resolution")) {
             out.insert("resolution".into(), r);
         }
     }
