@@ -74,6 +74,7 @@ This lists what changed since 0.3.0 on crates.io, including work that was on `ma
 - A JPEG that is cropped to an odd width or height keeps its last column and row. An Inpaint mask that is not a PNG, or belongs to such a source, has the exact size too, and a source one pixel wide works.
 - The digits of a large number are the ones JavaScript writes: 123456789012345680000 could end in 700000.
 - A bad `extraJson`, LoRA link or CivitAI id is found before the run also when another setting of the step is wired, and so is a number of poses outside its limits. `--set` refuses a number outside its limits for every step.
+- Video edit warns when it leaves out a wired `background` that the model does not take.
 - An answer whose `b64_json` is no base64 is an `empty-result`.
 - Pictures on `image` and `image1` go out in the order of their wires. A `.txt` or `.json` file given as media is not labelled as text.
 - A wire from a port that does not exist is no longer also reported as a cycle.

@@ -120,7 +120,12 @@ pub fn save_results(
             }
             None => match value.and_then(Value::as_str).filter(|text| !text.is_empty() && !is_text) {
                 // Text that a wire put where a file belongs.
-                Some(text) => folder.lost(&output.node_id, &output.key, &output.key, &NO_FILE, ("url", text.to_owned())),
+                Some(text) => {
+                    if let Some(port) = main {
+                        paths.insert((output.node_id.clone(), port.to_owned()), Value::Null);
+                    }
+                    folder.lost(&output.node_id, &output.key, &output.key, &NO_FILE, ("url", text.to_owned()))
+                }
                 None => value.cloned().unwrap_or_default(),
             },
         };

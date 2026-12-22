@@ -498,6 +498,9 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
         .is_none_or(|item| parameters(item).get("background_image").is_some_and(|v| !v.is_null() && v != false));
     if !accepts_background {
         extra.shift_remove("background_image");
+        if inputs.text("background").is_some_and(|url| !url.is_empty()) {
+            step.dropped("background image ignored — this model doesn't take one");
+        }
     } else if let Some(url) = inputs.text("background") {
         if !matches!(extra.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose MP4 to use a background image."));
