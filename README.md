@@ -23,7 +23,14 @@ Then run `nanoodle-rs --version`. The commands and examples on this page need
 
 To use the library in a Rust project, see the
 [complete Rust example](https://nanoodle.com/guide/run-headless#rust).
-It uses `cargo add nanoodle serde_json`.
+It uses `cargo add nanoodle serde_json`. Building needs a C compiler, because
+the AVIF and WebP decoders are C code. `cargo add nanoodle --no-default-features`
+leaves out what only the command needs.
+
+The crate turns on the `preserve_order` and `unbounded_depth` features of
+`serde_json`, and Cargo shares features within a program. Your own
+`serde_json::Map` values then keep the order of insertion instead of sorting
+their keys.
 
 ## Run your first workflow
 
@@ -78,7 +85,7 @@ older report that holds media as `data:` URLs. The examples below use it.
 | 0 | The run finished |
 | 1 | The graph or the run failed. The report says why |
 | 2 | The command was typed wrong. Nothing on stdout |
-| 130 | Stopped with Ctrl-C. The report holds what was finished |
+| 130 | Stopped with Ctrl-C or by another signal. The report holds what was finished |
 
 ## Run a workflow from Rust
 
@@ -116,7 +123,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 - Errors have a `code`, such as `ErrorCode::MissingInput`, with the same
   spelling in the JavaScript and Python runners. When a run fails after it
   started, `RunFailure::result` holds the finished outputs, the cost and each
-  provider job's id. When it is `None`, nothing was sent.
+  provider job's id. When it is `None`, nothing was sent. `?` turns the
+  failure into a `NanoodleError`, which has no room for that result.
+- `Workflow::from_file(path)` takes any `Path`.
+- `NodeRecord::unfetched` lists links to paid results that could not be
+  downloaded, and `salvaged` the pictures that did arrive. The JSON report
+  has the links as `unfetched` of the step and `url` of the error.
+- `MediaRef::read_until(&token, limit)` stops a download. Any download ends
+  when nothing arrives for five minutes; three tries are made.
 
 A run whose failure is certain is refused before it sends anything: an
 unknown input, a missing picture, model or key, two wires into one input, or
@@ -249,8 +263,8 @@ fails, it includes any results produced so far.
 The runner checks a video, 3D or avatar job every 5 seconds and audio
 every 3 seconds. It waits for a video up to an hour, for a 3D model up to
 25 minutes and for audio up to 5 minutes, and stops after 60 status checks
-in a row that get no answer or an error status. When a job is submitted it
-prints `nanoodle: <node> submitted <kind> job <request ID>` on stderr. A job
+in a row that get no answer or an error status. When a job is submitted
+the command line prints `nanoodle: <node> submitted <kind> job <request ID>` on stderr. A job
 keeps running at NanoGPT after the runner stops waiting, so that error
 names its request ID too. In the library, change these limits with
 `Ctx::polling` (a `video_timeout` of `None` waits until the job ends). Use
@@ -304,7 +318,9 @@ redirects to a file, the next step receives its URL. If the provider sends
 the file directly, the runner keeps it as a data URL of any size. A download
 that fails for a passing reason, such as a busy server, is tried up to three
 times. If it still fails, the job has already been charged. The error names
-the file and the job ID, so the result isn't lost.
+the file and the job ID, so the result isn't lost. When a picture of a batch
+can't be downloaded, the step goes on with the others and a warning, unless
+it is the chosen one.
 
 A request to NanoGPT holds up to about 4.4 MiB (4,610,334 bytes) including
 the encoding. The runner makes a larger picture smaller so that it fits, and
@@ -359,8 +375,9 @@ Soundtrack, Depth shift, Render 3D and the sprite steps run on your computer.
 
 - PNG pictures, common WAV files and matching MP4 clips (with **Trim
   duplicate seam frame** off) need no other program. Everything else uses
-  `ffmpeg` and `ffprobe` on `PATH`. Render 3D also needs Chromium; point
-  `NANOODLE_CHROME` at one if it isn't found.
+  `ffmpeg` and `ffprobe` on `PATH`. Render 3D also needs Chromium. It looks
+  for one from Playwright, on `PATH` and where Chrome is usually installed.
+  Point `NANOODLE_CHROME` at another one.
 - A program that a step is sure to need is looked for before the run sends
   anything. Steps that encode video try out which H.264 encoder works on this
   computer: `libx264` first, then `libopenh264`, then the ones built into
@@ -369,11 +386,13 @@ Soundtrack, Depth shift, Render 3D and the sprite steps run on your computer.
 - Camera orientation counts, as it does in a browser. A resized PNG stays a
   PNG, and any other picture becomes a JPEG. A resized or combined picture can
   be up to 8192 pixels on each side.
-- A step's `timeoutMs`, the run's time limit, a `CancelToken`, Ctrl-C and
-  SIGTERM all stop the programs a step started and remove its temporary
-  files. After Ctrl-C the command line tool still prints its report, with
-  finished outputs, their cost and the ids of submitted jobs, and exits with
-  130. Press Ctrl-C again to quit at once.
+- A step's `timeoutMs`, the run's time limit, a `CancelToken`, Ctrl-C,
+  SIGTERM and a closed terminal all stop the programs a step started and
+  remove its temporary files. After Ctrl-C the command line tool still prints
+  its report, with finished outputs, their cost and the ids of submitted
+  jobs, and exits with 130. Finished files may take five more seconds to
+  download. The report gives the link of one that doesn't make it. Press
+  Ctrl-C again to quit at once.
 - Numbers are read as JavaScript reads them. A blank or unreadable one, such
   as `"5s"`, counts as not set.
 

@@ -8,19 +8,28 @@ license = "MIT"
 repository = "https://github.com/nanoodlecom/nanoodle-rs"
 homepage = "https://nanoodle.com"
 
+[features]
+default = ["cli"]
+# The nanoodle-rs command. A program that only uses the library can do without.
+cli = ["dep:signal-hook"]
+
 [[bin]]
 name = "nanoodle-rs"
 path = "src/main.rs"
+required-features = ["cli"]
 
 [dependencies]
 base64 = "0.23"
 flate2 = "1"
 libwebp-sys = { version = "0.14.4", default-features = false }
 serde = { version = "1", features = ["derive"] }
-signal-hook = { version = "0.3", default-features = false }
+signal-hook = { version = "0.3", default-features = false, optional = true }
+# Request bodies, reports and nested graphs depend on both features, which
+# then hold for every crate in the build. The crate documentation says so.
 serde_json = { version = "1", features = ["preserve_order", "unbounded_depth"] }
 tungstenite = "0.29"
-ureq = { version = "3", features = ["rustls", "json"] }
+# 3.5 is the first with Agent::shutdown.
+ureq = { version = "3.5", features = ["rustls", "json"] }
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
