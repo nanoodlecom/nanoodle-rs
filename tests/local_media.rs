@@ -166,3 +166,32 @@ fn a_step_limit_ends_the_program_and_removes_its_files() {
     assert!(!is_running(std::fs::read_to_string(bench.0.join("pid")).unwrap().trim()));
     assert_eq!(bench.left_behind(), 0);
 }
+
+#[test]
+fn signals_stop_the_program_and_still_print_the_report() {
+    for signal in ["INT", "TERM"] {
+        let provider = Provider::start(|_| Reply::from(chat("paid for", 0.25)));
+        let bench = Bench::new(signal);
+        let path = std::env::join_paths([bench.0.join("bin"), "/bin".into(), "/usr/bin".into()]).unwrap();
+        let child = bench.command(&provider, &hanging_step(&bench, json!({})), path).spawn().unwrap();
+        let start = Instant::now();
+        let pid = loop {
+            assert!(start.elapsed() < Duration::from_secs(20), "ffmpeg did not start");
+            let pid = std::fs::read_to_string(bench.0.join("pid")).unwrap_or_default();
+            if pid.ends_with('\n') && !provider.requests().is_empty() {
+                break pid;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(Command::new("kill").args([&format!("-{signal}"), &child.id().to_string()]).status().unwrap().success());
+        let output = child.wait_with_output().unwrap();
+        assert!(start.elapsed() < Duration::from_secs(25));
+        assert_eq!(output.status.code(), Some(130));
+        let report = report(&output);
+        assert_eq!(report["runError"], format!("run cancelled (SIG{signal})"));
+        assert_eq!((&report["outputs"]["paid"], &report["cost"]), (&json!("paid for"), &json!(0.25)));
+        assert!(!is_running(pid.trim()));
+        assert_eq!(bench.left_behind(), 0);
+    }
+}

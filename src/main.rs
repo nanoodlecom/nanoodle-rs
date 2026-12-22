@@ -8,6 +8,8 @@
 //! NANOGPT_BASE_URL, like the JavaScript CLI.
 //! Output shapes match the conformance suite's runner protocol.
 
+mod interrupt;
+
 use nanoodle::{Ctx, ErrorCode, NodeRecord, Outputs, RunOptions, RunResult, Workflow, DEFAULT_BASE_URL};
 use serde::Serialize;
 use serde_json::Value;
@@ -15,7 +17,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: nanoodle-rs load <graph.json>\n       nanoodle-rs run <graph.json> [--base-url <url>] [--api-key <key>] [--catalog <file.json>]";
-const KEY_HELP: &str = "Without --api-key, run uses the NANOGPT_API_KEY environment variable.\nWithout --base-url, it uses NANOGPT_BASE_URL.";
+const KEY_HELP: &str = "Without --api-key, run uses the NANOGPT_API_KEY environment variable.\nWithout --base-url, it uses NANOGPT_BASE_URL.\nExit codes: 0 success, 1 failure, 2 usage error, 130 stopped with Ctrl-C (the report still\nlists finished outputs, their cost and the ids of submitted jobs).";
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("{message}\n{USAGE}");
@@ -210,9 +212,13 @@ fn main() -> ExitCode {
     let workflow = workflow.with_ctx(ctx);
     // A failed run can include completed sinks. Report them the same way as
     // a successful run, including all frames and sprite animations.
-    let (exit, result, run_error) = match workflow.run(RunOptions::new()) {
+    let cancel = interrupt::cancel_token();
+    let (exit, result, run_error) = match workflow.run(RunOptions::new().cancel(&cancel)) {
         Ok(result) => (ExitCode::SUCCESS, Some(result), None),
-        Err(failure) => (ExitCode::FAILURE, failure.result, Some(failure.message)),
+        Err(failure) => {
+            let exit = if cancel.is_cancelled() { ExitCode::from(interrupt::EXIT) } else { ExitCode::FAILURE };
+            (exit, failure.result, Some(failure.message))
+        }
     };
     let report = result.as_ref().map(|result| run_report(&workflow, result)).unwrap_or_default();
     print(&RunReport { load_warnings, run_error, ..report });

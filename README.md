@@ -344,8 +344,11 @@ Soundtrack, Depth shift, Render 3D and the sprite steps run on your computer.
 - Camera orientation counts, as it does in a browser. A resized PNG stays a
   PNG, and any other picture becomes a JPEG. A resized or combined picture can
   be up to 8192 pixels on each side.
-- A step's `timeoutMs`, the run's time limit and a `CancelToken` stop the
-  programs a step started and remove its temporary files.
+- A step's `timeoutMs`, the run's time limit, a `CancelToken`, Ctrl-C and
+  SIGTERM all stop the programs a step started and remove its temporary
+  files. After Ctrl-C the command line tool still prints its report, with
+  finished outputs, their cost and the ids of submitted jobs, and exits with
+  130. Press Ctrl-C again to quit at once.
 - Numbers are read as JavaScript reads them. A blank or unreadable one, such
   as `"5s"`, counts as not set.
 
