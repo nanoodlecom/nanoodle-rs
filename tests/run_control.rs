@@ -48,6 +48,17 @@ fn a_skipped_failure_leaves_the_rest_of_the_run_alone() {
 }
 
 #[test]
+fn a_tolerated_failure_is_not_why_the_run_failed() {
+    let provider = Provider::start(|request| {
+        Reply::status(if request.body["model"] == "bad" { 500 } else { 401 })
+    });
+    let nodes = [llm("bad", json!({ "onError": "skip" })), llm("fatal", json!({}))];
+    let failure = provider.workflow(graph(&nodes, &[])).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Auth));
+    assert_eq!(failure.result.unwrap().errors[0].node_id, "bad");
+}
+
+#[test]
 fn limits_stop_a_step_or_the_whole_run() {
     let provider = Provider::start(slow(500, 3_000));
     let nodes = [llm("slow", json!({ "timeoutMs": 100 })), llm("good", json!({}))];

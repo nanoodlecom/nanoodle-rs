@@ -65,8 +65,8 @@ pub(crate) fn step_limit(node: &Node) -> Result<Option<Duration>> {
         Some(0.0) => Ok(None),
         Some(ms) => Ok(Some(Duration::from_secs_f64(ms / 1000.0))),
         None => Err(NanoodleError::with_code(
-            ErrorCode::InvalidTimeout, format!("node {} timeoutMs expects milliseconds between 0 and {MAX_MS}", node.id),
-        )),
+            ErrorCode::InvalidTimeout, format!("timeoutMs expects milliseconds between 0 and {MAX_MS}"),
+        ).at_node(&node.id)),
     }
 }
 

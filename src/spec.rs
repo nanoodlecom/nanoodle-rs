@@ -268,6 +268,8 @@ struct Table {
     types: HashMap<&'static str, NodeSpec>,
     /// Old type name → the current one, and the fields it implies.
     aliases: HashMap<&'static str, (&'static str, Option<&'static Value>)>,
+    /// Fields that decide how a run goes, so no step may set them.
+    never_wired: Vec<&'static str>,
 }
 
 fn table() -> &'static Table {
@@ -286,12 +288,17 @@ fn table() -> &'static Table {
             .iter()
             .flat_map(|(ty, spec)| spec.aliases.iter().map(move |(old, sets)| (*old, (*ty, *sets))))
             .collect();
-        Table { types, aliases }
+        Table { types, aliases, never_wired: texts(root, "neverWired") }
     })
 }
 
 pub(crate) fn node_spec(ty: &str) -> Option<&'static NodeSpec> {
     table().types.get(ty)
+}
+
+/// Is this a field that takes no wire on any node?
+pub(crate) fn is_never_wired(field: &str) -> bool {
+    table().never_wired.contains(&field)
 }
 
 /// The current name of a type a saved graph uses, and the fields an old name

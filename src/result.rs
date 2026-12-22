@@ -277,7 +277,7 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
     }
     let failure = match stopped {
         Some(reason) => Some((reason.message, reason.code)),
-        None => failure(&sinks, &records, &result.errors),
+        None => failure(&sinks, order, &records, &result.errors),
     };
     result.nodes = graph.nodes.iter().map(|node| node.id.clone()).zip(records).collect();
     match failure {
@@ -304,14 +304,19 @@ fn output_port<'a>(output: &'a Output, out: &'a Map<String, Value>) -> Option<&'
 /// Why a run failed: an output failed, or every output was skipped after
 /// failing. Other failed steps are listed in the errors of a run that
 /// succeeded.
-fn failure(sinks: &[(usize, Output)], records: &[NodeRecord], errors: &[StepError]) -> Option<(String, Option<ErrorCode>)> {
+fn failure(sinks: &[(usize, Output)], order: &[usize], records: &[NodeRecord], errors: &[StepError]) -> Option<(String, Option<ErrorCode>)> {
     let of_status = |test: &dyn Fn(&NodeRecord) -> bool| -> Vec<&(usize, Output)> { sinks.iter().filter(|(index, _)| test(&records[*index])).collect() };
     let listed = |outputs: &[&(usize, Output)]| -> String {
         outputs.iter().map(|(index, output)| format!("\"{}\": {}", output.key, records[*index].error.as_deref().unwrap_or_default()))
             .collect::<Vec<_>>().join("; ")
     };
-    let follows = |code: Option<ErrorCode>| matches!(code, Some(ErrorCode::UpstreamFailed | ErrorCode::InputsSkipped));
-    let code = errors.iter().find(|e| !follows(e.code)).and_then(|e| e.code);
+
+    // A step without inputs only passes on an earlier failure, and one that
+    // was skipped for its failure did not fail the run by itself.
+    let code = order.iter().map(|&index| &records[index])
+        .filter(|record| record.error.is_some() && record.code != Some(ErrorCode::UpstreamFailed))
+        .min_by_key(|record| (record.code == Some(ErrorCode::InputsSkipped), record.status != Status::Error))
+        .and_then(|record| record.code);
 
     let failed = of_status(&|record| record.status == Status::Error);
     if !failed.is_empty() {

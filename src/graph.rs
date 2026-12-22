@@ -1,7 +1,7 @@
 //! The saved graph: loading, checking its wires, and ordering its steps.
 
 use crate::branches::BranchPlan;
-use crate::spec::{current_type, frame_index, node_spec, NodeSpec, MAX_FRAMES};
+use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
 use crate::values::{has_prefix, is_true, number_text, value_text};
 use crate::wires::static_competing_wires;
 use crate::{ErrorCode, NanoodleError, Result};
@@ -153,6 +153,11 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
     if source.spec().is_some_and(|spec| !spec.emits(&link.from_port)) {
         return issue(ErrorCode::InvalidSourcePort, format!(
             "{link} uses undeclared source port \"{}\" on {}", link.from_port, source.display_name()
+        ));
+    }
+    if is_never_wired(&link.to_port) {
+        return issue(ErrorCode::UnsupportedTargetPort, format!(
+            "{link} sets \"{}\" on {}, which takes no wire", link.to_port, target.display_name()
         ));
     }
     let spec = target.spec()?;

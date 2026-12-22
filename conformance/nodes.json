@@ -7,6 +7,10 @@
   "timeoutMs",
   "onError"
  ],
+ "neverWired": [
+  "onError",
+  "branch"
+ ],
  "maxFrames": 48,
  "nodes": {
   "aupload": {
@@ -169,6 +173,12 @@
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "ffmpeg",
+     "when": "dedup is on, which is the default"
+    }
+   ],
    "inputs": [],
    "settings": [
     {
@@ -611,7 +621,9 @@
      ]
     }
    ],
-   "needs": [],
+   "needs": [
+    "ffmpeg"
+   ],
    "inputs": [],
    "settings": [
     {

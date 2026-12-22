@@ -33,6 +33,11 @@ fn a_step_that_cannot_work_stops_the_run() {
         (step("resize", json!({})), &["pic.image > broken.image"], ErrorCode::InvalidSetting),
         (step("resize", json!({ "width": 9000 })), &["pic.image > broken.image"], ErrorCode::InvalidSetting),
         (step("vframes", json!({ "stride": 0 })), &["clip.video > broken.video"], ErrorCode::InvalidSetting),
+        (step("vframes", json!({ "frames": 49 })), &["clip.video > broken.video"], ErrorCode::InvalidSetting),
+        (step("vframes", json!({ "frames": 0 })), &["clip.video > broken.video"], ErrorCode::InvalidSetting),
+        (step("slice-3d", json!({ "frames": 65 })), &["clip.video > broken.model"], ErrorCode::InvalidSetting),
+        (step("decide", json!({ "model": "m", "question": "q" })), &["paid.text > broken.branch"], ErrorCode::UnsupportedTargetPort),
+        (step("join", json!({})), &["paid.text > broken.onError"], ErrorCode::UnsupportedTargetPort),
         (step("sprite-stack-render", json!({ "pitch": 91 })), &["pic.image > broken.sheet"], ErrorCode::InvalidSetting),
         (step("tts", json!({ "model": "m", "prompt": "p", "extraJson": "[1]" })), &[], ErrorCode::InvalidSetting),
         (step("tts", json!({ "model": "m", "prompt": "p", "extraJson": [1] })), &[], ErrorCode::InvalidSetting),
@@ -67,6 +72,9 @@ fn a_blind_model_is_refused_when_the_catalog_says_so() {
     let failure = workflow.run(RunOptions::new()).unwrap_err();
     assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput));
     assert_eq!(failure.node_id.as_deref(), Some("look"));
+
+    let failure = provider.workflow(graph(&[node("t", "text", json!({ "text": "x", "timeoutMs": "5s" }))], &[])).run(RunOptions::new()).unwrap_err();
+    assert_eq!((failure.code, failure.node_id.as_deref()), (Some(ErrorCode::InvalidTimeout), Some("t")));
     assert!(provider.requests().is_empty());
 }
 

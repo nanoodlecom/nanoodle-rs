@@ -6,8 +6,8 @@ use crate::client::chat_model_can;
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
-use crate::spec::{port_number, Runs};
-use crate::values::{is_blank, value_text};
+use crate::spec::{port_number, Kind, Runs};
+use crate::values::{is_blank, number, number_text, value_text};
 use crate::video::{model3d_input_mods, model3d_model};
 use crate::air::air_params;
 use crate::{audio, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
@@ -98,6 +98,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "model3d" if check.known("model") => check.model3d()?,
         _ => {}
     }
+    check.limits()?;
     // What a wire sets, and anything it could affect, is checked by the step.
     if given.pending.iter().all(|field| *field == "prompt") {
         check.settings()?;
@@ -166,6 +167,21 @@ impl Check<'_> {
             return Ok(());
         }
         Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!("{model} {why}")))
+    }
+
+    /// The limits every reader of the node table is told about.
+    fn limits(&self) -> Result<()> {
+        for spec in self.node.spec().iter().flat_map(|spec| &spec.settings).filter(|spec| self.known(spec.field)) {
+            let (min, max) = (spec.min.unwrap_or(f64::NEG_INFINITY), spec.max.unwrap_or(f64::INFINITY));
+            let Some(value) = self.node.fields.get(spec.field).filter(|_| spec.kind == Kind::Number).and_then(number) else { continue };
+            if !(min..=max).contains(&value) {
+                let range = if max.is_finite() { format!("between {min} and {max}") } else { format!("at least {min}") };
+                return Err(NanoodleError::with_code(
+                    ErrorCode::InvalidSetting, format!("{} must be {range} — got {}", spec.field, number_text(value)),
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Values that no input can make right.
