@@ -78,13 +78,23 @@ pub(crate) fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
     out
 }
 
-/// JS refMaxFor(model, pricing=None): family caps, default 4.
-fn ref_max_for(model: &str) -> usize {
+/// How a model takes reference pictures: the parameter, and how many.
+struct RefSpec {
+    key: &'static str,
+    max: usize,
+}
+
+/// The parameters a catalog row lists for a model.
+fn parameters(item: &Value) -> &Value {
+    let supported = &item["supported_parameters"];
+    supported.get("parameters").unwrap_or(supported)
+}
+
+/// The most reference pictures of a model whose parameters do not say: what
+/// its family takes, or the number its price includes.
+fn ref_limit(model: &str, pricing: &Value) -> usize {
     let id = model.to_ascii_lowercase();
-    if id.contains("seedance") {
-        return 9;
-    }
-    if id.contains("minimax-h3") {
+    if id.contains("seedance") || id.contains("minimax-h3") {
         return 9;
     }
     if id.contains("gemini-omni-flash/v1.2") {
@@ -93,7 +103,50 @@ fn ref_max_for(model: &str) -> usize {
     if id.contains("luma") || id.contains("ray") {
         return 4;
     }
-    4
+    number(&pricing["included_reference_images"]).filter(|included| *included >= 1.0).map_or(4, |included| included as usize)
+}
+
+/// Does the price list charge for reference pictures? Some models name them
+/// nowhere else. A model that ignores them would still charge for them, so
+/// without any sign nothing is sent.
+fn prices_refs(pricing: &Value) -> bool {
+    let states = |pointer: &str| pricing.pointer(pointer).is_some_and(|price| !price.is_null());
+    ["/included_reference_images", "/extra_reference_image", "/per_second_by_mode/reference_to_video",
+        "/per_second_by_mode_and_resolution/reference_to_video"].into_iter().any(states)
+}
+
+/// None when the catalog knows the model and nothing says it takes any.
+/// Without a catalog row, the most common spelling goes out.
+fn ref_spec(ctx: &Ctx, model: &str) -> Option<RefSpec> {
+    const KEY: &str = "reference_images";
+    let Some(item) = ctx.cat_item("video", model) else { return Some(RefSpec { key: KEY, max: ref_limit(model, &Value::Null) }) };
+    let (parameters, pricing) = (parameters(item), &item["pricing"]);
+    let has_reference_mode = || parameters["mode"]["options"].as_array().is_some_and(|options| options.iter().any(|option| {
+        let mode = value_text(&option["value"]).to_ascii_lowercase();
+        mode.strip_prefix("reference").is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+    }));
+    let key = [KEY, "reference_image_urls", "referenceImages"].into_iter().find(|key| parameters.get(*key).is_some())
+        .or_else(|| (has_reference_mode() || prices_refs(pricing)).then_some(KEY))?;
+    let stated = ["max", "maxItems", "max_items"].iter().map(|name| &parameters[key][*name]).find(|max| !max.is_null())
+        .and_then(number).filter(|max| *max >= 1.0);
+    Some(RefSpec { key, max: stated.map_or_else(|| ref_limit(model, pricing), |max| max as usize) })
+}
+
+/// The reference pictures to send, and the parameter that takes them.
+fn references<'a>(step: &Step, model: &str, inputs: &'a Inputs) -> Option<(&'static str, Vec<&'a str>)> {
+    let mut refs = inputs.numbered("ref");
+    if refs.is_empty() {
+        return None;
+    }
+    let Some(spec) = ref_spec(step, model) else {
+        step.dropped("reference image(s) ignored — this model doesn't support them");
+        return None;
+    };
+    if refs.len() > spec.max {
+        step.dropped(format!("dropped {} reference image(s) over this model's limit of {}", refs.len() - spec.max, spec.max));
+        refs.truncate(spec.max);
+    }
+    Some((spec.key, refs))
 }
 
 // ---------------------------------------------------------------- submit + poll
@@ -111,7 +164,7 @@ struct VideoJob<'a> {
     last_image: Option<Cow<'a, str>>,
     /// The source clip or sound: `videoUrl`, `videoDataUrl` and so on.
     source: Option<(&'static str, &'a str)>,
-    refs: Vec<&'a str>,
+    refs: Option<(&'static str, Vec<&'a str>)>,
     keyframes: Option<Value>,
     is3d: bool,
 }
@@ -344,9 +397,8 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
     body.extend(job.extra);
     // The step's own size and length win over stale copies in modelOpts.
     body.extend(job.dims);
-    if !job.refs.is_empty() {
-        // Without a catalog: the most common spelling, and the family's cap.
-        body.insert("reference_images".into(), json!(&job.refs[..job.refs.len().min(ref_max_for(&job.model))]));
+    if let Some((key, refs)) = job.refs {
+        body.insert(key.into(), json!(refs));
     }
     if let Some(keyframes) = job.keyframes {
         body.insert("keyframes".into(), keyframes);
@@ -390,7 +442,7 @@ fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
 // ---------------------------------------------------------------- runners
 
 pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    run_job("video", step, VideoJob { refs: inputs.numbered("ref"), ..video_job(node, step)? })
+    run_job("video", step, VideoJob { refs: references(step, &model_of(node), inputs), ..video_job(node, step)? })
 }
 
 pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
@@ -400,18 +452,29 @@ pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
     run_job("video", step, job)
 }
 
-/// JS vEditTakesKeyframes: true when the catalog entry declares a
-/// `keyframes` array param (LTX-2.5 Shot Edit — REQUIRED there). Catalog
-/// miss → true (the wire was authored deliberately, like the character still).
-fn vedit_takes_keyframes(ctx: &Ctx, model: &str) -> bool {
-    let Some(catalog) = &ctx.catalog else { return true };
-    let Some(item) = cat_item(catalog, "video", model) else { return true };
-    let sp = item.get("supported_parameters");
-    let pp = sp.and_then(|s| s.get("parameters")).or(sp);
-    pp.and_then(|p| p.get("keyframes"))
-        .and_then(|k| k.get("type"))
-        .and_then(Value::as_str)
-        == Some("array")
+/// Does this edit model take keyframes? A wire to one that is not in the
+/// catalog was made on purpose.
+fn takes_keyframes(ctx: &Ctx, model: &str) -> bool {
+    ctx.cat_item("video", model).is_none_or(|item| parameters(item)["keyframes"]["type"] == "array")
+}
+
+/// The kinds of input that the catalog states for a video model. None when it
+/// says nothing about them.
+pub(crate) fn video_input_mods<'c>(catalog: Option<&'c Value>, model: &str) -> Option<Vec<&'c str>> {
+    let architecture = &cat_item(catalog?, "video", model)?["architecture"];
+    match architecture["input_modalities"].as_array() {
+        Some(listed) => Some(listed.iter().filter_map(Value::as_str).collect()),
+        None => Some(architecture["modality"].as_str()?.split("->").next()?.split('+').collect()),
+    }
+}
+
+/// Does this edit model put a character into the clip? Those that also take
+/// text would make a new video from the picture and forget the clip.
+fn takes_character(ctx: &Ctx, model: &str) -> bool {
+    ctx.cat_item("video", model).is_none() || {
+        let mods = video_input_mods(ctx.catalog.as_ref(), model).unwrap_or_default();
+        mods.contains(&"image") && mods.contains(&"video") && !mods.contains(&"text")
+    }
 }
 
 /// The node's keyframe timestamp in seconds (fields.keyframeTime; default 0).
@@ -423,33 +486,27 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     let ctx: &Ctx = step;
     let model = model_of(node);
     let video = inputs.text("video").unwrap_or_default();
-    // Keyframe still (models whose catalog declares a `keyframes` array param —
-    // LTX-2.5 Shot Edit REQUIRES one): the wired still + fields.keyframeTime
-    // ride as keyframes=[{time, image_url}], applied after modelOpts in
-    // gen_video so the wire wins over any stored copy. Catalog-gated like the
-    // JS twin: a stale wire on a model without the param is never sent.
-    let keyframes = match inputs.text("keyframe") {
-        Some(url) if vedit_takes_keyframes(ctx, &model) => Some(json!([{
-            "time": keyframe_time(node),
-            "image_url": fit_image(step, url, "keyframe image")?,
-        }])),
-        _ => None,
-    };
-    // A model the catalog KNOWS lacks the param never receives one — a stored
-    // modelOpts copy from an earlier keyframes model is dropped too. Catalog
-    // miss: unknowable, the blob rides as authored.
+    // Some models require a keyframe. Its wire wins over a stored list, and a
+    // model known to take none gets neither.
     let mut extra = model_opts(node);
-    let item = ctx.catalog.as_ref().and_then(|c| cat_item(c, "video", &model));
-    if item.is_some() && !vedit_takes_keyframes(ctx, &model) {
+    let mut keyframes = None;
+    if !takes_keyframes(ctx, &model) {
         extra.shift_remove("keyframes");
+        if inputs.text("keyframe").is_some() {
+            step.dropped("keyframe image ignored — this model doesn't take keyframes");
+        }
+    } else if let Some(url) = inputs.text("keyframe") {
+        keyframes = Some(json!([{ "time": keyframe_time(node), "image_url": fit_image(step, url, "keyframe image")? }]));
+    }
+    let mut character = inputs.text("image");
+    if character.is_some() && !takes_character(ctx, &model) {
+        step.dropped("character image ignored — this model would make a new video from it instead of editing the clip");
+        character = None;
     }
     // A wired background takes precedence over saved model options. A known
     // model that lacks this input must receive neither value after a switch.
-    let accepts_background = item.is_none_or(|entry| {
-        entry.get("supported_parameters")
-            .and_then(|sp| sp.get("parameters").unwrap_or(sp).get("background_image"))
-            .is_some_and(|v| !v.is_null() && v != false)
-    });
+    let accepts_background = ctx.cat_item("video", &model)
+        .is_none_or(|item| parameters(item).get("background_image").is_some_and(|v| !v.is_null() && v != false));
     if !accepts_background {
         extra.shift_remove("background_image");
     } else if let Some(url) = inputs.text("background") {
@@ -466,10 +523,9 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
         extra.insert("background_image".into(), json!(url));
     }
     run_job("video", step, VideoJob {
-        // A character still (Wan Animate family).
-        image: inputs.text("image").map(|url| fit_image(step, url, "character image")).transpose()?,
+        image: character.map(|url| fit_image(step, url, "character image")).transpose()?,
         source: Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video)),
-        refs: inputs.numbered("ref"),
+        refs: references(step, &model, inputs),
         keyframes,
         extra,
         ..video_job(node, step)?
@@ -512,8 +568,7 @@ struct ViewSpec {
 }
 
 fn view_spec(ctx: &Ctx, model: &str) -> Option<ViewSpec> {
-    let supported = ctx.cat_item("model3d", model)?.get("supported_parameters")?;
-    let parameters = supported.get("parameters").unwrap_or(supported);
+    let parameters = parameters(ctx.cat_item("model3d", model)?);
     let key = ["images", "image_urls"].into_iter().find(|key| parameters[*key]["type"] == "array")?;
     let count = |name: &str| parameters[key][name].as_u64().map(|count| count as usize);
     let spec = ViewSpec { key, min: count("minItems").map_or(2, |min| min.max(1)), max: count("maxItems").unwrap_or(4) };
@@ -528,14 +583,11 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let model = model3d_model(node);
     let (takes_image, takes_text, takes_mesh) = model3d_input_mods(step.catalog.as_ref(), &model);
     let prompt = prompt_of(node);
-    for (ignored, message) in [
-        (!takes_image && inputs.contains_key("image"), "This model takes text only — the image wire stays, but this run ignores it."),
-        (!takes_mesh && inputs.contains_key("model"), "This model generates from scratch — the model wire stays, but this run ignores it."),
-        (!takes_text && !prompt.is_empty(), "This model takes an image only — the prompt stays, but this run ignores it."),
-    ] {
-        if ignored {
-            step.dropped(message);
-        }
+    if !takes_mesh && inputs.contains_key("model") {
+        step.dropped("This model generates from scratch — the model wire stays, but this run ignores it.");
+    }
+    if !takes_text && !prompt.is_empty() {
+        note(step, "This model takes an image only — the prompt stays, but this run ignores it.");
     }
     let mut extra = model_opts(node);
     let mesh = inputs.text("model").filter(|_| takes_mesh);
@@ -583,6 +635,9 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
 /// was accepted, its failure is final: another submit would bill twice.
 pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let portrait = crate::requirements::needs_portrait(step.catalog.as_ref(), &model_of(node));
+    if !portrait && inputs.text("image").is_some() {
+        step.dropped("portrait image ignored — the catalog doesn't say this model animates one");
+    }
     let image = inputs.text("image").filter(|_| portrait).map(|url| fit_image(step, url, "portrait image")).transpose()?;
     let audio = inputs.text("audio").unwrap_or_default();
     let submit = |audio: &str| -> Result<NodeOutcome> {

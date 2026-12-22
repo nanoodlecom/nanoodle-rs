@@ -8,7 +8,7 @@ use crate::model_rules::{lookup, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Kind, Runs};
 use crate::values::{is_blank, number, number_text, value_text};
-use crate::video::{model3d_input_mods, model3d_model};
+use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
 use crate::air::air_params;
 use crate::{audio, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -35,6 +35,10 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
 
 fn missing(message: impl Into<String>) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::MissingInput, message)
+}
+
+fn unsupported(message: impl Into<String>) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::UnsupportedModelInput, message)
 }
 
 /// What is known about a step's surroundings.
@@ -64,6 +68,18 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if let Some((field, message)) = own_media {
         if check.known("optional") && check.known(field) && check.is_empty(field) && !node.optional() {
             return Err(missing(message));
+        }
+    }
+    if check.known("model") && check.has("image") {
+        let refused = match ty {
+            "lipsync" if refuses_portrait(given.catalog, &check.model()) => Some("takes no portrait — remove the image wire, or pick a model that animates one"),
+            "vedit" if video_input_mods(given.catalog, &check.model()).is_some_and(|mods| !mods.contains(&"image")) => {
+                Some("takes no character image — remove the image wire, or pick a model that does")
+            }
+            _ => None,
+        };
+        if let Some(why) = refused {
+            return Err(unsupported(format!("{} {why}", check.model())));
         }
     }
     if ty == "lipsync" && check.known("model") && needs_portrait(given.catalog, &check.model()) && !check.has("image") {
@@ -123,6 +139,13 @@ pub(crate) fn needs_portrait(catalog: Option<&Value>, model: &str) -> bool {
     })
 }
 
+/// Does the catalog say that this model takes no portrait? A row that lists
+/// nothing about it does not.
+fn refuses_portrait(catalog: Option<&Value>, model: &str) -> bool {
+    !needs_portrait(catalog, model) && catalog.and_then(|catalog| cat_item(catalog, "video", model))
+        .is_some_and(|item| item.get("capabilities").is_some_and(|listed| !listed.is_null()) || item.get("i2v") == Some(&Value::Bool(false)))
+}
+
 struct Check<'a> {
     node: &'a Node,
     given: &'a Given<'a>,
@@ -166,7 +189,7 @@ impl Check<'_> {
         if chat_model_can(self.given.catalog, &model, ability) {
             return Ok(());
         }
-        Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!("{model} {why}")))
+        Err(unsupported(format!("{model} {why}")))
     }
 
     /// The limits every reader of the node table is told about.
@@ -224,11 +247,10 @@ impl Check<'_> {
     fn decide(&self) -> Result<()> {
         let images = self.count("img");
         if images > 0 && self.known("model") {
-            let refused = |message: String| Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, message));
             match image_limits(self.given.catalog, &self.model()) {
-                None => return refused("this decision model can't see images — pick one that can (e.g. PPLX Decider or Clef)".into()),
+                None => return Err(unsupported("this decision model can't see images — pick one that can (e.g. PPLX Decider or Clef)")),
                 Some(limits) if images > limits.max_images => {
-                    return refused(format!("this decision model takes at most {} images — unwire the extras", limits.max_images));
+                    return Err(unsupported(format!("this decision model takes at most {} images — unwire the extras", limits.max_images)));
                 }
                 Some(_) => {}
             }
@@ -247,6 +269,9 @@ impl Check<'_> {
         let (takes_image, takes_text, takes_mesh) = model3d_input_mods(self.given.catalog, &model3d_model(self.node));
         if takes_mesh {
             return if self.has("model") { Ok(()) } else { Err(missing("Connect a model first.")) };
+        }
+        if !takes_image && self.count("image") > 0 {
+            return Err(unsupported("this 3D model takes text only — remove the image wire, or pick a model that takes pictures"));
         }
         let image = takes_image && self.has_port_or_field("image");
         let prompt = takes_text && self.has_port_or_field("prompt");

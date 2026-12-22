@@ -368,10 +368,12 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
 
     let preset = json!({"video":[{"id":model,"capabilities":{"image_to_video":false}}]});
     let normalized = json!({"video":[{"id":model,"i2v":false}]});
+    // It says nothing about portraits, so the picture is left out, not refused.
+    let silent = json!({"video":[{"id":model}]});
     let image_required = json!({"video":[{"id":model,"capabilities":{"image_to_video":true}}]});
     for (graph, catalog, portrait) in [
         (&audio_only, &preset, None),
-        (&with_portrait, &preset, None),
+        (&with_portrait, &silent, None),
         (&audio_only, &normalized, None),
         (&with_portrait, &image_required, Some(image)),
     ] {
