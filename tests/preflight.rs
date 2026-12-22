@@ -35,6 +35,7 @@ fn a_step_that_cannot_work_stops_the_run() {
         (step("vframes", json!({ "stride": 0 })), &["clip.video > broken.video"], ErrorCode::InvalidSetting),
         (step("sprite-stack-render", json!({ "pitch": 91 })), &["pic.image > broken.sheet"], ErrorCode::InvalidSetting),
         (step("tts", json!({ "model": "m", "prompt": "p", "extraJson": "[1]" })), &[], ErrorCode::InvalidSetting),
+        (step("tts", json!({ "model": "m", "prompt": "p", "extraJson": [1] })), &[], ErrorCode::InvalidSetting),
         (step("decide", json!({ "model": "m", "question": "q" })), &["pic.image > broken.img1"], ErrorCode::MissingInput),
         (step("decide", json!({ "model": "m", "mode": "choose", "question": "q", "options": "a\na" })), &["paid.text > broken.text"], ErrorCode::MissingInput),
         (step("llm", json!({ "model": "m", "prompt": "p", "timeoutMs": -1 })), &[], ErrorCode::InvalidTimeout),

@@ -12,7 +12,7 @@ use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::step::{job_id, Content, Expect, Step};
 use crate::unset::{is_unset, js_number, js_trim};
-use crate::values::{has_prefix, is_hosted, json_number, object, value_text};
+use crate::values::{has_prefix, is_blank, is_hosted, json_number, object, value_text};
 use crate::{ErrorCode, NanoodleError, Node, PollStep, Result};
 use serde_json::{json, Map, Value};
 
@@ -311,15 +311,15 @@ pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
 
 /// The request fields an author wrote by hand.
 pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
-    let text = node.field_str("extraJson").unwrap_or_default();
-    if text.trim().is_empty() {
-        return Ok(Map::new());
-    }
     let refused = |why| NanoodleError::with_code(ErrorCode::InvalidSetting, format!("advanced params: {why}"));
-    match serde_json::from_str(&text) {
-        Ok(Value::Object(extra)) => Ok(extra),
-        Ok(_) => Err(refused("extraJson must be a JSON object")),
-        Err(_) => Err(refused("invalid JSON in extraJson")),
+    let parsed = match node.fields.get("extraJson") {
+        field if is_blank(field) => return Ok(Map::new()),
+        Some(Value::String(text)) => serde_json::from_str(text).map_err(|_| refused("invalid JSON in extraJson"))?,
+        field => field.cloned().unwrap_or_default(),
+    };
+    match parsed {
+        Value::Object(extra) => Ok(extra),
+        _ => Err(refused("extraJson must be a JSON object")),
     }
 }
 

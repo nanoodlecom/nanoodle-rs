@@ -76,7 +76,7 @@ pub(crate) fn image_limits(catalog: Option<&Value>, model: &str) -> Option<Image
 pub(crate) fn question_for(node: &Node, images: usize) -> Result<Value> {
     let mode = Mode::of(node);
     let missing = |message: &str| Err(NanoodleError::with_code(ErrorCode::MissingInput, message));
-    let invalid = |message: &str| Err(NanoodleError::with_code(ErrorCode::InvalidInput, message));
+    let invalid = |message: &str| Err(NanoodleError::with_code(ErrorCode::InvalidSetting, message));
     let (kind, criteria) = match mode {
         Mode::Pick => {
             if images < 2 {
