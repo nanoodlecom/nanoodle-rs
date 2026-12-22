@@ -5,8 +5,8 @@
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Runs};
 use crate::values::{is_blank, value_text};
-use crate::video::{model3d_input_mods, model3d_model};
-use crate::{audio, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
+use crate::video::{lora_params, model3d_input_mods, model3d_model};
+use crate::{audio, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
 const IMAGE: &str = "no image input";
@@ -86,10 +86,22 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "cleanvoice" if check.known("url") && !check.has("audio") && !check.has("video") => {
             audio::hosted_source(&node.field_str("url").unwrap_or_default())?;
         }
-        "llm" if check.known("model") && check.wired("audio") => audio::check_chat_model(given.catalog, &check.model())?,
+        "llm" if check.known("model") => {
+            if check.wired("audio") {
+                audio::check_chat_model(given.catalog, &check.model())?;
+            }
+            if check.count("img") > 0 {
+                check.sees_images()?;
+            }
+        }
+        "vision" if check.known("model") => check.sees_images()?,
         "decide" => check.decide()?,
         "model3d" if check.known("model") => check.model3d()?,
         _ => {}
+    }
+    // What a wire sets, and anything it could affect, is checked by the step.
+    if given.pending.iter().all(|field| *field == "prompt") {
+        check.settings()?;
     }
     let no_prompt = match ty {
         "llm" | "image" | "tvideo" => "no prompt",
@@ -149,6 +161,27 @@ impl Check<'_> {
     /// unwired port falls back to the field.
     fn has_port_or_field(&self, name: &str) -> bool {
         !self.known(name) || self.port(name).unwrap_or_else(|| !self.is_empty(name))
+    }
+
+    /// An absent catalog, or one without the model, says nothing.
+    fn sees_images(&self) -> Result<()> {
+        let model = self.model();
+        let item = self.given.catalog.and_then(|catalog| cat_item(catalog, "chat", &model));
+        if item.is_some_and(|item| item["capabilities"]["vision"] == false) {
+            return Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!(
+                "the selected model {model} cannot see pictures. Choose a model with vision."
+            )));
+        }
+        Ok(())
+    }
+
+    /// Values that no input can make right.
+    fn settings(&self) -> Result<()> {
+        match self.node.ty.as_str() {
+            "tts" | "music" | "remix" => audio::extra_json(self.node).map(drop),
+            "tvideo" | "ivideo" => lora_params(self.node, &self.model()).map(drop),
+            _ => local_media::check_settings(self.node),
+        }
     }
 
     fn edit_images(&self) -> Result<()> {

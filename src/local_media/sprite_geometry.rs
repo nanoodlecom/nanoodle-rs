@@ -1,7 +1,7 @@
 //! Slice posed triangles and oriented Gaussian splats onto a shared world grid.
 //! The PNG strip orders square tiles from ground to top, left to right.
 use super::{
-    err,
+    bad_setting, err,
     sprite_sequence::SequenceWriter,
     sprite_stack::{flag, number},
     PngImage,
@@ -101,7 +101,7 @@ impl Grid {
             "x" => ([1, 2, 0], -1.),
             "y" => ([0, 2, 1], 1.),
             "z" => ([0, 1, 2], -1.),
-            _ => return Err(err("Up axis must be auto, x, y or z.")),
+            _ => return Err(bad_setting("Up axis must be auto, x, y or z.")),
         };
         let Bounds { min, max } = bounds;
         let span = (0..3).map(|k| max[k] - min[k]).fold(0., f64::max);
@@ -564,10 +564,10 @@ pub(super) fn slice_model(
     let animation = if count > 1 {
         let scene = scene
             .as_ref()
-            .ok_or_else(|| err("No animation clip. Use frames=1."))?;
+            .ok_or_else(|| bad_setting("No animation clip. Use frames=1."))?;
         let (name, start, duration) = scene
             .clip()
-            .ok_or_else(|| err("No animation clip. Use frames=1."))?;
+            .ok_or_else(|| bad_setting("No animation clip. Use frames=1."))?;
         let times: Vec<_> = (0..count)
             .map(|i| start + duration * i as f64 / count as f64)
             .collect();

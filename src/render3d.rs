@@ -40,7 +40,13 @@ const RENDER_TIMEOUT: Duration = Duration::from_secs(120);
 const TIMEOUT_MESSAGE: &str = "render3d exceeded the two-minute limit";
 
 fn err(msg: impl Into<String>) -> NanoodleError {
-    NanoodleError::new(msg)
+    let msg = msg.into();
+    let code = if msg == TIMEOUT_MESSAGE { ErrorCode::Timeout } else { ErrorCode::MediaFailed };
+    NanoodleError::with_code(code, msg)
+}
+
+fn bad_setting(msg: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::InvalidSetting, msg)
 }
 
 fn field_f64(node: &Node, key: &str, def: f64) -> f64 {
@@ -246,7 +252,7 @@ pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> 
     let width = base["width"].as_u64().unwrap_or_default();
     let height = base["height"].as_u64().unwrap_or_default();
     if width > 2048 || height > 2048 {
-        return Err(err("render3d dimensions must be 16–2048 pixels"));
+        return Err(bad_setting("render3d dimensions must be 16–2048 pixels"));
     }
     let video = if field_str(node, "mode").as_deref() == Some("video") {
         let fps = field_f64(node, "fps", 24.0).round();
@@ -255,10 +261,10 @@ pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> 
         let frames = requested_frames.round() as u64;
         if !(1.0..=60.0).contains(&fps) || !(0.1..=10.0).contains(&duration) ||
             frames > 240 || width * height * frames > 200_000_000 || width % 2 != 0 || height % 2 != 0 {
-            return Err(err("render3d video needs even dimensions, 1–60 fps, 0.1–10 seconds, at most 240 frames and 200 million pixels"));
+            return Err(bad_setting("render3d video needs even dimensions, 1–60 fps, 0.1–10 seconds, at most 240 frames and 200 million pixels"));
         }
         if requested_frames < 1.0 {
-            return Err(err("render3d video duration must be at least one frame at the selected fps"));
+            return Err(bad_setting("render3d video duration must be at least one frame at the selected fps"));
         }
         Some((fps as u32, duration, frames))
     } else { None };

@@ -34,8 +34,7 @@ pub(crate) fn competing_wires<'a>(links: impl IntoIterator<Item = &'a Link>) -> 
 /// provider returns enough media.
 fn always_emits(ty: &str, port: &str) -> bool {
     match ty {
-        "endpoint" | "render3d" => false,
-        "vframes" => port == "frame1",
+        "endpoint" | "render3d" | "vframes" => false,
         "model3d" => port == "model",
         "tvideo" | "ivideo" | "vedit" => port == "video",
         "sprite-stack-render" => port == "image",

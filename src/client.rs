@@ -410,8 +410,9 @@ pub(crate) fn http_error(status: u16, body: &str) -> NanoodleError {
             "API key rejected (HTTP {status}) — check your NanoGPT key / NANOGPT_API_KEY"
         ));
     }
+    // A server error that mentions a "load balancer" says nothing about money.
     if status == 402
-        || ["insufficient", "balance", "funds", "not enough", "payment required"].iter().any(|k| low.contains(k))
+        || status < 500 && ["insufficient", "balance", "funds", "not enough", "payment required"].iter().any(|k| low.contains(k))
     {
         return NanoodleError::with_code(
             ErrorCode::Funds,

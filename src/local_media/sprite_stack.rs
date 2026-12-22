@@ -3,7 +3,7 @@ use super::sprite_codecs::{decode_image, encode_turntable};
 use super::sprite_geometry::{slice_model, SliceSettings};
 use super::sprite_sequence::read_sequence;
 use super::{
-    bytes_to_data_url, encode_png_rgba, err, js_number, url_bytes, PngImage,
+    bytes_to_data_url, encode_png_rgba, bad_setting, err, js_number, url_bytes, PngImage,
 };
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
@@ -27,7 +27,7 @@ pub(super) fn number(
     };
     if !(min..=max).contains(&value) || (integer && value.fract() != 0.0) {
         let kind = if integer { "an integer " } else { "" };
-        return Err(err(format!("{key} must be {kind}between {min} and {max}.")));
+        return Err(bad_setting(format!("{key} must be {kind}between {min} and {max}.")));
     }
     Ok(value)
 }
@@ -37,6 +37,34 @@ pub(super) fn flag(fields: &Map<String, Value>, key: &str, default: bool) -> boo
         None | Some(Value::Null) => default,
         Some(v) => crate::values::is_true(Some(v)),
     }
+}
+
+/// The numbers of a sprite stack render: field, default, lowest, highest, whole.
+const VIEW_NUMBERS: [(&str, f64, f64, f64, bool); 8] = [
+    ("pitch", 30., 0., 90., false),
+    ("scale", 3., 1., 8., false),
+    ("spacing", 1., 0., 4., false),
+    ("yaw", 35., -3600., 3600., false),
+    ("fps", 24., 1., 60., true),
+    ("duration", 3., 0.25, 30., false),
+    ("yawStart", 0., -3600., 3600., false),
+    ("yawEnd", 360., -3600., 3600., false),
+];
+const TURNTABLE_ONLY: [&str; 4] = ["fps", "duration", "yawStart", "yawEnd"];
+
+fn view_number(fields: &Map<String, Value>, key: &str) -> Result<f64> {
+    let (_, default, min, max, integer) = *VIEW_NUMBERS.iter().find(|row| row.0 == key).expect("a listed field");
+    number(fields, key, default, min, max, integer)
+}
+
+/// Fails when the step's own settings cannot work.
+pub(super) fn check_settings(node: &Node) -> Result<()> {
+    if node.ty == "slice-3d" {
+        return SliceSettings::new(&node.fields).map(drop);
+    }
+    let turntable = flag(&node.fields, "turntable", false);
+    VIEW_NUMBERS.iter().map(|row| row.0).filter(|key| turntable || !TURNTABLE_ONLY.contains(key))
+        .try_for_each(|key| view_number(&node.fields, key).map(drop))
 }
 
 /// Nontransparent bounds in local tile coordinates, recentered around the rotation origin.
@@ -70,10 +98,10 @@ impl View {
             ));
         }
         let layer_count = sheet.width as usize / tile;
-        let pitch = number(fields, "pitch", 30., 0., 90., false)? * std::f64::consts::PI / 180.;
-        let scale = number(fields, "scale", 3., 1., 8., false)?;
+        let pitch = view_number(fields, "pitch")? * std::f64::consts::PI / 180.;
+        let scale = view_number(fields, "scale")?;
         let spacing =
-            number(fields, "spacing", 1., 0., 4., false)? * (tile - 2) as f64 / layer_count as f64;
+            view_number(fields, "spacing")? * (tile - 2) as f64 / layer_count as f64;
         let rise = spacing * pitch.cos();
         let squash = pitch.sin().max(1. / tile as f64);
         let floor = tile as f64 * std::f64::consts::SQRT_2;
@@ -232,17 +260,17 @@ pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
             Some(sequence) => sequence.frame(0)?,
             None => decode_image(&source)?,
         };
-        let yaw = number(fields, "yaw", 35., -3600., 3600., false)?;
+        let yaw = view_number(fields, "yaw")?;
         let mut view = View::new(sheet, fields)?;
         ports.insert("image".into(), image_output(&view.frame(yaw)));
 
         let turntable = flag(fields, "turntable", false);
         if turntable || sequence.is_some() {
             let (count, duration, start, end) = if turntable {
-                let fps = number(fields, "fps", 24., 1., 60., true)?;
-                let duration = number(fields, "duration", 3., 0.25, 30., false)?;
-                let start = number(fields, "yawStart", 0., -3600., 3600., false)?;
-                let end = number(fields, "yawEnd", 360., -3600., 3600., false)?;
+                let fps = view_number(fields, "fps")?;
+                let duration = view_number(fields, "duration")?;
+                let start = view_number(fields, "yawStart")?;
+                let end = view_number(fields, "yawEnd")?;
                 (
                     ((fps * duration).round() as u32).max(2),
                     duration,

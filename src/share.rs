@@ -76,6 +76,8 @@ fn decode_fragment(fragment: &str) -> Result<Graph> {
     let plain = if kind == "a" { payload.strip_prefix('u') } else { Some(payload).filter(|_| kind == "j") };
     let is_base64url = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
     let encoded = plain.unwrap_or(payload);
+    // Whole data never leaves one character over, but a link that was cut can.
+    let encoded = if encoded.is_ascii() && encoded.len() % 4 == 1 { &encoded[..encoded.len() - 1] } else { encoded };
     let bytes = Some(encoded).filter(|text| is_base64url(text))
         .and_then(|text| b64_decode(&text.replace('-', "+").replace('_', "/")).ok())
         .ok_or_else(|| bad(format!("{what} payload is not base64url data — is the URL complete?")))?;
@@ -93,10 +95,8 @@ fn decode_fragment(fragment: &str) -> Result<Graph> {
     let text = String::from_utf8_lossy(&text);
     let salvaged = salvage(&text).ok_or_else(|| bad(format!("{what} {problem} — the link may be truncated")))?;
     let mut graph = from_value(salvaged)?;
-    graph.warnings.insert(0, Warning {
-        message: "this share link is damaged — its steps and wires were recovered, but copy the link again to be sure".into(),
-        code: None,
-    });
+    let message = "this share link is damaged — its steps and wires were recovered, but copy the link again to be sure";
+    graph.warnings.insert(0, Warning::new(ErrorCode::ShareLinkRecovered, message, None));
     Ok(graph)
 }
 

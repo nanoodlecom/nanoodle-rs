@@ -151,7 +151,7 @@ fn normalize_lora_url(raw: &str) -> Result<String> {
     }
     let low = u.to_ascii_lowercase();
     if low.contains("civitai.com") || low.contains("civitai.red") || low.contains("civit.ai") {
-        return Err(NanoodleError::new("CivitAI links can't be fetched directly — download the .safetensors and re-host it (e.g. on HuggingFace), then paste that URL."));
+        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "CivitAI links can't be fetched directly — download the .safetensors and re-host it (e.g. on HuggingFace), then paste that URL."));
     }
     if low.contains("huggingface.co/") {
         u = u.replace("/blob/", "/resolve/");
@@ -169,7 +169,7 @@ fn normalize_lora_url(raw: &str) -> Result<String> {
             None => false,
         };
         if !ok {
-            return Err(NanoodleError::new("Link the .safetensors file on HuggingFace: open it and use Copy download link (…/resolve/main/your-lora.safetensors)."));
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Link the .safetensors file on HuggingFace: open it and use Copy download link (…/resolve/main/your-lora.safetensors)."));
         }
         return Ok(u);
     }
@@ -181,17 +181,17 @@ fn normalize_lora_url(raw: &str) -> Result<String> {
                 .all(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '-'))
     };
     if bare_repo {
-        return Err(NanoodleError::new("That looks like a HuggingFace repo id — open the .safetensors file and copy its download link (…/resolve/main/your-lora.safetensors)."));
+        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "That looks like a HuggingFace repo id — open the .safetensors file and copy its download link (…/resolve/main/your-lora.safetensors)."));
     }
     if !(low.starts_with("https://") || low.starts_with("http://")) {
-        return Err(NanoodleError::new("LoRA must be a direct https URL to a .safetensors file (HuggingFace or any host)."));
+        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "LoRA must be a direct https URL to a .safetensors file (HuggingFace or any host)."));
     }
     Ok(u)
 }
 
 /// JS loraParams(n) for a video node: {} unless the model takes LoRAs and at
 /// least one row carries a URL.
-fn lora_params(node: &Node, model: &str) -> Result<Map<String, Value>> {
+pub(crate) fn lora_params(node: &Node, model: &str) -> Result<Map<String, Value>> {
     let mut out = Map::new();
     let family = match lora_family(model) {
         Some(f) if !model.is_empty() => f,
@@ -724,7 +724,7 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         (!takes_text && !prompt.is_empty(), "This model takes an image only — the prompt stays, but this run ignores it."),
     ] {
         if ignored {
-            note(step, message);
+            step.dropped(message);
         }
     }
     let mut extra = model_opts(node);
@@ -754,11 +754,11 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
                 extra.insert(spec.key.into(), json!(sent));
                 image = None;
                 if views.len() > spec.max {
-                    note(step, format!("dropped {} view image(s) over this model's limit of {}", views.len() - spec.max, spec.max));
+                    step.dropped(format!("dropped {} view image(s) over this model's limit of {}", views.len() - spec.max, spec.max));
                 }
             }
-            Some(spec) => note(step, format!("this model needs at least {} views for multi-view — using the first image only", spec.min)),
-            None => note(step, "extra view image(s) ignored — this model takes a single image"),
+            Some(spec) => step.dropped(format!("this model needs at least {} views for multi-view — using the first image only", spec.min)),
+            None => step.dropped("extra view image(s) ignored — this model takes a single image"),
         }
     }
     let prompt = if takes_text { prompt } else { String::new() };

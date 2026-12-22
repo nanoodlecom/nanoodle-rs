@@ -53,6 +53,49 @@ nanoodle-rs run greeting.json
    `reader!`. Save the file and run the second command again. You should get
    `Hello, reader!`.
 
+## Run a workflow from Rust
+
+`Workflow` loads a graph file, JSON text or a nanoodle share link. It lists
+what the workflow asks for and makes, and runs it.
+
+```rust
+use nanoodle::{RunOptions, Workflow};
+use std::time::Duration;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let workflow = Workflow::load("greeting.json")?;
+    for input in workflow.inputs() {
+        println!("{} ({})", input.key, input.kind.as_str());
+    }
+    let options = RunOptions::new()
+        .input("n2", "Ada!") // by its name or node id
+        .timeout(Duration::from_secs(600))
+        .on_progress(|progress| eprintln!("{}: {}", progress.name, progress.event.kind()));
+    let result = workflow.run(options)?;
+    println!("{} for ${}", result.text("Greeting")?, result.cost_usd);
+    Ok(())
+}
+```
+
+- `media_from_file("photo.png")?` turns a file into an input value, and
+  `result.media("Poster")?.save("poster")?` writes a media output. `save`
+  picks the file extension.
+- `setting("Poster.model", "…")` overrides a stored choice.
+  `workflow.settings()` lists them.
+- `cancel(&token)` lets a `CancelToken` stop the run from another thread.
+  `max_concurrency` limits how many steps work at once, 32 unless you set it.
+- `cost_exact` is false when a request that can bill returned no price. Then
+  `cost_usd` is the least the run cost.
+- Errors have a `code`, such as `ErrorCode::MissingInput`, with the same
+  spelling in the JavaScript and Python runners. When a run fails after it
+  started, `RunFailure::result` holds the finished outputs, the cost and each
+  provider job's id. When it is `None`, nothing was sent.
+
+A run whose failure is certain is refused before it sends anything: an
+unknown input, a missing picture, model or key, two wires into one input, or
+a missing `ffmpeg`. A step with `onError: "skip"` or behind a Decide is
+checked when it runs. Set a step's `timeoutMs` field to limit that step alone.
+
 ## Edit video without a model
 
 These examples download public sample clips and process them locally.
@@ -154,7 +197,7 @@ Only connect media you want to share with the provider.
 **Running a model can spend NanoGPT balance.** When you're ready, use a
 [NanoGPT API key](https://nano-gpt.com/) in Bash. The runner reads it from
 `NANOGPT_API_KEY`, as the JavaScript CLI does, so the key stays out of the
-process list.
+process list. `NANOGPT_BASE_URL` sets another provider address the same way.
 
 ```bash
 read -rsp 'NanoGPT API key: ' NANOGPT_API_KEY
@@ -246,8 +289,9 @@ requests with local responses and needs no NanoGPT account.
   the nodes array and the required shape of the record, ID, or type.
 - Loading a workflow reports wires with missing nodes or undeclared source or
   destination ports. The run stops before any node executes if a wire is invalid.
-- An input accepts one active source. Rust reports competing wires before the
-  consuming step runs and allows mutually exclusive Decide routes to share an input.
+- An input accepts one active source. Two wires that are certain to compete
+  stop the run before any step starts. Mutually exclusive Decide routes, and
+  sources that may leave the port empty, can share an input.
 - Connect a recording to an LLM’s `audio` input to let the model listen.
   In [Draw a scene from its sound](https://nanoodle.com/examples/library/#hear-it-paint-it),
   listen for the first sound and find its source in the final illustration.
@@ -255,7 +299,8 @@ requests with local responses and needs no NanoGPT account.
   the bytes to the selected chat model. Use **Trim audio** for long clips.
   When the model is in your `chat` catalog, the runner checks its
   `audio_input` capability. With no catalog entry, check the model yourself.
-- A direct video wire to an LLM still stops a Rust run before generation.
+- A direct video wire to an LLM is a warning when the graph loads and stops
+  the run before any step starts.
   Use [Video to frames](examples/inspect-four-frames.json) and connect
   `frame1` and `frame2` to `img1` and `img2` on a model that accepts images.
 - A node whose upstream errored is itself recorded `error`

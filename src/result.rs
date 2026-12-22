@@ -4,7 +4,7 @@ use crate::engine::Outcome;
 use crate::inputs::Ports;
 use crate::io::{outputs_in_order, Output};
 use crate::preflight::Plan;
-use crate::{ErrorCode, MediaRef, NanoodleError, Result, RunFailure, SkipReason};
+use crate::{ErrorCode, MediaRef, NanoodleError, Result, RunFailure, SkipReason, Warning};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -79,6 +79,7 @@ pub struct NodeRecord {
     /// The provider's id of the job it waited for.
     pub run_id: Option<String>,
     pub(crate) prompt_trims: Vec<PromptTrim>,
+    pub(crate) warnings: Vec<Warning>,
 }
 
 impl NodeRecord {
@@ -195,6 +196,10 @@ pub struct RunResult {
     /// Every Decide gate that closed.
     pub gated: Vec<GatedStep>,
     pub prompt_trims: Vec<PromptTrim>,
+    /// What the run went ahead without, such as a picture its model does not
+    /// take. Warnings about the graph are in
+    /// [`Workflow::warnings`](crate::Workflow::warnings).
+    pub warnings: Vec<Warning>,
     /// Outputs behind a closed gate: key, node id, the gate's name.
     behind_gate: Vec<(String, String, String)>,
 }
@@ -243,6 +248,7 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
         // Each figure is money spent, so the sum only grows.
         result.cost_usd += record.cost.unwrap_or_default();
         result.prompt_trims.append(&mut record.prompt_trims);
+        result.warnings.append(&mut record.warnings);
         if let Some(message) = &record.error {
             result.errors.push(StepError {
                 node_id: node.id.clone(), name: node.display_name(), code: record.code, message: message.clone(),
@@ -276,7 +282,7 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
     result.nodes = graph.nodes.iter().map(|node| node.id.clone()).zip(records).collect();
     match failure {
         None => Ok(result),
-        Some((message, code)) => Err(RunFailure { message, code, result: Some(result) }),
+        Some((message, code)) => Err(RunFailure { message, code, result: Some(result), node_id: None }),
     }
 }
 

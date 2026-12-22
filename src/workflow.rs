@@ -57,7 +57,8 @@ impl Workflow {
             } else {
                 ""
             };
-            NanoodleError::new(format!("cannot read {source}: {e}{hint}"))
+            let code = if e.kind() == std::io::ErrorKind::NotFound { ErrorCode::FileNotFound } else { ErrorCode::FileUnreadable };
+            NanoodleError::with_code(code, format!("cannot read {source}: {e}{hint}"))
         })?;
         Ok(Self::from_graph(from_value(parse_graph_json(&bytes, source)?)?))
     }

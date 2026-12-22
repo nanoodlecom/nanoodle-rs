@@ -128,7 +128,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
             }
         }
     }
-    fill_inputs(graph, &mut changes, entries, &explicit, supplied.defaults)?;
+    fill_inputs(graph, &mut changes, &pending, entries, &explicit, supplied.defaults)?;
 
     let nodes: Vec<Cow<Node>> = graph.nodes.iter().zip(changes).map(|(node, changes)| with_changes(node, changes)).collect();
     for (node, pending) in nodes.iter().zip(&pending) {
@@ -239,6 +239,7 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
 fn fill_inputs(
     graph: &Graph,
     changes: &mut [Changes],
+    pending: &[Vec<&str>],
     entries: Vec<InputEntry>,
     explicit: &HashSet<usize>,
     defaults: bool,
@@ -257,6 +258,8 @@ fn fill_inputs(
                 changes[entry.node].insert(entry.field.to_owned(), Some(default.into_owned()));
             }
             None if entry.optional => {}
+            // The options to pick from arrive on a wire.
+            None if entry.kind == Kind::Choice && pending[entry.node].contains(&"options") => {}
             None => return Err(NanoodleError::with_code(ErrorCode::MissingInput, format!(
                 "missing required input \"{}\" ({}.{})", entry.key, graph.nodes[entry.node].id, entry.field
             ))),
@@ -287,6 +290,16 @@ fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The programs that a step cannot do without.
+fn programs(node: &Node) -> &'static [&'static str] {
+    match node.ty.as_str() {
+        "vframes" => &["ffmpeg", "ffprobe"],
+        "soundtrack" | "extractaudio" => &["ffmpeg"],
+        "combine" if local_media::trims_seams(node) => &["ffmpeg", "ffprobe"],
+        _ => &[],
+    }
+}
+
 /// A step that is sure to run and whose failure is sure to fail the run
 /// often fails only after earlier steps have billed. Find it first. A step
 /// that a Decide can switch off, or that skips its own failure, is checked
@@ -308,17 +321,17 @@ fn check_certain_steps(
         let ports: Vec<_> = ports.into_iter().collect::<HashMap<_, _>>().into_iter().collect();
         check_requirements(node, &Given { ports: &ports, pending: &pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
     }
-    let mut looked_for = HashSet::new();
-    for (_, node) in certain().filter(|(_, node)| matches!(node.ty.as_str(), "vframes" | "soundtrack" | "render3d")) {
-        if looked_for.insert(node.ty.as_str()) {
-            let missing = match node.ty.as_str() {
-                "render3d" => render3d::missing_chromium(),
-                "vframes" => local_media::missing_program(&["ffmpeg", "ffprobe"]),
-                _ => local_media::missing_program(&["ffmpeg"]),
-            };
-            if let Some(e) = missing {
-                return Err(e.at_node(&node.id));
+    let mut found = HashSet::new();
+    for (index, node) in certain() {
+        // A wire can still turn off what needs the program.
+        let needed: &[&str] = if pending[index].contains(&"dedup") { &[] } else { programs(node) };
+        for program in needed {
+            if found.insert(*program) {
+                local_media::missing_program(program).map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
             }
+        }
+        if node.ty == "render3d" && found.insert("chromium") {
+            render3d::missing_chromium().map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
         }
     }
     Ok(())

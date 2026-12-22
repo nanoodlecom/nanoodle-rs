@@ -45,6 +45,8 @@ error_codes! {
     Timeout = "timeout",
     /// The caller stopped the run.
     Cancelled = "cancelled",
+    /// A billed answer held nothing usable. Its cost still counts.
+    EmptyResult = "empty-result",
     /// The provider's job ended in failure.
     JobFailed = "job-failed",
     /// The provider's job was still going, or could not be asked, when waiting ended.
@@ -73,6 +75,10 @@ error_codes! {
     UnknownNodeType = "unknown-node-type",
     /// The wires form a loop.
     Cycle = "cycle",
+    /// No such file.
+    FileNotFound = "file-not-found",
+    /// The file is a folder, or may not be read.
+    FileUnreadable = "file-unreadable",
     /// The file is not JSON.
     InvalidJson = "invalid-json",
     /// The JSON is not a nanoodle graph.
@@ -107,8 +113,12 @@ error_codes! {
     MediaFailed = "media-failed",
     /// An output could not be written.
     OutputSaveFailed = "output-save-failed",
-    /// The share link must be resolved over the network first.
-    ShortLink = "short-link",
+    /// A warning: a damaged share link was repaired.
+    ShareLinkRecovered = "share-link-recovered",
+    /// A warning: a stored media field held no media.
+    MediaPlaceholder = "media-placeholder",
+    /// A warning: the chosen model takes no such input, so it was left out.
+    InputDropped = "input-dropped",
 }
 
 impl fmt::Display for ErrorCode {
@@ -138,6 +148,8 @@ impl PartialEq<&str> for ErrorCode {
 pub struct NanoodleError {
     pub message: String,
     pub code: Option<ErrorCode>,
+    /// The step to blame, when a check found one before the run.
+    pub node_id: Option<String>,
 }
 
 pub type Result<T> = std::result::Result<T, NanoodleError>;
@@ -145,11 +157,11 @@ pub type Result<T> = std::result::Result<T, NanoodleError>;
 impl NanoodleError {
     /// An error without a code.
     pub fn new(message: impl Into<String>) -> Self {
-        NanoodleError { message: message.into(), code: None }
+        NanoodleError { message: message.into(), code: None, node_id: None }
     }
 
     pub fn with_code(code: ErrorCode, message: impl Into<String>) -> Self {
-        NanoodleError { message: message.into(), code: Some(code) }
+        NanoodleError { message: message.into(), code: Some(code), node_id: None }
     }
 
     /// The same failure, saying which step it belongs to.
@@ -158,6 +170,7 @@ impl NanoodleError {
         if !self.message.contains(&place) {
             self.message = format!("{} {place}", self.message);
         }
+        self.node_id = Some(id.to_owned());
         self
     }
 }
@@ -180,11 +193,13 @@ pub struct RunFailure {
     /// Why the run stopped, or the code of the first step that failed by itself.
     pub code: Option<ErrorCode>,
     pub result: Option<RunResult>,
+    /// The step to blame when the run was refused.
+    pub node_id: Option<String>,
 }
 
 impl From<NanoodleError> for RunFailure {
     fn from(e: NanoodleError) -> Self {
-        RunFailure { message: e.message, code: e.code, result: None }
+        RunFailure { message: e.message, code: e.code, result: None, node_id: e.node_id }
     }
 }
 

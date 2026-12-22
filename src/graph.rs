@@ -3,7 +3,7 @@
 use crate::branches::BranchPlan;
 use crate::spec::{current_type, frame_index, node_spec, NodeSpec, MAX_FRAMES};
 use crate::values::{has_prefix, is_true, number_text, value_text};
-use crate::wires::{competing_wires, static_competing_wires};
+use crate::wires::static_competing_wires;
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -83,23 +83,25 @@ impl fmt::Display for Link {
     }
 }
 
-/// Something about a graph that its author should look at. The graph still
-/// loads, so that it can be inspected and repaired.
+/// Something its author should look at: about a graph that still loaded, so
+/// that it can be inspected and repaired, or about a run that went ahead.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Warning {
     pub message: String,
     pub code: Option<ErrorCode>,
+    /// The step it is about, when it is about one.
+    pub node_id: Option<String>,
 }
 
 impl Warning {
-    fn new(code: Option<ErrorCode>, message: String) -> Self {
-        Warning { message, code }
+    pub(crate) fn new(code: ErrorCode, message: impl Into<String>, node_id: Option<&str>) -> Self {
+        Warning { message: message.into(), code: Some(code), node_id: node_id.map(str::to_owned) }
     }
 }
 
 impl From<NanoodleError> for Warning {
     fn from(e: NanoodleError) -> Self {
-        Warning::new(e.code, e.message)
+        Warning { message: e.message, code: e.code, node_id: e.node_id }
     }
 }
 
@@ -280,10 +282,10 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
             )));
         }
         if node.unknown {
-            warnings.push(Warning::new(Some(ErrorCode::UnknownNodeType), format!(
+            warnings.push(Warning::new(ErrorCode::UnknownNodeType, format!(
                 "unknown node type \"{saved_type}\" (node {}) — kept, but running this workflow will fail; you may need a newer nanoodle library",
                 node.id
-            )));
+            ), Some(&node.id)));
         } else {
             scrub_media_placeholders(&mut node, &mut warnings);
         }
@@ -343,16 +345,18 @@ fn check_wires(graph: &Graph) -> Vec<Warning> {
     let wiring = Wiring::new(graph);
     let mut found: Vec<Warning> = graph.links.iter()
         .filter_map(|link| wire_issue(graph, &wiring, link)).map(Warning::from).collect();
-    if competing_wires(&graph.links).is_empty() {
-        return found;
-    }
-    // A loop or a bad route is reported by the run.
-    if let Ok(order) = wiring.order(graph) {
-        if let Ok(branches) = BranchPlan::new(graph, &wiring, &order) {
-            let fields = |node: usize, key: &str| graph.nodes[node].fields.get(key);
-            let issues = static_competing_wires(graph, &wiring, &order, &branches, &fields);
-            found.extend(issues.into_iter().map(Warning::from));
+    let order = match wiring.order(graph) {
+        Ok(order) => order,
+        Err(cycle) => {
+            found.push(cycle.into());
+            return found;
         }
+    };
+    // A bad route is reported by the run.
+    if let Ok(branches) = BranchPlan::new(graph, &wiring, &order) {
+        let fields = |node: usize, key: &str| graph.nodes[node].fields.get(key);
+        let issues = static_competing_wires(graph, &wiring, &order, &branches, &fields);
+        found.extend(issues.into_iter().map(Warning::from));
     }
     found
 }
@@ -366,13 +370,45 @@ pub(crate) fn parse_graph_json(bytes: &[u8], source: &str) -> Result<Value> {
     if text.trim().is_empty() {
         return Err(broken("it is empty".into()));
     }
-    serde_json::from_str(text).or_else(|error| {
-        let repaired = repair_surrogates(text);
-        match repaired {
-            Cow::Owned(text) => serde_json::from_str(&text),
-            Cow::Borrowed(_) => Err(error),
-        }
+    parse_nested(text).or_else(|error| match repair_surrogates(text) {
+        Cow::Owned(text) => parse_nested(&text),
+        Cow::Borrowed(_) => Err(error),
     }).map_err(|error| broken(error.to_string()))
+}
+
+/// serde_json stops at 128 levels to protect the stack. JavaScript has no
+/// such limit, so go on to a depth that is still safe on a small thread.
+fn parse_nested(text: &str) -> serde_json::Result<Value> {
+    const MAX_DEPTH: usize = 512;
+    serde_json::from_str(text).or_else(|error| {
+        if !error.to_string().starts_with("recursion limit") || nesting(text) > MAX_DEPTH {
+            return Err(error);
+        }
+        let mut deserializer = serde_json::Deserializer::from_str(text);
+        deserializer.disable_recursion_limit();
+        let value = serde::Deserialize::deserialize(&mut deserializer)?;
+        deserializer.end()?;
+        Ok(value)
+    })
+}
+
+/// How many brackets are open at once, at most.
+fn nesting(text: &str) -> usize {
+    let (mut depth, mut deepest, mut in_string, mut escaped) = (0_usize, 0, false, false);
+    for byte in text.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' if in_string => escaped = true,
+            b'"' => in_string = !in_string,
+            b'[' | b'{' if !in_string => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            b']' | b'}' if !in_string => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    deepest
 }
 
 /// Text cut in the middle of an emoji leaves half of a "\ud83c\udf55" pair.
@@ -421,7 +457,15 @@ fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<Warning>) {
     for k in keys {
         let v = match n.fields.get(k) {
             None | Some(Value::Null) => continue,
-            Some(Value::String(s)) if s.is_empty() || is_media_url(s) => continue,
+            Some(Value::String(s)) if s.is_empty() => continue,
+            Some(Value::String(s)) if is_media_url(s) => {
+                let url = s.trim();
+                if url.len() < s.len() {
+                    let url = Value::from(url);
+                    n.fields.insert(k.to_owned(), url);
+                }
+                continue;
+            }
             Some(Value::String(s)) if s.strip_prefix("examples/").is_some_and(|path| {
                 !path.is_empty() && !path.contains("..") &&
                     path.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b))
@@ -442,10 +486,10 @@ fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<Warning>) {
             other => format!("a {}", other_type(other)),
         };
         n.fields.insert(k.to_string(), Value::String(String::new()));
-        warnings.push(Warning::new(None, format!(
+        warnings.push(Warning::new(ErrorCode::MediaPlaceholder, format!(
             "node {} ({}): fields.{} held {} — not a data: or http(s) URL, so it was treated as empty.",
             n.id, n.display_name(), k, shown
-        )));
+        ), Some(&n.id)));
     }
 }
 

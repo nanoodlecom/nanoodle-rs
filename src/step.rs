@@ -5,7 +5,7 @@ use crate::client::{
     Job, Request,
 };
 use crate::values::{json_bytes, value_text};
-use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result};
+use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result, Warning};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::ops::Deref;
@@ -26,8 +26,10 @@ pub(crate) struct Ledger {
 /// One step at work. It reads like the [`Ctx`] it runs in.
 pub(crate) struct Step<'a> {
     ctx: &'a Ctx,
+    pub id: &'a str,
     pub name: &'a str,
     ledger: RefCell<Ledger>,
+    warnings: RefCell<Vec<Warning>>,
     report: &'a dyn Fn(Event),
 }
 
@@ -61,13 +63,13 @@ pub(crate) enum Expect {
 }
 
 impl<'a> Step<'a> {
-    pub fn new(ctx: &'a Ctx, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, name, ledger: RefCell::default(), report }
+    pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
+        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
     pub fn detached(ctx: &'a Ctx) -> Self {
-        Step::new(ctx, "", &|_| {})
+        Step::new(ctx, "", "", &|_| {})
     }
 
     pub fn ledger(&self) -> Ledger {
@@ -83,13 +85,33 @@ impl<'a> Step<'a> {
     }
 
     /// Count a request that is about to leave as one that may bill.
-    pub fn sending(&self) {
+    fn sending(&self) {
         self.ledger.borrow_mut().unpriced += 1;
     }
 
     /// The request never left, or its price is known or nothing.
-    pub fn settled(&self) {
+    fn settled(&self) {
         self.ledger.borrow_mut().unpriced -= 1;
+    }
+
+    /// Say that the chosen model takes no such input, so it was left out.
+    pub fn dropped(&self, message: impl Into<String>) {
+        let message = message.into();
+        self.warnings.borrow_mut().push(Warning::new(ErrorCode::InputDropped, message.as_str(), Some(self.id)));
+        self.report(Event::NodeProgress { message });
+    }
+
+    pub fn take_warnings(&self) -> Vec<Warning> {
+        self.warnings.take()
+    }
+
+    /// The request that was sent cost this much.
+    fn paid(&self, usd: f64) {
+        self.settled();
+        let mut ledger = self.ledger.borrow_mut();
+        // Each figure was checked where it was read, so a step's cost is
+        // money spent, even when the sum grows past the largest number.
+        ledger.usd = Some(ledger.usd.unwrap_or_default() + usd);
     }
 
     /// Send a request that can bill, once. Its price is recorded before its
@@ -108,11 +130,17 @@ impl<'a> Step<'a> {
             }
             request_error(&error)
         })?;
-        if !response.ok() {
-            return Err(http_error(response.status, &String::from_utf8_lossy(&response.body.unwrap_or_default())));
-        }
         let (mime, headers) = (response.mime(), &response.headers);
         let stated = header_cost(headers);
+        if !response.ok() {
+            match stated {
+                // The provider checks these before it starts any work.
+                _ if matches!(response.status, 401..=404) => self.settled(),
+                Some(usd) => self.paid(usd),
+                None => {}
+            }
+            return Err(http_error(response.status, &String::from_utf8_lossy(&response.body.unwrap_or_default())));
+        }
         let content = response.body.map_err(|error| read_error(&error)).and_then(|bytes| {
             if expect != Expect::Either || mime == "application/json" {
                 parse_json(&bytes).map(Content::Json)
@@ -131,11 +159,7 @@ impl<'a> Step<'a> {
         let usd = answer.map_or(stated, |answer| cost_of(answer, stated)).or_else(usage);
         let balance = remaining_balance(headers, answer);
         if let Some(usd) = usd {
-            self.settled();
-            let mut ledger = self.ledger.borrow_mut();
-            // Each figure was checked where it was read, so a step's cost is
-            // money spent, even when the sum grows past the largest number.
-            ledger.usd = Some(ledger.usd.unwrap_or_default() + usd);
+            self.paid(usd);
         }
         if balance.is_some() {
             self.ledger.borrow_mut().balance = balance;

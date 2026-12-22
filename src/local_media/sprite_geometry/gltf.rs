@@ -3,7 +3,7 @@ mod accessor;
 mod animation;
 mod scene;
 
-use super::{err, AlphaMode, Mesh, PngImage, Texture};
+use super::{bad_setting, err, AlphaMode, Mesh, PngImage, Texture};
 use crate::local_media::{data_url_bytes, sniff_mime};
 use crate::Result;
 pub(super) use scene::Scene;

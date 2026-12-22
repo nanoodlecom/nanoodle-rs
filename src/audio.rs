@@ -123,17 +123,7 @@ fn audio_params(n: &Node) -> Result<Map<String, Value>> {
         _ => {}
     }
     // fields.extraJson merges verbatim last (invalid JSON is a hard error).
-    if let Some(ej) = f.get("extraJson") {
-        if !value_text(ej).trim().is_empty() {
-            let parsed: Value = serde_json::from_str(&value_text(ej))
-                .map_err(|_| NanoodleError::with_code(ErrorCode::InvalidSetting, "advanced params: invalid JSON in extraJson"))?;
-            if let Value::Object(m) = parsed {
-                for (k, v) in m {
-                    body.insert(k, v);
-                }
-            }
-        }
-    }
+    body.extend(extra_json(n)?);
     // Surface-one-track clamp for music/remix, re-enforced after extraJson.
     if n.ty == "music" || n.ty == "remix" {
         let drop: Vec<String> = body
@@ -317,6 +307,20 @@ pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
         params.insert("audio".into(), json!(audio));
     }
     done(gen_audio(step, &model, &prompt_of(node), params)?)
+}
+
+/// The request fields an author wrote by hand.
+pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
+    let text = node.field_str("extraJson").unwrap_or_default();
+    if text.trim().is_empty() {
+        return Ok(Map::new());
+    }
+    let refused = |why| NanoodleError::with_code(ErrorCode::InvalidSetting, format!("advanced params: {why}"));
+    match serde_json::from_str(&text) {
+        Ok(Value::Object(extra)) => Ok(extra),
+        Ok(_) => Err(refused("extraJson must be a JSON object")),
+        Err(_) => Err(refused("invalid JSON in extraJson")),
+    }
 }
 
 // An absent catalog is normal for offline runs. If the selected chat model

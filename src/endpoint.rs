@@ -878,13 +878,9 @@ pub(crate) fn run_endpoint(node: &Node, inputs: &Inputs, step: &Step) -> Result<
         request = request.header("Authorization", format!("{scheme}{auth}"));
     }
     request.timeout = Some(step.request_timeout);
-    // The host's prices are its own business, so a usable answer costs
-    // nothing here. When there is none, what the host did is unknown.
-    step.sending();
+    // The host's prices are its own business: the run's cost counts what
+    // NanoGPT charges.
     let response = request.send(media_agent())?.map_err(|error| {
-        if !crate::client::was_sent(&error) {
-            step.settled();
-        }
         let local = parse_url(&url).is_some_and(|url| host_is_local(&url.host));
         NanoodleError::new(if local {
             "blocked — CORS (Access-Control-Allow-Origin + OPTIONS) or Chrome local-network permission".to_owned()
@@ -899,7 +895,5 @@ pub(crate) fn run_endpoint(node: &Node, inputs: &Inputs, step: &Step) -> Result<
         let start: String = String::from_utf8_lossy(&bytes).chars().take(800).collect();
         return Err(endpoint_http_error(status, &start));
     }
-    let out = parse_response(&mode, &content_type, &bytes)?;
-    step.settled();
-    Ok(NodeOutcome::Done(out))
+    Ok(NodeOutcome::Done(parse_response(&mode, &content_type, &bytes)?))
 }

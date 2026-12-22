@@ -248,7 +248,7 @@ impl<'g> Run<'_, 'g> {
             }
             self.emit(index, event);
         };
-        let step = Step::new(self.ctx, &name, &report);
+        let step = Step::new(self.ctx, &node.id, &name, &report);
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.
         let limit = step_limit(node);
@@ -259,8 +259,7 @@ impl<'g> Run<'_, 'g> {
             step.report(Event::NodeStart);
             stop.check()?;
             check_requirements(node, &Given { ports: &inputs.ports(), pending: &[], catalog: self.ctx.catalog.as_ref() })?;
-            let outcome = catch_unwind(AssertUnwindSafe(|| run_node(node, inputs, &step)))
-                .unwrap_or_else(|panic| Err(NanoodleError::new(format!("the step stopped unexpectedly: {}", panic_text(&*panic)))))?;
+            let outcome = guarded(|| run_node(node, inputs, &step))?;
             // Local work can overrun its limit unnoticed. A result that was
             // paid for is kept even when it came late.
             let ledger = step.ledger();
@@ -272,7 +271,7 @@ impl<'g> Run<'_, 'g> {
         let ledger = step.ledger();
         let ms = start.elapsed().as_millis() as u64;
         let record = NodeRecord {
-            cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), ..NodeRecord::new(Status::Done)
+            cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), ..NodeRecord::new(Status::Done)
         };
         match result {
             Ok(NodeOutcome::Done(out)) => {
@@ -296,7 +295,7 @@ impl<'g> Run<'_, 'g> {
     }
 
     fn failed(&self, node: &Node, e: NanoodleError, record: NodeRecord, ledger: Ledger) -> Settled {
-        let NanoodleError { message: error, code } = e;
+        let NanoodleError { message: error, code, .. } = e;
         // A stopped run is never skipped, and neither is a Decide that others
         // wait for to choose their branch.
         let skip = skips_failure(node) && !node.is_branch_decider() && self.stop.run_reason().is_none();
@@ -330,8 +329,32 @@ impl Source {
     }
 }
 
-fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
-    panic.downcast_ref::<&str>().map(|text| (*text).to_owned())
-        .or_else(|| panic.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "panic".into())
+/// A panic in one step is that step's error. The run goes on.
+fn guarded<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let text = panic.downcast_ref::<&str>().map(|text| (*text).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "panic".into());
+        Err(NanoodleError::new(format!("the step stopped unexpectedly: {text}")))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{RunOptions, Workflow};
+
+    #[test]
+    fn a_panic_becomes_an_error() {
+        let index = 3;
+        let error = guarded(|| Ok([1, 2][index])).unwrap_err();
+        assert!(error.message.starts_with("the step stopped unexpectedly: index out of bounds"), "{error}");
+    }
+
+    #[test]
+    fn a_listener_that_panics_does_not_disturb_the_run() {
+        let workflow = Workflow::from_json(r#"{"nodes":[{"id":"t","type":"text","fields":{"text":"hi"}}]}"#).unwrap();
+        let result = workflow.run(RunOptions::new().on_progress(|_| panic!("listener"))).unwrap();
+        assert_eq!(result.outputs["t"], "hi");
+    }
 }

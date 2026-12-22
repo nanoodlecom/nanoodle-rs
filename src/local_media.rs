@@ -30,7 +30,21 @@ const PROC_STDOUT_MAX: u64 = 32 * 1024 * 1024;
 const PROC_STDERR_MAX: usize = 64 * 1024;
 
 fn err(msg: impl Into<String>) -> NanoodleError {
-    NanoodleError::new(msg)
+    NanoodleError::with_code(ErrorCode::MediaFailed, msg)
+}
+
+fn bad_setting(msg: impl Into<String>) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::InvalidSetting, msg)
+}
+
+/// Fails when a step's own settings cannot work, whatever its media is.
+pub(crate) fn check_settings(node: &Node) -> Result<()> {
+    match node.ty.as_str() {
+        "vframes" => FrameRange::from_node(node).map(drop),
+        "resize" => resize_target(node).map(drop),
+        "slice-3d" | "sprite-stack-render" => sprite_stack::check_settings(node),
+        _ => Ok(()),
+    }
 }
 
 /// JS Math.round: floor(x + 0.5).
@@ -143,13 +157,11 @@ fn is_missing_ffmpeg(e: &NanoodleError) -> bool {
 
 /// The error a step is certain to hit when one of these programs is not
 /// installed.
-pub(crate) fn missing_program(programs: &[&str]) -> Option<NanoodleError> {
+pub(crate) fn missing_program(program: &str) -> Option<NanoodleError> {
     let folders: Vec<PathBuf> = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
-    let installed = |program: &str| {
-        let file = format!("{program}{}", std::env::consts::EXE_SUFFIX);
-        folders.iter().any(|folder| folder.join(&file).is_file())
-    };
-    programs.iter().find(|program| !installed(program)).map(|program| not_found(program))
+    let file = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+    let installed = folders.iter().any(|folder| folder.join(&file).is_file());
+    (!installed).then(|| not_found(program))
 }
 
 mod combine;
@@ -1025,12 +1037,7 @@ fn probe_image_size(path: &PathBuf) -> Result<(u32, u32)> {
 }
 
 /// resizeCropImage mirror: pure PNG first for PNG sources, ffmpeg otherwise.
-fn resize_crop_image(url: &str, mode: &str, tw_in: i64, th_in: i64) -> Result<String> {
-    let tw = tw_in.max(0);
-    let th = th_in.max(0);
-    if tw == 0 && th == 0 {
-        return Err(err("set a width or height to resize to"));
-    }
+fn resize_crop_image(url: &str, mode: &str, (tw, th): (i64, i64)) -> Result<String> {
     let bytes = url_bytes(url)?;
     if sniff_mime(&bytes) == "image/png" {
         match decode_png(&bytes) {
@@ -1186,7 +1193,7 @@ pub(crate) fn fit_image_inline(url: &str) -> Result<String> {
         return Ok(url.to_string());
     }
     for dim in [2048i64, 1448, 1024, 724, 512] {
-        match resize_crop_image(url, "fit", dim, dim) {
+        match resize_crop_image(url, "fit", (dim, dim)) {
             Ok(out) => {
                 if (out.len() as f64) <= INLINE_IMAGE_BUDGET {
                     return Ok(out);
@@ -1502,7 +1509,7 @@ impl FrameRange {
             setting(name).map(|value| {
                 js_number(Some(value))
                     .filter(|n| n.is_finite() && *n >= 0.0)
-                    .ok_or_else(|| err(format!("{name} must be a non-negative time in seconds")))
+                    .ok_or_else(|| bad_setting(format!("{name} must be a non-negative time in seconds")))
             }).transpose()
         };
         let start = seconds("startSec")?;
@@ -1511,7 +1518,7 @@ impl FrameRange {
             js_number(Some(value))
                 .filter(|n| (1.0..=MAX_SAFE_INTEGER as f64).contains(n) && n.fract() == 0.0)
                 .map(|n| n as u64)
-                .ok_or_else(|| err("stride must be a positive integer"))
+                .ok_or_else(|| bad_setting("stride must be a positive integer"))
         }).transpose()?;
         if stride.is_none() && start.is_none() && end.is_none() {
             return Ok(None);
@@ -1520,7 +1527,7 @@ impl FrameRange {
         let start = start.unwrap_or(0.0);
         let end = end.unwrap_or(f64::INFINITY);
         if end < start {
-            return Err(err("endSec must be at or after startSec"));
+            return Err(bad_setting("endSec must be at or after startSec"));
         }
         Ok(Some(Self { start, end, stride }))
     }
@@ -2496,9 +2503,19 @@ fn done(port: &str, url: String) -> Result<NodeOutcome> {
 
 pub(crate) fn run_resize(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let mode = node.field_str("mode").filter(|s| !s.is_empty()).unwrap_or_else(|| "fit".to_string());
-    let w = js_parse_int(field(node, "width")).unwrap_or(0);
-    let h = js_parse_int(field(node, "height")).unwrap_or(0);
-    done("image", resize_crop_image(media(inputs, "image"), &mode, w, h)?)
+    done("image", resize_crop_image(media(inputs, "image"), &mode, resize_target(node)?)?)
+}
+
+/// The size to resize to. Zero for one side means that it follows the other.
+fn resize_target(node: &Node) -> Result<(i64, i64)> {
+    let side = |key| js_parse_int(field(node, key)).unwrap_or(0).max(0);
+    match (side("width"), side("height")) {
+        (0, 0) => Err(bad_setting("set a width or height to resize to")),
+        (width, height) if width.max(height) > MAX_IMAGE_DIM.into() => Err(bad_setting(format!(
+            "a resized picture can be at most {MAX_IMAGE_DIM} pixels on each side"
+        ))),
+        size => Ok(size),
+    }
 }
 
 pub(crate) fn run_vframes(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
@@ -2705,6 +2722,17 @@ mod vframes_tests {
     }
 }
 
+/// Does joining leave out the frame that both clips show? That always encodes.
+pub(crate) fn trims_seams(node: &Node) -> bool {
+    match node.fields.get("dedup") {
+        None | Some(Value::Null) => true,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::String(s)) => s.eq_ignore_ascii_case("true") || s == "1",
+        Some(Value::Number(n)) => n.as_f64() == Some(1.0),
+        _ => false,
+    }
+}
+
 pub(crate) fn run_combine(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     // Older graphs call the ports vid1, vid2, … A repeated take on a later
     // port is an edit. The dedup setting trims one seam frame and must never
@@ -2715,14 +2743,7 @@ pub(crate) fn run_combine(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     }).collect();
     clips.sort_by_key(|(number, port, _)| (*number, *port));
     let urls: Vec<String> = clips.into_iter().map(|(_, _, url)| url.to_owned()).collect();
-    let dedup = match node.fields.get("dedup") {
-        None | Some(Value::Null) => true,
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s.eq_ignore_ascii_case("true") || s == "1",
-        Some(Value::Number(n)) => n.as_f64() == Some(1.0),
-        _ => false,
-    };
-    done("video", concat_videos(&urls, dedup)?)
+    done("video", concat_videos(&urls, trims_seams(node))?)
 }
 
 pub(crate) fn run_soundtrack(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
