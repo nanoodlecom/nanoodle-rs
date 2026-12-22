@@ -2,13 +2,15 @@
 //! job to POST /api/generate-video and polls GET /api/video/status.
 
 use crate::inputs::Inputs;
-use crate::local_media::{self, MEDIA_INLINE_MAX};
-use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::lora::lora_params;
+use crate::local_media;
+use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, job_id, Step};
 use crate::unset::is_unset;
 use crate::values::{is_hosted, json_number, number, value_text};
 use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 fn model_opts(node: &Node) -> Map<String, Value> {
     match node.fields.get("modelOpts") {
@@ -94,182 +96,6 @@ fn ref_max_for(model: &str) -> usize {
     4
 }
 
-// ---- LoRA (JS loraParams chain, video kind) ----
-
-fn lora_family(model: &str) -> Option<&'static str> {
-    let m = model.to_ascii_lowercase();
-    if m.contains("spicy") {
-        return None;
-    }
-    if m.contains("p-h3-image") {
-        return Some("ph3");
-    }
-    if m.contains("p-image") {
-        return Some("pimage");
-    }
-    if m.contains("klein") {
-        return Some("flux2klein");
-    }
-    if m.contains("flux-2") {
-        return Some("flux2dev");
-    }
-    if m.contains("z-image") {
-        return Some("zimage");
-    }
-    if m.contains("ltx") {
-        return Some("ltx");
-    }
-    if m.contains("minimax-h3") {
-        return Some("h3");
-    }
-    if m.contains("anima") && m.contains("lora") {
-        return Some("anima");
-    }
-    if m.contains("qwen-image-2.1") && m.contains("lora") {
-        return Some("qwen21");
-    }
-    if m.contains("lora") {
-        return Some(if m.contains("krea") { "krea" } else { "flux" });
-    }
-    None
-}
-
-fn lora_cap(family: &str) -> usize {
-    match family {
-        "flux2dev" => 4,
-        "flux2klein" | "zimage" | "ltx" | "krea" | "h3" | "anima" | "qwen21" | "ph3" => 3,
-        _ => 1,
-    }
-}
-
-/// JS normalizeLoraUrl: CivitAI refused, HF blob→resolve + .safetensors check,
-/// bare repo ids refused, https required.
-fn normalize_lora_url(raw: &str) -> Result<String> {
-    let mut u = raw.trim().to_string();
-    if u.is_empty() {
-        return Ok(u);
-    }
-    let low = u.to_ascii_lowercase();
-    if low.contains("civitai.com") || low.contains("civitai.red") || low.contains("civit.ai") {
-        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "CivitAI links can't be fetched directly — download the .safetensors and re-host it (e.g. on HuggingFace), then paste that URL."));
-    }
-    if low.contains("huggingface.co/") {
-        u = u.replace("/blob/", "/resolve/");
-        let ok = match u.find("/resolve/") {
-            Some(i) => {
-                let rest = &u[i + "/resolve/".len()..];
-                match rest.find(".safetensors") {
-                    Some(j) => {
-                        let after = &rest[j + ".safetensors".len()..];
-                        after.is_empty() || after.starts_with('?')
-                    }
-                    None => false,
-                }
-            }
-            None => false,
-        };
-        if !ok {
-            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Link the .safetensors file on HuggingFace: open it and use Copy download link (…/resolve/main/your-lora.safetensors)."));
-        }
-        return Ok(u);
-    }
-    let bare_repo = {
-        let parts: Vec<&str> = u.split('/').collect();
-        parts.len() == 2
-            && parts
-                .iter()
-                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '-'))
-    };
-    if bare_repo {
-        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "That looks like a HuggingFace repo id — open the .safetensors file and copy its download link (…/resolve/main/your-lora.safetensors)."));
-    }
-    if !(low.starts_with("https://") || low.starts_with("http://")) {
-        return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "LoRA must be a direct https URL to a .safetensors file (HuggingFace or any host)."));
-    }
-    Ok(u)
-}
-
-/// JS loraParams(n) for a video node: {} unless the model takes LoRAs and at
-/// least one row carries a URL.
-pub(crate) fn lora_params(node: &Node, model: &str) -> Result<Map<String, Value>> {
-    let mut out = Map::new();
-    let family = match lora_family(model) {
-        Some(f) if !model.is_empty() => f,
-        _ => return Ok(out),
-    };
-    // nodeLoras: fields.loras rows, else the legacy single-slot fields.
-    let mut rows: Vec<(String, f64)> = Vec::new();
-    if let Some(Value::Array(arr)) = node.fields.get("loras") {
-        for r in arr {
-            if let Value::Object(o) = r {
-                let url = o
-                    .get("url")
-                    .map(value_text)
-                    .unwrap_or_default();
-                if url.trim().is_empty() {
-                    continue;
-                }
-                let scale = match o.get("strength") {
-                    None | Some(Value::Null) => 1.0,
-                    Some(Value::String(s)) if s.is_empty() => 1.0,
-                    Some(Value::Number(n)) => n.as_f64().unwrap_or(f64::NAN),
-                    Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(f64::NAN),
-                    _ => f64::NAN,
-                };
-                rows.push((url, scale));
-            }
-        }
-    } else {
-        let url = node.field_str("loraUrl").unwrap_or_default();
-        let strength = node.field_str("loraStrength").unwrap_or_default();
-        if !url.trim().is_empty() || !strength.is_empty() {
-            if !url.trim().is_empty() {
-                let scale = if strength.is_empty() {
-                    1.0
-                } else {
-                    strength.trim().parse::<f64>().unwrap_or(f64::NAN)
-                };
-                rows.push((url, scale));
-            }
-        }
-    }
-    if rows.is_empty() {
-        return Ok(out);
-    }
-    let sc = |v: f64| if v.is_nan() { 1.0 } else { v };
-    let items: Vec<(String, f64)> = rows
-        .into_iter()
-        .take(lora_cap(family))
-        .map(|(u, s)| Ok((normalize_lora_url(&u)?, sc(s))))
-        .collect::<Result<Vec<_>>>()?;
-    match family {
-        "pimage" => {
-            out.insert("lora_weights".into(), json!(items[0].0));
-            out.insert("lora_scale".into(), json_number(items[0].1));
-        }
-        "flux2dev" | "flux2klein" | "zimage" | "ltx" | "krea" | "h3" | "anima" | "qwen21"
-        | "ph3" => {
-            for (i, (u, s)) in items.iter().enumerate() {
-                out.insert(format!("lora_url_{}", i + 1), json!(u));
-                out.insert(format!("lora_scale_{}", i + 1), json_number(*s));
-            }
-        }
-        _ => {
-            if items.len() == 1 {
-                out.insert("lora_url".into(), json!(items[0].0));
-                out.insert("lora_strength".into(), json_number(items[0].1));
-            } else {
-                let arr: Vec<Value> = items
-                    .iter()
-                    .map(|(u, s)| json!({ "path": u, "scale": json_number(*s) }))
-                    .collect();
-                out.insert("loras".into(), Value::Array(arr));
-            }
-        }
-    }
-    Ok(out)
-}
-
 // ---------------------------------------------------------------- submit + poll
 
 /// The parts of a video request that differ between steps.
@@ -280,9 +106,9 @@ struct VideoJob<'a> {
     dims: Map<String, Value>,
     lora: Map<String, Value>,
     extra: Map<String, Value>,
-    image: Option<&'a str>,
+    image: Option<Cow<'a, str>>,
     /// The end frame.
-    last_image: Option<&'a str>,
+    last_image: Option<Cow<'a, str>>,
     /// The source clip or sound: `videoUrl`, `videoDataUrl` and so on.
     source: Option<(&'static str, &'a str)>,
     refs: Vec<&'a str>,
@@ -312,16 +138,10 @@ fn js_str(v: Option<&Value>) -> Option<String> {
     }
 }
 
-/// (s.data && s.data.output) || s.output || {} — nulls fall through, as in JS.
+/// The output of a finished job, beside its status or one level up. An empty
+/// one does not hide the other.
 fn status_output(s: &Value) -> Value {
-    if let Some(d) = s.get("data") {
-        if let Some(o) = d.get("output") {
-            if !o.is_null() {
-                return o.clone();
-            }
-        }
-    }
-    s.get("output").cloned().unwrap_or_else(|| json!({}))
+    ["/data/output", "/output"].iter().filter_map(|place| s.pointer(place)).find(|output| output.is_object()).cloned().unwrap_or_default()
 }
 
 /// JS model3dStatusUrl(s, model): a completed 3D job must yield a real model
@@ -512,9 +332,12 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
     if !(job.is3d && job.prompt.is_empty()) {
         body.insert("prompt".into(), json!(job.prompt));
     }
-    for (key, url) in [("imageDataUrl", job.image), ("last_image", job.last_image)].into_iter()
-        .filter_map(|(key, url)| Some((key, url?))).chain(job.source)
-    {
+    for (key, url) in [("imageDataUrl", job.image), ("last_image", job.last_image)] {
+        if let Some(url) = url {
+            body.insert(key.into(), json!(url));
+        }
+    }
+    if let Some((key, url)) = job.source {
         body.insert(key.into(), json!(url));
     }
     body.extend(job.lora);
@@ -556,7 +379,7 @@ fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
     let model = model_of(node);
     Ok(VideoJob {
         dims: video_dims(step, node),
-        lora: lora_params(node, &model)?,
+        lora: lora_params(node)?,
         extra: model_opts(node),
         prompt: prompt_of(node),
         model,
@@ -571,7 +394,9 @@ pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
 }
 
 pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let job = VideoJob { image: inputs.text("image"), last_image: inputs.text("endframe"), ..video_job(node, step)? };
+    let last_image = inputs.text("endframe").map(|url| fit_image(step, url, "end frame")).transpose()?;
+    let image = inputs.text("image").map(|url| fit_image(step, url, "source image")).transpose()?;
+    let job = VideoJob { image, last_image, ..video_job(node, step)? };
     run_job("video", step, job)
 }
 
@@ -606,7 +431,7 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     let keyframes = match inputs.text("keyframe") {
         Some(url) if vedit_takes_keyframes(ctx, &model) => Some(json!([{
             "time": keyframe_time(node),
-            "image_url": url,
+            "image_url": fit_image(step, url, "keyframe image")?,
         }])),
         _ => None,
     };
@@ -642,7 +467,7 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     }
     run_job("video", step, VideoJob {
         // A character still (Wan Animate family).
-        image: inputs.text("image"),
+        image: inputs.text("image").map(|url| fit_image(step, url, "character image")).transpose()?,
         source: Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video)),
         refs: inputs.numbered("ref"),
         keyframes,
@@ -718,8 +543,9 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         extra.insert("model_url".into(), json!(mesh)); // the wire wins over a static modelOpts copy
     }
     let stored = node.field_str("image").unwrap_or_default();
-    let mut image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !url.is_empty()) }
+    let image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !url.is_empty()) }
         .filter(|_| takes_image);
+    let mut image = image.map(|url| fit_image(step, url, "source image")).transpose()?;
     // image2, image3, … are further views of the same object, in order.
     // Models that take several get them in place of the single picture.
     let views = inputs.numbered("image");
@@ -727,11 +553,8 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         match view_spec(step, &model) {
             Some(spec) if views.len() >= spec.min => {
                 let sent = &views[..views.len().min(spec.max)];
-                if sent.iter().map(|url| url.len()).sum::<usize>() > MEDIA_INLINE_MAX {
-                    return Err(NanoodleError::with_code(
-                        ErrorCode::BodyTooLarge, "reference images too large (~4 MB combined limit) — use fewer or smaller images",
-                    ));
-                }
+                let sent = sent.iter().map(|url| fit_image(step, url, "view image")).collect::<Result<Vec<_>>>()?;
+                check_total_size(&sent)?;
                 // Do not mix these with a picture saved under another model.
                 for key in ["images", "image_urls", "imageDataUrl", "image_url"] {
                     extra.shift_remove(key);
@@ -760,22 +583,22 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
 /// was accepted, its failure is final: another submit would bill twice.
 pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let portrait = crate::requirements::needs_portrait(step.catalog.as_ref(), &model_of(node));
-    let image = inputs.text("image").filter(|_| portrait).map(local_media::fit_image_inline).transpose()?;
+    let image = inputs.text("image").filter(|_| portrait).map(|url| fit_image(step, url, "portrait image")).transpose()?;
     let audio = inputs.text("audio").unwrap_or_default();
     let submit = |audio: &str| -> Result<NodeOutcome> {
         let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
-        let job = VideoJob { image: image.as_deref(), source, lora: Map::new(), ..video_job(node, step)? };
+        let job = VideoJob { image: image.clone(), source, lora: Map::new(), ..video_job(node, step)? };
         let (url, _) = gen_video(step, job)?;
         Ok(NodeOutcome::Done(crate::values::object("video", url)))
     };
     let refusal = match submit(audio) {
-        Err(e) if step.ledger().run_id.is_none() && e.code == Some(ErrorCode::Http) => e,
+        Err(e) if step.ledger().run_id.is_none() && matches!(e.code, Some(ErrorCode::Http | ErrorCode::BodyTooLarge)) => e,
         done => return done,
     };
     let said = refusal.message.to_lowercase();
     let seconds = if let Some(cap) = parse_duration_cap(&said) {
         (cap - 0.1).clamp(1.0, 60.0)
-    } else if ["large", "media_inline", "~4 mb", "inline"].iter().any(|word| said.contains(word)) {
+    } else if refusal.code == Some(ErrorCode::BodyTooLarge) || ["large", "media_inline", "~4 mb", "inline"].iter().any(|word| said.contains(word)) {
         15.0
     } else if has_left_right_audio(&said) {
         return Err(NanoodleError::with_code(

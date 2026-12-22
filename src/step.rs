@@ -195,6 +195,38 @@ impl<'a> Step<'a> {
         self.send_billed(self.authorized(request), expect)
     }
 
+    /// Do two pieces of billed work at once. Both are waited for, so what
+    /// each cost counts even when the other failed.
+    pub fn both<T: Send>(
+        &self,
+        first: impl FnOnce(&Step) -> Result<T> + Send,
+        second: impl FnOnce(&Step) -> Result<T> + Send,
+    ) -> Result<(T, T)> {
+        let (ctx, id, name) = (self.ctx, self.id, self.name);
+        let stop = crate::stop::current();
+        let ((first, first_ledger), (second, second_ledger)) = std::thread::scope(|scope| {
+            // Each side has its own ledger, because a step belongs to one thread.
+            let other = scope.spawn(|| {
+                let _current = crate::stop::enter(stop);
+                let step = Step::new(ctx, id, name, &|_| {});
+                (second(&step), step.ledger())
+            });
+            let step = Step::new(ctx, id, name, &|_| {});
+            let first = (first(&step), step.ledger());
+            (first, other.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        });
+        let mut ledger = self.ledger.borrow_mut();
+        for side in [first_ledger, second_ledger] {
+            ledger.usd = match (ledger.usd, side.usd) {
+                (Some(a), Some(b)) => Some(a + b),
+                (a, b) => a.or(b),
+            };
+            ledger.unpriced += side.unpriced;
+            ledger.balance = side.balance.or(ledger.balance);
+        }
+        Ok((first?, second?))
+    }
+
     /// POST JSON to a NanoGPT path and parse the answer.
     pub fn post_json(&self, path: &str, body: &Value) -> Result<Value> {
         self.post(path, body, Expect::Json)?.json()
@@ -234,6 +266,14 @@ impl<'a> Step<'a> {
                 Stage::Pending | Stage::Unknown => Ok(PollStep::Pending),
             }
         })
+    }
+}
+
+/// Text in an answer. A few models send a list of pieces.
+pub(crate) fn answer_text(value: &Value) -> String {
+    match value {
+        Value::Array(pieces) => pieces.iter().map(value_text).collect::<Vec<_>>().join(","),
+        other => value_text(other),
     }
 }
 

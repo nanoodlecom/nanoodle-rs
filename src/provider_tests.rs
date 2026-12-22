@@ -981,7 +981,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
         let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
             {"id":"listener", "capabilities":{"audio_input":false}},
-            {"id":"ears", "capabilities":{"audio_input":true}}
+            {"id":"ears", "capabilities":{"audio_input":true,"vision":true}}
         ]}));
         let failure = run(&graph, &ctx).unwrap_err();
         assert!(failure.message.contains("listener") && failure.message.contains("audio"), "{}", failure.message);
@@ -1000,7 +1000,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
         let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
             {"id":"listener","capabilities":{"audio_input":false}},
-            {"id":"ears","capabilities":{"audio_input":true}}
+            {"id":"ears","capabilities":{"audio_input":true,"vision":true}}
         ]}));
         run(&graph, &ctx).unwrap_or_else(|e| panic!("{}", e.message));
     });

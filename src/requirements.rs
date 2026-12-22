@@ -2,16 +2,21 @@
 //! twice: by the preflight, before a run sends anything, and by the engine
 //! once the step's wires have delivered.
 
+use crate::client::chat_model_can;
+use crate::lora::lora_params;
+use crate::model_rules::{lookup, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Runs};
 use crate::values::{is_blank, value_text};
-use crate::video::{lora_params, model3d_input_mods, model3d_model};
+use crate::video::{model3d_input_mods, model3d_model};
+use crate::air::air_params;
 use crate::{audio, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
 const IMAGE: &str = "no image input";
 const VIDEO: &str = "no video input";
 const AUDIO: &str = "no audio input";
+const CANNOT_SEE: &str = "cannot see images — pick a model that can, or remove the image wire";
 
 /// Ports that must carry a value, with the message when one does not.
 fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
@@ -26,12 +31,6 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "sprite-stack-render" => &[("sheet", "Wire the Slice 3D sheet into Sprite stack render.")],
         _ => &[],
     }
-}
-
-/// Edit models that need a fixed, ordered set of pictures. No catalog field
-/// declares this. The first role is the `image` port, the second `image2`.
-fn image_roles(model: &str) -> &'static [&'static str] {
-    if model == "flux-pro/v1/vto" { &["person", "garment"] } else { &[] }
 }
 
 fn missing(message: impl Into<String>) -> NanoodleError {
@@ -87,14 +86,14 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             audio::hosted_source(&node.field_str("url").unwrap_or_default())?;
         }
         "llm" if check.known("model") => {
-            if check.wired("audio") {
-                audio::check_chat_model(given.catalog, &check.model())?;
+            if check.has("audio") {
+                check.chat_model("audio_input", "cannot hear audio — pick a model that can, or remove the audio wire")?;
             }
             if check.count("img") > 0 {
-                check.sees_images()?;
+                check.chat_model("vision", CANNOT_SEE)?;
             }
         }
-        "vision" if check.known("model") => check.sees_images()?,
+        "vision" if check.known("model") => check.chat_model("vision", CANNOT_SEE)?,
         "decide" => check.decide()?,
         "model3d" if check.known("model") => check.model3d()?,
         _ => {}
@@ -145,10 +144,6 @@ impl Check<'_> {
         self.given.ports.iter().find(|(name, _)| *name == port).map(|(_, usable)| *usable)
     }
 
-    fn wired(&self, port: &str) -> bool {
-        self.port(port).is_some()
-    }
-
     fn has(&self, port: &str) -> bool {
         self.port(port) == Some(true)
     }
@@ -163,23 +158,22 @@ impl Check<'_> {
         !self.known(name) || self.port(name).unwrap_or_else(|| !self.is_empty(name))
     }
 
-    /// An absent catalog, or one without the model, says nothing.
-    fn sees_images(&self) -> Result<()> {
+    /// A chat model that cannot see or hear would be paid for an answer
+    /// about nothing.
+    fn chat_model(&self, ability: &str, why: &str) -> Result<()> {
         let model = self.model();
-        let item = self.given.catalog.and_then(|catalog| cat_item(catalog, "chat", &model));
-        if item.is_some_and(|item| item["capabilities"]["vision"] == false) {
-            return Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!(
-                "the selected model {model} cannot see pictures. Choose a model with vision."
-            )));
+        if chat_model_can(self.given.catalog, &model, ability) {
+            return Ok(());
         }
-        Ok(())
+        Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!("{model} {why}")))
     }
 
     /// Values that no input can make right.
     fn settings(&self) -> Result<()> {
         match self.node.ty.as_str() {
             "tts" | "music" | "remix" => audio::extra_json(self.node).map(drop),
-            "tvideo" | "ivideo" => lora_params(self.node, &self.model()).map(drop),
+            "tvideo" | "ivideo" | "vedit" => lora_params(self.node).map(drop),
+            "image" | "edit" | "inpaint" => lora_params(self.node).and_then(|_| air_params(self.node)).map(drop),
             _ => local_media::check_settings(self.node),
         }
     }
@@ -188,7 +182,7 @@ impl Check<'_> {
         let model = self.model();
         // Look at the ports themselves: closing the gaps would put a lone
         // garment in the person's place and buy a wrong picture.
-        let roles = if self.known("model") { image_roles(&model) } else { &[] };
+        let roles = if self.known("model") { lookup(IMG_INPUT_ROLES, &model).unwrap_or_default() } else { &[] };
         let port = |index: usize| if index == 0 { "image".to_owned() } else { format!("image{}", index + 1) };
         let holes: Vec<_> = roles.iter().enumerate().filter(|(index, _)| !self.has(&port(*index))).map(|(_, role)| *role).collect();
         if !holes.is_empty() {

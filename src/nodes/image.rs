@@ -1,10 +1,13 @@
 //! Image generation and editing.
 
+use crate::air::air_params;
 use crate::inputs::Inputs;
+use crate::lora::lora_params;
 use crate::media::b64_image_mime;
-use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::model_rules::{lookup, ASPECT_RATIO_MODELS};
+use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, Step};
-use crate::unset::is_unset;
+use crate::unset::{is_unset, js_trim};
 use crate::values::{json_number, number, value_text, whole_number};
 use crate::{local_media, Node, Result};
 use serde_json::{json, Map, Value};
@@ -23,15 +26,30 @@ pub(crate) fn image_option(key: &str) -> bool {
         "tojson" | "proto" | "prototype" | "constructor")
 }
 
-/// The model's own controls, and the seed when it is a number.
-pub(crate) fn img_extra(node: &Node) -> Map<String, Value> {
+/// The model's own controls, LoRAs, the seed when it is a number, and what
+/// models named by an AIR or shaped by a ratio take.
+fn img_extra(node: &Node) -> Result<Map<String, Value>> {
     let stored = node.fields.get("modelOpts").and_then(Value::as_object);
     let mut extra: Map<String, Value> = stored.into_iter().flatten().filter(|(key, _)| image_option(key))
         .map(|(key, value)| (key.clone(), value.clone())).collect();
+    extra.extend(lora_params(node)?);
     if let Some(seed) = node.fields.get("seed").and_then(number) {
         extra.insert("seed".into(), json_number(seed));
     }
-    extra
+    extra.extend(air_params(node)?);
+    if let Some(shape) = lookup(ASPECT_RATIO_MODELS, &model_of(node)) {
+        let chosen = node.field_str("aspect").filter(|aspect| !js_trim(aspect).is_empty());
+        extra.insert("aspect_ratio".into(), chosen.unwrap_or_else(|| shape.into()).into());
+    }
+    Ok(extra)
+}
+
+/// How many pictures the catalog says the model takes or makes: one when its
+/// row is silent. None without a row.
+fn picture_limit(node: &Node, step: &Step, parameter: &str) -> Option<usize> {
+    let item = step.cat_item("image", &model_of(node))?;
+    let limit = item.get("supported_parameters").and_then(|supported| supported.get(parameter)).and_then(number);
+    Some(limit.filter(|limit| *limit >= 1.0).map_or(1, |limit| limit as usize))
 }
 
 /// The size an image request sends: the node's, as written, else 1024x1024
@@ -66,7 +84,7 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
     put("prompt", Some(picture.prompt).filter(|prompt| !prompt.is_empty()).map(Value::from));
     put("imageDataUrl", picture.source);
     put("maskDataUrl", picture.mask.map(Value::from));
-    for (key, value) in img_extra(node) {
+    for (key, value) in img_extra(node)? {
         put(&key, Some(value));
     }
     let answer = step.post_json("/v1/images/generations", &body)?;
@@ -95,14 +113,23 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
 }
 
 pub(crate) fn run_image(node: &Node, step: &Step) -> Result<NodeOutcome> {
-    let count = whole_number(node.fields.get("variations"), 1).max(1);
+    let wanted = whole_number(node.fields.get("variations"), 1).max(1);
+    // More than the model returns would only be paid for.
+    let count = picture_limit(node, step, "max_output_images").map_or(wanted, |limit| wanted.min(limit as i64));
     let selected = whole_number(node.fields.get("sel"), 0);
     generate(node, step, Picture { prompt: prompt_of(node), count, ..Picture::default() }, selected)
 }
 
 pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let images = inputs.numbered("image");
-    let source = if let [image] = images[..] { json!(image) } else { json!(images) };
+    let mut images = inputs.numbered("image");
+    // A saved graph can carry more sources than a model chosen later takes.
+    if let Some(limit) = picture_limit(node, step, "max_input_images").filter(|limit| images.len() > *limit) {
+        step.dropped(format!("dropped {} image(s) over this model's limit of {limit}", images.len() - limit));
+        images.truncate(limit);
+    }
+    let images = images.into_iter().map(|url| fit_image(step, url, "source image")).collect::<Result<Vec<_>>>()?;
+    check_total_size(&images)?;
+    let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
     generate(node, step, Picture { prompt: prompt_of(node), source: Some(source), count: 1, ..Picture::default() }, 0)
 }
 

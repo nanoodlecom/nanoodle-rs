@@ -260,9 +260,11 @@ fn fill_inputs(
             None if entry.optional => {}
             // The options to pick from arrive on a wire.
             None if entry.kind == Kind::Choice && pending[entry.node].contains(&"options") => {}
-            None => return Err(NanoodleError::with_code(ErrorCode::MissingInput, format!(
-                "missing required input \"{}\" ({}.{})", entry.key, graph.nodes[entry.node].id, entry.field
-            ))),
+            None => {
+                let node = &graph.nodes[entry.node].id;
+                let message = format!("missing required input \"{}\" ({node}.{})", entry.key, entry.field);
+                return Err(NanoodleError { node_id: Some(node.clone()), ..NanoodleError::with_code(ErrorCode::MissingInput, message) });
+            }
         }
     }
     Ok(())

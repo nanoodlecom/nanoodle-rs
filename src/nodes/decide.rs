@@ -158,18 +158,20 @@ pub(crate) fn run_decide(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
             sent.push(local_media::fit_image_jpeg(url, limits.max_dimension, budget)?);
         }
     }
-    let ask = |state: Value| {
+    let ask = |step: &Step, state: Value| {
         let body = json!({ "model": model, "state": state, "questions": { "answer": question } });
         step.post("/api/v1/decisions", &body, Expect::Decision)?.json()
     };
     let (answer, cost) = if mode == Mode::Pick {
         // Decision models lean toward the first picture they see. Ask in
         // order and reversed, and average.
-        let forward = ask(state(text, sent.iter()))?;
-        let reversed = ask(state(text, sent.iter().rev()))?;
+        let (forward, reversed) = step.both(
+            |step| ask(step, state(text, sent.iter())),
+            |step| ask(step, state(text, sent.iter().rev())),
+        )?;
         merge_orders(&forward, &reversed, sent.len())?
     } else {
-        let answer = ask(state(text, sent.iter()))?;
+        let answer = ask(step, state(text, sent.iter()))?;
         let cost = answer.pointer("/usage/cost").filter(|cost| cost.is_number()).cloned();
         (answer.pointer("/answers/answer").cloned().unwrap_or_default(), cost)
     };
@@ -248,14 +250,15 @@ fn read_answer(mode: Mode, answer: &Value, question: &Value) -> (String, usize, 
             (choice.clone(), 0, [rows(table)].into_iter().chain(confidence).collect())
         }
         Mode::Score => {
-            // The model counts levels from zero, people from one.
+            // The model counts levels from zero, people from one. Halves
+            // round up, as in the editor.
             let score = figure(answer.get("score")) + 1.0;
             let levels = criteria.as_array().map(Vec::as_slice).unwrap_or_default();
             let chances: Vec<f64> = (0..levels.len()).map(|i| probability(&i.to_string())).collect();
             let top = (0..levels.len()).fold(0, |top, i| if chances[i] > chances[top] { i } else { top });
             let table = levels.iter().enumerate().map(|(i, level)| row(format!("{} · {}", i + 1, value_text(level)), chances[i], i == top)).collect();
             let detail = [rows(table), ("score".into(), json_number(score)), ("levels".into(), json!(levels.len()))];
-            (number_text((score * 100.0).round() / 100.0), 0, detail.into_iter().chain(confidence).collect())
+            (number_text((score * 100.0 + 0.5).floor() / 100.0), 0, detail.into_iter().chain(confidence).collect())
         }
         Mode::YesNo => {
             let yes = figure(answer.get("noul")).clamp(0.0, 1.0);

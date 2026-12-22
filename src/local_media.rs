@@ -16,6 +16,7 @@ use crate::stop;
 use crate::values::object;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -1044,25 +1045,11 @@ fn resize_crop_image(url: &str, mode: &str, (tw, th): (i64, i64)) -> Result<Stri
             Ok(src) => {
                 let plan = resize_plan(src.width, src.height, mode, tw, th);
                 let out = encode_png_rgba(&resize_png_pure(&src, &plan));
-                let url_out = bytes_to_data_url(&out, Some("image/png"));
-                if url_out.len() > MEDIA_INLINE_MAX {
-                    return Err(err(format!(
-                        "resized image is too large to pass inline ({} bytes > ~4 MB limit) — pick smaller dimensions",
-                        url_out.len()
-                    )));
-                }
-                return Ok(url_out);
+                return inline_result(bytes_to_data_url(&out, Some("image/png")));
             }
-            Err(e) => {
-                let msg = e.message.clone();
-                if msg.contains("width or height") || msg.contains("inline limit") || msg.contains("too large") {
-                    return Err(e);
-                }
-                if !msg.contains("couldn't read that image") {
-                    return Err(e);
-                }
-                // fall through to ffmpeg
-            }
+            // ffmpeg may still read it.
+            Err(e) if e.message.contains("couldn't read that image") => {}
+            Err(e) => return Err(e),
         }
     }
     // ffmpeg path
@@ -1095,14 +1082,16 @@ fn resize_crop_image(url: &str, mode: &str, (tw, th): (i64, i64)) -> Result<Stri
     }
     args.push(out_path.to_string_lossy().into_owned());
     run_proc("ffmpeg", &args)?;
-    let out_url = data_url_from_file(&out_path, None)?;
-    if out_url.len() > MEDIA_INLINE_MAX {
-        return Err(err(format!(
-            "resized image is too large to pass inline ({} bytes > ~4 MB limit) — pick smaller dimensions",
-            out_url.len()
-        )));
+    inline_result(data_url_from_file(&out_path, None)?)
+}
+
+fn inline_result(url: String) -> Result<String> {
+    if url.len() > MEDIA_INLINE_MAX {
+        return Err(NanoodleError::with_code(
+            ErrorCode::BodyTooLarge, "resized image is still over the ~4 MB inline limit — pick smaller dimensions",
+        ));
     }
-    Ok(out_url)
+    Ok(url)
 }
 
 /// maskToSource pure path: composite the mask over opaque black at source size.
@@ -1188,29 +1177,33 @@ pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String>
 }
 
 /// fitImage mirror: shrink an oversized inline image through the fit ladder.
-pub(crate) fn fit_image_inline(url: &str) -> Result<String> {
-    if !url.to_ascii_lowercase().starts_with("data:") || (url.len() as f64) <= INLINE_IMAGE_BUDGET {
-        return Ok(url.to_string());
+pub(crate) fn fit_image_inline(url: &str) -> Result<Cow<'_, str>> {
+    if !crate::values::has_prefix(url, "data:") || (url.len() as f64) <= INLINE_IMAGE_BUDGET {
+        return Ok(url.into());
     }
+    let too_large = |message: String| NanoodleError::with_code(ErrorCode::BodyTooLarge, message);
     for dim in [2048i64, 1448, 1024, 724, 512] {
         match resize_crop_image(url, "fit", (dim, dim)) {
             Ok(out) => {
                 if (out.len() as f64) <= INLINE_IMAGE_BUDGET {
-                    return Ok(out);
+                    return Ok(out.into());
                 }
             }
             Err(e) => {
-                if e.message.contains("inline limit") {
+                if e.code == Some(ErrorCode::BodyTooLarge) {
                     continue;
                 }
-                return Err(err(format!(
+                if e.code == Some(ErrorCode::MissingTool) {
+                    return Err(e);
+                }
+                return Err(too_large(format!(
                     "image is too large to send inline (~4 MB max) and couldn't be resized down ({}) — use a smaller image",
                     e.message
                 )));
             }
         }
     }
-    Err(err("image is too large to send inline even after resizing (~4 MB max) — use a smaller image"))
+    Err(too_large("image is too large to send inline even after resizing (~4 MB max) — use a smaller image".into()))
 }
 
 // ---------------------------------------------------------------- WAV codec (trim pure path)

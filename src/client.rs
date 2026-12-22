@@ -3,6 +3,8 @@
 use crate::stop;
 use crate::{unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::http::HeaderMap;
 use url::Url;
@@ -67,11 +69,19 @@ fn poll_with_remaining<T>(
 /// endpoints return, keyed chat/image/video/audio.
 /// Permissive: no catalog, or a model absent from it, changes nothing.
 pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
+    let id = unset::js_trim(id);
     catalog
         .get(kind)?
         .as_array()?
         .iter()
         .find(|m| m.get("id").and_then(|v| v.as_str()) == Some(id))
+}
+
+/// Can this chat model do that? Yes unless its catalog row lists what it can
+/// do, and not that.
+pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str) -> bool {
+    let capabilities = catalog.and_then(|catalog| cat_item(catalog, "chat", model)?.get("capabilities"));
+    capabilities.and_then(Value::as_object).is_none_or(|listed| listed.get(ability) == Some(&Value::Bool(true)))
 }
 
 /// Where and how to reach NanoGPT: URL, key and pooled HTTP agent. One can
@@ -88,7 +98,11 @@ pub struct Ctx {
     /// Generous, because an answer that arrives after it is lost but billed.
     pub request_timeout: Duration,
     pub(crate) agent: ureq::Agent,
+    prompt_caps: Mutex<PromptCaps>,
 }
+
+/// Prompt limits by catalog kind and model.
+type PromptCaps = HashMap<(&'static str, String), usize>;
 
 /// Status checks for long-running provider jobs. Check a video, 3D or
 /// lip-sync job every 5 seconds and stop waiting for a video after an hour
@@ -411,6 +425,7 @@ impl Ctx {
             polling: Polling::default(),
             request_timeout: Duration::from_secs(1800),
             agent: new_agent(),
+            prompt_caps: Mutex::default(),
         }
     }
 
@@ -421,6 +436,12 @@ impl Ctx {
             return request;
         }
         request.header("Authorization", format!("Bearer {}", self.api_key)).header("x-api-key", &*self.api_key)
+    }
+
+    /// Prompt limits the provider told while refusing a prompt. They hold for
+    /// every later run with this client.
+    pub(crate) fn learned_prompt_caps(&self) -> MutexGuard<'_, PromptCaps> {
+        self.prompt_caps.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Look the model up in the catalog, when there is one.

@@ -24,6 +24,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod air;
 mod audio;
 mod branches;
 mod client;
@@ -35,10 +36,13 @@ mod inputs;
 mod io;
 mod job_status;
 mod local_media;
+mod lora;
 mod media;
+mod model_rules;
 mod nodes;
 mod preflight;
 mod progress;
+mod prompt_caps;
 mod provider_media;
 mod render3d;
 mod requirements;

@@ -9,182 +9,80 @@ use crate::client::Request;
 use crate::inputs::Inputs;
 use crate::local_media::MEDIA_INLINE_MAX;
 use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download, is_page};
+use crate::model_rules::{orders_songs, takes_audio_prompt, takes_audio_style, AUDIO_URL_MODELS};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
-use crate::step::{empty_result, job_id, Content, Expect, Step};
-use crate::unset::{is_unset, js_number, js_trim};
-use crate::values::{has_prefix, is_blank, is_hosted, json_number, object, value_text};
+use crate::step::{answer_text, empty_result, job_id, Content, Expect, Step};
+use crate::unset::{is_unset, js_trim};
+use crate::values::{has_prefix, is_blank, is_hosted, is_true, json_number, number, object, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
 
-fn non_empty(v: Option<&Value>) -> bool {
-    match v {
-        None | Some(Value::Null) => false,
-        Some(v) => !value_text(v).trim().is_empty(),
-    }
+/// A length, seed or speed in JavaScript syntax.
+fn number_field(node: &Node, key: &str) -> Option<Value> {
+    node.fields.get(key).and_then(number).map(json_number)
 }
 
-/// JS Number(v): numbers pass through, strings parse, anything else is NaN.
-fn num_of(v: &Value) -> Option<f64> {
-    match v {
-        Value::Number(n) => n.as_f64(),
-        // Text is read as JS Number() reads it ("0x1e" is 30, "inf" is NaN).
-        // Blank text is no number here, though Number("") is 0: JS skips
-        // blank text before it reads a number, but non_empty uses Rust's
-        // trim(), which keeps U+FEFF, so text of only U+FEFF reaches this.
-        Value::String(s) if js_trim(s).is_empty() => None,
-        Value::String(s) => Some(js_number(s)).filter(|x| !x.is_nan()),
-        Value::Bool(b) => Some(if *b { 1.0 } else { 0.0 }),
-        _ => None,
-    }
-}
+/// The settings of a Music, Speech or Remix step as request keys: only what
+/// is filled in, defaults left out, `extraJson` last. A setting is also left
+/// out when the catalog has the model and does not list it. Without a row,
+/// everything goes out.
+fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
+    let item = step.cat_item("audio", &model_of(node));
+    let supported = item.and_then(|item| item.get("supported_parameters")).filter(|supported| supported.is_object());
+    let lists = |key: &str| supported.is_none_or(|supported| supported.get(key).is_some_and(|value| !value.is_null()));
+    let has_range = lists("min_duration") && lists("max_duration");
+    let priced_by_second = supported.is_none()
+        || item.and_then(|item| item.pointer("/pricing/per_second")).and_then(number).is_some_and(|price| price > 0.0);
+    let has_voices = supported.is_none_or(|supported| supported["voices"].as_array().is_some_and(|voices| !voices.is_empty()));
+    let formats = supported.and_then(|supported| supported.pointer("/output_format/values")?.as_array());
+    let default_format = supported.and_then(|supported| supported.pointer("/output_format/default")?.as_str()).unwrap_or("mp3");
 
-fn num_field(n: &Node, key: &str) -> Option<f64> {
-    n.fields.get(key).and_then(num_of)
-}
-
-// ------------------------------------------------------- audioParams (nodes.mjs)
-
-/// JS audioParams with no catalog (sp = null): duration/voice gates pass and
-/// format follows the pre-catalog rule (response_format unless mp3).
-fn audio_params(n: &Node) -> Result<Map<String, Value>> {
-    let f = &n.fields;
     let mut body = Map::new();
-    let put_format = |body: &mut Map<String, Value>| {
-        if let Some(fmt) = f.get("response_format") {
-            if non_empty(Some(fmt)) {
-                let fmt = value_text(fmt);
-                if fmt != "mp3" {
-                    body.insert("response_format".into(), json!(fmt));
-                }
-            }
+    let mut put = |key: &str, value: Option<Value>| {
+        if let Some(value) = value {
+            body.insert(key.into(), value);
         }
     };
-    match n.ty.as_str() {
+    let text = |key: &str| node.fields.get(key).filter(|value| !is_blank(Some(value))).cloned();
+    // A zero, false or listed length (is_unset) is no length.
+    let duration = Some("duration").filter(|key| !is_unset(node.fields.get(*key))).and_then(|key| number_field(node, key));
+    // Models that list formats take them as output_format, and ignore the
+    // OpenAI key: a chosen wav came back as mp3.
+    let format = text("response_format").map(|format| value_text(&format)).and_then(|format| match formats {
+        None => Some("response_format").filter(|_| format != "mp3"),
+        Some(listed) => Some("output_format").filter(|_| listed.iter().any(|value| *value == *format) && format != default_format),
+    }.map(|key| (key, format)));
+    match node.ty.as_str() {
         "music" => {
-            if non_empty(f.get("lyrics")) {
-                body.insert("lyrics".into(), f.get("lyrics").cloned().unwrap_or(Value::Null));
-            }
-            if matches!(f.get("instrumental"), Some(Value::Bool(true)))
-                || f.get("instrumental").and_then(|v| v.as_str()) == Some("true")
-            {
-                body.insert("instrumental".into(), json!(true));
-            }
-            // A zero, false or listed length (is_unset) is no length: left out.
-            if !is_unset(f.get("duration")) {
-                if let Some(d) = num_field(n, "duration") {
-                    body.insert("duration".into(), json_number(d));
-                }
-            }
-            if non_empty(f.get("negative_prompt")) {
-                body.insert(
-                    "negative_prompt".into(),
-                    f.get("negative_prompt").cloned().unwrap_or(Value::Null),
-                );
-            }
-            if non_empty(f.get("seed")) {
-                if let Some(s) = num_field(n, "seed") {
-                    body.insert("seed".into(), json_number(s));
-                }
-            }
-            put_format(&mut body);
+            put("lyrics", text("lyrics"));
+            put("instrumental", is_true(node.fields.get("instrumental")).then(|| json!(true)));
+            put("duration", duration.filter(|_| has_range));
+            put("negative_prompt", text("negative_prompt"));
+            put("seed", number_field(node, "seed"));
         }
         "tts" => {
-            if non_empty(f.get("voice")) {
-                body.insert("voice".into(), f.get("voice").cloned().unwrap_or(Value::Null));
-            }
-            if non_empty(f.get("speed")) {
-                if let Some(s) = num_field(n, "speed") {
-                    if s != 1.0 {
-                        body.insert("speed".into(), json_number(s));
-                    }
-                }
-            }
-            if non_empty(f.get("instructions")) {
-                body.insert(
-                    "instructions".into(),
-                    f.get("instructions").cloned().unwrap_or(Value::Null),
-                );
-            }
-            put_format(&mut body);
+            put("voice", text("voice").filter(|_| has_voices));
+            put("speed", number_field(node, "speed").filter(|speed| *speed != json!(1)));
+            put("instructions", text("instructions"));
         }
-        "remix" => {
-            if non_empty(f.get("lyrics")) {
-                body.insert("lyrics".into(), f.get("lyrics").cloned().unwrap_or(Value::Null));
-            }
-            if !is_unset(f.get("duration")) {
-                if let Some(d) = num_field(n, "duration") {
-                    body.insert("duration".into(), json_number(d));
-                }
-            }
-            put_format(&mut body);
+        _ => {
+            put("lyrics", text("lyrics"));
+            put("duration", duration.filter(|_| has_range && priced_by_second));
         }
-        _ => {}
     }
-    // fields.extraJson merges verbatim last (invalid JSON is a hard error).
-    body.extend(extra_json(n)?);
-    // Surface-one-track clamp for music/remix, re-enforced after extraJson.
-    if n.ty == "music" || n.ty == "remix" {
-        let drop: Vec<String> = body
-            .keys()
-            .filter(|k| {
-                let lk = k.to_ascii_lowercase();
-                matches!(
-                    lk.as_str(),
-                    "number_of_songs" | "n" | "num_songs" | "song_count" | "generation_count"
-                        | "generation_count_parameter"
-                ) || lk.contains("generation_count")
-                    || lk.contains("numsongs")
-                    || lk.contains("num_songs")
-                    || lk.contains("songcount")
-                    || lk.contains("song_count")
-            })
-            .cloned()
-            .collect();
-        for k in drop {
-            body.shift_remove(&k);
-        }
+    // A cover model whose row lists no formats must not get a leftover one.
+    let takes_format = node.ty != "remix" || supported.is_none() || formats.is_some_and(|formats| !formats.is_empty());
+    if let Some((key, format)) = format.filter(|_| takes_format) {
+        put(key, Some(json!(format)));
+    }
+    body.extend(extra_json(node)?);
+    if node.ty != "tts" {
+        // After extraJson, which could order, and pay for, several songs.
+        body.retain(|key, _| !orders_songs(key));
     }
     Ok(body)
-}
-
-// ------------------------------------------------------- client.audio (client.mjs)
-
-/// AUDIO_PROMPT_MODEL_RE (client.mjs), hand-matched:
-/// (?:^|/)(prompt-to-song|generate-bgm)$ | (?:^|/)mureka-ai/[^/]+/generate-song$ | ^minimax/music-3$
-fn is_prompt_model(model: &str) -> bool {
-    let m = model.trim().to_ascii_lowercase();
-    if m == "minimax/music-3" {
-        return true;
-    }
-    for seg in ["prompt-to-song", "generate-bgm"] {
-        if m == seg || m.ends_with(&format!("/{}", seg)) {
-            return true;
-        }
-    }
-    // mureka-ai/<one segment>/generate-song anchored at the end, with the
-    // "mureka-ai" segment at the start or right after a '/'.
-    let mut idx = 0;
-    while let Some(pos) = m[idx..].find("mureka-ai/") {
-        let at = idx + pos;
-        if at == 0 || m.as_bytes()[at - 1] == b'/' {
-            let rest = &m[at + "mureka-ai/".len()..];
-            if let Some(stripped) = rest.strip_suffix("/generate-song") {
-                if !stripped.is_empty() && !stripped.contains('/') {
-                    return true;
-                }
-            }
-        }
-        idx = at + 1;
-    }
-    false
-}
-
-/// AUDIO_STYLE_MODEL_RE: /yue2-3b\/(?:text|music)-to-music$/i (unanchored start).
-fn is_style_model(model: &str) -> bool {
-    let m = model.trim().to_ascii_lowercase();
-    m.ends_with("yue2-3b/text-to-music") || m.ends_with("yue2-3b/music-to-music")
 }
 
 fn audio_mime_for(fmt: Option<&str>) -> &'static str {
@@ -239,14 +137,13 @@ fn gen_audio(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -
     let mut body = Map::from_iter([("model".to_owned(), json!(model)), ("input".to_owned(), json!(input))]);
     body.extend(extra);
     // Some models take the text under another name.
-    let blank = |value: Option<&Value>| !non_empty(value);
-    if is_prompt_model(model) {
-        if blank(body.get("prompt")) {
+    if takes_audio_prompt(model) {
+        if is_blank(body.get("prompt")) {
             body.insert("prompt".into(), json!(input));
         }
         body.shift_remove("input");
-    } else if is_style_model(model) {
-        if blank(body.get("style")) {
+    } else if takes_audio_style(model) {
+        if is_blank(body.get("style")) {
             body.insert("style".into(), json!(input));
         }
         body.shift_remove("input");
@@ -278,17 +175,17 @@ fn done(url: String) -> Result<NodeOutcome> {
 
 /// Music and Speech.
 pub(crate) fn run_speech(node: &Node, step: &Step) -> Result<NodeOutcome> {
-    done(gen_audio(step, &model_of(node), &prompt_of(node), audio_params(node)?)?)
+    done(gen_audio(step, &model_of(node), &prompt_of(node), audio_params(node, step)?)?)
 }
 
 pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let audio = inputs.text("audio").unwrap_or_default();
     let model = model_of(node);
-    let mut params = audio_params(node)?;
+    let mut params = audio_params(node, step)?;
     // MiniMax Cover expects a hosted track in audio_url. As in the editor,
     // an explicit saved URL overrides the wire and only one source is sent.
-    let saved = params.get("audio_url").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
-    if model.eq_ignore_ascii_case("minimax/music-cover") && (saved || is_hosted(audio)) {
+    let saved = !is_blank(params.get("audio_url"));
+    if AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed)) && (saved || is_hosted(audio)) {
         if !saved {
             params.insert("audio_url".into(), json!(audio));
         }
@@ -316,19 +213,6 @@ pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
         Value::Object(extra) => Ok(extra),
         _ => Err(refused("extraJson must be a JSON object")),
     }
-}
-
-// An absent catalog is normal for offline runs. If the selected chat model
-// is in the catalog, don't spend on a text-only answer to an audio question.
-pub(crate) fn check_chat_model(catalog: Option<&Value>, model: &str) -> Result<()> {
-    if let Some(item) = catalog.and_then(|c| crate::cat_item(c, "chat", model)) {
-        if item["capabilities"]["audio_input"].as_bool() != Some(true) {
-            return Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!(
-                "the selected model {model} cannot hear audio. Choose a model with audio input."
-            )));
-        }
-    }
-    Ok(())
 }
 
 /// The recording as the inline part a chat request carries.
@@ -389,30 +273,21 @@ fn transcribe(step: &Step, model: &str, audio: &str, language: &str) -> Result<S
     let mut body = Vec::with_capacity(bytes.len() + 1024);
     form_part(&mut body, &boundary, &format!("name=\"file\"; filename=\"audio.{extension}\"\r\nContent-Type: {mime}"), &bytes);
     form_part(&mut body, &boundary, "name=\"model\"", model.as_bytes());
-    if !language.is_empty() {
-        form_part(&mut body, &boundary, "name=\"language\"", language.as_bytes());
-    }
+    form_part(&mut body, &boundary, "name=\"language\"", language.as_bytes());
     body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
     let url = format!("{}/api/v1/audio/transcriptions", step.base_url);
     let request = Request::post(url, &format!("multipart/form-data; boundary={boundary}"), body);
     let answer = step.send_billed(step.authorized(request), Expect::Json)?.json()?;
     ["/transcription", "/text", "/data/transcription", "/data/text"].iter()
-        .filter_map(|place| answer.pointer(place)).find(|text| !text.is_null()).map(value_text)
+        .filter_map(|place| answer.pointer(place)).find(|text| !text.is_null()).map(answer_text)
         .ok_or_else(|| empty_result("no transcription in response"))
 }
 
 pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     // "auto" goes out as a real form field.
-    let language = match node.fields.get("language") {
-        Some(language) if !language.is_null() => trimmed_text(language),
-        _ => "auto".into(),
-    };
+    let language = Some(trimmed(node, "language")).filter(|language| !language.is_empty()).unwrap_or_else(|| "auto".into());
     let text = transcribe(step, &model_of(node), inputs.text("audio").unwrap_or_default(), &language)?;
     Ok(NodeOutcome::Done(object("text", text)))
-}
-
-fn trimmed_text(value: &Value) -> String {
-    js_trim(&value_text(value)).to_owned()
 }
 
 // ------------------------------------------------------------- cleanvoice
@@ -424,7 +299,7 @@ const CLEANVOICE_SECONDS: i64 = 60;
 /// NanoGPT's refusals, reworded into the fix.
 fn cleanvoice_error(e: NanoodleError) -> NanoodleError {
     let says = |phrases: &[&str]| phrases.iter().any(|phrase| e.message.to_ascii_lowercase().contains(phrase));
-    NanoodleError::new(if says(&["verify the source duration", "verify the source audio duration"]) {
+    let message = if says(&["verify the source duration", "verify the source audio duration"]) {
         "NanoGPT couldn't read this file's length — use MP3, WAV, M4A/AAC or MP4 (OGG isn't accepted)."
     } else if says(&["unable to download"]) {
         "NanoGPT couldn't download the file — the link must be public (no sign-in, not expired)."
@@ -432,7 +307,9 @@ fn cleanvoice_error(e: NanoodleError) -> NanoodleError {
         "Clean voice needs a public https link — clips uploaded in the browser can't reach it."
     } else {
         return e;
-    })
+    };
+    // The better words keep what the failure is known by.
+    NanoodleError { message: message.into(), ..e }
 }
 
 /// Clean voice reads its recording from a public link.

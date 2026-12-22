@@ -1,8 +1,10 @@
 //! Chat steps: LLM and Vision.
 
+use crate::client::chat_model_can;
 use crate::inputs::Inputs;
-use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
-use crate::step::{empty_result, Step};
+use crate::model_rules::FIXED_SAMPLING_MODELS;
+use crate::nodes::{fit_image, model_of, prompt_of, trimmed, NodeOutcome};
+use crate::step::{answer_text, empty_result, Step};
 use crate::unset::is_unset;
 use crate::values::{is_true, json_number, number, object};
 use crate::{audio, Node, Result};
@@ -24,12 +26,12 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
     if let Some(tokens) = options.max_tokens {
         body["max_tokens"] = json_number(tokens);
     }
-    // This model refuses both.
-    let tunable = model != "google/gemini-4-carbon";
+    let tunable = !FIXED_SAMPLING_MODELS.contains(&model);
     if tunable {
         body["temperature"] = json_number(options.temperature.unwrap_or(0.8));
     }
-    if options.json {
+    // A model without it bills for JSON and answers nothing.
+    if options.json && chat_model_can(step.catalog.as_ref(), model, "structured_output") {
         body["response_format"] = json!({ "type": "json_object" });
     }
     if let Some(effort) = options.reasoning_effort.filter(|_| tunable) {
@@ -42,16 +44,14 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
         Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect(),
         _ => return Err(empty_result("no text in response")),
     };
-    Ok(match message["reasoning"].as_str() {
-        Some(reasoning) if options.show_thinking => format!("```thinking\n{reasoning}\n```\n\n{text}"),
-        _ => text,
-    })
+    let reasoning = answer_text(&message["reasoning"]);
+    Ok(if options.show_thinking && !reasoning.is_empty() { format!("```thinking\n{reasoning}\n```\n\n{text}") } else { text })
 }
 
 pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let prompt = prompt_of(node);
     let audio = inputs.text("audio").map(audio::chat_part).transpose()?;
-    let images = inputs.numbered("img");
+    let images = inputs.numbered("img").into_iter().map(|url| fit_image(step, url, "wired image")).collect::<Result<Vec<_>>>()?;
     let mut messages = Vec::new();
     // Blank means none. The editor's default was filled in with the inputs.
     let system = trimmed(node, "system");
@@ -79,11 +79,12 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
 
 pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let question = Some(trimmed(node, "q")).filter(|q| !q.is_empty()).unwrap_or_else(|| "Describe this image.".into());
+    let image = inputs.text("image").map(|url| fit_image(step, url, "image")).transpose()?;
     let messages = vec![json!({
         "role": "user",
         "content": [
             { "type": "text", "text": question },
-            { "type": "image_url", "image_url": { "url": inputs.text("image") } }
+            { "type": "image_url", "image_url": { "url": image } }
         ]
     })];
     let text = chat(step, &model_of(node), messages, ChatOptions::default())?;
