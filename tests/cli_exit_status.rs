@@ -1,3 +1,5 @@
+mod common;
+
 use serde_json::{json, Value};
 use std::{
     fs,
@@ -83,7 +85,7 @@ impl GraphFile {
     }
 
     fn command(&self, mode: &str) -> Command {
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"));
+        let mut command = common::cli();
         command.arg(mode).arg(&self.0);
         command
     }
@@ -115,7 +117,7 @@ fn rejects_unknown_arguments_and_missing_option_values() {
         ("run", &["extra"][..], "unexpected argument"),
         ("run", &["--base-url"][..], "--base-url requires a value"),
         ("run", &["--api-key"][..], "--api-key requires a value"),
-        ("run", &["--api-key", ""][..], "--api-key requires a value"),
+        ("run", &["--out", ""][..], "--out requires a value"),
         ("run", &["--catalog"][..], "--catalog requires a value"),
         (
             "run",
@@ -207,7 +209,11 @@ fn rejects_bad_catalogs_before_calling_a_provider() {
                 .arg(&catalog.0)
                 .output()
                 .unwrap();
-            assert_usage_error(output, message);
+            // The command was typed right, so this is a failed run and not
+            // wrong usage.
+            assert_eq!(output.status.code(), Some(1));
+            let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert!(report["loadError"].as_str().unwrap().contains(message), "{report}");
         });
         assert!(
             request.is_none(),
@@ -241,15 +247,17 @@ fn run_accepts_the_documented_provider_options() {
 #[test]
 fn help_and_version_print_to_stdout_and_succeed() {
     for flag in ["--help", "-h", "help"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs")).arg(flag).output().unwrap();
+        let output = common::cli().arg(flag).output().unwrap();
         let stdout = String::from_utf8(output.stdout).unwrap();
         assert_eq!(output.status.code(), Some(0), "{flag}");
         assert!(output.stderr.is_empty(), "{flag}: {:?}", output.stderr);
-        assert!(stdout.starts_with("usage: nanoodle-rs load <graph.json>\n"), "{stdout}");
+        for part in ["usage: nanoodle-rs run <graph.json", "nanoodle-rs inspect <graph.json", "nanoodle-rs load <graph.json>\n"] {
+            assert!(stdout.contains(part), "{part}: {stdout}");
+        }
         assert!(stdout.contains("NANOGPT_API_KEY"), "{stdout}");
     }
     for flag in ["--version", "-V"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs")).arg(flag).output().unwrap();
+        let output = common::cli().arg(flag).output().unwrap();
         assert_eq!(output.status.code(), Some(0), "{flag}");
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
@@ -283,13 +291,12 @@ fn run_reads_the_key_from_the_environment_or_an_equals_option() {
             "{request}"
         );
     }
-    for arg in ["--api-key=", "--catalog= "] {
-        let option = arg.split_once('=').unwrap().0;
-        assert_usage_error(
-            graph.command("run").arg(arg).output().unwrap(),
-            &format!("{option} requires a value"),
-        );
-    }
+    // A blank key is no key, wherever it comes from.
+    let output = graph.command("run").arg("--api-key=").env("NANOGPT_API_KEY", " ").output().unwrap();
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(report["runError"].as_str().unwrap().starts_with("no API key"), "{report}");
+    assert_usage_error(graph.command("run").arg("--catalog= ").output().unwrap(), "--catalog requires a value");
     assert_usage_error(
         graph.command("run").arg("--unknown=1").output().unwrap(),
         "unknown option --unknown",
@@ -695,8 +702,8 @@ fn readme_greeting_works_before_and_after_an_edit() {
 
 #[test]
 fn a_submitted_video_job_is_named_on_stderr_before_the_run_waits_for_it() {
-    // The CLI has no --timeout: if the run is stopped while it waits, the
-    // request ID printed at submit is the only way to find the paid job.
+    // If the program is killed while it waits, the request ID printed at
+    // submit is the only way to find the paid job.
     use std::process::Stdio;
     let graph = GraphFile::new(
         "video-job",

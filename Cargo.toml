@@ -1,8 +1,9 @@
 [package]
 name = "nanoodle"
-version = "0.3.0"
+version = "0.4.0"
+rust-version = "1.95"
 edition = "2021"
-description = "Rust executor for nanoodle graphs — same frozen format, conformance-suite proven"
+description = "Run nanoodle AI workflow graphs from Rust or the command line"
 license = "MIT"
 repository = "https://github.com/nanoodlecom/nanoodle-rs"
 homepage = "https://nanoodle.com"

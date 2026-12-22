@@ -1,0 +1,293 @@
+//! Writes a run's results to disk. A result that cannot be written stays in
+//! the report: it may have been paid for.
+
+use nanoodle::{ErrorCode, MediaRef, NanoodleError, Node, NodeRecord, Result, RunResult, Workflow};
+use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
+use std::fs::OpenOptions;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+pub const DEFAULT_OUT: &str = "noodle-out";
+
+/// File systems allow 255 bytes. This leaves room for a number and an ending.
+const MAX_STEM: usize = 200;
+
+/// Refuse a folder that cannot be used while the run is still free. Creates
+/// nothing.
+pub fn check_folder(folder: &str) -> Result<()> {
+    let refuse = |why: String| NanoodleError::with_code(ErrorCode::OutputSaveFailed, format!("cannot save outputs under {folder:?}: {why}"));
+    let absolute = std::path::absolute(folder).map_err(|e| refuse(e.to_string()))?;
+    for at in absolute.ancestors() {
+        match std::fs::metadata(at) {
+            Ok(found) if !found.is_dir() => return Err(refuse(format!("{} is not a folder", at.display()))),
+            Ok(_) => return writable(at).map_err(|e| refuse(format!("cannot write to {}: {e}", at.display()))),
+            // It will be made inside its parent, unless a dead link is in the way.
+            Err(e) if e.kind() == io::ErrorKind::NotFound && std::fs::symlink_metadata(at).is_err() => {}
+            Err(e) => return Err(refuse(format!("{}: {e}", at.display()))),
+        }
+    }
+    Err(refuse("no such place".into()))
+}
+
+#[cfg(unix)]
+fn writable(folder: &Path) -> io::Result<()> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(folder.as_os_str().as_bytes())?;
+    // SAFETY: `path` is a string that ends in NUL and outlives the call.
+    match unsafe { libc::access(path.as_ptr(), libc::W_OK | libc::X_OK) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()),
+    }
+}
+
+/// Elsewhere only writing can tell.
+#[cfg(not(unix))]
+fn writable(_folder: &Path) -> io::Result<()> {
+    Ok(())
+}
+
+/// The steps to keep with `--save-step`.
+pub fn select_steps(workflow: &Workflow, ids: &[String]) -> Result<Vec<Node>> {
+    let mut seen = HashSet::new();
+    ids.iter().filter(|id| seen.insert(*id)).map(|id| {
+        workflow.graph().nodes.iter().find(|node| node.id == *id && !node.outputs().is_empty()).cloned().ok_or_else(|| {
+            NanoodleError::with_code(ErrorCode::InvalidInput, format!("--save-step: no step with output for ID {id:?}. Check Nodes in inspect."))
+        })
+    }).collect()
+}
+
+/// What a final step made besides its main output: port and media.
+pub fn extra_outputs<'a>(node_type: &str, record: &'a NodeRecord) -> Vec<(String, &'a Value)> {
+    let ports = match node_type {
+        // An animated sheet makes a movie even without the turntable.
+        "sprite-stack-render" => vec!["video".to_owned()],
+        "vframes" => (2..=record.out.len()).map(|number| format!("frame{number}")).collect(),
+        _ => Vec::new(),
+    };
+    ports.into_iter().filter_map(|port| Some((record.out.get(&port)?, port))).map(|(value, port)| (port, value)).collect()
+}
+
+/// Something that was made but not written.
+pub struct SaveError {
+    pub node_id: String,
+    pub name: String,
+    pub message: String,
+    /// `url` or `text`, and the result itself. A link can be signed, so it
+    /// is not in the message, which ends up in logs.
+    pub unsaved: (&'static str, String),
+}
+
+/// What the report says about files: paths for media, null for what could
+/// not be written, text as it is.
+#[derive(Default)]
+pub struct Saved {
+    pub outputs: Map<String, Value>,
+    /// By output name: every still of a Video → frames step.
+    pub frame_files: Map<String, Value>,
+    /// By step id and port.
+    pub extra_outputs: Map<String, Value>,
+    pub step_files: Map<String, Value>,
+    pub errors: Vec<SaveError>,
+}
+
+/// Save the final outputs, then the steps asked for with `--save-step`.
+/// Downloads end at `deadline`; `say` hears where each file went.
+pub fn save_results(
+    workflow: &Workflow, result: &RunResult, steps: &[Node], folder: &str, deadline: Option<Instant>, say: &dyn Fn(&str),
+) -> Saved {
+    let mut folder = Folder { path: folder.into(), deadline, say, names: HashSet::new(), errors: Vec::new() };
+    let mut saved = Saved::default();
+    // Step and port → its path, so that nothing is downloaded twice.
+    let mut paths: HashMap<(String, String), Value> = HashMap::new();
+
+    let outputs = workflow.outputs();
+    for output in &outputs {
+        let value = result.outputs.get(&output.key);
+        let shown = match value.and_then(Value::as_str).and_then(MediaRef::new) {
+            Some(media) => {
+                let path = folder.save(&output.node_id, &output.key, &output.key, Content::Media(media));
+                if let Some((port, _)) = result.nodes[&output.node_id].main_output() {
+                    paths.insert((output.node_id.clone(), port.to_owned()), path.clone());
+                }
+                path
+            }
+            None => value.cloned().unwrap_or_default(),
+        };
+        saved.outputs.insert(output.key.clone(), shown);
+    }
+    // After all main outputs, so that none of these takes a name another
+    // output prefers.
+    for output in outputs.iter().filter(|output| result.outputs.contains_key(&output.key)) {
+        let mut files = Map::new();
+        for (port, value) in extra_outputs(&output.node_type, &result.nodes[&output.node_id]) {
+            let Some(media) = value.as_str().and_then(MediaRef::new) else { continue };
+            let path = folder.save(&output.node_id, &output.key, &format!("{}_{port}", output.key), Content::Media(media));
+            paths.insert((output.node_id.clone(), port.clone()), path.clone());
+            files.insert(port, path);
+        }
+        if files.is_empty() {
+            continue;
+        }
+        if output.node_type == "vframes" {
+            let first = saved.outputs[&output.key].clone();
+            let all = std::iter::once(first).chain(files.into_iter().map(|(_, path)| path)).collect();
+            saved.frame_files.insert(output.key.clone(), all);
+        } else {
+            saved.extra_outputs.insert(output.node_id.clone(), files.into());
+        }
+    }
+
+    for node in steps {
+        let Some(record) = result.nodes.get(&node.id) else { continue };
+        let Some((main, value)) = record.main_output().filter(|(_, value)| !value.is_null()) else { continue };
+        let main = (main.to_owned(), String::new(), value);
+        let extra = extra_outputs(&node.ty, record).into_iter().map(|(port, value)| (port.clone(), format!("_{port}"), value));
+        let mut files = Map::new();
+        for (port, suffix, value) in std::iter::once(main).chain(extra) {
+            let path = paths.remove(&(node.id.clone(), port.clone())).unwrap_or_else(|| {
+                let id: String = node.id.chars().take(80).collect();
+                let text = value.as_str().unwrap_or_default();
+                let content = MediaRef::new(text).map_or(Content::Text(text), Content::Media);
+                folder.save(&node.id, &node.id, &format!("step-{id}{suffix}"), content)
+            });
+            files.insert(port, path);
+        }
+        saved.step_files.insert(node.id.clone(), files.into());
+    }
+    saved.errors = folder.errors;
+    saved
+}
+
+enum Content<'a> {
+    Media(MediaRef<'a>),
+    Text(&'a str),
+}
+
+struct Folder<'a> {
+    path: PathBuf,
+    deadline: Option<Instant>,
+    say: &'a dyn Fn(&str),
+    /// Used in this run, in lowercase: some file systems ignore case.
+    names: HashSet<String>,
+    errors: Vec<SaveError>,
+}
+
+impl Folder<'_> {
+    /// The path as text, or null after noting why there is none.
+    fn save(&mut self, node_id: &str, name: &str, label: &str, content: Content) -> Value {
+        match self.write(label, &content) {
+            Ok(path) => {
+                (self.say)(&format!("{label}: saved {}", path.display()));
+                path.to_string_lossy().into()
+            }
+            Err(why) => {
+                let message = format!("could not save output {label:?} — {why}");
+                eprintln!("error: {message}");
+                let unsaved = match content {
+                    Content::Media(media) => ("url", media.url().to_owned()),
+                    Content::Text(text) => ("text", text.to_owned()),
+                };
+                self.errors.push(SaveError { node_id: node_id.to_owned(), name: name.to_owned(), message, unsaved });
+                Value::Null
+            }
+        }
+    }
+
+    fn write(&mut self, label: &str, content: &Content) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
+        // Read first, then name the file: only a download tells its type.
+        let file;
+        let (bytes, extension) = match content {
+            Content::Media(media) => {
+                file = self.fetch(media)?;
+                (file.bytes.as_slice(), file.extension())
+            }
+            Content::Text(text) => (text.as_bytes(), "txt"),
+        };
+        std::fs::create_dir_all(&self.path)?;
+        let (mut path, mut out) = self.claim(&file_stem(label), extension, matches!(content, Content::Text(_)))?;
+        if let Err(e) = out.write_all(bytes) {
+            // Half a file would look like the result.
+            let _ = std::fs::remove_file(&path);
+            return Err(e.into());
+        }
+        // `./a.png` and `a.png` are one file; the report has the plain form.
+        path = path.components().collect();
+        Ok(path)
+    }
+
+    /// The deadline is for downloads. A result that is already here is
+    /// always written.
+    fn fetch(&self, media: &MediaRef) -> Result<nanoodle::MediaFile> {
+        match self.deadline.filter(|_| media.is_hosted()) {
+            None => media.read(),
+            Some(deadline) => {
+                let left = deadline.saturating_duration_since(Instant::now());
+                if left == Duration::ZERO {
+                    return Err(NanoodleError::with_code(ErrorCode::Timeout, "the run's time was up before the download"));
+                }
+                media.read_within(left)
+            }
+        }
+    }
+
+    /// Create a file that was not there. An earlier run's output may have
+    /// been paid for, so a taken name gets the next number: `Image_2.png`.
+    fn claim(&mut self, stem: &str, extension: &str, private: bool) -> io::Result<(PathBuf, std::fs::File)> {
+        for number in 1_usize.. {
+            let name = if number == 1 { format!("{stem}.{extension}") } else { format!("{stem}_{number}.{extension}") };
+            if self.names.contains(&name.to_lowercase()) {
+                continue;
+            }
+            let path = self.path.join(&name);
+            let mut options = OpenOptions::new();
+            options.write(true).create_new(true);
+            #[cfg(not(unix))]
+            let _ = private;
+            #[cfg(unix)]
+            if private {
+                std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+            }
+            match options.open(&path) {
+                Ok(file) => {
+                    self.names.insert(name.to_lowercase());
+                    return Ok((path, file));
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e),
+            }
+        }
+        unreachable!("some number is free")
+    }
+}
+
+/// Runs of anything but letters, digits, `.`, `_` and `-` become one `_`.
+fn file_stem(label: &str) -> String {
+    let mut stem = String::with_capacity(label.len());
+    let mut replaced = false;
+    for c in label.chars() {
+        let plain = c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+        if plain {
+            stem.push(c);
+        } else if !replaced {
+            stem.push('_');
+        }
+        replaced = !plain;
+    }
+    stem.truncate(MAX_STEM);
+    stem
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_safe_on_every_file_system() {
+        for (label, stem) in [("Video → frames", "Video_frames"), ("../a b/c", ".._a_b_c"), ("x_1-2.y", "x_1-2.y"), ("🍜", "_")] {
+            assert_eq!(file_stem(label), stem);
+        }
+        assert_eq!(file_stem(&"a".repeat(300)).len(), MAX_STEM);
+    }
+}
