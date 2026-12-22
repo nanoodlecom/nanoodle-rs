@@ -221,7 +221,7 @@ fails, it includes any results produced so far.
 
 The runner checks a video, 3D or avatar job every 5 seconds and audio
 every 3 seconds. It waits for a video up to an hour, for a 3D model up to
-25 minutes and for audio up to 5 minutes, and stops after 10 status checks
+25 minutes and for audio up to 5 minutes, and stops after 60 status checks
 in a row that get no answer or an error status. When a job is submitted it
 prints `nanoodle: <node> submitted <kind> job <request ID>` on stderr. A job
 keeps running at NanoGPT after the runner stops waiting, so that error
@@ -276,9 +276,15 @@ In [Extend a five-second take twice](https://nanoodle.com/guide/field-notes/#ext
 each extension needs the video returned by the previous step. The runner
 resolves provider content links before passing the clip on. If the provider
 redirects to a file, the next step receives its URL. If the provider sends
-the file directly, the runner uses a data URL up to about 4.4 MiB including
-the encoding. For larger clips, use a hosted file. A download can fail after
-the job has incurred a charge. Check the reported cost before trying again.
+the file directly, the runner keeps it as a data URL of any size. A download
+that fails for a passing reason, such as a busy server, is tried up to three
+times. If it still fails, the job has already been charged. The error names
+the file and the job ID, so the result isn't lost.
+
+A request to NanoGPT holds up to about 4.4 MiB (4,610,334 bytes) including
+the encoding. The runner makes a larger picture smaller so that it fits, and
+refuses any other request over the limit before sending it. For longer
+clips, use a hosted file.
 
 Both workflows use paid models. `cargo test --locked` exercises these
 requests with local responses and needs no NanoGPT account.
@@ -340,11 +346,37 @@ way as a missing one.
 
 Other text in a video setting, such as `"5s"` or `"auto"`, goes out as
 written. A video `duration` of `0` therefore asks for the default length,
-not the shortest one. These rules match the JavaScript runner. One
-difference remains: this runner does not read the audio catalog, so a Music
-or Remix `duration` that is set always goes out, where the JavaScript runner
-leaves it out for a model that lists no duration range (for Remix, also
-one with no per-second price).
+not the shortest one. These rules match the JavaScript runner.
+
+With a catalog, the runner also follows what it says about the model:
+
+- A chat model that can't see or hear is refused before it is paid to look
+  at a picture or listen to a recording. JSON format is left out for a model
+  without structured output.
+- An Image step asks for no more pictures than the model returns. An Edit
+  step sends no more sources than the model takes. `result.warnings`
+  says what was left out.
+- Speech, Music and Remix steps leave out a voice, length or file format
+  that the model doesn't list.
+
+A model that isn't in the catalog gets every setting.
+
+LoRAs go out on image steps as on video steps, for the models that take
+them. Use a direct link to a `.safetensors` file. The `custom-civitai` model
+takes an AIR such as `civitai:12@34`, or a CivitAI page link with a version,
+in `customCivitaiAir`.
+
+A prompt that is longer than an image, video or audio model accepts is cut
+at the end of a sentence or word. The `prompt_trims` of a result
+list each cut. When a model refuses a prompt and names its limit, the
+same `Workflow` keeps to that limit from then on. It never sends the refused
+request again by itself.
+
+### Where the API key goes
+
+The key goes only to the provider address you set. A redirect to another
+host is not followed with the key or with a paid request, and downloads and
+custom endpoints never get it.
 
 ### Conditional Decide
 
