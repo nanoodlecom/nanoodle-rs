@@ -9,7 +9,7 @@ use crate::media::MEDIA_INLINE_MAX;
 use crate::requirements::{check_requirements, normal_field, Given};
 use crate::spec::{Kind, Runs};
 use crate::values::{is_blank, number};
-use crate::wires::{conditional_nodes, static_competing_wires};
+use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
 use crate::{local_media, render3d, Ctx, ErrorCode, Graph, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -33,6 +33,8 @@ pub(crate) struct Plan<'g> {
     /// Each node with the fields it runs with. Borrowed unless one changed,
     /// because a stored picture can be large.
     pub nodes: Vec<Cow<'g, Node>>,
+    /// Which nodes put out what a custom endpoint wrote.
+    pub foreign: Vec<bool>,
 }
 
 /// New values for some fields of a node. None removes the field.
@@ -142,7 +144,8 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
             ErrorCode::NoKey, "no API key — pass one or set NANOGPT_API_KEY (this workflow calls the NanoGPT API)",
         ));
     }
-    Ok(Plan { graph, wiring, order, branches, nodes })
+    let foreign = foreign_nodes(graph, &wiring, &order);
+    Ok(Plan { graph, wiring, order, branches, nodes, foreign })
 }
 
 fn field_of<'a>(graph: &'a Graph, changes: &'a [Changes], node: usize, field: &str) -> Option<&'a Value> {

@@ -2,6 +2,7 @@
 
 use crate::branches::BranchPlan;
 use crate::graph::{wire_issue, Wiring};
+use crate::spec::Runs;
 use crate::values::is_true;
 use crate::{ErrorCode, Graph, Link, NanoodleError};
 use serde_json::Value;
@@ -74,6 +75,20 @@ pub(crate) fn conditional_nodes(
         }
     }
     conditional
+}
+
+/// Steps whose output a custom endpoint wrote, also when local steps only
+/// passed it on. Indexed like `Graph::nodes`.
+pub(crate) fn foreign_nodes(graph: &Graph, wiring: &Wiring, order: &[usize]) -> Vec<bool> {
+    let mut foreign = vec![false; graph.nodes.len()];
+    for &index in order {
+        foreign[index] = match graph.nodes[index].spec().map(|spec| spec.runs) {
+            Some(Runs::Endpoint) => true,
+            Some(Runs::Network) => false,
+            _ => wiring.inbound[index].iter().any(|&link| foreign[wiring.source(&graph.links[link])]),
+        };
+    }
+    foreign
 }
 
 /// Wires certain to compete, whatever the steps answer. The rest is checked

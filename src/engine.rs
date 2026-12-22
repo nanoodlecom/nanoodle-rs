@@ -223,7 +223,11 @@ impl<'g> Run<'_, 'g> {
             // step joins onto the stored address.
             let route = node.ty == "endpoint" && matches!(port, "url" | "mode");
             if route || !is_field_wire(node, link) {
-                inputs.connect(port, &source.out, &link.from_port);
+                if self.plan.foreign[wiring.source(link)] {
+                    inputs.connect_foreign(port, &source.out, &link.from_port)?;
+                } else {
+                    inputs.connect(port, &source.out, &link.from_port);
+                }
             } else {
                 changes.insert(port.to_owned(), wired_field(node, port, &source.out[link.from_port.as_str()])?);
             }

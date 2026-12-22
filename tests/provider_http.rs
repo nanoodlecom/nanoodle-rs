@@ -311,17 +311,18 @@ fn a_body_over_the_limit_is_never_sent() {
 
 #[test]
 fn a_slow_answer_times_out_once_and_may_have_billed() {
+    // What a custom endpoint charges is not part of the run's cost.
     let provider = Provider::start(|_| Reply { delay: Duration::from_secs(5), ..chat("late", 0.1).into() });
     let endpoint = node("n", "endpoint", json!({ "url": format!("{}/x", provider.url), "prompt": "p" }));
-    for step in [step("llm"), endpoint] {
+    for (step, said, exact) in [(step("llm"), "may have been billed", false), (endpoint, "may have done the work", true)] {
         let mut ctx = provider.ctx();
         ctx.request_timeout = Duration::from_millis(150);
         let start = Instant::now();
         let failure = nanoodle::Workflow::from_json(&graph(&[step], &[]).to_string()).unwrap().with_ctx(ctx).run(RunOptions::new()).unwrap_err();
         assert!(start.elapsed() < Duration::from_secs(3));
         assert_eq!(failure.code, Some(ErrorCode::Timeout));
-        assert!(failure.message.contains("may have been billed"), "{}", failure.message);
-        assert!(!failure.result.unwrap().cost_exact);
+        assert!(failure.message.contains(said), "{}", failure.message);
+        assert_eq!(failure.result.unwrap().cost_exact, exact);
     }
     assert_eq!(provider.requests().len(), 2);
 }
@@ -337,10 +338,10 @@ fn a_refused_connection_costs_nothing_and_a_lost_one_might() {
         .with_ctx(nanoodle::Ctx::new(&closed, "test-key")).run(RunOptions::new()).unwrap_err();
     assert_eq!(refused.code, Some(ErrorCode::Network));
     assert!(refused.result.unwrap().cost_exact);
-    for (url, exact) in [(&closed, true), (&provider.url, false)] {
+    for url in [&closed, &provider.url] {
         let (code, message, result) = fails(&provider, node("n", "endpoint", json!({ "url": format!("{url}/x"), "prompt": "p" })));
-        assert_eq!((code, result.cost_exact), (ErrorCode::Network, exact));
-        assert!(!message.contains("CORS"), "{message}");
+        assert_eq!((code, result.cost_exact), (ErrorCode::Network, true));
+        assert!(message.contains(url.as_str()), "{message}");
     }
     let (code, _, result) = fails(&provider, step("llm"));
     assert_eq!((code, result.cost_exact), (ErrorCode::Network, false));

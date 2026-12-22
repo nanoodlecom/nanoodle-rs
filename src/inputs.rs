@@ -1,7 +1,8 @@
 //! The values a step's wires delivered.
 
 use crate::spec::port_number;
-use crate::values::{is_hosted, value_text};
+use crate::values::{has_prefix, is_hosted, value_text};
+use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -15,6 +16,9 @@ enum Supplied {
     /// The value of a port of the step at the other end of the wire.
     Wire(Ports, String),
     Own(Value),
+    /// Media that a custom endpoint chose. Its links are never read with the
+    /// provider's key: the endpoint would choose what the key opens.
+    Foreign(Ports, String),
 }
 
 /// The data inputs of a step, by port.
@@ -43,6 +47,21 @@ impl Inputs {
         self.0.insert(port.to_owned(), supplied);
     }
 
+    /// Take a value that a custom endpoint wrote, maybe through local steps.
+    pub fn connect_foreign(&mut self, port: &str, from: &Ports, from_port: &str) -> Result<()> {
+        let Some(link) = from[from_port].as_str().filter(|link| is_media_port(port) && !link.is_empty()) else {
+            self.connect(port, from, from_port);
+            return Ok(());
+        };
+        if !is_hosted(link) && !has_prefix(link, "data:") {
+            return Err(NanoodleError::with_code(
+                ErrorCode::InvalidInput, "a custom endpoint's answer is wired in as media, but it is not a web link or a file",
+            ));
+        }
+        self.0.insert(port.to_owned(), Supplied::Foreign(from.clone(), from_port.to_owned()));
+        Ok(())
+    }
+
     pub fn get(&self, port: &str) -> Option<&Value> {
         self.0.get(port).map(Supplied::value)
     }
@@ -60,6 +79,7 @@ impl Inputs {
     /// and paths on its site.
     pub fn media_links(&self) -> impl Iterator<Item = (&str, &str)> {
         self.0.iter().filter(|(port, _)| is_media_port(port))
+            .filter(|(_, supplied)| !matches!(supplied, Supplied::Foreign(..)))
             .filter_map(|(port, supplied)| Some((port.as_str(), supplied.value().as_str()?)))
             .filter(|(_, link)| is_hosted(link) || link.starts_with('/') && !link.starts_with("//"))
     }
@@ -87,7 +107,7 @@ impl Inputs {
 impl Supplied {
     fn value(&self) -> &Value {
         match self {
-            Supplied::Wire(ports, port) => &ports[port.as_str()],
+            Supplied::Wire(ports, port) | Supplied::Foreign(ports, port) => &ports[port.as_str()],
             Supplied::Own(value) => value,
         }
     }

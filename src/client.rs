@@ -335,6 +335,24 @@ impl SendError {
     }
 }
 
+impl SendError {
+    /// The error of a request to a custom endpoint at `url`.
+    pub fn elsewhere(self, url: &str, limit: Duration) -> NanoodleError {
+        let origin = origin_of(url);
+        let sent = self.was_sent();
+        match self {
+            SendError::Redirect(_) => self.into(),
+            SendError::Transport(ureq::Error::Timeout(_)) if sent => NanoodleError::with_code(ErrorCode::Timeout, format!(
+                "no answer from {origin} within {}s — the endpoint may have done the work", crate::values::number_text(limit.as_secs_f64())
+            )),
+            SendError::Transport(error) if sent => NanoodleError::with_code(ErrorCode::Network, format!(
+                "the connection to {origin} was lost ({error}) — the endpoint may have done the work"
+            )),
+            SendError::Transport(error) => NanoodleError::with_code(ErrorCode::Network, format!("could not reach {origin}: {error}")),
+        }
+    }
+}
+
 impl From<SendError> for NanoodleError {
     fn from(error: SendError) -> Self {
         match error {

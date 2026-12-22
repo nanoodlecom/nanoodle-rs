@@ -1,7 +1,7 @@
 //! What a running step may use: the provider, and a record of what it spent.
 
 use crate::client::{
-    cost_of, header_cost, http_error, media_agent, parse_json, read_error, remaining_balance, reported_usd, Job, Request, Response, SendError,
+    cost_of, header_cost, http_error, media_agent, parse_json, read_error, remaining_balance, reported_usd, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
 use crate::media::MEDIA_INLINE_MAX;
@@ -51,6 +51,20 @@ pub(crate) struct Answer {
 pub(crate) enum Content {
     Json(Value),
     Bytes(Vec<u8>),
+}
+
+/// The answer of a host other than NanoGPT.
+pub(crate) struct Reply {
+    pub status: u16,
+    /// Lowercase, without parameters.
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+impl Reply {
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
 }
 
 /// When to read an answer as JSON.
@@ -165,20 +179,19 @@ impl<'a> Step<'a> {
     }
 
     /// POST to a host the user named, once and without the provider's key.
-    /// What an answer cost, a redirect included, is that host's business. A
-    /// request without an answer may have cost something.
-    pub fn send_elsewhere(&self, request: Request) -> Result<Response> {
+    /// Its prices are its own business, so nothing here counts as spent.
+    pub fn send_elsewhere(&self, request: Request) -> Result<Reply> {
         let request = Request { timeout: Some(self.request_timeout), ..request };
         crate::stop::current().check()?;
-        self.sending();
-        let response = request.send(media_agent())?.map_err(|error| {
-            if !error.was_sent() || matches!(error, SendError::Redirect(_)) {
-                self.settled();
-            }
-            error.billable(self.request_timeout)
-        })?;
-        self.settled();
-        Ok(response)
+        let url = request.url.clone();
+        let failed = |error: SendError| error.elsewhere(&url, self.request_timeout);
+        let response = request.send(media_agent())?.map_err(failed)?;
+        let (status, mime) = (response.status, response.mime());
+        let bytes = match response.body {
+            Err(_) if !(200..300).contains(&status) => Vec::new(),
+            body => body.map_err(|error| failed(error.into()))?,
+        };
+        Ok(Reply { status, mime, bytes })
     }
 
     /// POST JSON to a NanoGPT path. A body the provider would refuse for its
