@@ -1,0 +1,114 @@
+[
+  {
+    "name": "first-is-default",
+    "note": "without a selection the first option counts",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb"}}], "links": []},
+    "expect": {"outputs": {"Out": "a"}}
+  },
+  {
+    "name": "selected",
+    "note": "the saved selection counts",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb", "selected": "b"}}], "links": []},
+    "expect": {"outputs": {"Out": "b"}}
+  },
+  {
+    "name": "stale-selection",
+    "note": "a selection that is no longer an option falls back to the first",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb", "selected": "z"}}], "links": []},
+    "expect": {"outputs": {"Out": "a"}}
+  },
+  {
+    "name": "locked-stale-selection",
+    "note": "a locked choice falls back the same way",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb", "selected": "z", "locked": true}}], "links": []},
+    "expect": {"outputs": {"Out": "a"}}
+  },
+  {
+    "name": "number-selected",
+    "note": "a selection saved as a number picks that option",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "1\n2", "selected": 2}}], "links": []},
+    "expect": {"outputs": {"Out": "2"}}
+  },
+  {
+    "name": "options-trimmed",
+    "note": "spaces and empty lines around options are dropped",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": " a \n\n  b c \r\n", "selected": "b c"}}], "links": []},
+    "expect": {"outputs": {"Out": "b c"}}
+  },
+  {
+    "name": "input",
+    "note": "an option given as input",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb"}}], "links": []},
+    "inputs": {"Out": "b"},
+    "expect": {"outputs": {"Out": "b"}}
+  },
+  {
+    "name": "option-is-a-number",
+    "note": "a single number is an option list",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": 7}}], "links": []},
+    "expect": {"outputs": {"Out": "7"}}
+  },
+  {
+    "name": "input-not-an-option",
+    "note": "a value that is not an option is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb"}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": "c"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "c"}
+  },
+  {
+    "name": "input-case",
+    "note": "options are case-sensitive",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb"}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": "A"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "c"}
+  },
+  {
+    "name": "input-spaces",
+    "note": "an option is matched exactly",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb"}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": " b"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "c"}
+  },
+  {
+    "name": "input-blank",
+    "note": "a blank value is not an option",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb", "selected": "b"}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": ""},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "c"}
+  },
+  {
+    "name": "listed",
+    "note": "inspect lists the options and the one that counts",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "c", "type": "choice", "name": "Out", "fields": {"options": "a\nb", "selected": "z"}}], "links": []},
+    "expect": {"report": {"inputs": [{"key": "Out", "field": "selected", "kind": "choice", "options": ["a", "b"], "def": "a"}]}}
+  }
+]

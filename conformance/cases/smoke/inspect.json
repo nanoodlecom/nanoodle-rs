@@ -1,0 +1,24 @@
+{
+  "note": "machine-readable inspect: input keys, output ports, settings, a wire warning, no requests",
+  "command": "inspect",
+  "graph": {
+    "nodes": [
+      { "id": "t", "type": "text", "name": "Topic", "fields": { "text": "tea" } },
+      { "id": "i", "type": "image", "name": "Poster", "fields": { "model": "m1", "size": "1024x1536" } }
+    ],
+    "links": [
+      { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "i", "port": "prompt" } },
+      { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "i", "port": "nowhere" } }
+    ]
+  },
+  "expect": {
+    "report": {
+      "inputs": [{ "key": "Topic", "nodeId": "t", "field": "text", "kind": "textarea", "optional": false, "def": "tea" }],
+      "outputs": [{ "key": "Poster", "nodeId": "i", "type": "image", "ports": [{ "name": "image", "type": "image" }] }],
+      "settings": { "$contains": { "key": "i.size", "nodeId": "i", "field": "size", "kind": "select", "def": "1024x1536" } },
+      "nodes": [{ "id": "t", "type": "text" }, { "id": "i", "type": "image" }]
+    },
+    "warnings": ["invalid-target-port"],
+    "requests": []
+  }
+}

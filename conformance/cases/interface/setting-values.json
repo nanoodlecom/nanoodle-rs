@@ -1,0 +1,530 @@
+[
+  {
+    "name": "number",
+    "note": "a number setting is sent as a number",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.temperature": "0.3"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.3}}]}
+  },
+  {
+    "name": "number-zero",
+    "note": "0 is a value",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.temperature": "0"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0}}]}
+  },
+  {
+    "name": "number-spaces",
+    "note": "outer spaces do not matter",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.temperature": " 0.3 "},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.3}}]}
+  },
+  {
+    "name": "number-exponent",
+    "note": "1e-1 is a number",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.temperature": "1e-1"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.1}}]}
+  },
+  {
+    "name": "number-short",
+    "note": ".5 is a number",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.temperature": ".5"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.5}}]}
+  },
+  {
+    "name": "number-hex",
+    "note": "0x10 is a number, as in JavaScript",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.maxTokens": "0x10"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"max_tokens": 16}}]}
+  },
+  {
+    "name": "number-binary",
+    "note": "0b11 is a number, as in JavaScript",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.maxTokens": "0b11"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"max_tokens": 3}}]}
+  },
+  {
+    "name": "number-blank",
+    "note": "a blank number means unset, not 0",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": "0.2"}}], "links": []},
+    "settings": {"w.temperature": " "},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.8}}]}
+  },
+  {
+    "name": "number-word-refused",
+    "note": "a word is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "warm"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-underscore-refused",
+    "note": "1_000 is not a number, though some languages accept it",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "1_000"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-wide-digit-refused",
+    "note": "a full-width digit is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "１"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-infinity-refused",
+    "note": "Infinity is not a usable number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "Infinity"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-inf-refused",
+    "note": "inf is not a number, though some languages accept it",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "inf"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-nan-refused",
+    "note": "NaN is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "NaN"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-comma-refused",
+    "note": "a decimal comma is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "0,5"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-unit-refused",
+    "note": "a number with a unit is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "5s"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "max-tokens-ordinal-refused",
+    "note": "2nd is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.maxTokens": "2nd"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "max-tokens-unit-refused",
+    "note": "the same for a token limit",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.maxTokens": "50px"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "number-two-signs-refused",
+    "note": "--1 is not a number",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.temperature": "--1"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "saved-number-word",
+    "note": "a saved word in a number field counts as unset",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": "warm"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.8}}]}
+  },
+  {
+    "name": "saved-number-blank",
+    "note": "a saved blank number counts as unset",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.8}}]}
+  },
+  {
+    "name": "saved-number-infinity",
+    "note": "a saved Infinity counts as unset",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": "Infinity"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.8}}]}
+  },
+  {
+    "name": "saved-number-underscore",
+    "note": "a saved 1_0 counts as unset",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": "1_0"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.8}}]}
+  },
+  {
+    "name": "saved-number-text",
+    "note": "a saved number in text is a number",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": " 0.25 "}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.25}}]}
+  },
+  {
+    "name": "saved-number-hex",
+    "note": "a saved hexadecimal number is a number",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": "0x1"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 1}}]}
+  },
+  {
+    "name": "saved-number-number",
+    "note": "a saved number is sent as it is",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": 0.5}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"temperature": 0.5}}]}
+  },
+  {
+    "name": "saved-max-tokens-word",
+    "note": "a saved word is not sent as a token limit",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "maxTokens": "lots"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"max_tokens": {"$absent": true}}}]}
+  },
+  {
+    "name": "boolean-true",
+    "note": "\"true\" switches a setting on",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "true"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "gated", "j": "skipped"}}
+  },
+  {
+    "name": "boolean-yes",
+    "note": "\"YES\" switches a setting on",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "YES"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "gated", "j": "skipped"}}
+  },
+  {
+    "name": "boolean-on",
+    "note": "\"on\" switches a setting on",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "on"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "gated", "j": "skipped"}}
+  },
+  {
+    "name": "boolean-1",
+    "note": "\"1\" switches a setting on",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "1"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "gated", "j": "skipped"}}
+  },
+  {
+    "name": "boolean-false",
+    "note": "\"false\" switches a setting off",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q", "gate": true}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "false"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "done", "j": "done"}, "outputs": {"Out": "no"}}
+  },
+  {
+    "name": "boolean-no",
+    "note": "\"No\" switches a setting off",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q", "gate": true}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "No"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "done", "j": "done"}, "outputs": {"Out": "no"}}
+  },
+  {
+    "name": "boolean-off",
+    "note": "\"off\" switches a setting off",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q", "gate": true}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "off"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "done", "j": "done"}, "outputs": {"Out": "no"}}
+  },
+  {
+    "name": "boolean-0",
+    "note": "\"0\" switches a setting off",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q", "gate": true}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "0"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"statuses": {"d": "done", "j": "done"}, "outputs": {"Out": "no"}}
+  },
+  {
+    "name": "boolean-bad",
+    "note": "another word for a yes/no setting is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "settings": {"d.gate": "maybe"},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.002}}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "d"}
+  },
+  {
+    "name": "select-any-case",
+    "note": "a fixed option is found in any case",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.format": " json "},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"response_format": {"type": "json_object"}}}]}
+  },
+  {
+    "name": "select-bad",
+    "note": "a value outside a fixed list is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "settings": {"w.format": "yaml"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "w"}
+  },
+  {
+    "name": "select-saved-value",
+    "note": "the saved value is accepted even when it is not in the list",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "format": "yaml"}}], "links": []},
+    "settings": {"w.format": "yaml"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"response_format": {"$absent": true}}}]}
+  },
+  {
+    "name": "select-open",
+    "note": "a list of suggestions accepts other values",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.reasoningEffort": "xhigh"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"reasoning_effort": "xhigh"}}]}
+  },
+  {
+    "name": "size-open",
+    "note": "an image size outside the suggestions is sent as it is",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p"}}], "links": []},
+    "settings": {"i.size": "2k"},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"body": {"size": "2k"}}]}
+  },
+  {
+    "name": "model",
+    "note": "the model can be changed for one run",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.model": "other"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"model": "other"}}]}
+  },
+  {
+    "name": "both-bad",
+    "note": "several bad settings are reported together",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "settings": {"w.temperature": "warm", "w.format": "yaml"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": ["w.temperature", "w.format"]}}, "refused": true}
+  },
+  {
+    "name": "above-the-maximum",
+    "note": "a number above the listed maximum is refused, not lowered",
+    "graph": {
+      "nodes": [{"id": "v", "type": "vupload", "fields": {"video": "data:video/mp4;base64,AAAA"}}, {"id": "f", "type": "vframes", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "f", "port": "video"}}]
+    },
+    "settings": {"f.frames": "99"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "f"},
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "model-cleared",
+    "note": "clearing the model with --set is noticed too",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}}, {"id": "b", "type": "llm", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "text"}, "to": {"node": "b", "port": "prompt"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "settings": {"b.model": ""},
+    "expect": {"exit": 1, "runError": "no-model", "refused": "b"}
+  },
+  {
+    "name": "model-trimmed",
+    "note": "spaces around a model id are not sent",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": " m ", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"model": "m"}}]}
+  }
+]

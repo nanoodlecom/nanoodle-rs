@@ -1,0 +1,927 @@
+[
+  {
+    "name": "hosted-audio",
+    "note": "a hosted track goes out as audioUrl, and unlisted dimensions are left out",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "HTTPS://cdn.example/in.mp3"}},
+        {
+          "id": "v",
+          "type": "lipsync",
+          "name": "Clip",
+          "fields": {"model": "m1", "prompt": "p", "resolution": "4k", "aspect": "9:16", "duration": "8"}
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "audioUrl": "HTTPS://cdn.example/in.mp3"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "inline-audio",
+    "note": "a stored track goes out as audioDataUrl",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "audioDataUrl": "{{data:track}}"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "options-and-dimensions",
+    "note": "dimensions the catalog lists and modelOpts are sent",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "resolution": "720p", "modelOpts": {"voice": "x"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"resolution": {}}}, "capabilities": {"image_to_video": true}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/i.png",
+            "audioUrl": "https://cdn.example/in.mp3",
+            "resolution": "720p",
+            "voice": "x"
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "portrait-not-supported",
+    "note": "a portrait wired to a model that the catalog says takes none is refused before paying",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "capabilities": {"image_to_video": false}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v"}
+  },
+  {
+    "name": "needs-no-portrait",
+    "note": "a talking avatar that takes no portrait runs without one",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "capabilities": {"image_to_video": false}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "audioUrl": "https://cdn.example/in.mp3"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "too-long-is-trimmed-once",
+    "note": "a submit rejected for its audio length is sent once more with the track cut to just under the limit. The rejected request named no price, so the total is not exact",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "times": 1,
+        "status": 400,
+        "json": {"error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds"}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "ordered": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "audioDataUrl": "{{data:track}}"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/i.png",
+            "audioDataUrl": {"$media": "audio/wav", "seconds": 9.9, "rate": 24000, "channels": 1}
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "costExact": false
+    }
+  },
+  {
+    "name": "rejected-submit-with-a-price",
+    "note": "a rejected request that names a price was billed, so it is not sent again",
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "text", "fields": { "text": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "text", "fields": { "text": "{{data:track}}" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "i", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "track": { "wav": { "seconds": 12, "rate": 8000 } },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "times": 1,
+        "status": 400,
+        "json": { "error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds" },
+        "headers": { "x-cost": "0.1" }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "v": "error" },
+      "errors": [{ "nodeId": "v", "code": "http" }],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "audioDataUrl": "{{data:track}}" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "hosted-track-is-trimmed",
+    "note": "a hosted track over the limit is downloaded without the key, cut and sent inline",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{other}}/a.wav"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/a.wav$", "asset": "track"},
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "times": 1,
+        "status": 400,
+        "json": {"error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds"}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "costUsd": 0.5,
+      "ordered": true,
+      "noCredentialsAtOther": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "audioUrl": "{{other}}/a.wav"}
+        },
+        {"origin": "other", "path": "/a.wav", "auth": false},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/i.png",
+            "audioDataUrl": {"$media": "audio/wav", "seconds": 9.9, "rate": 24000, "channels": 1}
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "costExact": false
+    }
+  },
+  {
+    "name": "too-large-is-trimmed-to-15s",
+    "note": "a submit rejected as too large is sent once more with 15 seconds of audio",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 20, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "times": 1, "status": 413, "json": {"error": "request too large"}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "costUsd": 0.5,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "audioDataUrl": "{{data:track}}"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/i.png",
+            "audioDataUrl": {"$media": "audio/wav", "seconds": 15, "rate": 24000, "channels": 1}
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "costExact": false
+    }
+  },
+  {
+    "name": "second-rejection-is-final",
+    "note": "a cut track that is rejected as well is not cut and sent again",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [{"method": "POST", "path": "^/api/generate-video$", "status": 400, "json": {"error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds"}}],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "costExact": false,
+      "errors": [{"nodeId": "v", "code": "http"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "poll-error-never-resubmits",
+    "note": "a length complaint from the status check, after the job was accepted, never starts a second paid job",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 400, "json": {"error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "http"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "poll-too-large-never-resubmits",
+    "note": "the word 'inline' or 'large' in a status error never starts a second paid job",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 413, "json": {"error": "invalid inline parameter, too large"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "http"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "failed-job-never-resubmits",
+    "note": "a job that fails with a length complaint is not submitted again",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "FAILED", "error": "audio may be up to 10 seconds, INVALID_AUDIO_DURATION"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "two-speaker-model",
+    "note": "a model that wants separate left and right tracks gives a readable error and one submit",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "{{data:track}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"track": {"wav": {"seconds": 12, "rate": 8000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [{"method": "POST", "path": "^/api/generate-video$", "status": 400, "json": {"error": "left and right audio are required"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "v", "message": {"$re": "(?:two|separate|left).*(?:audio|track)|single-speaker"}}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}]
+    }
+  },
+  {
+    "name": "null-job-fields",
+    "note": "a null runId and a null data.output do not hide the values next to them",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": null, "id": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": null}, "output": {"video": {"url": "{{other}}/v.mp4"}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": {"Clip": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "no-portrait",
+    "note": "a missing portrait is refused before anything is sent",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "no-audio",
+    "note": "a missing track is refused before anything is sent",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "large-portrait-is-shrunk",
+    "note": "a portrait over the size limit of one request is made smaller",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "name": "Photo", "fields": {"image": ""}},
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "v", "port": "image"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "inputs": {"Photo": "@{{file:photo}}"},
+    "assets": {"photo": {"png": [1300, 1200, "noise"]}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyText": {"$len": {"min": 100000, "max": 4613734}},
+          "body": {"imageDataUrl": {"$media": "image/*", "width": {"min": 400, "max": 1299}}}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "gateway-timeout-never-resubmits",
+    "note": "a gateway page says nothing about the job, whatever words are in it: it may have been accepted",
+    "graph": {
+      "nodes": [
+        {
+          "id": "i",
+          "type": "text",
+          "fields": {
+            "text": "https://cdn.example/i.png"
+          }
+        },
+        {
+          "id": "a",
+          "type": "text",
+          "fields": {
+            "text": "{{data:track}}"
+          }
+        },
+        {
+          "id": "v",
+          "type": "lipsync",
+          "name": "Clip",
+          "fields": {
+            "model": "m1",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "i",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "image"
+          }
+        },
+        {
+          "id": "l1",
+          "from": {
+            "node": "a",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "assets": {
+      "track": {
+        "wav": {
+          "seconds": 20,
+          "rate": 8000
+        }
+      }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "status": 504,
+        "text": "<html><style>body{display:inline-block}</style></html>"
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "http",
+      "costUsd": 0,
+      "costExact": false,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "server-error-never-resubmits",
+    "note": "only a refused submit may be sent again, and a 5xx is not one",
+    "graph": {
+      "nodes": [
+        {
+          "id": "i",
+          "type": "text",
+          "fields": {
+            "text": "https://cdn.example/i.png"
+          }
+        },
+        {
+          "id": "a",
+          "type": "text",
+          "fields": {
+            "text": "{{data:track}}"
+          }
+        },
+        {
+          "id": "v",
+          "type": "lipsync",
+          "name": "Clip",
+          "fields": {
+            "model": "m1",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "i",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "image"
+          }
+        },
+        {
+          "id": "l1",
+          "from": {
+            "node": "a",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "assets": {
+      "track": {
+        "wav": {
+          "seconds": 20,
+          "rate": 8000
+        }
+      }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "status": 502,
+        "text": "upstream response headers too large"
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "http",
+      "costUsd": 0,
+      "costExact": false,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "rejected-submit-with-a-price-in-the-body",
+    "note": "a price in the body of the refusal counts like one in the headers",
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "text", "fields": { "text": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "text", "fields": { "text": "{{data:track}}" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "i", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "track": { "wav": { "seconds": 16, "rate": 8000 } },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "times": 1,
+        "status": 400,
+        "json": { "error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds", "cost": 0.1 }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "v", "code": "http" }],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{ "method": "POST", "path": "/api/generate-video" }]
+    }
+  },
+  {
+    "name": "rejected-submit-that-cost-nothing",
+    "note": "a refusal that names a price of zero was not billed, so the trimmed track is sent",
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "text", "fields": { "text": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "text", "fields": { "text": "{{data:track}}" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "i", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "track": { "wav": { "seconds": 16, "rate": 8000 } },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "times": 1,
+        "status": 400,
+        "json": { "error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds" },
+        "headers": { "x-cost": "0" }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [{ "method": "POST", "path": "/api/generate-video", "times": 2 }, { "method": "GET", "path": "/api/video/status?requestId=run-1" }]
+    }
+  },
+  {
+    "name": "rejected-submit-with-a-job-id",
+    "note": "a refusal that names a job may have started it, so nothing is sent again",
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "text", "fields": { "text": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "text", "fields": { "text": "{{data:track}}" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "i", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "track": { "wav": { "seconds": 16, "rate": 8000 } },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "times": 1,
+        "status": 400,
+        "json": { "error": "INVALID_AUDIO_DURATION: audio may be up to 10 seconds", "runId": "run-9" }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "v", "code": "http" }],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{ "method": "POST", "path": "/api/generate-video" }]
+    }
+  },
+  {
+    "name": "rejected-with-415",
+    "note": "415 is a refusal as well: the trimmed track is sent",
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "text", "fields": { "text": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "text", "fields": { "text": "{{data:track}}" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "i", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "track": { "wav": { "seconds": 16, "rate": 8000 } },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "times": 1, "status": 415, "json": { "error": "audio too large" } },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": false,
+      "requests": [{ "method": "POST", "path": "/api/generate-video", "times": 2 }, { "method": "GET", "path": "/api/video/status?requestId=run-1" }]
+    }
+  },
+  {
+    "name": "enlarge-is-not-large",
+    "note": "words of a refusal are matched whole",
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "text", "fields": { "text": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "text", "fields": { "text": "{{data:track}}" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "i", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "track": { "wav": { "seconds": 16, "rate": 8000 } },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "times": 1, "status": 400, "json": { "error": "cannot enlarge this face" } },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "v", "code": "http" }],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{ "method": "POST", "path": "/api/generate-video" }]
+    }
+  }
+]

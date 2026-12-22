@@ -1,0 +1,172 @@
+[
+  {
+    "name": "labels-numbered",
+    "note": "unnamed inputs get their label, then \"Text 2\"",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "a", "type": "text", "fields": {}}, {"id": "b", "type": "text", "fields": {}}, {"id": "c", "type": "text", "fields": {}}],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          { "key": "Text", "nodeId": "a", "field": "text" },
+          { "key": "Text 2", "nodeId": "b", "field": "text" },
+          { "key": "Text 3", "nodeId": "c", "field": "text" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "name-labels-required",
+    "note": "a name replaces the label of the one required input only",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "w", "type": "llm", "name": "Writer", "fields": {"model": "m", "prompt": "hi"}}], "links": [] },
+    "expect": {
+      "report": { "inputs": [{"key": "Writer", "nodeId": "w", "field": "prompt"}, {"key": "System prompt", "nodeId": "w", "field": "system"}] }
+    }
+  },
+  {
+    "name": "name-labels-only-input",
+    "note": "a name labels a single optional input",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": {} },
+        { "id": "w", "type": "llm", "name": "Writer", "fields": {"model": "m"} },
+        { "id": "u", "type": "upload", "name": "Style", "fields": {"optional": true} }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "prompt"}}]
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          { "key": "Text", "nodeId": "t", "field": "text" },
+          { "key": "Writer", "nodeId": "w", "field": "system" },
+          { "key": "Style", "nodeId": "u", "field": "image" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "name-trimmed",
+    "note": "spaces around a name are dropped",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "t", "type": "text", "name": "  Topic ", "fields": {"text": "x"}}], "links": [] },
+    "expect": { "report": {"inputs": [{"key": "Topic", "nodeId": "t", "field": "text"}], "outputs": [{"key": "Topic", "nodeId": "t"}]} }
+  },
+  {
+    "name": "id-reserved",
+    "note": "a name that equals another step's id gives way to it",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "a", "type": "text", "name": "b", "fields": {}}, {"id": "b", "type": "text", "fields": {}}], "links": [] },
+    "expect": { "report": {"inputs": [{"key": "b 2", "nodeId": "a", "field": "text"}, {"key": "Text", "nodeId": "b", "field": "text"}]} }
+  },
+  {
+    "name": "address-reserved",
+    "note": "a name cannot take over another input's address",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "a", "type": "text", "name": "b.text", "fields": {}}, {"id": "b", "type": "text", "fields": {}}], "links": [] },
+    "expect": { "report": {"inputs": [{"key": "b.text 2", "nodeId": "a", "field": "text"}, {"key": "Text", "nodeId": "b", "field": "text"}]} }
+  },
+  {
+    "name": "inpaint",
+    "note": "inpaint lists the prompt, the picture and the mask under fixed names",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "v", "type": "inpaint", "fields": {"model": "m"}}], "links": [] },
+    "expect": {
+      "report": {
+        "inputs": [
+          { "key": "What to paint in", "nodeId": "v", "field": "prompt" },
+          { "key": "Image — the picture to repaint", "nodeId": "v", "field": "image" },
+          { "key": "Mask (white = repaint)", "nodeId": "v", "field": "mask" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "inpaint-mask-wired",
+    "note": "with the mask wired the picture is just \"Image\"",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "name": "Mask", "fields": {}}, {"id": "v", "type": "inpaint", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "mask"}}]
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          { "key": "Mask", "nodeId": "u", "field": "image" },
+          { "key": "What to paint in", "nodeId": "v", "field": "prompt" },
+          { "key": "Image", "nodeId": "v", "field": "image" }
+        ]
+      }
+    }
+  },
+  {
+    "name": "wired-not-listed",
+    "note": "a wired field is not an input",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": {"text": "x"} },
+        { "id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"} }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "prompt"}}]
+    },
+    "expect": { "report": {"inputs": [{"key": "Text", "nodeId": "t", "field": "text"}, {"key": "Out", "nodeId": "w", "field": "system"}]} }
+  },
+  {
+    "name": "outputs-numbered",
+    "note": "equal output names are numbered without case clashes",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "text", "name": "Out", "fields": {"text": "1"} },
+        { "id": "b", "type": "text", "name": "out", "fields": {"text": "2"} },
+        { "id": "c", "type": "text", "name": "Out 2", "fields": {"text": "3"} }
+      ],
+      "links": []
+    },
+    "expect": { "report": {"outputs": [{"key": "Out", "nodeId": "a"}, {"key": "out 2", "nodeId": "b"}, {"key": "Out 2 2", "nodeId": "c"}]} }
+  },
+  {
+    "name": "outputs-id-reserved",
+    "note": "an output name cannot take another output's id",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "text", "name": "b", "fields": {"text": "1"} },
+        { "id": "b", "type": "text", "name": "Second", "fields": {"text": "2"} }
+      ],
+      "links": []
+    },
+    "expect": { "report": {"outputs": [{"key": "b 2", "nodeId": "a"}, {"key": "Second", "nodeId": "b"}]} }
+  },
+  {
+    "name": "outputs-are-unwired-steps",
+    "note": "only steps without an outgoing wire are outputs",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": {"text": "x"} },
+        { "id": "j", "type": "join", "name": "End", "fields": {} },
+        { "id": "c", "type": "comment", "fields": {} }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": { "report": {"outputs": [{"key": "End", "nodeId": "j"}]} }
+  },
+  {
+    "name": "run-uses-the-same-names",
+    "note": "run reports outputs under the names inspect shows",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "text", "name": "Out", "fields": {"text": "1"} },
+        { "id": "b", "type": "text", "name": "out", "fields": {"text": "2"} },
+        { "id": "c", "type": "text", "name": "Out 2", "fields": {"text": "3"} }
+      ],
+      "links": []
+    },
+    "expect": { "outputKeys": ["Out", "out 2", "Out 2 2"], "outputs": {"Out": "1", "out 2": "2", "Out 2 2": "3"} }
+  }
+]

@@ -1,0 +1,236 @@
+[
+  {
+    "name": "defaults",
+    "note": "a still picture, big enough for every angle",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}}, {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 72, "height": 70, "pixels": [[36, 35, "#ff0000ff"], [0, 0, "#00000000"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "from-above",
+    "note": "straight down at scale 1 the tile keeps its size",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"pitch": 90, "scale": 1, "yaw": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 28, "height": 28, "pixels": [[7, 7, "#ff0000ff"], [21, 21, "#ff0000ff"], [4, 14, "#00000000"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "yaw",
+    "note": "yaw turns the stack: at 180 degrees left and right swap",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"pitch": 90, "scale": 1, "yaw": 180}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {
+      "s": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAIAAAAAQCAYAAADeWHeIAAAAS0lEQVR42u3SsQ0AQAgDsey/dH4DqHm5oEJprEuTTre8a397H4ACACgAgAIAKACAAgAoAIACACgAgAIAKACAAgAoAIACACgAgD/uH6Dq8OKJJMkgAAAAAElFTkSuQmCC"
+      }
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 28, "height": 28, "pixels": [[9, 14, "#0000ffff"], [19, 14, "#ff0000ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "yaw-45",
+    "note": "a turned square reaches further sideways",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"pitch": 90, "scale": 1, "yaw": 45}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 28, "height": 28, "pixels": [[4, 14, "#ff0000ff"], [7, 7, "#00000000"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "scale-and-spacing",
+    "note": "scale and spacing set the picture size",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"scale": 2, "spacing": 2, "pitch": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 50, "height": 56}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "turntable",
+    "note": "turntable adds a video without ffmpeg",
+    "hide": ["ffmpeg"],
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "fields": {"turntable": true, "duration": 0.5, "fps": 12, "scale": 1}},
+        {"id": "i", "type": "upload", "name": "Out", "fields": {}},
+        {"id": "v", "type": "vupload", "name": "Video", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}},
+        {"id": "2", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}}
+      ]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "image/png", "width": 28, "height": 26},
+        "Video": {"$media": "video/mp4", "codec": "h264", "width": 28, "height": 26, "frames": 6, "seconds": 0.5, "tol": 0.02, "audio": false}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "turntable-angles",
+    "note": "the video turns from yawStart to yawEnd",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {
+          "id": "x",
+          "type": "sprite-stack-render",
+          "fields": {"pitch": 90, "scale": 1, "yaw": 0, "turntable": true, "duration": 0.25, "fps": 8, "yawStart": 0, "yawEnd": 180}
+        },
+        {"id": "a", "type": "vframes", "name": "First", "fields": {"dir": "start"}},
+        {"id": "b", "type": "vframes", "name": "Last", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "x", "port": "sheet"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "a", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "b", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "s": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAIAAAAAQCAYAAADeWHeIAAAAS0lEQVR42u3SsQ0AQAgDsey/dH4DqHm5oEJprEuTTre8a397H4ACACgAgAIAKACAAgAoAIACACgAgAIAKACAAgAoAIACACgAgD/uH6Dq8OKJJMkgAAAAAElFTkSuQmCC"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "First": {"$media": "image/jpeg", "width": 28, "height": 28, "pixels": [[10, 14, "#ff0000ff", 40], [18, 14, "#0000ffff", 40]]},
+        "Last": {"$media": "image/jpeg", "width": 28, "height": 28, "pixels": [[10, 14, "#0000ffff", 40], [18, 14, "#ff0000ff", 40]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-numbers",
+    "note": "empty fields mean the defaults",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"scale": "", "pitch": null}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 72, "height": 70}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "animated-sheet",
+    "note": "an animated sheet gives a video of its poses",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "c", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false, "clip": "slide", "frames": 4}},
+        {"id": "x", "type": "sprite-stack-render", "fields": {"scale": 1}},
+        {"id": "i", "type": "upload", "name": "Still", "fields": {}},
+        {"id": "v", "type": "vupload", "name": "Video", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "c", "port": "model"}},
+        {"id": "2", "from": {"node": "c", "port": "sheet"}, "to": {"node": "x", "port": "sheet"}},
+        {"id": "3", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Still": {"$media": "image/png", "width": 28, "height": 26},
+        "Video": {"$media": "video/mp4", "codec": "h264", "width": 28, "height": 26, "frames": 4, "seconds": 1, "tol": 0.02, "audio": false}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "not-a-sheet",
+    "note": "the picture must be a strip of square tiles",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}}, {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [100, 16, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "pitch-out-of-range",
+    "note": "pitch must be 0 to 90",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"pitch": 120}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "x"}
+  },
+  {
+    "name": "nothing-wired",
+    "note": "the sheet is required",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

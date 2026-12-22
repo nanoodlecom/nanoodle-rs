@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nanoodlecom/nanoodle-js/main/docs/report.schema.json",
+  "title": "nanoodle report",
+  "description": "What `run --json` and `inspect --json` print, for the JavaScript, Python and Rust command lines. Described in SPEC-report.md. Extra keys are allowed everywhere: ignore the ones you do not know.",
+  "anyOf": [{ "$ref": "#/$defs/run" }, { "$ref": "#/$defs/inspect" }],
+  "$defs": {
+    "run": {
+      "type": "object",
+      "required": ["contract", "outputs", "costUsd", "costExact", "remainingBalance", "errors", "gated", "promptTrims", "payments", "warnings", "runError", "nodes"],
+      "properties": {
+        "contract": { "const": 1, "description": "Version of this format." },
+        "outputs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" }, "description": "By output key. null: this output was not made." },
+        "extraOutputs": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" } }, "description": "More files of an output step, by step id and port." },
+        "frameFiles": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": ["string", "null"] } }, "description": "All pictures of a final vframes step, by output key, in order." },
+        "stepFiles": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "null"] } }, "description": "Files of --save-step, by step id and port." },
+        "costUsd": { "type": "number", "minimum": 0, "description": "Sum of the prices that the provider reported, in USD." },
+        "costExact": { "type": "boolean", "description": "false: a request that can bill was sent and no price came back, so costUsd is a minimum." },
+        "remainingBalance": { "type": ["number", "null"] },
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/error" }, "description": "In topological order." },
+        "gated": { "type": "array", "items": { "$ref": "#/$defs/gatedStep" }, "description": "Decide gates that answered no. Not failures." },
+        "promptTrims": { "type": "array", "items": { "$ref": "#/$defs/promptTrim" } },
+        "payments": { "type": "array", "items": { "$ref": "#/$defs/payment" }, "description": "Every x402 payment that was asked for." },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } },
+        "runError": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/runError" }], "description": "null when the run succeeded." },
+        "nodes": { "type": "object", "additionalProperties": { "$ref": "#/$defs/node" }, "description": "By step id. Empty when the run was refused." }
+      }
+    },
+    "inspect": {
+      "type": "object",
+      "required": ["contract", "inputs", "outputs", "settings", "nodes", "warnings"],
+      "properties": {
+        "contract": { "const": 1 },
+        "inputs": { "type": "array", "items": { "$ref": "#/$defs/input" } },
+        "outputs": { "type": "array", "items": { "$ref": "#/$defs/outputEntry" } },
+        "settings": { "type": "array", "items": { "$ref": "#/$defs/setting" } },
+        "nodes": { "type": "array", "items": { "$ref": "#/$defs/nodeEntry" } },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/warning" } },
+        "runError": { "$ref": "#/$defs/runError", "description": "Only when the graph could not be read. All lists are empty then." }
+      }
+    },
+    "code": { "type": "string", "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$" },
+    "output": {
+      "description": "Text, or a saved file. JavaScript and Rust give the path. Python gives an object.",
+      "anyOf": [{ "type": ["string", "null"] }, { "$ref": "#/$defs/media" }]
+    },
+    "media": {
+      "type": "object",
+      "required": ["url", "mime", "file"],
+      "properties": {
+        "url": { "type": ["string", "null"], "description": "Set when no file was saved." },
+        "mime": { "type": ["string", "null"] },
+        "file": { "type": ["string", "null"] }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["nodeId", "name", "code", "message"],
+      "properties": {
+        "nodeId": { "type": ["string", "null"], "description": "null when no single step is to blame." },
+        "name": { "type": ["string", "null"] },
+        "code": { "$ref": "#/$defs/code" },
+        "message": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "description": "The link or file of a result that could not be fetched or saved. It may be signed: keep it private." }
+      }
+    },
+    "runError": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": { "code": { "$ref": "#/$defs/code" }, "message": { "type": "string", "minLength": 1 } }
+    },
+    "warning": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": { "code": { "$ref": "#/$defs/code" }, "message": { "type": "string", "minLength": 1 }, "nodeId": { "type": "string" }, "url": { "type": "string", "description": "The link of a file that was left out. It may be signed: keep it private." } }
+    },
+    "node": {
+      "type": "object",
+      "required": ["status", "ms", "costUsd", "error", "runId"],
+      "properties": {
+        "status": { "enum": ["done", "error", "skipped", "gated"] },
+        "ms": { "type": ["number", "null"], "description": "Working time. null when the step never started." },
+        "costUsd": { "type": ["number", "null"], "description": "null: no price was reported, as for local steps." },
+        "error": { "type": ["string", "null"] },
+        "runId": { "type": ["string", "null"], "description": "Job id at the provider." },
+        "skipReason": { "enum": ["branch", "gated", "error"] },
+        "gatedBy": { "type": "string", "description": "Id of the gate that kept this step from running." },
+        "gate": { "$ref": "#/$defs/gateAnswer" }
+      }
+    },
+    "gateAnswer": {
+      "type": "object",
+      "required": ["yes", "message"],
+      "properties": { "yes": { "type": ["number", "null"], "description": "Probability of yes, 0 to 1." }, "message": { "type": "string" } }
+    },
+    "gatedStep": {
+      "type": "object",
+      "required": ["nodeId", "name", "yes", "message", "skipped"],
+      "properties": {
+        "nodeId": { "type": "string" },
+        "name": { "type": "string" },
+        "yes": { "type": ["number", "null"] },
+        "message": { "type": "string" },
+        "skipped": { "type": "array", "items": { "type": "string" }, "description": "Ids of the steps that did not run." }
+      }
+    },
+    "promptTrim": {
+      "type": "object",
+      "required": ["nodeId", "name", "from", "to", "cap"],
+      "properties": {
+        "nodeId": { "type": "string" },
+        "name": { "type": "string" },
+        "from": { "type": "number", "description": "Length of the prompt in characters." },
+        "to": { "type": "number", "description": "Length that was sent." },
+        "cap": { "type": "number", "description": "The model's limit." }
+      }
+    },
+    "payment": {
+      "type": "object",
+      "required": ["nodeId", "paymentId", "status", "redeemed"],
+      "properties": {
+        "nodeId": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "status": { "type": "string" },
+        "stage": { "type": "string" },
+        "redeemed": { "type": "boolean", "description": "The provider answered the paid request." },
+        "statusUrl": { "type": ["string", "null"] },
+        "completeUrl": { "type": ["string", "null"] }
+      }
+    },
+    "input": {
+      "type": "object",
+      "required": ["key", "nodeId", "field", "kind", "label", "optional", "title"],
+      "properties": {
+        "key": { "type": "string", "description": "The name for --input." },
+        "nodeId": { "type": "string" },
+        "field": { "type": "string" },
+        "kind": { "enum": ["text", "textarea", "choice", "image", "audio", "video", "model3d"] },
+        "label": { "type": "string" },
+        "optional": { "type": "boolean" },
+        "def": { "description": "Saved value or default. Missing when there is none." },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "title": { "type": "string" }
+      }
+    },
+    "setting": {
+      "type": "object",
+      "required": ["key", "nodeId", "field", "kind", "label", "title"],
+      "properties": {
+        "key": { "type": "string", "description": "The name for --set." },
+        "nodeId": { "type": "string" },
+        "field": { "type": "string" },
+        "kind": { "enum": ["model", "number", "select", "boolean", "textarea", "text"] },
+        "label": { "type": "string" },
+        "def": { "description": "Saved value or default. Missing when there is none." },
+        "options": { "type": "array", "items": { "type": "string" } },
+        "open": { "type": "boolean", "description": "true: options are suggestions, other values work too." },
+        "min": { "type": "number" },
+        "max": { "type": "number" },
+        "locked": { "type": "boolean" },
+        "title": { "type": "string" }
+      }
+    },
+    "outputEntry": {
+      "type": "object",
+      "required": ["key", "nodeId", "type", "ports"],
+      "properties": {
+        "key": { "type": "string" },
+        "nodeId": { "type": "string" },
+        "type": { "type": "string", "description": "Node type." },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "type"],
+            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d"] } }
+          }
+        }
+      }
+    },
+    "nodeEntry": {
+      "type": "object",
+      "required": ["id", "type", "name"],
+      "properties": { "id": { "type": "string" }, "type": { "type": "string" }, "name": { "type": ["string", "null"], "description": "null when the author gave none." } }
+    }
+  }
+}

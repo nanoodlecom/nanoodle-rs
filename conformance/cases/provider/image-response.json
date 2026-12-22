@@ -1,0 +1,287 @@
+[
+  {
+    "name": "base64",
+    "note": "inline image data is saved with the type of its bytes",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "hosted",
+    "note": "a hosted result is downloaded without the key",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "{{other}}/a.png"}], "cost": 0.1}},
+      {"path": "^/a\\.png$", "origin": "other", "record": false, "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "padded-url",
+    "note": "spaces around a link are dropped",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": " {{other}}/a.png "}], "cost": 0.1}},
+      {"path": "^/a\\.png$", "origin": "other", "record": false, "asset": "a"}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "null-base64",
+    "note": "a null b64_json falls back to the link",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": null, "url": "{{other}}/a.png"}], "cost": 0.1}},
+      {"path": "^/a\\.png$", "origin": "other", "record": false, "asset": "a"}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "empty-base64",
+    "note": "an empty b64_json falls back to the link",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "", "url": "{{other}}/a.png"}], "cost": 0.1}},
+      {"path": "^/a\\.png$", "origin": "other", "record": false, "asset": "a"}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "malformed-items-skipped",
+    "note": "one bad item does not lose the paid images",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [null, 5, {"foo": 1}, {"b64_json": "{{b64:a}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "no-data",
+    "note": "no data is an error; the bill stays",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"cost": 0.1}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no image in response"}, "code": "empty-result"}],
+      "costUsd": 0.1,
+      "costExact": true
+    }
+  },
+  {
+    "name": "null-data",
+    "note": "null data is an error; the bill stays",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": null, "cost": 0.1}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no image in response"}, "code": "empty-result"}],
+      "costUsd": 0.1,
+      "costExact": true
+    }
+  },
+  {
+    "name": "data-not-a-list",
+    "note": "an object is not a list of images",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": {"url": "{{other}}/a.png"}, "cost": 0.1}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no image in response"}, "code": "empty-result"}],
+      "costUsd": 0.1,
+      "costExact": true
+    }
+  },
+  {
+    "name": "select",
+    "note": "sel picks a variation, counted from 0",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": "1", "variations": 2}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 40, "height": 60}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "select-fraction",
+    "note": "a fraction is cut",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": "1.9", "variations": 2}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 40, "height": 60}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "select-too-high",
+    "note": "a number past the end picks the last",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": 99, "variations": 2}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 40, "height": 60}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "select-negative",
+    "note": "a negative number picks the first",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": -1, "variations": 2}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "select-not-a-number",
+    "note": "text after the number makes it unset",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": "1st", "variations": 2}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "one-picture-lost",
+    "note": "the pictures that can be collected are kept; the first of them stands in for a chosen one that is lost",
+    "graph": {
+      "nodes": [
+        {
+          "id": "i",
+          "type": "image",
+          "name": "Pic",
+          "fields": {
+            "model": "m",
+            "prompt": "x",
+            "variations": "3",
+            "sel": "1"
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [
+            {
+              "url": "/v1/media/content?id=1"
+            },
+            {
+              "url": "/v1/media/content?id=2"
+            },
+            {
+              "url": "/v1/media/content?id=3"
+            }
+          ],
+          "cost": 0.3
+        }
+      },
+      {
+        "path": "^/v1/media/content\\?id=2$",
+        "status": 404,
+        "json": {
+          "error": "gone"
+        },
+        "record": false
+      },
+      {
+        "path": "^/v1/media/content",
+        "asset": "pic",
+        "record": false
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "i": "done"
+      },
+      "outputs": {
+        "Pic": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 6
+        }
+      },
+      "costUsd": 0.3,
+      "costExact": true,
+      "warnings": [
+        "download"
+      ],
+      "errors": []
+    }
+  },
+  {
+    "name": "all-pictures-lost",
+    "note": "the step fails when none can be collected",
+    "graph": {
+      "nodes": [
+        {
+          "id": "i",
+          "type": "image",
+          "name": "Pic",
+          "fields": {
+            "model": "m",
+            "prompt": "x",
+            "variations": "3",
+            "sel": "1"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [
+            {
+              "url": "/v1/media/content?id=1"
+            },
+            {
+              "url": "/v1/media/content?id=2"
+            },
+            {
+              "url": "/v1/media/content?id=3"
+            }
+          ],
+          "cost": 0.3
+        }
+      },
+      {
+        "path": "^/v1/media/content",
+        "status": 404,
+        "json": {
+          "error": "gone"
+        },
+        "record": false
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "costUsd": 0.3,
+      "costExact": true,
+      "errors": [
+        {
+          "nodeId": "i",
+          "code": "download"
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,379 @@
+[
+  {
+    "name": "resolution-when-listed",
+    "note": "resolution goes out only when the catalog lists it for the model",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "resolution": "720p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m2", "prompt": "p", "resolution": "720p"}}
+      ],
+      "links": []
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"resolution": {}}}}, {"id": "m2", "supported_parameters": {"parameters": {}}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "resolution": "720p"}},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m2", "prompt": "p"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "older-catalog-flag",
+    "note": "--video-models is another name for --catalog",
+    "graph": {"nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "resolution": "720p"}}], "links": []},
+    "assets": {
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"},
+      "models": {"json": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"resolution": {}}}}]}}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "argv": [
+      "run",
+      "{{graph}}",
+      "--json",
+      "--base-url",
+      "{{base}}",
+      "--api-key",
+      "test-key",
+      "--out",
+      "{{out}}",
+      "--poll-interval-ms",
+      "20",
+      "--video-models",
+      "{{file:models}}"
+    ],
+    "expect": {"requests": [{"path": "/api/generate-video", "body": {"resolution": "720p"}}, {"path": "/api/video/status?requestId=run-1"}]}
+  },
+  {
+    "name": "sora-style-names",
+    "note": "a model that lists seconds and orientation gets those names, with catalog defaults for blank fields",
+    "graph": {
+      "nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "aspect": "", "duration": "", "resolution": "720p"}}],
+      "links": []
+    },
+    "catalog": {
+      "video": [{"id": "m1", "supported_parameters": {"parameters": {"orientation": {"default": "portrait"}, "seconds": {"default": "4"}, "resolution": {}}}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "orientation": "portrait", "seconds": "4", "resolution": "720p"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "resolution-ratio-name",
+    "note": "a model that lists resolution_ratio gets the aspect under that name",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "aspect": "9:16"}}], "links": []},
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"resolution_ratio": {}}}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "resolution_ratio": "9:16"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "zero-is-no-setting",
+    "note": "a zero or blank duration and aspect are left out",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "aspect": " ", "duration": "0"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "refs-without-a-catalog",
+    "note": "without a catalog at most four references go out as reference_images, in port order. The report warns about what was left out",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
+        {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
+        {"id": "r4", "type": "text", "fields": {"text": "https://cdn.example/r4.png"}},
+        {"id": "r5", "type": "text", "fields": {"text": "https://cdn.example/r5.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "r5", "port": "text"}, "to": {"node": "v", "port": "ref5"}},
+        {"id": "l2", "from": {"node": "r4", "port": "text"}, "to": {"node": "v", "port": "ref4"}},
+        {"id": "l3", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
+        {"id": "l4", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
+        {"id": "l5", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "reference_images": ["https://cdn.example/r1.png", "https://cdn.example/r2.png", "https://cdn.example/r3.png", "https://cdn.example/r4.png"]
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+    }
+  },
+  {
+    "name": "refs-family-limit",
+    "note": "known model families have their own limit without a catalog: seedance takes nine, with a warning",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
+        {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
+        {"id": "r4", "type": "text", "fields": {"text": "https://cdn.example/r4.png"}},
+        {"id": "r5", "type": "text", "fields": {"text": "https://cdn.example/r5.png"}},
+        {"id": "r6", "type": "text", "fields": {"text": "https://cdn.example/r6.png"}},
+        {"id": "r7", "type": "text", "fields": {"text": "https://cdn.example/r7.png"}},
+        {"id": "r8", "type": "text", "fields": {"text": "https://cdn.example/r8.png"}},
+        {"id": "r9", "type": "text", "fields": {"text": "https://cdn.example/r9.png"}},
+        {"id": "r10", "type": "text", "fields": {"text": "https://cdn.example/r10.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "seedance-2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "r10", "port": "text"}, "to": {"node": "v", "port": "ref10"}},
+        {"id": "l2", "from": {"node": "r9", "port": "text"}, "to": {"node": "v", "port": "ref9"}},
+        {"id": "l3", "from": {"node": "r8", "port": "text"}, "to": {"node": "v", "port": "ref8"}},
+        {"id": "l4", "from": {"node": "r7", "port": "text"}, "to": {"node": "v", "port": "ref7"}},
+        {"id": "l5", "from": {"node": "r6", "port": "text"}, "to": {"node": "v", "port": "ref6"}},
+        {"id": "l6", "from": {"node": "r5", "port": "text"}, "to": {"node": "v", "port": "ref5"}},
+        {"id": "l7", "from": {"node": "r4", "port": "text"}, "to": {"node": "v", "port": "ref4"}},
+        {"id": "l8", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
+        {"id": "l9", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
+        {"id": "l10", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "seedance-2",
+            "prompt": "p",
+            "reference_images": [
+              "https://cdn.example/r1.png",
+              "https://cdn.example/r2.png",
+              "https://cdn.example/r3.png",
+              "https://cdn.example/r4.png",
+              "https://cdn.example/r5.png",
+              "https://cdn.example/r6.png",
+              "https://cdn.example/r7.png",
+              "https://cdn.example/r8.png",
+              "https://cdn.example/r9.png"
+            ]
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+    }
+  },
+  {
+    "name": "refs-key-and-limit",
+    "note": "the catalog names the reference key and its limit. The report warns about what was left out",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
+        {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
+        {"id": "l2", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"reference_image_urls": {"max": 2}}}}]},
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "reference_image_urls": ["https://cdn.example/r1.png", "https://cdn.example/r2.png"]}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+    }
+  },
+  {
+    "name": "refs-from-pricing",
+    "note": "a model that only prices reference images still gets them, up to the included number. The report warns about what was left out",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
+        {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
+        {"id": "l2", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "pricing": {"included_reference_images": 2}}]},
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/r1.png", "https://cdn.example/r2.png"]}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+    }
+  },
+  {
+    "name": "refs-from-a-reference-mode",
+    "note": "a model with a reference mode option takes references",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text"}, {"value": "reference-to-video"}]}}}}]},
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/r1.png"]}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "refs-not-supported",
+    "note": "a model the catalog knows without references is not sent any, because they can cost extra. The report warns about what was left out",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}}]},
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+    }
+  }
+]

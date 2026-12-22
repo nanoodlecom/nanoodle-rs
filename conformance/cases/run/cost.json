@@ -1,0 +1,422 @@
+[
+  {
+    "name": "adds-up",
+    "note": "the total is the sum of all steps, and local steps report no cost",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "x"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "y"}}], "cost": 0.0025}}
+    ],
+    "expect": {
+      "costUsd": 0.0125,
+      "costExact": true,
+      "nodes": {"t": {"costUsd": null}, "a": {"costUsd": {"$near": 0.01}}, "b": {"costUsd": {"$near": 0.0025}}, "j": {"costUsd": null}}
+    }
+  },
+  {
+    "name": "one-reply-without-a-price",
+    "note": "a reply without a price makes the total a minimum, and known prices still count",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m2", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "x"}}]}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "y"}}], "cost": 0.02}}
+    ],
+    "expect": {"costUsd": 0.02, "costExact": false, "nodes": {"a": {"status": "done", "costUsd": null}}}
+  },
+  {
+    "name": "zero-is-a-price",
+    "note": "a reported price of 0 is known",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "x"}}], "cost": 0}}],
+    "expect": {"costUsd": 0, "costExact": true, "nodes": {"a": {"costUsd": 0}}}
+  },
+  {
+    "name": "local-only",
+    "note": "a run without requests costs exactly 0",
+    "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}], "links": []},
+    "expect": {"costUsd": 0, "costExact": true}
+  },
+  {
+    "name": "server-error",
+    "note": "a failed request without a price may have been billed",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m2", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "y"}}], "cost": 0.01}}
+    ],
+    "expect": {"exit": 1, "costUsd": 0.01, "costExact": false, "statuses": {"a": "error"}}
+  },
+  {
+    "name": "refused-by-status",
+    "note": "401, 402, 403 and 404 are refused before any work, whatever the step, so the total stays exact",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "x"}},
+        {"id": "s", "type": "tts", "fields": {"model": "sm", "prompt": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "dm", "mode": "yesno", "question": "ok?"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "w", "type": "transcribe", "fields": {"model": "tm"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "w", "port": "audio"}}]
+    },
+    "routes": [
+      {"path": "/images/generations$", "status": 402, "json": {"error": "pay"}},
+      {"path": "/audio/speech$", "status": 403, "json": {"error": "no"}},
+      {"path": "/decisions$", "status": 401, "json": {"error": "no"}},
+      {"path": "/audio/transcriptions$", "status": 404, "json": {"error": "no such model"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "costExact": true,
+      "errors": [{"nodeId": "i", "code": "funds"}, {"nodeId": "s", "code": "auth"}, {"nodeId": "d", "code": "auth"}, {"nodeId": "w", "code": "http"}],
+      "requestCount": 4
+    }
+  },
+  {
+    "name": "dropped-connection",
+    "note": "a connection lost after sending may have been billed",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "reset": true}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "network"}], "costUsd": 0, "costExact": false, "requestCount": 1}
+  },
+  {
+    "name": "refused-connection",
+    "note": "a refused connection sent nothing, so nothing can be billed",
+    "baseUrl": "{{closed}}",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "network"}], "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "failure-before-sending",
+    "note": "a step that fails before it sends anything leaves the total exact",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "no-model"}], "costUsd": 0.01, "costExact": true, "requests": [{"body": {"model": "m-paid"}}]}
+  },
+  {
+    "name": "unusable-reply-keeps-its-price",
+    "note": "a paid reply with nothing in it fails the step but keeps the price",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [], "cost": 0.07}}],
+    "expect": {
+      "exit": 1,
+      "nodes": {"a": {"status": "error", "costUsd": 0.07}},
+      "costUsd": 0.07,
+      "costExact": true,
+      "errors": [{"nodeId": "a", "code": "empty-result"}]
+    }
+  },
+  {
+    "name": "failed-job-keeps-its-price",
+    "note": "a video job that fails later keeps the price and id from its submit",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "vm", "prompt": "x"}}], "links": []},
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "FAILED", "error": "nope"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "costUsd": 0.4, "runId": "r1"}},
+      "costUsd": 0.4,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed"}]
+    }
+  },
+  {
+    "name": "job-without-a-price",
+    "note": "a video submit that names no price makes the total a minimum",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "vm", "prompt": "x"}}], "links": []},
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1"}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"statuses": {"v": "done"}, "costUsd": 0, "costExact": false}
+  },
+  {
+    "name": "last-balance-wins",
+    "note": "the balance is the last one reported, from the body or the header",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "x"}}], "cost": 0.01, "remainingBalance": 9}},
+      {
+        "path": "/chat/completions$",
+        "match": "\"m2\"",
+        "headers": {"x-remaining-balance": "8.5"},
+        "json": {"choices": [{"message": {"content": "y"}}], "cost": 0.01}
+      }
+    ],
+    "expect": {"report": {"remainingBalance": 8.5}, "costUsd": 0.02}
+  },
+  {
+    "name": "pick-adds-both-requests",
+    "note": "a pick asks twice, and both prices count",
+    "requires": ["ffmpeg"],
+    "assets": {"red": {"png": [4, 4, "#ff0000"]}, "blue": {"png": [4, 4, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "p", "type": "decide", "fields": {"mode": "pick", "model": "d", "question": "q"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "p", "port": "img1"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "p", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/decisions$",
+        "times": 1,
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_1", "probabilities": {"image_1": 0.6, "image_2": 0.4}}}, "usage": {"cost": 0.03}}
+      },
+      {
+        "path": "/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_1", "probabilities": {"image_1": 0.6, "image_2": 0.4}}}, "usage": {"cost": 0.02}}
+      }
+    ],
+    "expect": {"costUsd": 0.05, "costExact": true, "requestCount": 2}
+  },
+  {
+    "name": "pick-with-one-price",
+    "note": "when only one of the two pick requests names a price, that price counts and the total is a minimum",
+    "requires": ["ffmpeg"],
+    "assets": {"red": {"png": [4, 4, "#ff0000"]}, "blue": {"png": [4, 4, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "p", "type": "decide", "fields": {"mode": "pick", "model": "d", "question": "q"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "p", "port": "img1"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "p", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/decisions$",
+        "times": 1,
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_1", "probabilities": {"image_1": 0.6, "image_2": 0.4}}}, "usage": {"cost": 0.03}}
+      },
+      {
+        "path": "/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_1", "probabilities": {"image_1": 0.6, "image_2": 0.4}}}}
+      }
+    ],
+    "expect": {"statuses": {"p": "done"}, "costUsd": 0.03, "costExact": false}
+  },
+  {
+    "name": "pick-with-a-late-paid-twin",
+    "note": "when one pick request fails while the other is still running, the running one's price is not lost",
+    "requires": ["ffmpeg"],
+    "assets": {"red": {"png": [4, 4, "#ff0000"]}, "blue": {"png": [4, 4, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "p", "type": "decide", "fields": {"mode": "pick", "model": "d", "question": "q"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "p", "port": "img1"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "p", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/decisions$",
+        "times": 1,
+        "delayMs": 700,
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_1", "probabilities": {"image_1": 0.6, "image_2": 0.4}}}, "usage": {"cost": 0.03}}
+      },
+      {"path": "/decisions$", "status": 500, "json": {}}
+    ],
+    "expect": {"exit": 1, "statuses": {"p": "error"}, "costUsd": 0.03, "costExact": false}
+  },
+  {
+    "name": "refused-after-a-redirect",
+    "note": "a 303 means that the submit was handled, so a 404 on the page behind it does not make it free",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "status": 303,
+        "redirect": "/result/1"
+      },
+      {
+        "method": "GET",
+        "path": "^/result/1$",
+        "status": 404,
+        "json": {
+          "error": "gone"
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "http",
+      "costUsd": 0,
+      "costExact": false,
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "header-price-of-an-unfinished-answer",
+    "note": "a price in the headers counts, also when the run ends before the body does",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "timeoutMs": 4000,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "headers": {
+          "x-cost": "0.3"
+        },
+        "json": {
+          "choices": []
+        },
+        "stall": 5
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "timeout",
+      "costUsd": 0.3,
+      "costExact": true,
+      "nodes": {
+        "t": {
+          "status": "error",
+          "costUsd": 0.3
+        }
+      },
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "audio-that-breaks-off",
+    "note": "the price in the headers of a cut-off sound file counts",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "tts",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": {
+      "clip": {
+        "wav": {
+          "seconds": 1
+        }
+      }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/audio/speech$",
+        "headers": {
+          "x-cost": "0.3"
+        },
+        "asset": "clip",
+        "truncate": 100
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "network",
+      "costUsd": 0.3,
+      "costExact": true,
+      "requestCount": 1
+    }
+  }
+]

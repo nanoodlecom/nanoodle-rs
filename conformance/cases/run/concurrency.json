@@ -1,0 +1,254 @@
+[
+  {
+    "name": "default-is-32",
+    "note": "without a flag, 32 steps run at a time and the rest wait",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w1", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w2", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w3", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w4", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w5", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w6", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w7", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w8", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w9", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w10", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w11", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w12", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w13", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w14", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w15", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w16", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w17", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w18", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w19", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w20", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w21", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w22", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w23", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w24", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w25", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w26", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w27", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w28", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w29", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w30", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w31", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w32", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w33", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w34", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w35", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w36", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w37", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w38", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w39", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w40", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w1", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "w2", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "w3", "port": "prompt"}},
+        {"id": "4", "from": {"node": "t", "port": "text"}, "to": {"node": "w4", "port": "prompt"}},
+        {"id": "5", "from": {"node": "t", "port": "text"}, "to": {"node": "w5", "port": "prompt"}},
+        {"id": "6", "from": {"node": "t", "port": "text"}, "to": {"node": "w6", "port": "prompt"}},
+        {"id": "7", "from": {"node": "t", "port": "text"}, "to": {"node": "w7", "port": "prompt"}},
+        {"id": "8", "from": {"node": "t", "port": "text"}, "to": {"node": "w8", "port": "prompt"}},
+        {"id": "9", "from": {"node": "t", "port": "text"}, "to": {"node": "w9", "port": "prompt"}},
+        {"id": "10", "from": {"node": "t", "port": "text"}, "to": {"node": "w10", "port": "prompt"}},
+        {"id": "11", "from": {"node": "t", "port": "text"}, "to": {"node": "w11", "port": "prompt"}},
+        {"id": "12", "from": {"node": "t", "port": "text"}, "to": {"node": "w12", "port": "prompt"}},
+        {"id": "13", "from": {"node": "t", "port": "text"}, "to": {"node": "w13", "port": "prompt"}},
+        {"id": "14", "from": {"node": "t", "port": "text"}, "to": {"node": "w14", "port": "prompt"}},
+        {"id": "15", "from": {"node": "t", "port": "text"}, "to": {"node": "w15", "port": "prompt"}},
+        {"id": "16", "from": {"node": "t", "port": "text"}, "to": {"node": "w16", "port": "prompt"}},
+        {"id": "17", "from": {"node": "t", "port": "text"}, "to": {"node": "w17", "port": "prompt"}},
+        {"id": "18", "from": {"node": "t", "port": "text"}, "to": {"node": "w18", "port": "prompt"}},
+        {"id": "19", "from": {"node": "t", "port": "text"}, "to": {"node": "w19", "port": "prompt"}},
+        {"id": "20", "from": {"node": "t", "port": "text"}, "to": {"node": "w20", "port": "prompt"}},
+        {"id": "21", "from": {"node": "t", "port": "text"}, "to": {"node": "w21", "port": "prompt"}},
+        {"id": "22", "from": {"node": "t", "port": "text"}, "to": {"node": "w22", "port": "prompt"}},
+        {"id": "23", "from": {"node": "t", "port": "text"}, "to": {"node": "w23", "port": "prompt"}},
+        {"id": "24", "from": {"node": "t", "port": "text"}, "to": {"node": "w24", "port": "prompt"}},
+        {"id": "25", "from": {"node": "t", "port": "text"}, "to": {"node": "w25", "port": "prompt"}},
+        {"id": "26", "from": {"node": "t", "port": "text"}, "to": {"node": "w26", "port": "prompt"}},
+        {"id": "27", "from": {"node": "t", "port": "text"}, "to": {"node": "w27", "port": "prompt"}},
+        {"id": "28", "from": {"node": "t", "port": "text"}, "to": {"node": "w28", "port": "prompt"}},
+        {"id": "29", "from": {"node": "t", "port": "text"}, "to": {"node": "w29", "port": "prompt"}},
+        {"id": "30", "from": {"node": "t", "port": "text"}, "to": {"node": "w30", "port": "prompt"}},
+        {"id": "31", "from": {"node": "t", "port": "text"}, "to": {"node": "w31", "port": "prompt"}},
+        {"id": "32", "from": {"node": "t", "port": "text"}, "to": {"node": "w32", "port": "prompt"}},
+        {"id": "33", "from": {"node": "t", "port": "text"}, "to": {"node": "w33", "port": "prompt"}},
+        {"id": "34", "from": {"node": "t", "port": "text"}, "to": {"node": "w34", "port": "prompt"}},
+        {"id": "35", "from": {"node": "t", "port": "text"}, "to": {"node": "w35", "port": "prompt"}},
+        {"id": "36", "from": {"node": "t", "port": "text"}, "to": {"node": "w36", "port": "prompt"}},
+        {"id": "37", "from": {"node": "t", "port": "text"}, "to": {"node": "w37", "port": "prompt"}},
+        {"id": "38", "from": {"node": "t", "port": "text"}, "to": {"node": "w38", "port": "prompt"}},
+        {"id": "39", "from": {"node": "t", "port": "text"}, "to": {"node": "w39", "port": "prompt"}},
+        {"id": "40", "from": {"node": "t", "port": "text"}, "to": {"node": "w40", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/chat/completions$",
+        "match": "\"m1\"",
+        "delayMs": 500,
+        "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01},
+        "holdFor": 32
+      }
+    ],
+    "expect": {"maxInFlight": 32, "requestCount": 40, "costUsd": 0.4, "costExact": true}
+  },
+  {
+    "name": "limit-2",
+    "note": "a limit of 2 is used fully and never passed",
+    "maxConcurrency": 2,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w1", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w2", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w3", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w4", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w5", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "w6", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w1", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "w2", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "w3", "port": "prompt"}},
+        {"id": "4", "from": {"node": "t", "port": "text"}, "to": {"node": "w4", "port": "prompt"}},
+        {"id": "5", "from": {"node": "t", "port": "text"}, "to": {"node": "w5", "port": "prompt"}},
+        {"id": "6", "from": {"node": "t", "port": "text"}, "to": {"node": "w6", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/chat/completions$",
+        "match": "\"m1\"",
+        "delayMs": 200,
+        "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01},
+        "holdFor": 2
+      }
+    ],
+    "expect": {"maxInFlight": 2, "requestCount": 6, "costUsd": 0.06}
+  },
+  {
+    "name": "limit-1-does-not-lock-up",
+    "note": "with one step at a time, a graph with a chain, a fork and a join still finishes",
+    "maxConcurrency": 1,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "c", "type": "llm", "fields": {"model": "m3"}},
+        {"id": "j", "type": "join", "fields": {}},
+        {"id": "d", "type": "llm", "name": "End", "fields": {"model": "m4"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "c", "port": "prompt"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "5", "from": {"node": "c", "port": "text"}, "to": {"node": "j", "port": "b"}},
+        {"id": "6", "from": {"node": "j", "port": "text"}, "to": {"node": "d", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "a"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "b"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m3\"", "json": {"choices": [{"message": {"content": "c"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m4\"", "json": {"choices": [{"message": {"content": "end"}}], "cost": 0.01}}
+    ],
+    "expect": {"outputs": {"End": "end"}, "maxInFlight": 1, "costUsd": 0.04, "requestCount": 4}
+  },
+  {
+    "name": "limit-1-continues-after-a-failure",
+    "note": "a failed step gives its slot back",
+    "maxConcurrency": 1,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m2", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"exit": 1, "statuses": {"a": "error", "b": "done"}, "outputs": {"B": "ok"}}
+  },
+  {
+    "name": "starts-as-soon-as-inputs-are-ready",
+    "note": "a step waits only for its own inputs, not for unrelated slow steps",
+    "graph": {
+      "nodes": [
+        {"id": "slow", "type": "llm", "name": "Slow", "fields": {"model": "m0", "prompt": "x"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m2"}},
+        {"id": "c", "type": "llm", "name": "C", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "c", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m0\"", "json": {"choices": [{"message": {"content": "s"}}], "cost": 0.01}, "holdFor": 4},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "a"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "b"}}], "cost": 0.01}, "holdFor": 4},
+      {"path": "/chat/completions$", "match": "\"m3\"", "json": {"choices": [{"message": {"content": "c"}}], "cost": 0.01}, "holdFor": 4}
+    ],
+    "expect": {"maxInFlight": 3, "costUsd": 0.04}
+  },
+  {
+    "name": "polling-jobs-do-not-block-others",
+    "note": "twelve videos that are all still rendering are submitted at once and all finish",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "v1", "type": "tvideo", "fields": {"model": "vm1", "prompt": "x"}},
+        {"id": "v2", "type": "tvideo", "fields": {"model": "vm2", "prompt": "x"}},
+        {"id": "v3", "type": "tvideo", "fields": {"model": "vm3", "prompt": "x"}},
+        {"id": "v4", "type": "tvideo", "fields": {"model": "vm4", "prompt": "x"}},
+        {"id": "v5", "type": "tvideo", "fields": {"model": "vm5", "prompt": "x"}},
+        {"id": "v6", "type": "tvideo", "fields": {"model": "vm6", "prompt": "x"}},
+        {"id": "v7", "type": "tvideo", "fields": {"model": "vm7", "prompt": "x"}},
+        {"id": "v8", "type": "tvideo", "fields": {"model": "vm8", "prompt": "x"}},
+        {"id": "v9", "type": "tvideo", "fields": {"model": "vm9", "prompt": "x"}},
+        {"id": "v10", "type": "tvideo", "fields": {"model": "vm10", "prompt": "x"}},
+        {"id": "v11", "type": "tvideo", "fields": {"model": "vm11", "prompt": "x"}},
+        {"id": "v12", "type": "tvideo", "fields": {"model": "vm12", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}, "holdFor": 12},
+      {"path": "/video/status", "times": 24, "json": {"data": {"status": "IN_PROGRESS"}}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"maxInFlight": 12, "costUsd": 1.2, "costExact": true}
+  },
+  {
+    "name": "same-wire-twice",
+    "note": "one step feeding both inputs of another runs once",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "x"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Join": "x x"}, "requestCount": 1, "costUsd": 0.01}
+  }
+]

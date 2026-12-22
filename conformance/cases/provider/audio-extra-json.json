@@ -1,0 +1,133 @@
+[
+  {
+    "name": "merged",
+    "note": "advanced parameters are added last and may replace input and model",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "tts",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "sing", "extraJson": "{\"foo\":\"bar\",\"n\":3,\"input\":\"over\",\"model\":\"m2\"}"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m2", "input": "over", "foo": "bar", "n": 3}}]
+    }
+  },
+  {
+    "name": "music-song-counts-dropped",
+    "note": "only one track is kept, so more are never ordered",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "music",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "sing", "extraJson": "{\"foo\":\"bar\",\"n\":3,\"num_songs\":2,\"generation_count\":2,\"number_of_songs\":2}"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "foo": "bar"}}]
+    }
+  },
+  {
+    "name": "remix-song-counts-dropped",
+    "note": "only one track is kept, so more are never ordered",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "sing", "extraJson": "{\"foo\":\"bar\",\"n\":3,\"num_songs\":2,\"generation_count\":2,\"number_of_songs\":2}"}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{other}}/in.mp3", "model": "m", "input": "sing", "foo": "bar"}}]
+    }
+  },
+  {
+    "name": "stored-object",
+    "note": "an object that is already parsed is merged",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": {"a": 1}}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "a": 1}}]
+    }
+  },
+  {
+    "name": "blank",
+    "note": "spaces are no parameters",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "  "}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "not-json",
+    "note": "anything but a JSON object is refused for free",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "{x"}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "extraJson"}}, "refused": "n"}
+  },
+  {
+    "name": "list",
+    "note": "anything but a JSON object is refused for free",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "[1,2]"}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "extraJson"}}, "refused": "n"}
+  },
+  {
+    "name": "text",
+    "note": "anything but a JSON object is refused for free",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "\"ab\""}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "extraJson"}}, "refused": "n"}
+  },
+  {
+    "name": "number",
+    "note": "anything but a JSON object is refused for free",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "5"}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "extraJson"}}, "refused": "n"}
+  },
+  {
+    "name": "null",
+    "note": "anything but a JSON object is refused for free",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "null"}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "extraJson"}}, "refused": "n"}
+  }
+]

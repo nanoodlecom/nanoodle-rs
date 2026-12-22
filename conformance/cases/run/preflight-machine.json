@@ -1,0 +1,225 @@
+[
+  {
+    "name": "frames-without-ffmpeg",
+    "note": "without ffmpeg, the video above a frames step is never paid for",
+    "hide": ["ffmpeg"],
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "a cat"}},
+        {"id": "broken", "type": "vframes", "name": "Broken", "fields": {"frames": 1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "broken", "port": "video"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "ffmpeg"}}, "refused": "broken"}
+  },
+  {
+    "name": "soundtrack-without-ffmpeg",
+    "note": "soundtrack always needs ffmpeg",
+    "assets": {"song": {"wav": {"seconds": 1, "rate": 16000}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:song}}"}},
+        {"id": "broken", "type": "soundtrack", "name": "Broken", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "broken", "port": "video"}},
+        {"id": "2", "from": {"node": "s", "port": "audio"}, "to": {"node": "broken", "port": "audio"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "broken"},
+    "hide": ["ffmpeg"]
+  },
+  {
+    "name": "depthshift-without-ffmpeg",
+    "note": "depth shift always needs ffmpeg",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "broken", "type": "depthshift", "name": "Broken", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "depth"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "broken"},
+    "hide": ["ffmpeg"]
+  },
+  {
+    "name": "render3d-without-chrome",
+    "note": "render 3D always needs a browser",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "m", "type": "mupload", "fields": {"model": "data:model/gltf-binary;base64,Z2xURgIAAAAMAAAA"}},
+        {"id": "broken", "type": "render3d", "name": "Broken", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "m", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "broken"},
+    "hide": ["chrome"]
+  },
+  {
+    "name": "wav-trim-needs-no-ffmpeg",
+    "note": "trimming a plain WAV works without ffmpeg, so it is not refused early",
+    "hide": ["ffmpeg"],
+    "assets": {"song": {"wav": {"seconds": 2, "rate": 16000}}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:song}}"}},
+        {"id": "x", "type": "trim", "name": "Cut", "fields": {"start": 0, "length": 1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"x": "done"}, "outputs": {"Cut": {"$media": "audio/wav", "seconds": 1}}, "costUsd": 0.01}
+  },
+  {
+    "name": "without-ffmpeg-on-error-skip",
+    "note": "a frames step with onError skip does not stop the run when ffmpeg is missing",
+    "hide": ["ffmpeg"],
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "f", "type": "vframes", "fields": {"frames": 1, "onError": "skip"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "f", "port": "video"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"paid": "done", "f": "skipped"}, "errors": [{"nodeId": "f", "code": "missing-tool"}], "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "without-ffmpeg-behind-a-closed-gate",
+    "note": "a frames step behind a gate does not stop the run when ffmpeg is missing",
+    "hide": ["ffmpeg"],
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm"}},
+        {"id": "f", "type": "vframes", "fields": {"frames": 1}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "3", "from": {"node": "v", "port": "video"}, "to": {"node": "f", "port": "video"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated", "v": "skipped", "f": "skipped"}, "costUsd": 0.001, "runError": null, "requests": [{"body": {"model": "d"}}]}
+  },
+  {
+    "name": "out-below-a-file",
+    "note": "an output folder that cannot be made stops the run before anything is paid for",
+    "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "im", "prompt": "x"}}], "links": []},
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}, "blocker": {"text": "a file, not a folder"}},
+    "routes": [{"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "argv": ["run", "{{graph}}", "--json", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{file:blocker}}/sub"],
+    "expect": {"exit": 1, "runError": "output-save-failed", "refused": true}
+  },
+  {
+    "name": "out-is-a-file",
+    "note": "an output folder that is a file stops the run before anything is paid for",
+    "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "im", "prompt": "x"}}], "links": []},
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}, "blocker": {"text": "a file, not a folder"}},
+    "routes": [{"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "argv": ["run", "{{graph}}", "--json", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{file:blocker}}"],
+    "expect": {"exit": 1, "runError": "output-save-failed", "refused": true}
+  },
+  {
+    "name": "no-key-for-a-later-step",
+    "note": "without a key the run stops at once, also when local steps come first",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "j", "type": "join", "fields": {}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "j", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "no-key", "refused": true}
+  },
+  {
+    "name": "no-key-with-on-error-skip",
+    "note": "a missing key concerns the whole run, so onError skip on the only provider step does not hide it",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Topic", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x", "onError": "skip"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "no-key", "refused": true}
+  },
+  {
+    "name": "no-key-needed-for-local-steps",
+    "note": "a graph without provider steps runs without a key",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "a"}},
+        {"id": "u", "type": "text", "fields": {"text": "b"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "u", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Join": "a b"}, "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "missing-text-input",
+    "note": "an empty required text stops the run before other steps are paid for",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "name": "Topic", "fields": {"text": ""}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$re": "Topic"}}, "refused": "t"}
+  },
+  {
+    "name": "blind-model-with-a-wired-picture",
+    "note": "a chat model that the catalog says cannot see pictures is refused before the picture above it is paid for",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "catalog": {"chat": [{"id": "m1", "capabilities": {"vision": false}}]},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "x"}},
+        {"id": "broken", "type": "llm", "name": "Broken", "fields": {"model": "m1", "prompt": "what is it?"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "broken", "port": "img1"}}]
+    },
+    "routes": [
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "guess"}}], "cost": 0.01}}
+    ],
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "broken"}
+  }
+]

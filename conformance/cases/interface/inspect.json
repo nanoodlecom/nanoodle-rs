@@ -1,0 +1,209 @@
+[
+  {
+    "name": "slice-preset",
+    "note": "the character preset changes the defaults that are shown",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "s", "type": "slice-3d", "fields": {"preset": "character"}}], "links": []},
+    "expect": {
+      "report": {
+        "settings": {
+          "$contains": [
+            {"key": "s.resolution", "def": "128"},
+            {"key": "s.slices", "def": "80"},
+            {"key": "s.palette", "def": "0"},
+            {"key": "s.outline", "def": true}
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "civitai-setting",
+    "note": "custom-civitai adds a setting for the CivitAI model",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "custom-civitai", "customCivitaiAir": "civitai:1@2"}}], "links": []},
+    "expect": {"report": {"settings": {"$contains": {"key": "i.customCivitaiAir", "kind": "text", "def": "civitai:1@2"}}}}
+  },
+  {
+    "name": "wired-setting-hidden",
+    "note": "a wired setting is not listed",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "-"}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "sep"}}]
+    },
+    "expect": {"report": {"settings": [], "nodes": {"$len": {"min": 1}}}}
+  },
+  {
+    "name": "frames",
+    "note": "a frame count gives that many ports",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "f", "type": "vframes", "fields": {"frames": "3"}}], "links": []},
+    "expect": {
+      "report": {"outputs": [{"ports": [{"name": "frame1", "type": "image"}, {"name": "frame2", "type": "image"}, {"name": "frame3", "type": "image"}]}]}
+    }
+  },
+  {
+    "name": "frames-fraction",
+    "note": "2.7 frames is 2",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "f", "type": "vframes", "fields": {"frames": "2.7"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "frame1", "type": "image"}, {"name": "frame2", "type": "image"}]}]}}
+  },
+  {
+    "name": "frames-suffix",
+    "note": "5abc is not a number, so the count is unset: one frame",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "f", "type": "vframes", "fields": {"frames": "5abc"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "frame1", "type": "image"}]}]}}
+  },
+  {
+    "name": "frames-limit",
+    "note": "more than 48 frames is 48",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "f", "type": "vframes", "fields": {"frames": 99}}], "links": []},
+    "expect": {
+      "report": {
+        "outputs": [
+          {
+            "ports": [
+              {"name": "frame1", "type": "image"},
+              {"name": "frame2", "type": "image"},
+              {"name": "frame3", "type": "image"},
+              {"name": "frame4", "type": "image"},
+              {"name": "frame5", "type": "image"},
+              {"name": "frame6", "type": "image"},
+              {"name": "frame7", "type": "image"},
+              {"name": "frame8", "type": "image"},
+              {"name": "frame9", "type": "image"},
+              {"name": "frame10", "type": "image"},
+              {"name": "frame11", "type": "image"},
+              {"name": "frame12", "type": "image"},
+              {"name": "frame13", "type": "image"},
+              {"name": "frame14", "type": "image"},
+              {"name": "frame15", "type": "image"},
+              {"name": "frame16", "type": "image"},
+              {"name": "frame17", "type": "image"},
+              {"name": "frame18", "type": "image"},
+              {"name": "frame19", "type": "image"},
+              {"name": "frame20", "type": "image"},
+              {"name": "frame21", "type": "image"},
+              {"name": "frame22", "type": "image"},
+              {"name": "frame23", "type": "image"},
+              {"name": "frame24", "type": "image"},
+              {"name": "frame25", "type": "image"},
+              {"name": "frame26", "type": "image"},
+              {"name": "frame27", "type": "image"},
+              {"name": "frame28", "type": "image"},
+              {"name": "frame29", "type": "image"},
+              {"name": "frame30", "type": "image"},
+              {"name": "frame31", "type": "image"},
+              {"name": "frame32", "type": "image"},
+              {"name": "frame33", "type": "image"},
+              {"name": "frame34", "type": "image"},
+              {"name": "frame35", "type": "image"},
+              {"name": "frame36", "type": "image"},
+              {"name": "frame37", "type": "image"},
+              {"name": "frame38", "type": "image"},
+              {"name": "frame39", "type": "image"},
+              {"name": "frame40", "type": "image"},
+              {"name": "frame41", "type": "image"},
+              {"name": "frame42", "type": "image"},
+              {"name": "frame43", "type": "image"},
+              {"name": "frame44", "type": "image"},
+              {"name": "frame45", "type": "image"},
+              {"name": "frame46", "type": "image"},
+              {"name": "frame47", "type": "image"},
+              {"name": "frame48", "type": "image"}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "frames-wired-floor",
+    "note": "a wire from frame3 keeps the count from going below 3",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "f", "type": "vframes", "fields": {}}, {"id": "r", "type": "resize", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "f", "port": "frame3"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "expect": {"warnings": 0, "report": {"settings": {"$contains": {"key": "f.frames", "min": 3, "max": 48}}}}
+  },
+  {
+    "name": "endpoint-chat",
+    "note": "mode chat gives a text output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"mode": "chat"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "text", "type": "text"}]}]}}
+  },
+  {
+    "name": "endpoint-json",
+    "note": "mode json gives a text output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"mode": "json"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "text", "type": "text"}]}]}}
+  },
+  {
+    "name": "endpoint-image",
+    "note": "mode image gives a image output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"mode": "image"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "image", "type": "image"}]}]}}
+  },
+  {
+    "name": "endpoint-video",
+    "note": "mode video gives a video output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"mode": "video"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "video", "type": "video"}]}]}}
+  },
+  {
+    "name": "endpoint-audio",
+    "note": "mode audio gives a audio output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"mode": "audio"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "audio", "type": "audio"}]}]}}
+  },
+  {
+    "name": "endpoint-image-with-route",
+    "note": "mode image:/v1/x gives a image output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"mode": "image:/v1/x"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "image", "type": "image"}]}]}}
+  },
+  {
+    "name": "render3d-video",
+    "note": "a 3D render in video mode has the video first",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "r", "type": "render3d", "fields": {"mode": "video"}}], "links": []},
+    "expect": {"report": {"outputs": [{"ports": [{"name": "video", "type": "video"}, {"name": "image", "type": "image"}]}]}}
+  },
+  {
+    "name": "nodes",
+    "note": "the step list keeps graph order, with comments",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "b", "type": "join", "name": "Glue", "fields": {}},
+        {"id": "c", "type": "comment", "fields": {}},
+        {"id": "a", "type": "text", "fields": {"text": "x"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "a"}}]
+    },
+    "expect": {"report": {"nodes": [{"id": "b", "type": "join", "name": "Glue"}, {"id": "c", "type": "comment"}, {"id": "a", "type": "text"}]}}
+  },
+  {
+    "name": "saved-values-shown",
+    "note": "saved values are the defaults that are shown",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "temperature": "0.3", "system": "S"}}], "links": []},
+    "expect": {
+      "report": {
+        "inputs": [{"field": "prompt", "def": "hi"}, {"field": "system", "def": "S"}],
+        "settings": {"$contains": [{"key": "w.temperature", "def": "0.3"}, {"key": "w.model", "kind": "model", "def": "m"}]}
+      }
+    }
+  }
+]

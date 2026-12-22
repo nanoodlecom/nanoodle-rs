@@ -1,0 +1,379 @@
+[
+  {
+    "name": "below-a-paid-step",
+    "note": "an Edit with a prompt wire but no picture stops the run before the prompt is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "broken", "type": "edit", "name": "Broken", "fields": {"model": "e"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "broken", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "vision",
+    "note": "vision needs a picture",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vision", "name": "Broken", "fields": {"model": "m", "q": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "vision-with-a-stored-picture",
+    "note": "vision reads its picture from the wire only, so a stored one does not help",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vision", "name": "Broken", "fields": {"model": "m", "q": "x", "image": "{{data:pic}}"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "ivideo",
+    "note": "image to video needs a picture",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "ivideo", "name": "Broken", "fields": {"model": "m", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "ivideo-with-only-an-end-frame",
+    "note": "an end frame does not replace the first picture",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "broken", "type": "ivideo", "name": "Broken", "fields": {"model": "m", "prompt": "x"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "endframe"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "vedit",
+    "note": "video edit needs a video",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vedit", "name": "Broken", "fields": {"model": "m", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "lipsync-audio",
+    "note": "lipsync needs audio",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "broken", "type": "lipsync", "name": "Broken", "fields": {"model": "m"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "image"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "lipsync-portrait",
+    "note": "lipsync needs a portrait when the catalog says nothing about the model",
+    "assets": {"song": {"wav": {"seconds": 1, "rate": 16000}}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:song}}"}},
+        {"id": "broken", "type": "lipsync", "name": "Broken", "fields": {"model": "m"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "broken", "port": "audio"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "transcribe",
+    "note": "transcribe needs audio",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "transcribe", "name": "Broken", "fields": {"model": "m"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "remix",
+    "note": "remix needs audio",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "remix", "name": "Broken", "fields": {"model": "m", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "cleanvoice",
+    "note": "clean voice needs a recording or a link",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "cleanvoice", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "resize",
+    "note": "resize needs a picture",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "resize", "name": "Broken", "fields": {"width": 8, "height": 8}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "trim",
+    "note": "trim needs audio",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "trim", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "extractaudio",
+    "note": "extract audio needs a video",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "extractaudio", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "vframes",
+    "note": "video to frames needs a video",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vframes", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"},
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "soundtrack",
+    "note": "soundtrack needs audio as well as video",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "broken", "type": "soundtrack", "name": "Broken", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "broken", "port": "video"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"},
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "combine-with-one-clip",
+    "note": "combine needs two clips",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "broken", "type": "combine", "name": "Broken", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "broken", "port": "vid1"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "composite-with-one-picture",
+    "note": "composite needs two pictures",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "broken", "type": "composite", "name": "Broken", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "image1"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "depthshift",
+    "note": "depth shift needs a depth map as well as a picture",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "broken", "type": "depthshift", "name": "Broken", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "image"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"},
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "render3d",
+    "note": "render 3D needs a model",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "render3d", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"},
+    "requires": ["chrome"]
+  },
+  {
+    "name": "slice-3d",
+    "note": "slice 3D needs a model",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "sprite-stack-render",
+    "note": "sprite stack render needs a sheet",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "behind-a-closed-gate-is-left-alone",
+    "note": "a step behind a gate may lack its picture, because it may never run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "e", "type": "edit", "fields": {"model": "e"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "e", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"e": "skipped"}, "costUsd": 0.001, "requests": [{"body": {"model": "d"}}]}
+  },
+  {
+    "name": "on-an-unchosen-route-is-left-alone",
+    "note": "a step on a route may lack its picture, because it may never run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "e", "type": "edit", "fields": {"model": "e"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "e", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"y": "done", "e": "skipped"}, "costUsd": 0.011}
+  },
+  {
+    "name": "on-error-skip-is-left-alone",
+    "note": "a step with onError skip may lack its picture. It fails alone, without a request",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "v", "type": "vision", "fields": {"model": "m", "onError": "skip"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"paid": "done", "v": "skipped"},
+      "errors": [{"nodeId": "v", "code": "missing-input"}],
+      "costUsd": 0.01,
+      "requests": [{"body": {"model": "m-paid"}}]
+    }
+  },
+  {
+    "name": "stored-inpaint-pictures-count",
+    "note": "inpaint reads both pictures from its fields when they are not wired",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}, "mask": {"png": [4, 4, "#ffffff"]}},
+    "graph": {
+      "nodes": [{"id": "i", "type": "inpaint", "fields": {"model": "m", "prompt": "x", "image": "{{data:pic}}", "mask": "{{data:mask}}"}}],
+      "links": []
+    },
+    "routes": [{"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"i": "done"}, "costUsd": 0.02}
+  }
+]

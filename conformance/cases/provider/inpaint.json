@@ -1,0 +1,216 @@
+[
+  {
+    "name": "wired",
+    "note": "source as given, mask at the source's size",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "src": {"png": [60, 40, "#ff0000"]}, "mask": {"png": [60, 40, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "hat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:src}}",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "from-fields",
+    "note": "image and mask can be stored in the step",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "src": {"png": [60, 40, "#ff0000"]}, "mask": {"png": [60, 40, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "inpaint",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "hat", "image": "{{data:src}}", "mask": "{{data:mask}}", "seed": "3", "size": ""}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "hat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:src}}",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]},
+            "seed": 3
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "small-mask",
+    "note": "a mask of another size is fitted to the source",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]},
+      "small": {"png": [6, 4, "#ffffff"]}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:small}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "hat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:src}}",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[1, 1, "#ffffffff"], [58, 38, "#ffffffff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "transparent-mask",
+    "note": "transparent parts of a mask are black: not repainted",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]},
+      "clear": {"png": [60, 40, "#ffffff00"]}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:clear}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "hat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:src}}",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#000000ff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "hosted-source",
+    "note": "a hosted source is read for its size, without the key, and passed on as a link",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "src": {"png": [60, 40, "#ff0000"]}, "mask": {"png": [60, 40, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{other}}/src"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "^/src$", "origin": "other", "asset": "src"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "hat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{other}}/src",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]}
+          }
+        },
+        {"origin": "other", "path": "/src", "auth": false, "times": {"min": 1, "max": 3}}
+      ]
+    }
+  },
+  {
+    "name": "no-mask",
+    "note": "a missing mask is refused before paying",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "no-prompt",
+    "note": "a missing prompt is refused before paying",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  }
+]

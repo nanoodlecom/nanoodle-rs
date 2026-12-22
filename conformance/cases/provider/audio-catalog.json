@@ -1,0 +1,206 @@
+[
+  {
+    "name": "format-key",
+    "note": "a model that lists output_format gets that key",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "output_format": { "values": ["mp3", "wav"], "default": "mp3" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "music", "name": "Out", "fields": { "model": "m", "prompt": "sing", "response_format": "wav" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing", "output_format": "wav" } }]
+    }
+  },
+  {
+    "name": "format-not-listed",
+    "note": "a format the model does not list is left out",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "output_format": { "values": ["mp3", "wav"], "default": "mp3" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "music", "name": "Out", "fields": { "model": "m", "prompt": "sing", "response_format": "flac" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing" } }]
+    }
+  },
+  {
+    "name": "format-is-model-default",
+    "note": "the model's own default is left out",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "output_format": { "values": ["mp3", "wav"], "default": "wav" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "music", "name": "Out", "fields": { "model": "m", "prompt": "sing", "response_format": "wav" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing" } }]
+    }
+  },
+  {
+    "name": "format-mp3-not-default",
+    "note": "mp3 is sent when the model's default is another format",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "output_format": { "values": ["mp3", "wav"], "default": "wav" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "music", "name": "Out", "fields": { "model": "m", "prompt": "sing", "response_format": "mp3" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing", "output_format": "mp3" } }]
+    }
+  },
+  {
+    "name": "no-voices",
+    "note": "a model without voices gets none",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": {} }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "sing", "voice": "nova" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing" } }]
+    }
+  },
+  {
+    "name": "voices",
+    "note": "a model with voices gets the chosen one",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "voices": ["nova"] } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "sing", "voice": "nova" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing", "voice": "nova" } }]
+    }
+  },
+  {
+    "name": "music-length-not-listed",
+    "note": "a model without a length range gets no length",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": {} }] },
+    "graph": { "nodes": [{ "id": "n", "type": "music", "name": "Out", "fields": { "model": "m", "prompt": "sing", "duration": 30 } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing" } }]
+    }
+  },
+  {
+    "name": "music-length",
+    "note": "a model with a length range gets the length",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "min_duration": 5, "max_duration": 60 } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "music", "name": "Out", "fields": { "model": "m", "prompt": "sing", "duration": 30 } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "sing", "duration": 30 } }]
+    }
+  },
+  {
+    "name": "remix-length-per-second",
+    "note": "remix sends a length only to a model priced by the second",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "min_duration": 1, "max_duration": 60 }, "pricing": { "per_second": "0.01" } }] },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing", "duration": 20 } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "audio": "{{other}}/in.mp3", "model": "m", "input": "sing", "duration": 20 } }]
+    }
+  },
+  {
+    "name": "remix-length-flat-price",
+    "note": "remix leaves the length out for a flat price",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "min_duration": 1, "max_duration": 60 } }] },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing", "duration": 20 } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "audio": "{{other}}/in.mp3", "model": "m", "input": "sing" } }]
+    }
+  },
+  {
+    "name": "remix-format-not-listed",
+    "note": "remix sends a format only when the model lists formats",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": {} }] },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing", "response_format": "wav" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "audio": "{{other}}/in.mp3", "model": "m", "input": "sing" } }]
+    }
+  },
+  {
+    "name": "remix-format",
+    "note": "remix uses the listed format key",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "output_format": { "values": ["mp3", "wav"], "default": "mp3" } } }] },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing", "response_format": "wav" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "audio": "{{other}}/in.mp3", "model": "m", "input": "sing", "output_format": "wav" } }]
+    }
+  }
+]

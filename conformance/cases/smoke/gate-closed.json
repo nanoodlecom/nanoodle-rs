@@ -1,0 +1,27 @@
+{
+  "note": "a closed gate skips what follows, bills only the decision and is not a failure",
+  "graph": {
+    "nodes": [
+      { "id": "t", "type": "text", "fields": { "text": "buy now" } },
+      { "id": "d", "type": "decide", "name": "Check", "fields": { "model": "judge", "mode": "yesno", "question": "Is it kind?", "gate": true } },
+      { "id": "a", "type": "llm", "name": "Reply", "fields": { "model": "m1" } }
+    ],
+    "links": [
+      { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "d", "port": "text" } },
+      { "id": "2", "from": { "node": "d", "port": "text" }, "to": { "node": "a", "port": "prompt" } }
+    ]
+  },
+  "routes": [
+    { "path": "^/api/v1/decisions$", "json": { "answers": { "answer": { "type": "noul", "noul": 0.1 } }, "usage": { "cost": 0.002 } } }
+  ],
+  "expect": {
+    "statuses": { "t": "done", "d": "gated", "a": "skipped" },
+    "nodes": { "a": { "gatedBy": "d", "costUsd": null } },
+    "outputs": { "Reply": { "$none": true } },
+    "gated": [{ "nodeId": "d", "yes": { "$near": 0.1 }, "skipped": ["a"] }],
+    "errors": [],
+    "costUsd": 0.002,
+    "costExact": true,
+    "requests": [{ "path": "/api/v1/decisions", "body": { "model": "judge", "state": "buy now" } }]
+  }
+}

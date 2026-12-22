@@ -1,0 +1,104 @@
+[
+  {
+    "name": "keeps-what-finished",
+    "note": "the run stops, finished outputs and their cost are reported, and steps that had not started are never sent",
+    "timeoutMs": 3000,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "c", "type": "llm", "name": "C", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "fast"}}], "cost": 0.02}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "hang": true}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "timeout",
+      "statuses": {"t": "done", "a": "done", "b": "error", "c": "error"},
+      "outputs": {"A": "fast", "C": {"$none": true}},
+      "costUsd": 0.02,
+      "costExact": false,
+      "errors": [{"nodeId": "b", "code": "timeout"}, {"nodeId": "c", "code": "timeout"}],
+      "requests": [{"body": {"model": "m1"}}, {"body": {"model": "m2"}}]
+    },
+    "killAfterMs": 20000
+  },
+  {
+    "name": "beats-on-error-skip",
+    "note": "onError skip does not hide a run timeout",
+    "timeoutMs": 3000,
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "b", "type": "llm", "fields": {"model": "m2", "onError": "skip"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m2\"", "hang": true}],
+    "expect": {"exit": 1, "runError": "timeout", "statuses": {"b": "error"}, "errors": [{"nodeId": "b", "code": "timeout"}], "costExact": false},
+    "killAfterMs": 20000
+  },
+  {
+    "name": "keeps-the-job-id-and-price",
+    "note": "the submit already gave a price, so the cost stays exact, and the job id is reported",
+    "timeoutMs": 3000,
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "vm", "prompt": "a cat"}}], "links": []},
+    "routes": [{"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}}, {"path": "/video/status", "json": {"data": {"status": "IN_PROGRESS"}}}],
+    "expect": {"exit": 1, "runError": "timeout", "nodes": {"v": {"status": "error", "costUsd": 0.4, "runId": "r1"}}, "costUsd": 0.4, "costExact": true}
+  },
+  {
+    "name": "stops-an-unanswered-request",
+    "note": "a provider that never answers cannot hold the run past its limit",
+    "timeoutMs": 3000,
+    "graph": {"nodes": [{"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "hi"}}], "links": []},
+    "routes": [{"path": "/chat/completions$", "hang": true}],
+    "expect": {"exit": 1, "runError": "timeout", "errors": [{"nodeId": "a", "code": "timeout"}], "costExact": false},
+    "killAfterMs": 20000
+  },
+  {
+    "name": "not-reached",
+    "note": "a limit that is not reached changes nothing",
+    "timeoutMs": 20000,
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "delayMs": 100, "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"a": "done"}, "outputs": {"LLM": "ok"}, "costExact": true, "elapsedMs": {"max": 15000}}
+  },
+  {
+    "name": "zero-means-no-limit",
+    "note": "--timeout-ms 0 is no limit",
+    "timeoutMs": 0,
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "delayMs": 300, "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"a": "done"}, "outputs": {"LLM": "ok"}}
+  },
+  {
+    "name": "step-limit-ends-first",
+    "note": "when the step limit is shorter, only the step fails and the run is not a timeout",
+    "timeoutMs": 15000,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x", "timeoutMs": 200, "onError": "skip"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m2", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "hang": true},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"a": "skipped", "b": "done"}, "outputs": {"B": "ok"}, "errors": [{"nodeId": "a", "code": "timeout"}], "runError": null},
+    "killAfterMs": 20000
+  }
+]

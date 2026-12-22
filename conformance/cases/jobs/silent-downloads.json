@@ -1,0 +1,42 @@
+[
+  {
+    "name": "content",
+    "note": "a content download that gets no data for five minutes is given up",
+    "slow": true,
+    "killAfterMs": 480000,
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": { "data": [{ "url": "/v1/media/content?id=gone&sig=s3cret" }], "cost": 0.3 }
+      },
+      { "path": "^/v1/media/content", "stall": 3, "json": "xxxxxxxxxx" }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "i", "code": "download", "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }],
+      "costUsd": 0.3,
+      "costExact": true,
+      "elapsedMs": { "min": 280000 }
+    }
+  },
+  {
+    "name": "saved-output",
+    "note": "the same for a hosted result that is being saved",
+    "slow": true,
+    "killAfterMs": 480000,
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "url": "{{other}}/pic.png?sig=s3cret" }], "cost": 0.3 } },
+      { "origin": "other", "path": "^/pic\\.png", "stall": 3, "json": "xxxxxxxxxx" }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "i", "code": "output-save-failed", "url": "{{other}}/pic.png?sig=s3cret" }],
+      "costUsd": 0.3,
+      "costExact": true,
+      "elapsedMs": { "min": 280000 }
+    }
+  }
+]

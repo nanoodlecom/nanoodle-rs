@@ -1,0 +1,363 @@
+[
+  {
+    "name": "relative",
+    "note": "a content path is fetched from the provider with the key",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true}]
+    }
+  },
+  {
+    "name": "absolute-same-origin",
+    "note": "the same path given with its host is treated alike",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "{{base}}/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true}]
+    }
+  },
+  {
+    "name": "v1-media-content",
+    "note": "/v1/media/content is a content path",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/v1/media/content?id=1"}], "cost": 0.1}},
+      {"path": "^/v1/media/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"path": "/v1/media/content?id=1", "auth": true}]
+    }
+  },
+  {
+    "name": "redirect-to-file-host",
+    "note": "the file host is reached without the key",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "redirect": "{{other}}/a.png?sig=1"},
+      {"path": "^/a\\.png\\?sig=1$", "origin": "other", "record": false, "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "redirect-to-other-api",
+    "note": "a content path that leads to another API path is not followed",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "redirect": "/api/v1/models"}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "download"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true}]
+    }
+  },
+  {
+    "name": "other-api-path-not-fetched",
+    "note": "other API paths are never fetched with the key; the error names the path",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/v1/secrets.png"}], "cost": 0.1}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "/api/v1/secrets.png"}, "code": "download"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}]
+    }
+  },
+  {
+    "name": "relative-file",
+    "note": "a relative path outside the API belongs to the provider's host",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/files/a.png"}], "cost": 0.1}},
+      {"path": "^/files/a\\.png$", "asset": "a", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "lookalike-origin",
+    "note": "content paths on another host get no key",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "{{other}}/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "retry-409",
+    "note": "a paid result is fetched again after a passing error",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "status": 409, "text": "busy", "times": 1},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-429",
+    "note": "a paid result is fetched again after a passing error",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "status": 429, "text": "busy", "times": 1},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-503",
+    "note": "a paid result is fetched again after a passing error",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "status": 503, "text": "busy", "times": 1},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-dropped-connection",
+    "note": "a paid result is fetched again after a dropped connection",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "reset": true, "times": 1},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "gives-up-after-three",
+    "note": "three tries, then an error that names the path so the result can be recovered",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "status": 503, "text": "busy"}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "download", "message": {"$contains": "/api/images/content"}}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true, "times": 3}]
+    }
+  },
+  {
+    "name": "404-is-final",
+    "note": "a missing file is not asked for again",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "status": 404, "text": "no"}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "download", "message": {"$contains": "/api/images/content"}}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}, {"method": "GET", "path": "/api/images/content?id=1", "auth": true}]
+    }
+  },
+  {
+    "name": "html-is-not-media",
+    "note": "a web page is not an image",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "text": "<html>", "headers": {"content-type": "text/html"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "download"}], "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "json-is-not-media",
+    "note": "a JSON answer is not an image",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "json": {"error": "x"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "download"}], "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "empty-is-not-media",
+    "note": "an empty file is not an image",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "text": "", "headers": {"content-type": "image/png"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "download"}], "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "large-final-output",
+    "note": "the send limit does not apply to a result that is only saved",
+    "assets": {"big": {"png": [1100, 950, "noise"]}},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "asset": "big"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "image/png", "width": 1100, "height": 950, "same": "{{data:big}}"}},
+      "costUsd": 0.1,
+      "costExact": true
+    }
+  },
+  {
+    "name": "image-into-vision",
+    "note": "the next step gets the picture, not a path it cannot open",
+    "assets": {"a": {"png": [60, 40, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "m1", "prompt": "cat"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "/api/images/content?id=1"}], "cost": 0.1}},
+      {"method": "GET", "path": "^/api/images/content", "asset": "a"},
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "costUsd": 0.11,
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {"method": "POST", "path": "/v1/images/generations"},
+        {"method": "GET", "path": "/api/images/content?id=1", "auth": true},
+        {
+          "path": "/api/v1/chat/completions",
+          "body": {
+            "messages": [{"role": "user", "content": [{}, {"type": "image_url", "image_url": {"url": {"$media": "image/png", "same": "{{data:a}}"}}}]}]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "speech-into-transcribe",
+    "note": "audio content paths work the same way",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tts", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "m2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "/v1/audio/content?id=1", "cost": 0.1}},
+      {"path": "^/v1/audio/content", "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "t", "cost": 0.01}}
+    ],
+    "expect": {
+      "costUsd": 0.11,
+      "outputs": {"Out": "t"},
+      "requests": [
+        {"path": "/api/v1/audio/speech"},
+        {"path": "/v1/audio/content?id=1", "auth": true},
+        {"path": "/api/v1/audio/transcriptions", "form": {"file": {"$media": "audio/mpeg", "same": "data:audio/mpeg;base64,SUQzBAAAAAAAAAAA"}}}
+      ]
+    }
+  },
+  {
+    "name": "only-the-authorization-header",
+    "note": "a content download carries the key once, in Authorization",
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "url": "/v1/media/content?id=a1" }], "cost": 0.3 } },
+      { "path": "^/v1/media/content", "asset": "red" }
+    ],
+    "expect": {
+      "outputs": { "Pic": { "$media": "image/png" } },
+      "requests": [
+        { "method": "POST", "path": "/v1/images/generations" },
+        {
+          "method": "GET",
+          "path": "/v1/media/content?id=a1",
+          "headers": { "authorization": "Bearer test-key", "x-api-key": { "$absent": true } }
+        }
+      ]
+    }
+  }
+]

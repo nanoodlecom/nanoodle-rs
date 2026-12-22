@@ -1,0 +1,307 @@
+[
+  {
+    "name": "start-and-length",
+    "note": "a piece of a WAV, without ffmpeg",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": 0.1, "length": 0.25}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "takes-the-right-part",
+    "note": "the piece starts at the start time",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "fields": {"start": 0.1, "length": 0.1}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/silence-then-level.wav"}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "(?:APAA8ADw){150}"}}]}
+  },
+  {
+    "name": "stereo-becomes-mono",
+    "note": "any rate and channel count becomes 16 kHz mono",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {"length": 0.5}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "channels": 2}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "stops-at-the-end",
+    "note": "a piece longer than what is left stops at the end",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": 0.75, "length": 9}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "default-length",
+    "note": "no length means 30 seconds",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 31}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 30, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "zero-length",
+    "note": "a length of 0 means the default too",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {"length": 0}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 31}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 30, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "negative-start",
+    "note": "a start before 0 is 0",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": -1, "length": 0.25}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "number-text",
+    "note": "numbers may be text, with spaces or an exponent",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": " 0.5 ", "length": "25e-2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "bad-stored-number",
+    "note": "stored numbers with units count as empty: from 0, up to 30 seconds",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": "0.5s", "length": "0.25s"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000}}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "past-the-end",
+    "note": "a start after the end is an error",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {"start": 9}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000}}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "wav-64-bit-float",
+    "note": "64-bit float samples keep their level",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "requires": ["ffmpeg"],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "fields": {}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/level-f64.wav"}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "(?:APAA8ADw){150}"}}]}
+  },
+  {
+    "name": "wav-64-bit-float-level",
+    "note": "64-bit samples keep their level",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "fields": {}, "name": "Out"}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1:r=8000", "-c:a", "pcm_f64le"], "ext": "wav"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05, "peak": {"min": -22, "max": -14}}},
+      "requests": []
+    }
+  },
+  {
+    "name": "wav-24-bit",
+    "note": "24-bit samples are read",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "requires": ["ffmpeg"],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "fields": {}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/level-s24.wav"}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "(?:APAA8ADw){150}"}}]}
+  },
+  {
+    "name": "wav-extensible",
+    "note": "the extended WAV header is read",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "requires": ["ffmpeg"],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "fields": {}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/level-extensible.wav"}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "(?:APAA8ADw){150}"}}]}
+  },
+  {
+    "name": "wav-a-law",
+    "note": "A-law sound is read, not refused",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "fields": {}, "name": "Out"}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1:r=8000", "-c:a", "pcm_alaw"], "ext": "wav"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05, "peak": {"min": -22, "max": -14}}},
+      "requests": []
+    }
+  },
+  {
+    "name": "wav-cut-short",
+    "note": "a file shorter than its header says gives what is there",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"fixture": "fixtures/cut-short.wav"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "mp3",
+    "note": "other formats go through ffmpeg",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": 0.25, "length": 0.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"fixture": "fixtures/tone.mp3"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "one-download",
+    "note": "a hosted sound is fetched once",
+    "requires": ["ffmpeg"],
+    "routes": [{"path": "^/a\\.mp3$", "times": 1, "asset": "a"}],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{base}}/a.mp3"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {"length": 0.5}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"fixture": "fixtures/tone.mp3"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}},
+      "costUsd": 0,
+      "requests": [{"path": "/a.mp3", "auth": false}]
+    }
+  },
+  {
+    "name": "large-file-before-a-request",
+    "note": "a sound too big to send is fine when only the trimmed piece is sent",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "fields": {"length": 0.5}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 60, "rate": 48000}}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$len": {"max": 100000}}}]}
+  },
+  {
+    "name": "damaged-sound",
+    "note": "bytes that are not sound are an error",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "assets": {"a": {"text": "not a sound", "mime": "audio/mpeg"}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "nothing-wired",
+    "note": "the sound is required",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "trim", "name": "Out", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

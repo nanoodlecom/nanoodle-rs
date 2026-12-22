@@ -1,0 +1,445 @@
+[
+  {
+    "name": "yes",
+    "note": "the default yes/no question; text is trimmed",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.7}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "costUsd": 0.001,
+      "outputs": {"Out": "yes"},
+      "requests": [
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {"model": "d", "state": "judge", "questions": {"answer": {"type": "noul", "instructions": "Is it good enough to use?"}}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "no",
+    "note": "below one half is no",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.2}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "no"}}
+  },
+  {
+    "name": "exactly-half",
+    "note": "one half is yes",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.5}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "yes"}}
+  },
+  {
+    "name": "number-as-text",
+    "note": "a probability given as text is a number",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": "0.9"}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "yes"}}
+  },
+  {
+    "name": "question-only",
+    "note": "a question without anything to judge is asked",
+    "graph": {"nodes": [{"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno", "question": " sky blue? "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "costUsd": 0.001,
+      "outputs": {"Out": "yes"},
+      "requests": [
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {"model": "d", "state": "", "questions": {"answer": {"type": "noul", "instructions": "sky blue?"}}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "model-trimmed",
+    "note": "spaces around a model id are dropped",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": " d ", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "costUsd": 0.001,
+      "requests": [
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {"model": "d", "state": "judge", "questions": {"answer": {"type": "noul", "instructions": "Is it good enough to use?"}}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "gate-closed",
+    "note": "a closed gate is a paid answer, not an error; true may be text",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno", "gate": "true"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.2}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "gated"}, "costUsd": 0.001, "gated": ["n"], "errors": []}
+  },
+  {
+    "name": "gate-malformed-answer",
+    "note": "an unusable answer is an error and does not close the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno", "gate": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "error"},
+      "costUsd": 0.001,
+      "gated": [],
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no answer"}, "code": "empty-result"}],
+      "costExact": true
+    }
+  },
+  {
+    "name": "no-answer",
+    "note": "no answer is an error; the bill stays",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"cost": 0.01}}],
+    "expect": {
+      "statuses": {"n": "error"},
+      "costUsd": 0.01,
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no answer"}, "code": "empty-result"}],
+      "costExact": true
+    }
+  },
+  {
+    "name": "answer-without-type",
+    "note": "an answer needs a type",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "error"},
+      "costUsd": 0.001,
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no answer"}, "code": "empty-result"}],
+      "costExact": true
+    }
+  },
+  {
+    "name": "choose",
+    "note": "labels are trimmed, without blanks and repeats",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "choose", "options": "a\n b \na\n\nc"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "choice", "choice": "b"}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "costUsd": 0.001,
+      "outputs": {"Out": "b"},
+      "requests": [
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {
+            "model": "d",
+            "state": "judge",
+            "questions": {"answer": {"type": "choice", "instructions": "Which label fits best?", "criteria": {"a": null, "b": null, "c": null}}}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "choose-keeps-label-order",
+    "note": "labels are sent in the author's order, because models lean on it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "choose", "options": "zeta\n10\nalpha\n2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "choice", "choice": "2"}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "2"}, "requests": [{"bodyText": {"$re": "\"zeta\".*\"10\".*\"alpha\".*\"2\""}}]}
+  },
+  {
+    "name": "choose-number-answer",
+    "note": "a number as the answer is text",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "choose", "options": "1\n2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "choice", "choice": 2}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "2"}}
+  },
+  {
+    "name": "score",
+    "note": "scores count from 1 and are rounded to two digits",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "score"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "score", "score": 2.345}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "costUsd": 0.001,
+      "outputs": {"Out": "3.35"},
+      "requests": [
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {
+            "model": "d",
+            "state": "judge",
+            "questions": {"answer": {"type": "score", "instructions": "How good is it?", "criteria": ["poor", "okay", "good", "great"]}}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "score-as-text",
+    "note": "a score given as text is a number",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "score", "levels": "x\ny"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "score", "score": "1"}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "2"}}
+  },
+  {
+    "name": "score-rounds-half-up",
+    "note": "half a hundredth rounds up, as in JavaScript",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "score"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "score", "score": 1.125}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": "2.13"}}
+  },
+  {
+    "name": "choose-one-label",
+    "note": "one label is no choice: refused before paying",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "judge"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "choose", "options": "a"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "score-too-many-levels",
+    "note": "a scale has at most ten levels: refused before paying",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "judge"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "score", "levels": "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [],
+      "errors": [{"nodeId": "n", "code": "invalid-setting"}]
+    }
+  },
+  {
+    "name": "nothing-to-judge",
+    "note": "neither text, image nor question: refused for free",
+    "graph": {"nodes": [{"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "cost-usage-first",
+    "note": "usage.cost beats the top-level cost",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}, "cost": 0.5, "x_nanogpt_pricing": {"costUsd": 0.4}}
+      }
+    ],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "costExact": true}
+  },
+  {
+    "name": "cost-usage-over-zero",
+    "note": "a zero cost does not hide usage.cost",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.2}, "cost": 0}
+      }
+    ],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.2, "costExact": true}
+  },
+  {
+    "name": "cost-usage-over-header",
+    "note": "usage.cost beats the header",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "headers": {"x-cost": "0.7"},
+        "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.2}}
+      }
+    ],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.2, "costExact": true}
+  },
+  {
+    "name": "cost-top-level",
+    "note": "without usage.cost the usual order holds",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "cost": 0.5}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0.5, "costExact": true}
+  },
+  {
+    "name": "cost-unknown",
+    "note": "no price makes the total inexact",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " judge "}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}}}],
+    "expect": {"statuses": {"n": "done"}, "costUsd": 0, "costExact": false}
+  },
+  {
+    "name": "answers-that-are-no-object",
+    "note": "an answer that cannot be used is an empty result that was paid for",
+    "graph": {
+      "nodes": [
+        { "id": "text", "type": "decide", "name": "text", "fields": { "model": "text", "mode": "yesno", "question": "ok?" } },
+        { "id": "number", "type": "decide", "name": "number", "fields": { "model": "number", "mode": "yesno", "question": "ok?" } },
+        { "id": "list", "type": "decide", "name": "list", "fields": { "model": "list", "mode": "yesno", "question": "ok?" } },
+        { "id": "empty", "type": "decide", "name": "empty", "fields": { "model": "empty", "mode": "yesno", "question": "ok?" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "path": "^/api/v1/decisions$", "match": "\"model\": ?\"text\"", "json": { "answers": { "answer": "yes" }, "usage": { "cost": 0.1 } } },
+      { "path": "^/api/v1/decisions$", "match": "\"model\": ?\"number\"", "json": { "answers": { "answer": 1 }, "usage": { "cost": 0.1 } } },
+      {
+        "path": "^/api/v1/decisions$",
+        "match": "\"model\": ?\"list\"",
+        "json": { "answers": { "answer": [{ "type": "noul", "noul": 1 }] }, "usage": { "cost": 0.1 } }
+      },
+      { "path": "^/api/v1/decisions$", "match": "\"model\": ?\"empty\"", "json": { "answers": { "answer": {} }, "usage": { "cost": 0.1 } } }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        { "nodeId": "text", "code": "empty-result" },
+        { "nodeId": "number", "code": "empty-result" },
+        { "nodeId": "list", "code": "empty-result" },
+        { "nodeId": "empty", "code": "empty-result" }
+      ],
+      "costUsd": 0.4,
+      "costExact": true
+    }
+  },
+  {
+    "name": "branch-without-an-answer",
+    "note": "with branch on, no route can be chosen",
+    "graph": {
+      "nodes": [{ "id": "d", "type": "decide", "name": "Out", "fields": { "model": "m", "mode": "yesno", "question": "ok?", "branch": true } }],
+      "links": []
+    },
+    "routes": [{ "path": "^/api/v1/decisions$", "json": { "answers": { "answer": "yes" }, "usage": { "cost": 0.1 } } }],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "d", "code": "decide-branch" }], "costUsd": 0.1, "costExact": true }
+  }
+]

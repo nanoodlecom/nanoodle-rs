@@ -1,0 +1,148 @@
+[
+  {
+    "name": "same-host-307",
+    "note": "a 307 within the same address is followed with the same request and login",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "tok"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 307, "redirect": "/y"}, {"path": "^/y$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        },
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/y",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "same-host-308",
+    "note": "a 308 within the same address is followed with the same request and login",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "tok"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 308, "redirect": "/y"}, {"path": "^/y$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        },
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/y",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "same-host-302",
+    "note": "a 302 is not followed, because it would drop the request body",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "tok"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 302, "redirect": "/y"}, {"path": "^/y$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "redirect", "message": {"$re": "127\\.0\\.0\\.1:{{otherPort}}"}}],
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "other-host-302",
+    "note": "a 302 to another address is not followed, and the error names that address",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "tok"}}], "links": []},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "status": 302, "redirect": "{{base}}/y"},
+      {"path": "^/y$", "json": {"choices": [{"message": {"content": "hi"}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "redirect", "message": {"$re": "127\\.0\\.0\\.1:{{basePort}}"}}],
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "other-host-307",
+    "note": "a 307 to another address is not followed, and the error names that address",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "tok"}}], "links": []},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "status": 307, "redirect": "{{base}}/y"},
+      {"path": "^/y$", "json": {"choices": [{"message": {"content": "hi"}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "redirect", "message": {"$re": "127\\.0\\.0\\.1:{{basePort}}"}}],
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "to-a-refused-address",
+    "note": "a redirect cannot reach an address that may not be typed in directly",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "tok"}}], "links": []},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "status": 307, "redirect": "http://127.0.0.2:{{basePort}}/y"},
+      {"path": "^/y$", "json": {"choices": [{"message": {"content": "hi"}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "redirect", "message": {"$re": "127\\.0\\.0\\.2"}}],
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "same-host-loop",
+    "note": "a 307 that points at itself ends in an error",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 307, "redirect": "/x"}],
+    "expect": {"exit": 1, "statuses": {"e": "error"}, "errors": [{"nodeId": "e", "code": "redirect"}], "requestCount": {"min": 1, "max": 21}}
+  }
+]

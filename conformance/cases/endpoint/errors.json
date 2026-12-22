@@ -1,0 +1,243 @@
+[
+  {
+    "name": "error-message",
+    "note": "the server's own message is shown",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 422, "json": {"error": {"message": "bad thing"}}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "http", "message": {"$re": "bad thing"}}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "error-detail",
+    "note": "an empty error message does not hide the detail next to it",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 422, "json": {"error": {"message": ""}, "detail": "why"}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "http", "message": {"$re": "why"}}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "not-found-hint",
+    "note": "a 404 says to check the address",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 404, "text": "nope"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "http", "message": {"$re": "404.*check the custom endpoint URL"}}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "login-hint",
+    "note": "a 401 points at the step's own login field, not at the NanoGPT key",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 401, "text": "no"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "^(?!.*NanoGPT)(?!.*NANOGPT).*Authorization"}, "code": "http"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "web-page-error",
+    "note": "an error web page is not printed as it is",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 500, "text": "<!doctype html><html><body>oops</body></html>"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "http", "message": {"$re": "web page"}}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "not-retried",
+    "note": "a 503 is final: the call is not sent again",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 503, "text": "x"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "http"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "dropped-connection",
+    "note": "a connection lost after sending is a network error and not sent again",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "reset": true}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "network"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "connection-refused",
+    "note": "a refused connection says so and does not talk about browser CORS rules",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{closed}}/x", "prompt": "p"}}], "links": []},
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "network", "message": {"$re": "^(?!.*CORS).*could not reach http://127\\.0\\.0\\.1:\\d+.*refused"}}],
+      "requests": []
+    }
+  },
+  {
+    "name": "no-answer",
+    "note": "a call cut off by the run limit is a timeout, not a CORS problem",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}], "links": []},
+    "timeoutMs": 3000,
+    "routes": [{"origin": "other", "path": "^/x$", "hang": true}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "timeout", "message": {"$re": "^(?!.*CORS)"}}],
+      "runError": "timeout",
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "empty-reply",
+    "note": "an empty answer is an error",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "json"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 204, "text": ""}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "empty response"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "not-json",
+    "note": "an answer that is not JSON is an error that shows its start",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "text": "hello"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "not JSON.*hello"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "web-page-reply",
+    "note": "a web page instead of JSON is named as such",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "text": "<html>login", "headers": {"content-type": "text/html"}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "web page"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "chat-list-reply",
+    "note": "a JSON list in chat mode gives the plain 'no text' message",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": ["x"]}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "^no text"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "chat-without-choices",
+    "note": "a chat reply without choices gives the plain 'no text' message",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": []}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "^no text"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "image-without-data",
+    "note": "an image reply without images is an error",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "image"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"data": []}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "^no image"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "video-without-a-link",
+    "note": "a video reply without a link is an error",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"url": ""}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "^no video url"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "audio-without-a-link",
+    "note": "an audio reply without a link is an error",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "audio"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"url": null}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "^no audio url"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "audio-web-page",
+    "note": "a web page is not sound",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "audio"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "text": "<html>err", "headers": {"content-type": "text/html"}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "audio-empty",
+    "note": "an empty sound file is an error",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "audio"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "text": "", "headers": {"content-type": "audio/mpeg"}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "json-without-text-or-data",
+    "note": "json mode needs text or data in the reply",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "json"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": ["x"]}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "message": {"$re": "json mode expected"}, "code": "empty-result"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  }
+]

@@ -1,0 +1,106 @@
+[
+  {
+    "name": "stderr-closed",
+    "note": "nobody reads the progress: the run goes on and its report is complete",
+    "stdio": { "stderr": "closed" },
+    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "s", "type": "vision", "name": "Out", "fields": { "model": "m2", "q": "what?" } },
+        { "id": "j", "type": "image", "name": "Pic two", "fields": { "model": "m3", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "i", "port": "image" }, "to": { "node": "s", "port": "image" } },
+        { "id": "2", "from": { "node": "s", "port": "text" }, "to": { "node": "j", "port": "prompt" } }
+      ]
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "delayMs": 300, "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.3 } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "a red square" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "statuses": { "i": "done", "s": "done", "j": "done" },
+      "costUsd": 0.7,
+      "costExact": true,
+      "files": [{ "$media": "image/png" }],
+      "requestCount": 3
+    }
+  },
+  {
+    "name": "stderr-full",
+    "note": "the log cannot be written: the run goes on and its report is complete",
+    "stdio": { "stderr": "full" },
+    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "s", "type": "vision", "name": "Out", "fields": { "model": "m2", "q": "what?" } },
+        { "id": "j", "type": "image", "name": "Pic two", "fields": { "model": "m3", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "i", "port": "image" }, "to": { "node": "s", "port": "image" } },
+        { "id": "2", "from": { "node": "s", "port": "text" }, "to": { "node": "j", "port": "prompt" } }
+      ]
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "delayMs": 300, "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.3 } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "a red square" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "statuses": { "i": "done", "s": "done", "j": "done" },
+      "costUsd": 0.7,
+      "costExact": true,
+      "files": [{ "$media": "image/png" }],
+      "requestCount": 3
+    }
+  },
+  {
+    "name": "stdout-closed",
+    "note": "nobody reads the report: the run still finishes and saves its files",
+    "stdio": { "stdout": "closed" },
+    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "s", "type": "vision", "name": "Out", "fields": { "model": "m2", "q": "what?" } },
+        { "id": "j", "type": "image", "name": "Pic two", "fields": { "model": "m3", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "i", "port": "image" }, "to": { "node": "s", "port": "image" } },
+        { "id": "2", "from": { "node": "s", "port": "text" }, "to": { "node": "j", "port": "prompt" } }
+      ]
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "delayMs": 300, "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.3 } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "a red square" } }], "cost": 0.1 } }
+    ],
+    "expect": { "exit": "any", "stdout": "any", "files": [{ "$media": "image/png" }], "requestCount": 3 }
+  },
+  {
+    "name": "stdout-full",
+    "note": "the report cannot be written: the run still finishes and saves its files",
+    "stdio": { "stdout": "full" },
+    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "s", "type": "vision", "name": "Out", "fields": { "model": "m2", "q": "what?" } },
+        { "id": "j", "type": "image", "name": "Pic two", "fields": { "model": "m3", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "i", "port": "image" }, "to": { "node": "s", "port": "image" } },
+        { "id": "2", "from": { "node": "s", "port": "text" }, "to": { "node": "j", "port": "prompt" } }
+      ]
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "delayMs": 300, "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.3 } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "a red square" } }], "cost": 0.1 } }
+    ],
+    "expect": { "exit": "any", "stdout": "any", "files": [{ "$media": "image/png" }], "requestCount": 3 }
+  }
+]

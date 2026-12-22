@@ -1,0 +1,395 @@
+[
+  {
+    "name": "temporary-statuses",
+    "note": "a status check answered 408, 409, 425, 429 or 5xx is tried again",
+    "graph": {
+      "nodes": [
+        {"id": "s408", "type": "tvideo", "name": "s408", "fields": {"model": "m-s408", "prompt": "p"}},
+        {"id": "s409", "type": "tvideo", "name": "s409", "fields": {"model": "m-s409", "prompt": "p"}},
+        {"id": "s425", "type": "tvideo", "name": "s425", "fields": {"model": "m-s425", "prompt": "p"}},
+        {"id": "s429", "type": "tvideo", "name": "s429", "fields": {"model": "m-s429", "prompt": "p"}},
+        {"id": "s500", "type": "tvideo", "name": "s500", "fields": {"model": "m-s500", "prompt": "p"}},
+        {"id": "s503", "type": "tvideo", "name": "s503", "fields": {"model": "m-s503", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-s408\"", "json": {"runId": "run-s408", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-s408$", "times": 1, "status": 408, "json": {"error": "x"}},
+      {"path": "^/api/video/status\\?requestId=run-s408$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-s409\"", "json": {"runId": "run-s409", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-s409$", "times": 1, "status": 409, "json": {"error": "x"}},
+      {"path": "^/api/video/status\\?requestId=run-s409$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-s425\"", "json": {"runId": "run-s425", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-s425$", "times": 1, "status": 425, "json": {"error": "x"}},
+      {"path": "^/api/video/status\\?requestId=run-s425$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-s429\"", "json": {"runId": "run-s429", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-s429$", "times": 1, "status": 429, "json": {"error": "x"}},
+      {"path": "^/api/video/status\\?requestId=run-s429$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-s500\"", "json": {"runId": "run-s500", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-s500$", "times": 1, "status": 500, "json": {"error": "x"}},
+      {"path": "^/api/video/status\\?requestId=run-s500$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-s503\"", "json": {"runId": "run-s503", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-s503$", "times": 1, "status": 503, "json": {"error": "x"}},
+      {"path": "^/api/video/status\\?requestId=run-s503$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {
+        "s408": {"status": "done", "runId": "run-s408"},
+        "s409": {"status": "done", "runId": "run-s409"},
+        "s425": {"status": "done", "runId": "run-s425"},
+        "s429": {"status": "done", "runId": "run-s429"},
+        "s500": {"status": "done", "runId": "run-s500"},
+        "s503": {"status": "done", "runId": "run-s503"}
+      },
+      "costUsd": 3.0,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "times": 6},
+        {"method": "GET", "path": "/api/video/status?requestId=run-s408", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-s409", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-s425", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-s429", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-s500", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-s503", "auth": true, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "balance-in-a-server-error",
+    "note": "a 5xx status check that mentions a balancer is still tried again",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "v", "fields": {"model": "m-v", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-v\"", "json": {"runId": "run-v", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-v$", "times": 1, "status": 500, "text": "load balancer error"},
+      {"path": "^/api/video/status\\?requestId=run-v$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-v"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "times": 1},
+        {"method": "GET", "path": "/api/video/status?requestId=run-v", "auth": true, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "unreadable-answers",
+    "note": "a status check answered with a web page, null, a list or a bare text counts as failed and is tried again",
+    "graph": {
+      "nodes": [
+        {"id": "html", "type": "tvideo", "name": "html", "fields": {"model": "m-html", "prompt": "p"}},
+        {"id": "null", "type": "tvideo", "name": "null", "fields": {"model": "m-null", "prompt": "p"}},
+        {"id": "list", "type": "tvideo", "name": "list", "fields": {"model": "m-list", "prompt": "p"}},
+        {"id": "text", "type": "tvideo", "name": "text", "fields": {"model": "m-text", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-html\"", "json": {"runId": "run-html", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-html$", "times": 1, "text": "<html>"},
+      {"path": "^/api/video/status\\?requestId=run-html$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-null\"", "json": {"runId": "run-null", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-null$", "times": 1, "json": null},
+      {"path": "^/api/video/status\\?requestId=run-null$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-list\"", "json": {"runId": "run-list", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-list$", "times": 1, "json": []},
+      {"path": "^/api/video/status\\?requestId=run-list$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-text\"", "json": {"runId": "run-text", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-text$", "times": 1, "json": "x"},
+      {"path": "^/api/video/status\\?requestId=run-text$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {
+        "html": {"status": "done", "runId": "run-html"},
+        "null": {"status": "done", "runId": "run-null"},
+        "list": {"status": "done", "runId": "run-list"},
+        "text": {"status": "done", "runId": "run-text"}
+      },
+      "costUsd": 2.0,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "times": 4},
+        {"method": "GET", "path": "/api/video/status?requestId=run-html", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-null", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-list", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-text", "auth": true, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "lost-connections",
+    "note": "a status check cut off before or during its answer is tried again",
+    "graph": {
+      "nodes": [
+        {"id": "reset", "type": "tvideo", "name": "reset", "fields": {"model": "m-reset", "prompt": "p"}},
+        {"id": "cut", "type": "tvideo", "name": "cut", "fields": {"model": "m-cut", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-reset\"", "json": {"runId": "run-reset", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-reset$", "times": 1, "reset": true},
+      {
+        "path": "^/api/video/status\\?requestId=run-reset$",
+        "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-cut\"", "json": {"runId": "run-cut", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-cut$", "times": 1, "json": {"data": {"status": "COMPLETED"}}, "truncate": 10},
+      {"path": "^/api/video/status\\?requestId=run-cut$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"reset": {"status": "done", "runId": "run-reset"}, "cut": {"status": "done", "runId": "run-cut"}},
+      "costUsd": 1.0,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-reset", "auth": true, "times": 2},
+        {"method": "GET", "path": "/api/video/status?requestId=run-cut", "auth": true, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "unknown-status-is-pending",
+    "note": "a status nobody knows is not taken for a failure",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "v", "fields": {"model": "m-v", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-v\"", "json": {"runId": "run-v", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-v$", "times": 1, "json": {"data": {"status": "EXPIRED"}}},
+      {"path": "^/api/video/status\\?requestId=run-v$", "times": 1, "json": {"data": {"status": "TIMED_OUT"}}},
+      {"path": "^/api/video/status\\?requestId=run-v$", "times": 1, "json": {"data": {}}},
+      {"path": "^/api/video/status\\?requestId=run-v$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-v"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "times": 1},
+        {"method": "GET", "path": "/api/video/status?requestId=run-v", "auth": true, "times": 4}
+      ]
+    }
+  },
+  {
+    "name": "poll-400-is-final",
+    "note": "a status check answered 400 ends the step; the charge and the job id stay",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 400, "json": {"error": "x"}, "times": 1},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "http"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "poll-401-is-final",
+    "note": "a status check answered 401 ends the step; the charge and the job id stay",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 401, "json": {"error": "x"}, "times": 1},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "auth"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "poll-404-is-final",
+    "note": "a status check answered 404 ends the step; the charge and the job id stay",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 404, "json": {"error": "x"}, "times": 1},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "http"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "gives-up-after-60-failures",
+    "note": "after 60 failed status checks in a row the step stops and names the job, which may still be running",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "pollIntervalMs": 5,
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 500, "text": "x"}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "poll-timeout", "message": {"$re": "run-1"}}],
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 60}
+      ]
+    }
+  },
+  {
+    "name": "gives-up-after-60-unknown-statuses",
+    "note": "a status nobody knows is waited for, but after 60 of them in a row the step stops and names the job",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "pollIntervalMs": 5,
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "DAYDREAMING"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "poll-timeout", "message": {"$re": "run-1"}}],
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 60}
+      ]
+    }
+  },
+  {
+    "name": "a-good-answer-resets-the-count",
+    "note": "40 failed checks, one good one and 40 more do not reach the limit of 60 in a row",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "pollIntervalMs": 5,
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "status": 500, "text": "x", "times": 40},
+      {"path": "^/api/video/status", "times": 1, "json": {"data": {"status": "IN_PROGRESS"}}},
+      {"path": "^/api/video/status", "status": 500, "text": "x", "times": 40},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 82}
+      ]
+    }
+  },
+  {
+    "name": "a-known-status-resets-the-count",
+    "note": "40 unknown statuses, one known one and 40 more do not reach the limit of 60 in a row",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "pollIntervalMs": 5,
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "times": 40, "json": {"data": {"status": "DAYDREAMING"}}},
+      {"path": "^/api/video/status", "times": 1, "json": {"data": {"status": "IN_PROGRESS"}}},
+      {"path": "^/api/video/status", "times": 40, "json": {"data": {"status": "DAYDREAMING"}}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 82}
+      ]
+    }
+  },
+  {
+    "name": "run-limit-keeps-the-job",
+    "note": "a run stopped by its time limit while a job is running keeps the charge and the job id",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "timeoutMs": 3000,
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "IN_PROGRESS"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "timeout"}],
+      "runError": "timeout"
+    }
+  },
+  {
+    "name": "step-limit-keeps-the-job",
+    "note": "a step stopped by its own time limit keeps the charge and the job id",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "timeoutMs": 3000}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "IN_PROGRESS"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "timeout"}]
+    }
+  },
+  {
+    "name": "interrupt-keeps-the-job",
+    "note": "an interrupted run still reports the charge and the job id",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "interrupt": {"requests": 3, "delayMs": 50},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "IN_PROGRESS"}}}
+    ],
+    "expect": {
+      "exit": 130,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "cancelled"}],
+      "runError": "cancelled"
+    }
+  },
+  {
+    "name": "an-old-answer-is-not-waited-for",
+    "note": "a status check that never answers does not outlive the run limit",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "timeoutMs": 3000,
+    "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "hang": true}],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "timeout"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  }
+]

@@ -1,0 +1,136 @@
+[
+  {
+    "name": "empty-text",
+    "note": "an empty reply is a result",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": ""}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": ""}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "empty-text-with-thinking",
+    "note": "the thinking of an empty reply is kept",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": true}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "```thinking\nr\n```\n\n"}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "thinking",
+    "note": "thinking goes before the answer in a fenced block",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": "true"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "```thinking\nr\n```\n\na"}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "thinking-off",
+    "note": "thinking is left out unless asked for",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "a"}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "thinking-list",
+    "note": "reasoning sent as a list of texts reads as text",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": true}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": ["r"]}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "```thinking\nr\n```\n\na"}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "content-parts",
+    "note": "text parts are joined and other parts skipped",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": {"choices": [{"message": {"content": [{"type": "text", "text": "a"}, {"type": "x"}, null, {"text": "b"}]}}], "cost": 0.01}
+      }
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "ab"}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "whitespace-kept",
+    "note": "the reply is not trimmed",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "  a \n"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "  a \n"}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "null-content",
+    "note": "null content is an error; the bill stays",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": null}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no text in response"}, "code": "empty-result"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "no-choices",
+    "note": "no choices is an error; the bill stays",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no text in response"}, "code": "empty-result"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "content-is-an-object",
+    "note": "an object is not text",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": {"a": 1}}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no text in response"}, "code": "empty-result"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "error-with-200",
+    "note": "an error body with status 200 is a failed step; the bill stays",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"error": {"message": "bad"}, "cost": 0.01}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "empty-result"}], "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "not-json",
+    "note": "an unreadable body still counts the price in the headers",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "text": "<html>ok", "headers": {"x-cost": "0.05"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "empty-result"}], "costUsd": 0.05, "costExact": true}
+  },
+  {
+    "name": "cut-off-body",
+    "note": "a body that breaks off fails the step, keeps the known price and is not asked for again",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "headers": {"x-cost": "0.05"},
+        "truncate": 10,
+        "json": {"choices": [{"message": {"content": "hello"}}], "cost": 0.01}
+      }
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "network"}], "costUsd": 0.05, "costExact": true, "requests": [{}]}
+  },
+  {
+    "name": "connection-reset",
+    "note": "a dropped connection may have been billed and is never sent again",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "reset": true}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "network"}], "costUsd": 0, "costExact": false, "requests": [{}]}
+  },
+  {
+    "name": "connection-refused",
+    "note": "nothing was sent, so nothing can have been billed",
+    "baseUrl": "{{closed}}",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "expect": {"exit": 1, "runError": "network", "costUsd": 0, "costExact": true, "requests": []}
+  }
+]

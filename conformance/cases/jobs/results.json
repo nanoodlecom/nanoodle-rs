@@ -1,0 +1,312 @@
+[
+  {
+    "name": "where-the-link-is",
+    "note": "the video link is found in each place the provider puts it, and empty fields do not hide it",
+    "graph": {
+      "nodes": [
+        {"id": "nested", "type": "tvideo", "name": "nested", "fields": {"model": "m-nested", "prompt": "p"}},
+        {"id": "top", "type": "tvideo", "name": "top", "fields": {"model": "m-top", "prompt": "p"}},
+        {"id": "plain", "type": "tvideo", "name": "plain", "fields": {"model": "m-plain", "prompt": "p"}},
+        {"id": "null", "type": "tvideo", "name": "null", "fields": {"model": "m-null", "prompt": "p"}},
+        {"id": "blank", "type": "tvideo", "name": "blank", "fields": {"model": "m-blank", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-nested\"", "json": {"runId": "run-nested", "cost": 0.5}},
+      {
+        "path": "^/api/video/status\\?requestId=run-nested$",
+        "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-top\"", "json": {"runId": "run-top", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-top$", "json": {"status": "succeeded", "output": {"video": [{"url": "{{other}}/v.mp4"}]}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-plain\"", "json": {"runId": "run-plain", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-plain$", "json": {"data": {"status": "Completed", "output": {"url": "{{other}}/v.mp4"}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-null\"", "json": {"runId": "run-null", "cost": 0.5}},
+      {
+        "path": "^/api/video/status\\?requestId=run-null$",
+        "json": {"data": {"status": "COMPLETED", "output": null}, "output": {"url": "{{other}}/v.mp4"}}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-blank\"", "json": {"runId": "run-blank", "cost": 0.5}},
+      {
+        "path": "^/api/video/status\\?requestId=run-blank$",
+        "json": {"data": {"status": "", "output": ""}, "status": "COMPLETED", "output": {"url": "{{other}}/v.mp4"}}
+      },
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {
+        "nested": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "top": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "plain": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "null": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "blank": {"$media": "video/mp4", "same": "{{data:clip}}"}
+      },
+      "costUsd": 2.5,
+      "costExact": true
+    }
+  },
+  {
+    "name": "no-link",
+    "note": "a finished job without a usable link fails in plain words and keeps its charge and job id",
+    "graph": {
+      "nodes": [
+        {"id": "none", "type": "tvideo", "name": "none", "fields": {"model": "m-none", "prompt": "p"}},
+        {"id": "text", "type": "tvideo", "name": "text", "fields": {"model": "m-text", "prompt": "p"}},
+        {"id": "inner", "type": "tvideo", "name": "inner", "fields": {"model": "m-inner", "prompt": "p"}},
+        {"id": "list", "type": "tvideo", "name": "list", "fields": {"model": "m-list", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-none\"", "json": {"runId": "run-none", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-none$", "json": {"data": {"status": "COMPLETED", "output": {}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-text\"", "json": {"runId": "run-text", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-text$", "json": {"data": {"status": "COMPLETED", "output": "{{other}}/v.mp4"}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-inner\"", "json": {"runId": "run-inner", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-inner$", "json": {"data": {"status": "COMPLETED", "output": {"video": "{{other}}/v.mp4"}}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-list\"", "json": {"runId": "run-list", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-list$", "json": {"data": {"status": "COMPLETED", "output": []}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {
+        "none": {"status": "error", "runId": "run-none", "costUsd": 0.5, "error": {"$re": "no video url"}},
+        "text": {"status": "error", "runId": "run-text", "costUsd": 0.5, "error": {"$re": "no video url"}},
+        "inner": {"status": "error", "runId": "run-inner", "costUsd": 0.5, "error": {"$re": "no video url"}},
+        "list": {"status": "error", "runId": "run-list", "costUsd": 0.5, "error": {"$re": "no video url"}}
+      },
+      "costUsd": 2,
+      "costExact": true,
+      "requestCount": 8,
+      "errors": [
+        {"nodeId": "none", "code": "empty-result"},
+        {"nodeId": "text", "code": "empty-result"},
+        {"nodeId": "inner", "code": "empty-result"},
+        {"nodeId": "list", "code": "empty-result"}
+      ]
+    }
+  },
+  {
+    "name": "failed-states",
+    "note": "each failed state ends the job at once with code job-failed, and the charge stays",
+    "graph": {
+      "nodes": [
+        {"id": "failed", "type": "tvideo", "name": "failed", "fields": {"model": "m-failed", "prompt": "p"}},
+        {"id": "error", "type": "tvideo", "name": "error", "fields": {"model": "m-error", "prompt": "p"}},
+        {"id": "canceled", "type": "tvideo", "name": "canceled", "fields": {"model": "m-canceled", "prompt": "p"}},
+        {"id": "cancelled", "type": "tvideo", "name": "cancelled", "fields": {"model": "m-cancelled", "prompt": "p"}},
+        {
+          "id": "content_policy_violation",
+          "type": "tvideo",
+          "name": "content_policy_violation",
+          "fields": {"model": "m-content_policy_violation", "prompt": "p"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-failed\"", "json": {"runId": "run-failed", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-failed$", "json": {"data": {"status": "FAILED"}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-error\"", "json": {"runId": "run-error", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-error$", "json": {"data": {"status": "error"}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-canceled\"", "json": {"runId": "run-canceled", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-canceled$", "json": {"data": {"status": "CANCELED"}}},
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m-cancelled\"", "json": {"runId": "run-cancelled", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-cancelled$", "json": {"data": {"status": "CANCELLED"}}},
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "match": "\"m-content_policy_violation\"",
+        "json": {"runId": "run-content_policy_violation", "cost": 0.5}
+      },
+      {"path": "^/api/video/status\\?requestId=run-content_policy_violation$", "json": {"data": {"status": "CONTENT_POLICY_VIOLATION"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {
+        "failed": {"status": "error", "runId": "run-failed", "costUsd": 0.5, "error": {"$re": "\\S"}},
+        "error": {"status": "error", "runId": "run-error", "costUsd": 0.5, "error": {"$re": "\\S"}},
+        "canceled": {"status": "error", "runId": "run-canceled", "costUsd": 0.5, "error": {"$re": "\\S"}},
+        "cancelled": {"status": "error", "runId": "run-cancelled", "costUsd": 0.5, "error": {"$re": "\\S"}},
+        "content_policy_violation": {"status": "error", "runId": "run-content_policy_violation", "costUsd": 0.5, "error": {"$re": "\\S"}}
+      },
+      "errors": [
+        {"nodeId": "failed", "code": "job-failed"},
+        {"nodeId": "error", "code": "job-failed"},
+        {"nodeId": "canceled", "code": "job-failed"},
+        {"nodeId": "cancelled", "code": "job-failed"},
+        {"nodeId": "content_policy_violation", "code": "job-failed"}
+      ],
+      "costUsd": 2.5,
+      "costExact": true,
+      "requestCount": 10
+    }
+  },
+  {
+    "name": "reason-as-text",
+    "note": "a failed job's reason is passed on",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "FAILED", "error": "nsfw content"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed", "message": {"$contains": "nsfw content"}}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "reason-in-an-object",
+    "note": "a reason inside an error object is passed on as text",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "FAILED", "error": {"message": "nsfw content"}}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed", "message": {"$contains": "nsfw content"}}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "reason-at-the-top",
+    "note": "a reason next to a top-level status is passed on",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"status": "FAILED", "error": "nsfw content"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed", "message": {"$contains": "nsfw content"}}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "tolerated-failure",
+    "note": "a failed job with onError skip does not fail the run, and its charge and job id stay in the report",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "onError": "skip"}},
+        {"id": "t", "type": "text", "name": "Note", "fields": {"text": "hi"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "FAILED", "error": "bad"}}}
+    ],
+    "expect": {
+      "outputs": {"Note": "hi"},
+      "nodes": {"v": {"status": "skipped", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed"}]
+    }
+  },
+  {
+    "name": "inline-result",
+    "note": "a data URL as the result is saved as it is",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{data:clip}}"}}}}}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": {"Clip": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "relative-link",
+    "note": "a relative link outside the API is read from the provider's address",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "/media/v.mp4"}}}}},
+      {"origin": "base", "path": "^/media/v.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": {"Clip": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}]
+    }
+  },
+  {
+    "name": "file-link",
+    "note": "a file: link from the provider is an error, never an output",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "file:///etc/passwd"}}}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "download"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}],
+      "outputs": {"Clip": {"$none": true}},
+      "files": []
+    }
+  },
+  {
+    "name": "downstream-gets-the-link",
+    "note": "a finished video is handed to the next paid step as a link, not downloaded",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m2", "prompt": "q"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "a", "port": "video"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m1\"", "json": {"runId": "run-a", "cost": 0.25}},
+      {
+        "path": "^/api/video/status\\?requestId=run-a$",
+        "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/first.mp4"}}}}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "match": "\"m2\"", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-1$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "v": "done"},
+      "costUsd": 0.75,
+      "ordered": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-a", "auth": true},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m2", "prompt": "q", "videoUrl": "{{other}}/first.mp4"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  }
+]

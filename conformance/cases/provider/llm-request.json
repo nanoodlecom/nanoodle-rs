@@ -1,0 +1,324 @@
+[
+  {
+    "name": "defaults",
+    "note": "a system prompt of spaces means none; otherwise only the prompt and the default temperature are sent",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "empty-system",
+    "note": "an empty stored system prompt is unset and uses the default",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": ""}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "messages": [{"role": "system", "content": "You are a helpful, concise assistant."}, {"role": "user", "content": "hi"}],
+            "temperature": 0.8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "default-system",
+    "note": "a graph that never stored a system prompt gets the default one",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "m",
+            "messages": [{"role": "system", "content": "You are a helpful, concise assistant."}, {"role": "user", "content": "hi"}],
+            "temperature": 0.8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "system-trimmed",
+    "note": "the system prompt is trimmed",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " be brief "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {"model": "m", "messages": [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}], "temperature": 0.8}
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired-blank-system",
+    "note": "a blank wired system prompt means none and does not fall back to the default",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "join", "fields": {}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": "stored"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "system"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "hi"}]}}]}
+  },
+  {
+    "name": "prompt-trimmed",
+    "note": "the prompt is trimmed before it is sent",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "  x  \n", "system": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "x"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "number-prompt",
+    "note": "a number in a text field is sent as text",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": 5, "system": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "5"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "temperature-zero",
+    "note": "zero is a setting, not a blank",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "temperature": 0}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0}}]
+    }
+  },
+  {
+    "name": "temperature-text",
+    "note": "number text is trimmed and sent as a number",
+    "graph": {
+      "nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "temperature": " 0.5 "}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.5}}]
+    }
+  },
+  {
+    "name": "temperature-blank",
+    "note": "a temperature of spaces is unset and uses the default",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "temperature": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "temperature-not-a-number",
+    "note": "a stored value that is not a number is unset",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "temperature": "hot"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "max-tokens-text",
+    "note": "max tokens is sent as a number",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "maxTokens": "256"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8, "max_tokens": 256}
+        }
+      ]
+    }
+  },
+  {
+    "name": "max-tokens-fraction",
+    "note": "a fraction is cut to a whole number",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "maxTokens": "10.9"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8, "max_tokens": 10}
+        }
+      ]
+    }
+  },
+  {
+    "name": "max-tokens-exponent",
+    "note": "numbers use JavaScript number syntax",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "maxTokens": "1e3"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8, "max_tokens": 1000}
+        }
+      ]
+    }
+  },
+  {
+    "name": "max-tokens-zero",
+    "note": "a zero cap is no cap",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "maxTokens": "0"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "max-tokens-not-a-number",
+    "note": "a cap that is not a number is left out",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "maxTokens": "lots"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "json-format",
+    "note": "the JSON format asks for a JSON object",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "format": "JSON"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8, "response_format": {"type": "json_object"}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "reasoning-effort",
+    "note": "a chosen reasoning effort is sent",
+    "graph": {
+      "nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "reasoningEffort": "high"}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8, "reasoning_effort": "high"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "reasoning-effort-default",
+    "note": "the default effort is left to the provider",
+    "graph": {
+      "nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "reasoningEffort": "default"}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "carbon-takes-no-controls",
+    "note": "gemini-4-carbon rejects temperature and reasoning effort",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "google/gemini-4-carbon", "prompt": "hi", "system": " ", "temperature": 0.3, "reasoningEffort": "high"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "google/gemini-4-carbon", "messages": [{"role": "user", "content": "hi"}]}}]
+    }
+  },
+  {
+    "name": "model-trimmed",
+    "note": "spaces around a model id are dropped",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": " m ", "prompt": "hi", "system": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/chat/completions", "bodyExact": {"model": "m", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.8}}]
+    }
+  },
+  {
+    "name": "wired-settings",
+    "note": "wired settings replace stored ones",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "0.2"}},
+        {"id": "m", "type": "text", "fields": {"text": "wired"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "temperature"}},
+        {"id": "2", "from": {"node": "m", "port": "text"}, "to": {"node": "n", "port": "model"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"bodyExact": {"model": "wired", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.2}}]}
+  },
+  {
+    "name": "auth-headers",
+    "note": "both key headers go out, and the user agent names the executor and its version",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "headers": {
+            "authorization": "Bearer test-key",
+            "x-api-key": "test-key",
+            "content-type": {"$re": "^application/json"},
+            "user-agent": {"$re": "^nanoodle-(?:js|py|rs)/\\d+\\.\\d+\\.\\d+[\\w.+-]*$"}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "blank-prompt",
+    "note": "a prompt of spaces is a missing input and costs nothing",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "  "}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  }
+]

@@ -1,0 +1,71 @@
+[
+  {
+    "name": "broken",
+    "note": "a cut-off file is refused with the shared code",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"te",
+    "expect": {"exit": 1, "runError": "invalid-json", "refused": true}
+  },
+  {
+    "name": "empty-file",
+    "note": "an empty file is not an empty workflow",
+    "graphText": "",
+    "expect": {"exit": 1, "runError": "invalid-json", "refused": true}
+  },
+  {
+    "name": "broken-inspect",
+    "note": "a failed inspect has the usual keys with empty lists, plus runError, and exits 1",
+    "command": "inspect",
+    "graphText": "{\"nodes\":[",
+    "expect": {"exit": 1, "requests": [], "runError": "invalid-json"}
+  },
+  {
+    "name": "byte-order-mark",
+    "note": "editors on Windows save a byte-order mark; it is skipped",
+    "graphText": "﻿{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"hi\"}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  },
+  {
+    "name": "nan",
+    "note": "NaN is not JSON, even where a parser allows it",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"hi\",\"x\":NaN}}]}",
+    "expect": {"exit": 1, "runError": "invalid-json", "refused": true}
+  },
+  {
+    "name": "infinity",
+    "note": "Infinity is not JSON, even where a parser allows it",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"x\":-Infinity,\"fields\":{\"text\":\"hi\"}}]}",
+    "expect": {"exit": 1, "runError": "invalid-json", "refused": true}
+  },
+  {
+    "name": "invalid-utf8",
+    "note": "broken UTF-8 is refused, not replaced silently",
+    "assets": {"bad": {"base64": "eyJub2RlcyI6W3siaWQiOiJ0IiwidHlwZSI6InRleHQiLCJuYW1lIjoiT3V0IiwiZmllbGRzIjp7InRleHQiOiJo/yJ9fV19", "ext": "json"}},
+    "graphArg": "{{file:bad}}",
+    "expect": {"exit": 1, "runError": "invalid-json", "refused": true}
+  },
+  {
+    "name": "half-emoji",
+    "note": "text cut in the middle of an emoji still loads and is sent",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"fields\":{\"text\":\"cut \\ud83c\"}},{\"id\":\"l\",\"type\":\"llm\",\"name\":\"Out\",\"fields\":{\"model\":\"m\"}}],\"links\":[{\"from\":{\"node\":\"t\",\"port\":\"text\"},\"to\":{\"node\":\"l\",\"port\":\"prompt\"}}]}",
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": {"$re": "^cut "}}}}}]}
+  },
+  {
+    "name": "duplicate-key",
+    "note": "the last of two equal keys wins",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"first\",\"text\":\"hi\"}}]}",
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  },
+  {
+    "name": "deep-nesting",
+    "note": "200 nested lists in an unused field do not hit a parser limit",
+    "graphText": "{\"view\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]],\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"hi\"}}]}",
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  },
+  {
+    "name": "escapes",
+    "note": "escaped and plain characters give the same text",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"caf\\u00e9 \\ud83c\\udf5c \\\"q\\\" \\\\ \\n end\"}}]}",
+    "expect": {"outputs": {"Out": "café 🍜 \"q\" \\ \n end"}}
+  }
+]

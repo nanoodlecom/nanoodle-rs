@@ -1,0 +1,95 @@
+[
+  {
+    "name": "frame-files",
+    "note": "every picture of a final Video to frames step is saved and listed in order; the output is the first",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}}, {"id": "x", "type": "vframes", "name": "Out", "fields": {"frames": 3}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"clip": {"fixture": "../media/fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 32, "height": 32}},
+      "outputKeys": ["Out"],
+      "report": {
+        "frameFiles": {
+          "Out": [
+            {"$media": "image/jpeg", "width": 32, "height": 32},
+            {"$media": "image/jpeg", "width": 32, "height": 32},
+            {"$media": "image/jpeg", "width": 32, "height": 32}
+          ]
+        }
+      },
+      "files": [
+        {"$media": "image/jpeg", "width": 32, "height": 32},
+        {"$media": "image/jpeg", "width": 32, "height": 32},
+        {"$media": "image/jpeg", "width": 32, "height": 32}
+      ]
+    }
+  },
+  {
+    "name": "extra-outputs",
+    "note": "a final animated sprite keeps its picture as the output and lists its video by step id and port",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "c", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false, "clip": "slide", "frames": 4}},
+        {"id": "x", "type": "sprite-stack-render", "fields": {"scale": 1}, "name": "Out"}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "c", "port": "model"}},
+        {"id": "2", "from": {"node": "c", "port": "sheet"}, "to": {"node": "x", "port": "sheet"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 28, "height": 26}},
+      "outputKeys": ["Out"],
+      "report": {"extraOutputs": {"x": {"video": {"$media": "video/mp4", "width": 28, "height": 26, "frames": 4}}}},
+      "files": [{"$media": "image/png"}, {"$media": "video/mp4", "width": 28, "height": 26, "frames": 4}]
+    }
+  },
+  {
+    "name": "step-files",
+    "note": "--save-step saves the result of an inner step under its id and port",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "x"}},
+        {"id": "v", "type": "vision", "name": "Out", "fields": {"model": "m1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "saveSteps": ["i"],
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "routes": [
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "report": {"stepFiles": {"i": {"image": {"$media": "image/png", "same": "{{data:pic}}"}}}},
+      "files": [{"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "without-json",
+    "note": "a failed run without --json also saves the finished files",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Good", "fields": {"model": "im", "prompt": "x"}},
+        {"id": "b", "type": "llm", "name": "Bad", "fields": {"model": "m1", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}"],
+    "routes": [
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "/chat/completions$", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {"exit": 1, "stdout": "any", "files": [{"$media": "image/png", "same": "{{data:pic}}"}]}
+  }
+]

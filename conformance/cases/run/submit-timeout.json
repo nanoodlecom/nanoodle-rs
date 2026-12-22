@@ -1,0 +1,197 @@
+[
+  {
+    "name": "answers-within-the-limit",
+    "note": "an answer that takes a while but stays under --submit-timeout-ms is used: chat, video submit and custom endpoint",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "v", "type": "tvideo", "name": "V", "fields": {"model": "vm", "prompt": "x"}},
+        {"id": "e", "type": "endpoint", "name": "E", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}, "delayMs": 1500},
+      {"path": "/generate-video$", "delayMs": 1500, "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false},
+      {"origin": "other", "path": "^/x$", "delayMs": 1500, "json": {"choices": [{"message": {"content": "late"}}]}}
+    ],
+    "expect": {"outputs": {"A": "ok", "V": {"$media": "video/mp4"}, "E": "late"}, "costUsd": 0.41, "costExact": true},
+    "submitTimeoutMs": 30000
+  },
+  {
+    "name": "late-answers",
+    "note": "an answer after the limit is a timeout. The provider may have billed it, so the total is not exact, and nothing is sent again",
+    "submitTimeoutMs": 3000,
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}, "clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "x"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "x"}},
+        {"id": "s", "type": "tts", "fields": {"model": "sm", "prompt": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "dm", "mode": "yesno", "question": "ok?"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "w", "type": "transcribe", "fields": {"model": "tm"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "w", "port": "audio"}}]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}, "delayMs": 9000},
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}, "delayMs": 9000},
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}, "delayMs": 9000},
+      {"path": "/audio/speech$", "asset": "clip", "headers": {"x-cost": "0.03"}, "delayMs": 9000},
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}, "delayMs": 9000},
+      {"path": "/audio/transcriptions$", "json": {"transcription": "late", "cost": 0.01}, "delayMs": 9000}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "timeout",
+      "errors": [
+        {"nodeId": "l", "code": "timeout", "message": {"$re": "([Bb]ill|[Cc]harge|[Pp]a(id|y))"}},
+        {"nodeId": "i", "code": "timeout", "message": {"$re": "([Bb]ill|[Cc]harge|[Pp]a(id|y))"}},
+        {"nodeId": "v", "code": "timeout", "message": {"$re": "([Bb]ill|[Cc]harge|[Pp]a(id|y))"}},
+        {"nodeId": "s", "code": "timeout", "message": {"$re": "([Bb]ill|[Cc]harge|[Pp]a(id|y))"}},
+        {"nodeId": "d", "code": "timeout", "message": {"$re": "([Bb]ill|[Cc]harge|[Pp]a(id|y))"}},
+        {"nodeId": "w", "code": "timeout", "message": {"$re": "([Bb]ill|[Cc]harge|[Pp]a(id|y))"}}
+      ],
+      "costUsd": 0,
+      "costExact": false,
+      "requestCount": 6
+    }
+  },
+  {
+    "name": "late-endpoint",
+    "note": "the limit also covers custom endpoints. costUsd and costExact are about NanoGPT, so the total stays exact",
+    "submitTimeoutMs": 3000,
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "delayMs": 9000, "json": {"choices": [{"message": {"content": "late"}}]}}],
+    "expect": {"exit": 1, "runError": "timeout", "errors": [{"nodeId": "e", "code": "timeout"}], "costUsd": 0, "costExact": true, "requestCount": 1}
+  },
+  {
+    "name": "does-not-limit-the-job",
+    "note": "only the submit has this limit: a job that renders for longer still finishes",
+    "submitTimeoutMs": 3000,
+    "pollIntervalMs": 100,
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "V", "fields": {"model": "vm", "prompt": "x"}}], "links": []},
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "times": 45, "json": {"data": {"status": "IN_PROGRESS"}}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"outputs": {"V": {"$media": "video/mp4"}}, "costUsd": 0.4, "costExact": true, "requestCount": 47, "elapsedMs": {"min": 3500}}
+  },
+  {
+    "name": "on-error-skip",
+    "note": "onError skip tolerates this timeout like any other failure of the step",
+    "submitTimeoutMs": 3000,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x", "onError": "skip"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m2", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "hang": true},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done"},
+      "nodes": {"a": {"skipReason": "error"}},
+      "errors": [{"nodeId": "a", "code": "timeout"}],
+      "runError": null,
+      "costUsd": 0.01,
+      "costExact": false,
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "answer-that-trickles-in",
+    "note": "the limit covers the whole answer: something always arrives, but the end does not",
+    "submitTimeoutMs": 3000,
+    "killAfterMs": 45000,
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "drip": 500,
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "timeout", "message": { "$re": "may have been billed" } }],
+      "costUsd": 0,
+      "costExact": false,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "endpoint-that-trickles-in",
+    "note": "the same for a custom endpoint",
+    "submitTimeoutMs": 3000,
+    "killAfterMs": 45000,
+    "graph": { "nodes": [{ "id": "e", "type": "endpoint", "name": "Out", "fields": { "url": "{{other}}/x", "prompt": "p", "mode": "chat" } }], "links": [] },
+    "routes": [
+      {
+        "origin": "other",
+        "path": "^/x$",
+        "drip": 500,
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ]
+        }
+      }
+    ],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "e", "code": "timeout" }], "costUsd": 0, "costExact": true, "requestCount": 1 }
+  },
+  {
+    "name": "a-timed-out-step-sends-nothing-more",
+    "note": "a redirect that arrives after the step has ended is not followed",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "llm", "name": "Late", "fields": { "model": "m1", "prompt": "x", "timeoutMs": 3000 } },
+        { "id": "b", "type": "llm", "name": "Out", "fields": { "model": "m2", "prompt": "x" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "path": "^/api/v1/chat/completions$", "match": "\"m1\"", "delayMs": 5000, "status": 307, "redirect": "/moved" },
+      {
+        "path": "^/api/v1/chat/completions$",
+        "match": "\"m2\"",
+        "delayMs": 8000,
+        "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 }
+      },
+      { "path": "^/moved$", "json": { "choices": [{ "message": { "content": "no" } }] } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "a": "error", "b": "done" },
+      "errors": [{ "nodeId": "a", "code": "timeout" }],
+      "costUsd": 0.1,
+      "costExact": false,
+      "requests": [{ "body": { "model": "m1" } }, { "body": { "model": "m2" } }]
+    }
+  }
+]

@@ -1,0 +1,481 @@
+[
+  {
+    "name": "hosted-source",
+    "note": "a hosted source clip goes out as videoUrl, and unlisted dimensions are left out",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "resolution": "4k", "aspect": "9:16", "duration": "8"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "uppercase-scheme",
+    "note": "HTTPS:// in capitals is still a link",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "HTTPS://cdn.example/in.mp4"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "HTTPS://cdn.example/in.mp4"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "inline-source",
+    "note": "a stored clip goes out as videoDataUrl",
+    "graph": {
+      "nodes": [{"id": "s", "type": "vupload", "fields": {"video": "{{data:clip}}"}}, {"id": "v", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "video"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "videoDataUrl": "{{data:clip}}"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "source-too-large",
+    "note": "a clip too large for one request is refused, not sent",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "vupload", "name": "Source", "fields": {"video": ""}},
+        {"id": "v", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "video"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "inputs": {"Source": "@{{file:big}}"},
+    "assets": {"big": {"bytes": 4700000, "mime": "video/mp4"}},
+    "expect": {"exit": 1, "costUsd": 0, "costExact": true, "runError": "body-too-large", "requests": []}
+  },
+  {
+    "name": "listed-dimensions",
+    "note": "dimensions the catalog lists for the model are sent",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "resolution": "720p", "aspect": "1:1", "duration": "6"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"resolution": {}, "aspect_ratio": {}, "duration": {}}}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4", "resolution": "720p", "aspect_ratio": "1:1", "duration": "6"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "character-image",
+    "note": "a wired character image goes along when the model is unknown or takes image and video",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}, "architecture": {"input_modalities": ["image", "video"]}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4", "imageDataUrl": "https://cdn.example/i.png"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "character-image-not-supported",
+    "note": "an image wired to a model that the catalog says takes only text and video is refused before paying",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}, "architecture": {"input_modalities": ["text", "video"]}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v"}
+  },
+  {
+    "name": "reference-images",
+    "note": "reference wires work on video edit too",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "r", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "r", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4", "reference_images": ["https://cdn.example/r1.png"]}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "keyframe",
+    "note": "a keyframe time stored as text is sent as a number, and the wire beats a stored keyframes list",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {
+          "id": "v",
+          "type": "vedit",
+          "name": "Clip",
+          "fields": {"model": "m1", "prompt": "p", "keyframeTime": "1.5", "modelOpts": {"keyframes": [{"time": 9, "image_url": "https://cdn.example/old.png"}]}}
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "keyframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "videoUrl": "https://cdn.example/in.mp4",
+            "keyframes": [{"time": 1.5, "image_url": "https://cdn.example/i.png"}]
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "keyframe-bad-time",
+    "note": "a blank or negative keyframe time means the start of the clip",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "keyframeTime": "-3"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "keyframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "videoUrl": "https://cdn.example/in.mp4",
+            "keyframes": [{"time": 0, "image_url": "https://cdn.example/i.png"}]
+          }
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "keyframe-not-supported",
+    "note": "a model without keyframes gets neither the wire nor a stored list. The report warns about what was left out",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {
+          "id": "v",
+          "type": "vedit",
+          "name": "Clip",
+          "fields": {"model": "m1", "prompt": "p", "modelOpts": {"keyframes": [{"time": 9, "image_url": "https://cdn.example/i.png"}]}}
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "keyframe"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+    }
+  },
+  {
+    "name": "background-image",
+    "note": "a hosted background image goes out as background_image",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "background"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4", "background_image": "https://cdn.example/i.png"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "background-needs-mp4",
+    "note": "a background image with another output format is refused before anything is sent",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"output_format": "webm"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "costExact": true,
+      "runError": {"message": {"$re": "MP4"}, "code": "invalid-setting"},
+      "requests": [],
+      "errors": [{"nodeId": "v", "code": "invalid-setting"}]
+    }
+  },
+  {
+    "name": "background-needs-a-link",
+    "note": "a background image that is not a public https link is refused before anything is sent",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "v", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "image"}, "to": {"node": "v", "port": "background"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "costExact": true,
+      "runError": {"message": {"$re": "HTTPS"}, "code": "invalid-input"},
+      "requests": [],
+      "errors": [{"nodeId": "v", "code": "invalid-input"}]
+    }
+  },
+  {
+    "name": "provider-content-link-as-source",
+    "note": "a provider content link typed into a text step is resolved to the file link before it is sent on",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "/api/generate-video/content?id=9"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"path": "^/api/generate-video/content\\?id=9$", "redirect": "{{other}}/f.mp4"},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "GET", "path": "/api/generate-video/content?id=9", "auth": true},
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "{{other}}/f.mp4"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "other-provider-link-as-source",
+    "note": "a source that points at another provider API address is refused, and never fetched with the key",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "{{base}}/api/v1/models"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "expect": {"exit": 1, "costUsd": 0, "costExact": true, "runError": {"code": {"$oneOf": ["invalid-input", "invalid-setting", "download"]}}, "requests": []}
+  },
+  {
+    "name": "no-video",
+    "note": "a missing source clip is refused before anything is sent",
+    "graph": {"nodes": [{"id": "v", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  }
+]

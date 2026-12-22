@@ -1,0 +1,357 @@
+[
+  {
+    "name": "completion-is-asked-again",
+    "note": "asking whether the deposit arrived goes on after every answer that may pass",
+    "requires": ["x402"],
+    "apiKey": null,
+    "args": ["--pay"],
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "header": { "x-x402-payment-id": "^pay_kit$" },
+        "status": 500,
+        "json": { "error": "no" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 402,
+        "json": {
+          "error": { "message": "payment required" },
+          "payment": {
+            "version": 1,
+            "scheme": "nano",
+            "protocolScheme": "nano",
+            "network": "nano-mainnet",
+            "amount": "183920000000000000000000000",
+            "amountFormatted": "0.00018392 XNO",
+            "amountUsd": "0.0000605",
+            "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+            "paymentId": "pay_kit",
+            "expiresAt": "2099-01-01T00:00:00.000Z",
+            "statusUrl": "{{base}}/api/x402/status/pay_kit",
+            "completeUrl": "{{base}}/api/x402/complete/pay_kit",
+            "accepted": [
+              {
+                "scheme": "nano",
+                "protocolScheme": "nano",
+                "network": "nano-mainnet",
+                "amount": "183920000000000000000000000",
+                "amountFormatted": "0.00018392 XNO",
+                "amountUsd": "0.0000605",
+                "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+                "paymentId": "pay_kit",
+                "expiresAt": "2099-01-01T00:00:00.000Z",
+                "statusUrl": "{{base}}/api/x402/status/pay_kit",
+                "completeUrl": "{{base}}/api/x402/complete/pay_kit"
+              }
+            ]
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 402, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 408, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 409, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 425, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 429, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 500, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "times": 1, "status": 503, "json": { "error": "later" } },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "json": { "choices": [{ "message": { "content": "paid" } }], "cost": 0.001 } }
+    ],
+    "expect": {
+      "outputs": { "Out": "paid" },
+      "costUsd": 0.001,
+      "costExact": true,
+      "requests": [
+        { "method": "POST", "path": "/api/v1/chat/completions", "auth": false },
+        { "method": "POST", "path": "/api/x402/complete/pay_kit", "times": 8 }
+      ]
+    }
+  },
+  {
+    "name": "refused-completion",
+    "note": "an error answer after the deposit has the code x402, names the payment and is final; the cost is unknown",
+    "requires": ["x402"],
+    "apiKey": null,
+    "args": ["--pay"],
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "header": { "x-x402-payment-id": "^pay_kit$" },
+        "status": 500,
+        "json": { "error": "no" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 402,
+        "json": {
+          "error": { "message": "payment required" },
+          "payment": {
+            "version": 1,
+            "scheme": "nano",
+            "protocolScheme": "nano",
+            "network": "nano-mainnet",
+            "amount": "183920000000000000000000000",
+            "amountFormatted": "0.00018392 XNO",
+            "amountUsd": "0.0000605",
+            "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+            "paymentId": "pay_kit",
+            "expiresAt": "2099-01-01T00:00:00.000Z",
+            "statusUrl": "{{base}}/api/x402/status/pay_kit",
+            "completeUrl": "{{base}}/api/x402/complete/pay_kit",
+            "accepted": [
+              {
+                "scheme": "nano",
+                "protocolScheme": "nano",
+                "network": "nano-mainnet",
+                "amount": "183920000000000000000000000",
+                "amountFormatted": "0.00018392 XNO",
+                "amountUsd": "0.0000605",
+                "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+                "paymentId": "pay_kit",
+                "expiresAt": "2099-01-01T00:00:00.000Z",
+                "statusUrl": "{{base}}/api/x402/status/pay_kit",
+                "completeUrl": "{{base}}/api/x402/complete/pay_kit"
+              }
+            ]
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "status": 400, "json": { "error": "no" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "x402", "paymentId": "pay_kit", "message": { "$re": "pay_kit" } }],
+      "runError": "x402",
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{ "method": "POST", "path": "/api/v1/chat/completions", "auth": false }, { "method": "POST", "path": "/api/x402/complete/pay_kit" }]
+    }
+  },
+  {
+    "name": "refused-completion-with-a-price",
+    "note": "a price on that answer is counted",
+    "requires": ["x402"],
+    "apiKey": null,
+    "args": ["--pay"],
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "header": { "x-x402-payment-id": "^pay_kit$" },
+        "status": 500,
+        "json": { "error": "no" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 402,
+        "json": {
+          "error": { "message": "payment required" },
+          "payment": {
+            "version": 1,
+            "scheme": "nano",
+            "protocolScheme": "nano",
+            "network": "nano-mainnet",
+            "amount": "183920000000000000000000000",
+            "amountFormatted": "0.00018392 XNO",
+            "amountUsd": "0.0000605",
+            "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+            "paymentId": "pay_kit",
+            "expiresAt": "2099-01-01T00:00:00.000Z",
+            "statusUrl": "{{base}}/api/x402/status/pay_kit",
+            "completeUrl": "{{base}}/api/x402/complete/pay_kit",
+            "accepted": [
+              {
+                "scheme": "nano",
+                "protocolScheme": "nano",
+                "network": "nano-mainnet",
+                "amount": "183920000000000000000000000",
+                "amountFormatted": "0.00018392 XNO",
+                "amountUsd": "0.0000605",
+                "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+                "paymentId": "pay_kit",
+                "expiresAt": "2099-01-01T00:00:00.000Z",
+                "statusUrl": "{{base}}/api/x402/status/pay_kit",
+                "completeUrl": "{{base}}/api/x402/complete/pay_kit"
+              }
+            ]
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "status": 400, "json": { "error": "no" }, "headers": { "x-cost": "0.002" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "x402", "paymentId": "pay_kit", "message": { "$re": "pay_kit" } }],
+      "costUsd": 0.002,
+      "costExact": true,
+      "requests": [{ "method": "POST", "path": "/api/v1/chat/completions", "auth": false }, { "method": "POST", "path": "/api/x402/complete/pay_kit" }]
+    }
+  },
+  {
+    "name": "refused-replay",
+    "note": "the same when the request that was paid for is answered with an error",
+    "requires": ["x402"],
+    "apiKey": null,
+    "args": ["--pay"],
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "header": { "x-x402-payment-id": "^pay_kit$" },
+        "status": 500,
+        "json": { "error": "no" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 402,
+        "json": {
+          "error": { "message": "payment required" },
+          "payment": {
+            "version": 1,
+            "scheme": "nano",
+            "protocolScheme": "nano",
+            "network": "nano-mainnet",
+            "amount": "183920000000000000000000000",
+            "amountFormatted": "0.00018392 XNO",
+            "amountUsd": "0.0000605",
+            "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+            "paymentId": "pay_kit",
+            "expiresAt": "2099-01-01T00:00:00.000Z",
+            "statusUrl": "{{base}}/api/x402/status/pay_kit",
+            "completeUrl": "{{base}}/api/x402/complete/pay_kit",
+            "accepted": [
+              {
+                "scheme": "nano",
+                "protocolScheme": "nano",
+                "network": "nano-mainnet",
+                "amount": "183920000000000000000000000",
+                "amountFormatted": "0.00018392 XNO",
+                "amountUsd": "0.0000605",
+                "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+                "paymentId": "pay_kit",
+                "expiresAt": "2099-01-01T00:00:00.000Z",
+                "statusUrl": "{{base}}/api/x402/status/pay_kit",
+                "completeUrl": "{{base}}/api/x402/complete/pay_kit"
+              }
+            ]
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/x402/complete/pay_kit$", "json": { "status": "completed" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "x402", "paymentId": "pay_kit", "message": { "$re": "pay_kit" } }],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [
+        { "method": "POST", "path": "/api/v1/chat/completions", "auth": false },
+        { "method": "POST", "path": "/api/v1/chat/completions", "auth": false, "headers": { "x-x402-payment-id": "pay_kit" } },
+        { "method": "POST", "path": "/api/x402/complete/pay_kit" }
+      ]
+    }
+  },
+  {
+    "name": "unusable-complete-url",
+    "note": "nobody is asked to pay when the paid answer could not be collected",
+    "requires": ["x402"],
+    "apiKey": null,
+    "args": ["--pay"],
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "header": { "x-x402-payment-id": "^pay_kit$" },
+        "status": 500,
+        "json": { "error": "no" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 402,
+        "json": {
+          "error": { "message": "payment required" },
+          "payment": {
+            "version": 1,
+            "scheme": "nano",
+            "protocolScheme": "nano",
+            "network": "nano-mainnet",
+            "amount": "183920000000000000000000000",
+            "amountFormatted": "0.00018392 XNO",
+            "amountUsd": "0.0000605",
+            "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+            "paymentId": "pay_kit",
+            "expiresAt": "2099-01-01T00:00:00.000Z",
+            "statusUrl": "{{base}}/api/x402/status/pay_kit",
+            "completeUrl": "ftp://nano-gpt.invalid/complete",
+            "accepted": [
+              {
+                "scheme": "nano",
+                "protocolScheme": "nano",
+                "network": "nano-mainnet",
+                "amount": "183920000000000000000000000",
+                "amountFormatted": "0.00018392 XNO",
+                "amountUsd": "0.0000605",
+                "payTo": "nano_3ninmijhojotpxymdkhunrw65ggq6djtydjktxzed88rapzpg5bc7jderub1",
+                "paymentId": "pay_kit",
+                "expiresAt": "2099-01-01T00:00:00.000Z",
+                "statusUrl": "{{base}}/api/x402/status/pay_kit",
+                "completeUrl": "ftp://nano-gpt.invalid/complete"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "x402" }],
+      "costUsd": 0,
+      "costExact": true,
+      "report": { "payments": [] },
+      "requests": [{ "method": "POST", "path": "/api/v1/chat/completions", "auth": false }]
+    }
+  },
+  {
+    "name": "no-nano-invoice",
+    "note": "a 402 for which the wallet was not asked costs nothing",
+    "requires": ["x402"],
+    "apiKey": null,
+    "args": ["--pay"],
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "header": { "x-x402-payment-id": "^pay_kit$" },
+        "status": 500,
+        "json": { "error": "no" }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 402,
+        "json": { "error": { "message": "payment required" }, "payment": { "version": 1, "accepted": [] } }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "x402" }],
+      "costUsd": 0,
+      "costExact": true,
+      "report": { "payments": [] },
+      "requests": [{ "method": "POST", "path": "/api/v1/chat/completions", "auth": false }]
+    }
+  }
+]

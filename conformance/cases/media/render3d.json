@@ -1,0 +1,892 @@
+[
+  {
+    "name": "still",
+    "note": "from the front: a red base with a blue tower on its right, on the dark background",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 160,
+          "height": 120,
+          "pixels": [[80, 96, "#ff7d52ff", 70], [108, 48, "#733bf9ff", 70], [48, 48, "#181a20ff", 12], [2, 2, "#181a20ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "azimuth",
+    "note": "azimuth walks around the model: from the side the tower is in the middle and the base is narrow",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 90, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 160,
+          "height": 120,
+          "pixels": [[80, 48, "#733bf9ff", 70], [108, 48, "#181a20ff", 12], [40, 96, "#181a20ff", 12]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "elevation",
+    "note": "elevation looks down from above",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 80}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 160,
+          "height": 120,
+          "pixels": [[60, 66, "#ff7d52ff", 70], [112, 60, "#733bf9ff", 70], [80, 102, "#181a20ff", 12]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "distance",
+    "note": "a larger distance makes the model smaller",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "distance": 4}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 160,
+          "height": 120,
+          "pixels": [[92, 60, "#733bf9ff", 70], [108, 48, "#181a20ff", 12], [80, 96, "#181a20ff", 12]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "transparent-background",
+    "note": "transparent leaves the empty part clear",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "background": "transparent"}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[2, 2, "#00000000"], [108, 48, "#733bf9ff", 70]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "light-background",
+    "note": "light is #f2f3f5",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "background": "light"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[2, 2, "#f2f3f5ff"], [108, 48, "#733bf9ff", 70]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "clip-plane",
+    "note": "the slice removes what is past it on its axis",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "clipAxis": "x", "clipPos": 0}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 160,
+          "height": 120,
+          "pixels": [[60, 96, "#ff7d52ff", 70], [108, 48, "#181a20ff", 12], [108, 96, "#181a20ff", 12]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "explode",
+    "note": "explode moves the parts away from the middle",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "explode": 1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[150, 30, "#733bf9ff", 70], [108, 48, "#181a20ff", 12]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "isolate-by-number",
+    "note": "part 0 alone",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "isolate": "0"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[80, 96, "#ff7d52ff", 70], [108, 48, "#181a20ff", 12]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "isolate-by-name",
+    "note": "a part by its name",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "isolate": "tower"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[108, 48, "#733bf9ff", 70], [80, 96, "#181a20ff", 12]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "isolate-largest",
+    "note": "the part with the largest box",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "isolate": "largest"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[80, 96, "#ff7d52ff", 70], [108, 48, "#181a20ff", 12]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "animation-time",
+    "note": "a named animation at a set time",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "animClip": "slide", "animTime": 0.5}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[76, 48, "#733bf9ff", 70], [108, 48, "#181a20ff", 12]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "small-size",
+    "note": "sizes under 16 become 16",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 8, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 16, "height": 120}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "percent-encoded-model",
+    "note": "a model may be a percent-encoded data URL",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "u1",
+          "type": "mupload",
+          "fields": {
+            "model": "data:model/gltf+json,%7B%22asset%22%3A%7B%22version%22%3A%222.0%22%7D%2C%22scene%22%3A0%2C%22scenes%22%3A%5B%7B%22nodes%22%3A%5B0%5D%7D%5D%2C%22nodes%22%3A%5B%7B%22mesh%22%3A0%7D%5D%2C%22meshes%22%3A%5B%7B%22primitives%22%3A%5B%7B%22attributes%22%3A%7B%22POSITION%22%3A0%7D%2C%22material%22%3A0%7D%5D%7D%5D%2C%22materials%22%3A%5B%7B%22doubleSided%22%3Atrue%2C%22pbrMetallicRoughness%22%3A%7B%22baseColorFactor%22%3A%5B1%2C0%2C0%2C1%5D%2C%22metallicFactor%22%3A0%7D%7D%5D%2C%22accessors%22%3A%5B%7B%22bufferView%22%3A0%2C%22componentType%22%3A5126%2C%22count%22%3A6%2C%22type%22%3A%22VEC3%22%2C%22min%22%3A%5B-1%2C-1%2C0%5D%2C%22max%22%3A%5B1%2C1%2C0%5D%7D%5D%2C%22bufferViews%22%3A%5B%7B%22buffer%22%3A0%2C%22byteLength%22%3A72%7D%5D%2C%22buffers%22%3A%5B%7B%22byteLength%22%3A72%2C%22uri%22%3A%22data%3Aapplication/octet-stream%3Bbase64%2CAACAvwAAgL8AAAAAAACAPwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgD8AAAAA%22%7D%5D%7D"
+          }
+        },
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[80, 60, "#ff7d52ff", 90], [2, 2, "#181a20ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "hosted-model",
+    "note": "a hosted model is fetched once, without the key",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": "test-key",
+    "routes": [{"path": "^/m\\.gltf$", "times": 1, "asset": "m"}],
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{base}}/m.gltf"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 160, "height": 120, "pixels": [[108, 48, "#733bf9ff", 70]]}},
+      "costUsd": 0,
+      "requests": [{"path": "/m.gltf", "auth": false}]
+    }
+  },
+  {
+    "name": "turntable",
+    "note": "the video turns the model by the turntable angle from first to last picture",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": 2, "duration": 1, "turntable": 90}
+        },
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f0", "type": "vframes", "name": "At0", "fields": {"dir": "start", "stride": 1, "startSec": 0}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.25}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "f0", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 2,
+          "seconds": 1,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        },
+        "At0": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[108, 48, "#733bf9ff", 70]]},
+        "At1": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[80, 48, "#733bf9ff", 70], [108, 48, "#181a20ff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-turntable",
+    "note": "an empty turntable means a full turn",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": 4, "duration": 1, "turntable": ""}
+        },
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.125}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 4,
+          "seconds": 1,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        },
+        "At1": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[66, 48, "#733bf9ff", 70], [112, 48, "#181a20ff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "no-turntable",
+    "note": "0 keeps the camera still",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": 2, "duration": 1, "turntable": 0}
+        },
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.25}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 2,
+          "seconds": 1,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        },
+        "At1": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[108, 48, "#733bf9ff", 70], [48, 48, "#181a20ff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "clip-sweep",
+    "note": "clipSweep slices from the whole model to nothing",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "fields": {
+            "width": 160,
+            "height": 120,
+            "azimuth": 0,
+            "elevation": 0,
+            "mode": "video",
+            "fps": 2,
+            "duration": 1,
+            "turntable": 0,
+            "clipAxis": "x",
+            "clipSweep": true
+          }
+        },
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f0", "type": "vframes", "name": "At0", "fields": {"dir": "start", "stride": 1, "startSec": 0}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.25}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "f0", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 2,
+          "seconds": 1,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        },
+        "At0": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[108, 48, "#733bf9ff", 70]]},
+        "At1": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[80, 96, "#181a20ff", 12], [108, 48, "#181a20ff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "animated-video",
+    "note": "the video plays the animation over its length",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": 3, "duration": 1, "turntable": 0, "animClip": "slide"}
+        },
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f0", "type": "vframes", "name": "At0", "fields": {"dir": "start", "stride": 1, "startSec": 0}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.167}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "f0", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 3,
+          "seconds": 1,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        },
+        "At0": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[108, 48, "#733bf9ff", 70]]},
+        "At1": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[76, 48, "#733bf9ff", 70], [108, 48, "#181a20ff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-fps",
+    "note": "an empty fps means 24",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": "", "duration": 0.25}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 6,
+          "seconds": 0.25,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-duration",
+    "note": "an empty duration means 2 seconds",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": 4, "duration": ""}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 8,
+          "seconds": 2,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-stored-fps",
+    "note": "a stored fps that is not a number counts as empty",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "video", "fps": "abc", "duration": 0.25}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 6,
+          "seconds": 0.25,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "mode-setting",
+    "note": "--set picks the video output",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "name": "Out",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "mode": "image", "fps": 2, "duration": 1}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 160,
+          "height": 120,
+          "frames": 2,
+          "seconds": 1,
+          "tol": 0.06,
+          "audio": false,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    },
+    "settings": {"x.mode": "video"}
+  },
+  {
+    "name": "unknown-axis",
+    "note": "the slice axis must be x, y or z",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "clipAxis": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "too-large",
+    "note": "more than 2048 pixels a side is refused before the model is fetched",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{base}}/m.gltf"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 2049}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "x"}
+  },
+  {
+    "name": "odd-video-size",
+    "note": "a video needs even sizes",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"mode": "video", "width": 161}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "too-many-frames",
+    "note": "a video has at most 240 pictures",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"mode": "video", "fps": 60, "duration": 10}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "outside-files",
+    "note": "a model that points to other files is refused and nothing is fetched",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {
+      "m": {
+        "json": {
+          "asset": {"version": "2.0"},
+          "scene": 0,
+          "scenes": [{"nodes": [0]}],
+          "nodes": [{"mesh": 0}],
+          "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+          "materials": [{"doubleSided": true, "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 1], "metallicFactor": 0}}],
+          "accessors": [{"bufferView": 0, "componentType": 5126, "count": 6, "type": "VEC3", "min": [-1, -1, 0], "max": [1, 1, 0]}],
+          "bufferViews": [{"buffer": 0, "byteLength": 72}],
+          "buffers": [{"byteLength": 72, "uri": "{{other}}/part.bin"}]
+        },
+        "mime": "model/gltf+json"
+      }
+    },
+    "expect": {"exit": 1, "runError": {"code": "media-failed", "message": {"$re": "self-contained"}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "damaged-model",
+    "note": "bytes that are not a model are an error",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"text": "not a model", "mime": "model/gltf-binary"}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "no-chromium",
+    "note": "without Chromium the error names what is missing",
+    "hide": ["chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "Out", "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "x"}
+  },
+  {
+    "name": "nothing-wired",
+    "note": "the model is required",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "render3d", "name": "Out", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

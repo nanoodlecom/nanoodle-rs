@@ -1,0 +1,27 @@
+{
+  "note": "submit, poll, then save the clip from another host without the key",
+  "graph": {
+    "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "waves" } }],
+    "links": []
+  },
+  "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+  "routes": [
+    { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+    { "path": "^/api/video/status", "times": 2, "json": { "data": { "status": "IN_PROGRESS" } } },
+    { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/clip.mp4" } } } } },
+    { "origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false }
+  ],
+  "expect": {
+    "nodes": { "v": { "status": "done", "runId": "run-1" } },
+    "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+    "files": [{ "$media": "video/mp4" }],
+    "costUsd": 0.5,
+    "costExact": true,
+    "ordered": true,
+    "requests": [
+      { "method": "POST", "path": "/api/generate-video", "auth": true, "body": { "model": "m1", "prompt": "waves", "resolution": { "$absent": true } } },
+      { "method": "GET", "path": "/api/video/status?requestId=run-1", "times": 3 }
+    ],
+    "noCredentialsAtOther": true
+  }
+}

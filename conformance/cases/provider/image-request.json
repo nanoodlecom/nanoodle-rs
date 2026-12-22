@@ -1,0 +1,375 @@
+[
+  {
+    "name": "defaults",
+    "note": "size, count and answer format always go out",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "model-trimmed",
+    "note": "spaces around a model id are dropped",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": " m ", "prompt": "cat" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "size",
+    "note": "a chosen size is sent as given",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "auto" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "auto", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "size-blank",
+    "note": "a size of spaces is unset",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": " " } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "size-zero",
+    "note": "a zero size is unset",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "0" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "size-wired",
+    "note": "the size can come from a wire",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [{ "id": "s", "type": "text", "fields": { "text": "512x512" } }, { "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat" } }],
+      "links": [{ "id": "1", "from": { "node": "s", "port": "text" }, "to": { "node": "n", "port": "size" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": { "requests": [{ "bodyExact": { "model": "m", "prompt": "cat", "size": "512x512", "n": 1, "response_format": "b64_json" } }] }
+  },
+  {
+    "name": "variations",
+    "note": "variations is the number of images asked for",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": "3" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 3, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "variations-fraction",
+    "note": "text is trimmed and a fraction cut to a whole number",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": " 2.7 " } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 2, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "variations-exponent",
+    "note": "numbers use JavaScript number syntax",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": "1e1" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 10, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "variations-not-a-number",
+    "note": "text after the number makes it unset, so one image is billed",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": "4 images" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "variations-negative",
+    "note": "at least one image is asked for",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": -2 } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "catalog-max-output",
+    "note": "never ask and pay for more than the model returns",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "max_output_images": 2 } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": 5 } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 2, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "catalog-silent-on-output",
+    "note": "a listed model without a limit gets one image",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m" }] },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": 5 } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "catalog-other-model",
+    "note": "a model that is not in the catalog is not limited",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "z" }] },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": 5 } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 5, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "seed",
+    "note": "a seed is sent as a whole number",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": "42" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": 42 } }]
+    }
+  },
+  {
+    "name": "seed-zero",
+    "note": "zero is a seed",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": 0 } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": 0 } }]
+    }
+  },
+  {
+    "name": "seed-trimmed",
+    "note": "number text is trimmed",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": " 7 " } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": 7 } }]
+    }
+  },
+  {
+    "name": "seed-negative",
+    "note": "negative seeds are kept",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": "-1" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": -1 } }]
+    }
+  },
+  {
+    "name": "seed-hex",
+    "note": "numbers use JavaScript number syntax",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": "0x10" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": 16 } }]
+    }
+  },
+  {
+    "name": "seed-large",
+    "note": "a large seed keeps every digit",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": "12345678901" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": 12345678901 }
+        }
+      ]
+    }
+  },
+  {
+    "name": "seed-blank",
+    "note": "a seed of spaces is unset",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": " " } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "seed-not-a-number",
+    "note": "a seed that is not a number is unset",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": "abc" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "seed-infinite",
+    "note": "a seed must be finite; null is never sent",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "seed": "Infinity" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "model-options",
+    "note": "model options are added, but cannot replace the step's own keys, in any spelling",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "cat",
+            "modelOpts": { "steps": 20, "model": "evil", "Image_URL": "x", "N": 9, "api-key": "k", "quality": "hd", "nested": { "a": 1 } }
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "steps": 20, "quality": "hd", "nested": { "a": 1 } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "model-options-seed",
+    "note": "the step's seed beats a seed in the options",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "modelOpts": { "seed": 5 }, "seed": "6" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "seed": 6 } }]
+    }
+  },
+  {
+    "name": "model-options-not-an-object",
+    "note": "options that are not an object are ignored",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "modelOpts": [1] } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "fibo-aspect",
+    "note": "FIBO 1.5 takes its shape as aspect_ratio",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "bria/fibo-generate-1.5/text-to-image", "prompt": "cat", "aspect": "16:9", "size": "1mp" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "bria/fibo-generate-1.5/text-to-image", "prompt": "cat", "size": "1mp", "n": 1, "response_format": "b64_json", "aspect_ratio": "16:9" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "fibo-default-aspect",
+    "note": "FIBO 1.5 is square by default",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "bria/fibo-generate-1.5/text-to-image", "prompt": "cat", "size": "1mp" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "bria/fibo-generate-1.5/text-to-image", "prompt": "cat", "size": "1mp", "n": 1, "response_format": "b64_json", "aspect_ratio": "1:1" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "aspect-ignored-elsewhere",
+    "note": "an aspect left from another model is not sent",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "aspect": "16:9" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  },
+  {
+    "name": "negative-prompt-ignored",
+    "note": "an ordinary model gets no negative prompt",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "negativePrompt": "blur" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
+    }
+  }
+]

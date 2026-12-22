@@ -1,0 +1,911 @@
+[
+  {
+    "name": "flux-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "flux-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_strength": 0.8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "p-image-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "p-image-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "p-image-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_weights": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale": 0.8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "flux-2-dev-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "flux-2-dev-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-2-dev-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "flux-2-klein-9b",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "flux-2-klein-9b",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-2-klein-9b",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "flux-3-klein-text-to-image",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "flux-3/klein/text-to-image",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-3/klein/text-to-image",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "krea-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "krea-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "krea-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wavespeed-ai-p-h3-image",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "wavespeed-ai/p-h3-image",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "wavespeed-ai/p-h3-image",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "z-image-turbo-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "z-image-turbo-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "z-image-turbo-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "minimax-h3-text-to-image",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "minimax-h3/text-to-image",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "minimax-h3/text-to-image",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "anima-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "anima-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "anima-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "qwen-image-2.1-lora",
+    "note": "LoRA keys for this family; rows without a link are skipped",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "qwen-image-2.1-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "qwen-image-2.1-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "flux-3-klein-edit-image",
+    "note": "this model takes no LoRA, so none is sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "flux-3/klein/edit-image",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "flux-3/klein/edit-image", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "flux-dev",
+    "note": "this model takes no LoRA, so none is sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "flux-dev",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "flux-dev", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "lora-inpaint",
+    "note": "this model takes no LoRA, so none is sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "lora-inpaint",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "lora-inpaint", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "cap-of-three",
+    "note": "a fourth LoRA is dropped for a model that takes three",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "krea-lora",
+            "prompt": "cat",
+            "loras": [
+              {"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"},
+              {"url": "https://h.example/y.safetensors", "strength": ""},
+              {"url": ""},
+              {"url": "https://h.example/z.safetensors", "strength": 1.5},
+              {"url": "https://h.example/w.safetensors"}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "krea-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "model-id-trimmed",
+    "note": "the family is found from the trimmed model id",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": " flux-lora ", "prompt": "cat", "loras": [{"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"}]}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_strength": 0.8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "blob-link",
+    "note": "a HuggingFace page link becomes a download link; the old single-slot fields still work",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "flux-lora", "prompt": "cat", "loraUrl": "https://huggingface.co/a/b/blob/main/x.safetensors", "loraStrength": "0.5"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_strength": 0.5
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "strength-not-a-number",
+    "note": "a strength that is not a number is 1",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "flux-lora", "prompt": "cat", "loras": [{"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "abc"}]}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_strength": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "strength-infinite",
+    "note": "a strength must be finite; null is never sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "flux-lora", "prompt": "cat", "loras": [{"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "Infinity"}]}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-lora",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_strength": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "civitai-link",
+    "note": "a CivitAI page cannot be fetched by the provider: refused for free",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "flux-lora", "prompt": "cat", "loras": [{"url": "https://civitai.com/models/1"}]}
+        }
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "n"}
+  },
+  {
+    "name": "repo-id",
+    "note": "a HuggingFace repo id is not a file: refused for free",
+    "graph": {
+      "nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "flux-lora", "prompt": "cat", "loras": [{"url": "a/b"}]}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "n"}
+  },
+  {
+    "name": "not-a-link",
+    "note": "a LoRA must be a web link",
+    "graph": {
+      "nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "flux-lora", "prompt": "cat", "loras": [{"url": "x.safetensors"}]}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "n"}
+  },
+  {
+    "name": "on-edit",
+    "note": "edit steps send LoRAs too",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {
+          "id": "n",
+          "type": "edit",
+          "name": "Out",
+          "fields": {"model": "flux-2-klein-9b", "prompt": "mix", "loras": [{"url": "https://huggingface.co/a/b/resolve/main/x.safetensors"}]}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-2-klein-9b",
+            "prompt": "mix",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:pic}}",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "on-inpaint",
+    "note": "inpaint steps send LoRAs too",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "src": {"png": [60, 40, "#ff0000"]}, "mask": {"png": [60, 40, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {
+          "id": "n",
+          "type": "inpaint",
+          "name": "Out",
+          "fields": {"model": "krea-lora", "prompt": "hat", "loras": [{"url": "https://huggingface.co/a/b/resolve/main/x.safetensors"}]}
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "krea-lora",
+            "prompt": "hat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:src}}",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]},
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 1
+          }
+        }
+      ]
+    }
+  }
+]

@@ -1,0 +1,50 @@
+[
+  {
+    "name": "before-an-earlier-paid-step",
+    "note": "a later step without a model is found before the first one is paid for",
+    "graph": {
+      "nodes": [{"id": "a", "type": "image", "fields": {"model": "m1", "prompt": "cat"}}, {"id": "b", "type": "vision", "fields": {"model": ""}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "b", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "no-model", "refused": "b"}
+  },
+  {
+    "name": "llm",
+    "note": "a model of spaces is no model",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "  ", "prompt": "hi"}}], "links": []},
+    "expect": {"exit": 1, "runError": "no-model", "refused": "n"}
+  },
+  {
+    "name": "image",
+    "note": "a model of spaces is no model",
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "  ", "prompt": "hi"}}], "links": []},
+    "expect": {"exit": 1, "runError": "no-model", "refused": "n"}
+  },
+  {
+    "name": "music",
+    "note": "a model of spaces is no model",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "  ", "prompt": "hi"}}], "links": []},
+    "expect": {"exit": 1, "runError": "no-model", "refused": "n"}
+  },
+  {
+    "name": "tts",
+    "note": "a model of spaces is no model",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "  ", "prompt": "hi"}}], "links": []},
+    "expect": {"exit": 1, "runError": "no-model", "refused": "n"}
+  },
+  {
+    "name": "decide",
+    "note": "decide has no default model",
+    "graph": {"nodes": [{"id": "n", "type": "decide", "name": "Out", "fields": {"model": "", "mode": "yesno", "question": "ok?"}}], "links": []},
+    "expect": {"exit": 1, "runError": "no-model", "refused": "n"}
+  },
+  {
+    "name": "wired-blank-model",
+    "note": "a model that turns out blank when it arrives costs nothing",
+    "graph": {
+      "nodes": [{"id": "m", "type": "text", "fields": {"text": " "}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"prompt": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "m", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "expect": {"exit": 1, "runError": "no-model", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "no-model"}]}
+  }
+]

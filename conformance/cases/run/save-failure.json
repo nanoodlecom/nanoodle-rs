@@ -1,0 +1,30 @@
+[
+  {
+    "name": "after-the-run",
+    "note": "a result that cannot be written at the end fails the run, but its step stays done and the cost is kept. The stand-in ffmpeg turns the output folder into a file while the run is going",
+    "requires": ["ffmpeg"],
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in\n  *\" -version \"*|*\" -encoders \"*) ;;\n  *) rm -rf \"{{out}}\"; : > \"{{out}}\";;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "assets": {"v": {"fixture": "../media/fixtures/ramp-sound.mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "extractaudio", "name": "Sound", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"p": "done", "x": "done"},
+      "outputs": {"Paid": "ok", "Sound": {"$oneOf": [{"$none": true}, {"file": null}]}},
+      "errors": [{"nodeId": "x", "code": "output-save-failed"}],
+      "runError": "output-save-failed",
+      "costUsd": 0.01,
+      "costExact": true,
+      "requestCount": 1
+    }
+  }
+]

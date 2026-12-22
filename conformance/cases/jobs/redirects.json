@@ -1,0 +1,129 @@
+[
+  {
+    "name": "poll-to-another-host",
+    "note": "a status check sent to another host is not followed; it counts as failed and is tried again",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "redirect": "{{other}}/evil", "times": 1},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"origin": "other", "path": "^/evil", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/evil.mp4"}}}}}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": {"Clip": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 2}
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "poll-always-to-another-host",
+    "note": "status checks that always point to another host end like any other row of 60 failures",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "pollIntervalMs": 5,
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "redirect": "{{other}}/evil"},
+      {"origin": "other", "path": "^/evil", "json": {"data": {"status": "IN_PROGRESS"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": {"v": {"status": "error", "runId": "run-1", "costUsd": 0.5}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "poll-timeout", "message": {"$re": "run-1"}}],
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true, "times": 60}
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "submit-302-to-another-host",
+    "note": "a submit answered 302 to another host is an error; neither the key nor the request goes there",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "status": 302, "redirect": "{{other}}/evil"},
+      {"origin": "other", "path": "^/evil", "json": {"runId": "run-1", "cost": 0.5}},
+      {"origin": "base", "path": "status", "json": {"data": {"status": "FAILED"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "costExact": false,
+      "errors": [{"nodeId": "v", "code": "redirect"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "submit-307-to-another-host",
+    "note": "a submit answered 307 to another host is an error; neither the key nor the request goes there",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "status": 307, "redirect": "{{other}}/evil"},
+      {"origin": "other", "path": "^/evil", "json": {"runId": "run-1", "cost": 0.5}},
+      {"origin": "base", "path": "status", "json": {"data": {"status": "FAILED"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "costExact": false,
+      "errors": [{"nodeId": "v", "code": "redirect"}],
+      "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "submit-307-same-host",
+    "note": "a 307 within the provider's address is followed with the same request and key",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "status": 307, "redirect": "/api/v2/generate-video"},
+      {"method": "POST", "path": "^/api/v2/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "POST", "path": "/api/v2/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "poll-to-the-same-host",
+    "note": "a status check moved within the provider's address is followed with the key",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "redirect": "/api/v2/status?id=run-1"},
+      {"path": "^/api/v2/status\\?id=run-1$", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true},
+        {"path": "/api/v2/status?id=run-1", "auth": true}
+      ]
+    }
+  }
+]

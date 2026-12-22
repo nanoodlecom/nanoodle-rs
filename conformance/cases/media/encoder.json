@@ -1,0 +1,81 @@
+[
+  {
+    "name": "no-h264-encoder",
+    "note": "an ffmpeg that cannot make H.264 is a missing tool, and nothing is left behind",
+    "requires": ["ffmpeg"],
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in\n  *\" -encoders \"*) \"{{real:ffmpeg}}\" \"$@\" | grep -v 264; exit 0;;\n  *libx264*|*libopenh264*|*h264_*) echo \"Unknown encoder\" >&2; exit 8;;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/odd.webm"}},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-tool", "message": {"$contains": "H.264"}},
+      "costUsd": 0,
+      "requests": [],
+      "clean": true,
+      "errors": [{"nodeId": "x", "code": "missing-tool"}]
+    }
+  },
+  {
+    "name": "no-h264-encoder-below-a-paid-step",
+    "note": "joining always needs an H.264 encoder by default, so a missing one is noticed before anything is paid for",
+    "requires": ["ffmpeg"],
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in\n  *\" -encoders \"*) \"{{real:ffmpeg}}\" \"$@\" | grep -v 264; exit 0;;\n  *libx264*|*libopenh264*|*h264_*) echo \"Unknown encoder\" >&2; exit 8;;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "vm", "prompt": "x"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "p", "port": "video"}, "to": {"node": "x", "port": "vid3"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/odd.webm"}},
+    "routes": [{"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}}, {"path": "/video/status", "json": {"data": {"status": "FAILED"}}}],
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "x"}
+  },
+  {
+    "name": "another-encoder",
+    "note": "without libx264 another H.264 encoder does the work",
+    "requires": ["ffmpeg", "h264-fallback"],
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in\n  *\" -encoders \"*) \"{{real:ffmpeg}}\" \"$@\" | grep -v libx264; exit 0;;\n  *libx264*) echo \"Unknown encoder\" >&2; exit 8;;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/odd.webm"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 34, "height": 32, "frames": 19, "seconds": 1.9, "tol": 0.06, "pixfmt": "yuv420p"}},
+      "costUsd": 0,
+      "requests": []
+    }
+  }
+]

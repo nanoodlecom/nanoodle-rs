@@ -1,0 +1,114 @@
+[
+  {
+    "name": "number",
+    "note": "numeric ids are text: links and the report use \"1\"",
+    "graph": {
+      "nodes": [{"id": 1, "type": "text", "fields": {"text": "a"}}, {"id": 2, "type": "join", "name": "Out", "fields": {}}],
+      "links": [{"from": {"node": 1, "port": "text"}, "to": {"node": 2, "port": "a"}}]
+    },
+    "expect": {"outputs": {"Out": "a"}, "statuses": {"1": "done", "2": "done"}, "warnings": 0}
+  },
+  {
+    "name": "number-wired-as-text",
+    "note": "id 1 and a wire to \"1\" are the same step",
+    "graph": {
+      "nodes": [{"id": 1, "type": "text", "fields": {"text": "hi"}}, {"id": 2, "type": "llm", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"from": {"node": "1", "port": "text"}, "to": {"node": "2", "port": "prompt"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "statuses": {"1": "done", "2": "done"},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "hi"}}}}]
+    }
+  },
+  {
+    "name": "number-as-input-key",
+    "note": "an input can be addressed by a numeric id",
+    "graph": {"nodes": [{"id": 1, "type": "text", "name": "Out", "fields": {"text": "a"}}]},
+    "inputs": {"1.text": "b"},
+    "expect": {"outputs": {"Out": "b"}}
+  },
+  {
+    "name": "number-save-step",
+    "note": "a step with a numeric id can be saved",
+    "graph": {
+      "nodes": [{"id": 1, "type": "text", "fields": {"text": "a"}}, {"id": 2, "type": "join", "name": "Out", "fields": {}}],
+      "links": [{"from": {"node": 1, "port": "text"}, "to": {"node": 2, "port": "a"}}]
+    },
+    "saveSteps": ["1"],
+    "expect": {"report": {"stepFiles": {"1": {"text": {"$type": "string"}}}}}
+  },
+  {
+    "name": "whole-float",
+    "note": "1.0 in the file is the id \"1\", as Python and Go tools write it",
+    "graphText": "{\"nodes\":[{\"id\":1.0,\"type\":\"text\",\"fields\":{\"text\":\"a\"}},{\"id\":2.5,\"type\":\"join\",\"name\":\"Out\",\"fields\":{}}],\"links\":[{\"from\":{\"node\":1,\"port\":\"text\"},\"to\":{\"node\":2.5,\"port\":\"a\"}}]}",
+    "expect": {"outputs": {"Out": "a"}, "statuses": {"1": "done", "2.5": "done"}}
+  },
+  {
+    "name": "large-numbers",
+    "note": "large and small numbers become ids with JavaScript spelling",
+    "graphText": "{\"nodes\":[{\"id\":1e21,\"type\":\"text\",\"fields\":{\"text\":\"a\"}},{\"id\":1e20,\"type\":\"text\",\"fields\":{\"text\":\"a\"}},{\"id\":12345678901234567890,\"type\":\"text\",\"fields\":{\"text\":\"a\"}},{\"id\":0.0000001,\"type\":\"text\",\"fields\":{\"text\":\"a\"}},{\"id\":-0.0,\"type\":\"text\",\"fields\":{\"text\":\"a\"}}]}",
+    "expect": {"statuses": {"1e+21": "done", "100000000000000000000": "done", "12345678901234567000": "done", "1e-7": "done", "0": "done"}}
+  },
+  {
+    "name": "number-and-text-duplicate",
+    "note": "1 and \"1\" are the same id, so the graph is refused",
+    "graph": {"nodes": [{"id": 1, "type": "text", "fields": {"text": "a"}}, {"id": "1", "type": "text", "fields": {"text": "b"}}]},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "duplicate",
+    "note": "two steps cannot share an id",
+    "graph": {
+      "nodes": [{"id": "a", "type": "text", "fields": {"text": "1"}}, {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "p"}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-graph", "message": {"$contains": "\"a\""}}, "refused": true}
+  },
+  {
+    "name": "spaces-kept",
+    "note": "\" a \" and \"a\" are two steps",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "name": "Plain", "fields": {"text": "1"}},
+        {"id": " a ", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": " a ", "port": "text"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"outputs": {"Plain": "1", "Out": "2"}}
+  },
+  {
+    "name": "case-kept",
+    "note": "\"A\" and \"a\" are two steps",
+    "graph": {
+      "nodes": [
+        {"id": "A", "type": "text", "fields": {"text": "big"}},
+        {"id": "a", "type": "text", "fields": {"text": "small"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "A", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "big small"}}
+  },
+  {
+    "name": "built-in-names",
+    "note": "ids that are JavaScript object members are ordinary ids",
+    "graphText": "{\"nodes\":[{\"id\":\"__proto__\",\"type\":\"text\",\"fields\":{\"text\":\"a\"}},{\"id\":\"constructor\",\"type\":\"text\",\"fields\":{\"text\":\"b\"}},{\"id\":\"toString\",\"type\":\"join\",\"name\":\"Out\",\"fields\":{}}],\"links\":[{\"id\":\"1\",\"from\":{\"node\":\"__proto__\",\"port\":\"text\"},\"to\":{\"node\":\"toString\",\"port\":\"a\"}},{\"id\":\"2\",\"from\":{\"node\":\"constructor\",\"port\":\"text\"},\"to\":{\"node\":\"toString\",\"port\":\"b\"}}]}",
+    "expect": {"outputs": {"Out": "a b"}, "statuses": {"constructor": "done", "toString": "done"}, "warnings": 0}
+  },
+  {
+    "name": "unicode",
+    "note": "ids, names and text in any script survive",
+    "graph": {
+      "nodes": [{"id": "héllo 🦊", "type": "text", "fields": {"text": "שלום 👩‍👩‍👧"}}, {"id": "j", "type": "join", "name": "出力 Ω", "fields": {"sep": "—"}}],
+      "links": [{"id": "1", "from": {"node": "héllo 🦊", "port": "text"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"outputs": {"出力 Ω": "שלום 👩‍👩‍👧"}, "statuses": {"héllo 🦊": "done"}}
+  }
+]

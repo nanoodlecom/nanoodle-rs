@@ -1,0 +1,119 @@
+[
+  {
+    "name": "unknown-inspect",
+    "note": "an unknown type is a warning when inspecting, so the graph can be repaired",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "q", "type": "hologram", "fields": {}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "expect": {"warnings": ["unknown-node-type"], "report": {"nodes": [{"id": "q", "type": "hologram"}, {"id": "t"}]}}
+  },
+  {
+    "name": "unknown-run",
+    "note": "an unknown type is refused before anything is billed",
+    "graph": {"nodes": [{"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "p"}}, {"id": "q", "type": "hologram", "fields": {}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "unknown-node-type", "refused": "q"}
+  },
+  {
+    "name": "unknown-built-in-name",
+    "note": "\"constructor\" is an unknown type, not an object member",
+    "graph": {"nodes": [{"id": "q", "type": "constructor", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "unknown-node-type", "refused": "q"}
+  },
+  {
+    "name": "unknown-before-wires",
+    "note": "the unknown type is reported before a broken wire",
+    "graph": {
+      "nodes": [{"id": "q", "type": "hologram", "fields": {}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "gone", "port": "a"}}]
+    },
+    "expect": {"exit": 1, "runError": "unknown-node-type", "refused": "q"}
+  },
+  {
+    "name": "unknown-wired",
+    "note": "wires at an unknown type are not reported as broken ports",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "q", "type": "hologram", "fields": {}}, {"id": "t", "type": "text", "fields": {"text": "a"}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "q", "port": "anything"}},
+        {"id": "2", "from": {"node": "q", "port": "whatever"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {"warnings": ["unknown-node-type"]}
+  },
+  {
+    "name": "draw-is-unknown",
+    "note": "the old draw step is unknown to the executors",
+    "graph": {"nodes": [{"id": "q", "type": "draw", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "unknown-node-type", "refused": "q"}
+  },
+  {
+    "name": "type-is-exact",
+    "note": "types are case-sensitive",
+    "graph": {"nodes": [{"id": "q", "type": "Text", "fields": {"text": "a"}}], "links": []},
+    "expect": {"exit": 1, "runError": "unknown-node-type", "refused": "q"}
+  },
+  {
+    "name": "audio-is-tts",
+    "note": "an old audio step loads as tts, and its text wire feeds the prompt",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "say it"}}, {"id": "a", "type": "audio", "name": "Voice", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "text"}}]
+    },
+    "command": "inspect",
+    "expect": {
+      "warnings": 0,
+      "report": {"nodes": [{"id": "t"}, {"id": "a", "type": "tts"}], "inputs": [{"nodeId": "t"}], "outputs": [{"key": "Voice", "type": "tts"}]}
+    }
+  },
+  {
+    "name": "music-text-port",
+    "note": "an old text wire into music feeds the prompt",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "jazz"}}, {"id": "a", "type": "music", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "text"}}]
+    },
+    "command": "inspect",
+    "expect": {"warnings": 0, "report": {"inputs": [{"nodeId": "t"}]}}
+  },
+  {
+    "name": "decide-branch-is-decide",
+    "note": "an old decide-branch step is a yes/no decision with branching on",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "orig"}},
+        {"id": "d", "type": "decide-branch", "fields": {"model": "judge", "question": "q?"}},
+        {"id": "y", "type": "join", "name": "Yes", "fields": {}},
+        {"id": "z", "type": "join", "name": "No", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "yes"}, "to": {"node": "y", "port": "a"}},
+        {"id": "3", "from": {"node": "d", "port": "no"}, "to": {"node": "z", "port": "a"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.002}}}],
+    "expect": {
+      "statuses": {"d": "done", "y": "done", "z": "skipped"},
+      "outputs": {"Yes": "orig", "No": {"$none": true}},
+      "costUsd": 0.002,
+      "requests": [{"path": "/api/v1/decisions", "body": {"questions": {"answer": {"type": "noul"}}}}]
+    }
+  },
+  {
+    "name": "comment",
+    "note": "a comment is skipped and never an output",
+    "graph": {
+      "nodes": [{"id": "c", "type": "comment", "fields": {"text": "note"}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": []
+    },
+    "expect": {"statuses": {"c": "skipped", "t": "done"}, "nodes": {"c": {"costUsd": null, "error": null}}, "outputKeys": ["Out"], "errors": []}
+  },
+  {
+    "name": "only-comments",
+    "note": "a graph of comments succeeds with no outputs and no key",
+    "graph": {"nodes": [{"id": "c", "type": "comment", "fields": {"text": "note"}}], "links": []},
+    "apiKey": null,
+    "expect": {"outputKeys": [], "costExact": true}
+  }
+]

@@ -1,0 +1,273 @@
+[
+  {
+    "name": "air",
+    "note": "the chosen model and a trimmed negative prompt are sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": "civitai:1@2", "negativePrompt": " blur "}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "customCivitaiAir": "civitai:1@2",
+            "negative_prompt": "blur"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "bare-ids",
+    "note": "MODEL@VERSION is a CivitAI id",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": "1@2", "negativePrompt": " blur "}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "customCivitaiAir": "civitai:1@2",
+            "negative_prompt": "blur"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "page-link",
+    "note": "a page link with a version is turned into an id",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "customCivitaiAir": "https://civitai.com/models/12/x?modelVersionId=34",
+            "negativePrompt": " blur "
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "customCivitaiAir": "civitai:12@34",
+            "negative_prompt": "blur"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "prefix-case",
+    "note": "the prefix is lower-cased",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": "CIVITAI:1@2", "negativePrompt": " blur "}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "customCivitaiAir": "civitai:1@2",
+            "negative_prompt": "blur"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "persona",
+    "note": "persona ids are accepted",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": " persona:3@4 ", "negativePrompt": " blur "}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "customCivitaiAir": "persona:3@4",
+            "negative_prompt": "blur"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "flux-has-no-negative",
+    "note": "FLUX models ignore a negative prompt, so none is sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": "runware:101@1", "negativePrompt": "blur"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "custom-civitai",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "customCivitaiAir": "runware:101@1"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "blank-air",
+    "note": "no chosen model is refused for free",
+    "graph": {
+      "nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": ""}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "n"}
+  },
+  {
+    "name": "invalid-air",
+    "note": "an id in the wrong shape is refused for free",
+    "graph": {
+      "nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "custom-civitai", "prompt": "cat", "customCivitaiAir": "foo"}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "n"}
+  },
+  {
+    "name": "direct-air-model",
+    "note": "an AIR id used as the model takes a negative prompt, which beats one in the options",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "persona:1@2", "prompt": "cat", "negativePrompt": " blur ", "modelOpts": {"negative_prompt": "z"}}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "persona:1@2", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "negative_prompt": "blur"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "direct-flux-air-model",
+    "note": "the FLUX rule holds for direct ids",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "runware:101@1", "prompt": "cat", "negativePrompt": "blur"}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "runware:101@1", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+        }
+      ]
+    }
+  }
+]

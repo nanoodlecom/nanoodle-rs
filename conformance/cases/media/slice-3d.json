@@ -1,0 +1,349 @@
+[
+  {
+    "name": "defaults",
+    "note": "48 slices of 48 by 48 pixels in a strip, with a preview",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Sheet": {"$media": "image/png", "width": 2304, "height": 48},
+        "Preview": {"$media": "image/png", "width": 208, "height": {"min": 200, "max": 400}}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "bottom-to-top",
+    "note": "the first tiles are the bottom of the model and the last tiles its top; empty space is transparent",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Sheet": {
+          "$media": "image/png",
+          "width": 128,
+          "height": 16,
+          "pixels": [[8, 8, "#ff0000ff"], [0, 0, "#00000000"], [2, 8, "#ff0000ff"], [124, 8, "#0000ffff"], [116, 8, "#00000000"]]
+        },
+        "Layout": {
+          "$json": {
+            "version": 1,
+            "order": "bottom-to-top",
+            "columns": 8,
+            "rows": 1,
+            "tileWidth": 16,
+            "tileHeight": 16,
+            "upAxis": "y",
+            "source": "mesh",
+            "bounds": {
+              "min": [{"$near": -2, "$tol": 1e-06}, {"$near": 0, "$tol": 1e-06}, {"$near": -1, "$tol": 1e-06}],
+              "max": [{"$near": 2, "$tol": 1e-06}, {"$near": 4, "$tol": 1e-06}, {"$near": 1, "$tol": 1e-06}]
+            },
+            "pixelSize": {"$near": 0.2857142857142857, "$tol": 1e-06},
+            "layerHeight": {"$near": 0.5, "$tol": 1e-06}
+          }
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "up-axis",
+    "note": "another axis can point up",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false, "upAxis": "z"}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"outputs": {"Sheet": {"$media": "image/png", "width": 128, "height": 16}, "Layout": {"$json": {"upAxis": "z"}}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "outline",
+    "note": "the outline is drawn inside the tile in dark ink",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": true}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Sheet": {"$media": "image/png", "width": 128, "height": 16, "pixels": [[0, 8, "#181818ff"], [1, 8, "#ff0000ff"], [8, 8, "#ff0000ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "palette-picture",
+    "note": "colours come from the palette picture",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:p}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 4, "outline": false}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "paletteImage"}},
+        {"id": "3", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "5", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"},
+      "p": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR42mM4wMDwH4QZGBogGF0AANgmDPmdpABiAAAAAElFTkSuQmCC"}
+    },
+    "expect": {
+      "outputs": {"Sheet": {"$media": "image/png", "width": 128, "height": 16, "pixels": [[8, 8, "#c00000ff"], [124, 8, "#000080ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "character-preset",
+    "note": "the preset sets size and slices; own values win",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"preset": "character", "resolution": 32}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"outputs": {"Sheet": {"$media": "image/png", "width": 2560, "height": 32}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "number-text",
+    "note": "numbers may be hex text",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": "0x20", "slices": 8, "palette": 0, "outline": false}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"outputs": {"Sheet": {"$media": "image/png", "width": 256, "height": 32}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "bad-stored-number",
+    "note": "a stored number with junk counts as empty",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": "3_2", "slices": 8, "palette": 0, "outline": false}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"outputs": {"Sheet": {"$media": "image/png", "width": 384, "height": 48}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "animated",
+    "note": "several poses share one grid; the first pose is the still picture",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false, "clip": "slide", "frames": 4}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {
+        "Sheet": {"$media": "image/png", "width": 128, "height": 16, "pixels": [[124, 8, "#0000ffff"]]},
+        "Layout": {"$json": {"columns": 8, "animation": {"clip": "slide"}}}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "splat",
+    "note": "a Gaussian PLY is sliced along z",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false}},
+        {"id": "s", "type": "upload", "name": "Sheet", "fields": {}},
+        {"id": "t", "type": "text", "name": "Layout", "fields": {}},
+        {"id": "i", "type": "upload", "name": "Preview", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "sheet"}, "to": {"node": "s", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "layout"}, "to": {"node": "t", "port": "text"}},
+        {"id": "4", "from": {"node": "x", "port": "image"}, "to": {"node": "i", "port": "image"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/splat.ply", "mime": "application/octet-stream"}},
+    "expect": {
+      "outputs": {"Sheet": {"$media": "image/png", "width": 128, "height": 16}, "Layout": {"$json": {"source": "splat", "upAxis": "z"}}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "too-few-slices",
+    "note": "slices must be 8 to 128",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}}, {"id": "x", "type": "slice-3d", "name": "Out", "fields": {"slices": 4}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "x"}
+  },
+  {
+    "name": "part-pixel",
+    "note": "resolution must be whole",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "name": "Out", "fields": {"resolution": 47.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "unknown-clip",
+    "note": "an unknown animation name is an error",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "slice-3d", "name": "Out", "fields": {"clip": "nope", "frames": 2}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "damaged-model",
+    "note": "bytes that are not a model are an error",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}}, {"id": "x", "type": "slice-3d", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}}]
+    },
+    "assets": {"m": {"text": "not a model", "mime": "model/gltf-binary"}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "nothing-wired",
+    "note": "the model is required",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "slice-3d", "name": "Out", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]
