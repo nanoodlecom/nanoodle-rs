@@ -152,6 +152,9 @@ pub struct NanoodleError {
     pub code: Option<ErrorCode>,
     /// The step to blame, when a check found one before the run.
     pub node_id: Option<String>,
+    /// The link of a file that could not be fetched. It can be signed, so it
+    /// is not in the message.
+    pub url: Option<String>,
 }
 
 /// A result that fails with a [`NanoodleError`].
@@ -160,12 +163,12 @@ pub type Result<T> = std::result::Result<T, NanoodleError>;
 impl NanoodleError {
     /// An error without a code.
     pub fn new(message: impl Into<String>) -> Self {
-        NanoodleError { message: message.into(), code: None, node_id: None }
+        NanoodleError { message: message.into(), code: None, node_id: None, url: None }
     }
 
     /// An error of a known kind.
     pub fn with_code(code: ErrorCode, message: impl Into<String>) -> Self {
-        NanoodleError { message: message.into(), code: Some(code), node_id: None }
+        NanoodleError { message: message.into(), code: Some(code), node_id: None, url: None }
     }
 
     /// A file the caller named cannot be read. `what` says which, such as
@@ -173,6 +176,12 @@ impl NanoodleError {
     pub(crate) fn unreadable(what: impl fmt::Display, cause: &std::io::Error) -> Self {
         let code = if cause.kind() == std::io::ErrorKind::NotFound { ErrorCode::FileNotFound } else { ErrorCode::FileUnreadable };
         NanoodleError::with_code(code, format!("{what}: {cause}"))
+    }
+
+    /// The same failure, about the file at this link.
+    pub(crate) fn with_url(mut self, url: impl Into<String>) -> Self {
+        self.url = Some(url.into());
+        self
     }
 
     /// The same failure, saying which step it belongs to.
@@ -225,7 +234,7 @@ impl From<NanoodleError> for RunFailure {
 /// hold what the run made and spent, so [`RunFailure::result`] is dropped.
 impl From<RunFailure> for NanoodleError {
     fn from(failure: RunFailure) -> Self {
-        NanoodleError { message: failure.message, code: failure.code, node_id: failure.node_id }
+        NanoodleError { message: failure.message, code: failure.code, node_id: failure.node_id, url: None }
     }
 }
 

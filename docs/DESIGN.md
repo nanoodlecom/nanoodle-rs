@@ -176,7 +176,7 @@ Source, by task:
 | `requirements`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `nodes/` | Text, choice, join, chat, pictures and Decide |
 | `audio`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
-| `step`, `client`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
+| `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `media`, `local_media`, `local_media/` | Files, and the local steps for pictures, sound, video and sprites |
 | `render3d`, `render3d/`, `render3d-assets/` | Render 3D, which drives Chromium |
 | `provider_tests` | Tests that need private parts |

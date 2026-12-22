@@ -7,8 +7,9 @@ use serde_json::{json, Map, Value};
 
 const CONTRACT: u32 = 1;
 
-pub fn print(report: &Value) {
-    super::print(&serde_json::to_string_pretty(report).expect("a report has only text keys"));
+/// Did anybody get it?
+pub fn print(report: &Value) -> bool {
+    super::print(&serde_json::to_string_pretty(report).expect("a report has only text keys"))
 }
 
 fn code_name(code: Option<ErrorCode>) -> &'static str {
@@ -30,6 +31,9 @@ fn warnings<'a>(warnings: impl Iterator<Item = &'a Warning>) -> Value {
         if let Some(id) = &warning.node_id {
             entry["nodeId"] = json!(id);
         }
+        if let Some(url) = &warning.url {
+            entry["url"] = json!(url);
+        }
         entry
     }).collect()
 }
@@ -47,9 +51,6 @@ fn node_entry(record: &NodeRecord) -> Value {
     }
     if let Some(gate) = &record.gated_by {
         entry["gatedBy"] = json!(gate);
-    }
-    if !record.unfetched.is_empty() {
-        entry["unfetched"] = json!(record.unfetched);
     }
     entry
 }
@@ -69,8 +70,8 @@ pub fn run_report(workflow: &Workflow, result: &RunResult, saved: Saved, error: 
         .map(|e| {
             let mut entry = json!({ "nodeId": e.node_id, "name": e.name, "code": code_name(e.code), "message": e.message });
             // Not in the message, which ends up in logs: a link can be signed.
-            if let Some(link) = result.nodes.get(&e.node_id).and_then(|record| record.unfetched.first()) {
-                entry["url"] = json!(link);
+            if let Some(url) = &e.url {
+                entry["url"] = json!(url);
             }
             entry
         })

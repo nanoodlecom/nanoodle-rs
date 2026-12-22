@@ -60,6 +60,7 @@ mod graph;
 mod inputs;
 mod io;
 mod job_status;
+mod json_text;
 mod local_media;
 mod lora;
 mod media;

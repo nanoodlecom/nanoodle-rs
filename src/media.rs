@@ -159,10 +159,10 @@ pub(crate) fn is_page(mime: &str) -> bool {
 /// The bytes behind a media URL and the type its host states. Hosts get no
 /// credentials.
 pub(crate) fn download(url: &str) -> Result<(Vec<u8>, String)> {
-    let failed = |why: String| NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}"));
+    let failed = |why: String| NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}")).with_url(url);
     let request = Request::get(url);
     let response = fetch_file(&request, media_agents()).map_err(|error| match error.code {
-        Some(ErrorCode::Network | ErrorCode::Timeout) => failed(error.message),
+        Some(ErrorCode::Network | ErrorCode::Timeout | ErrorCode::Download) => failed(error.message),
         _ => error,
     })?;
     if !response.ok() {

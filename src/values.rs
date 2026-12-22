@@ -1,6 +1,7 @@
 //! How a stored, wired or supplied value is read and spelled. The rules are
 //! JavaScript's, because the editor that writes the graphs uses them.
 
+use crate::json_text;
 use crate::unset::{js_number, js_trim};
 use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
 use serde_json::{Map, Value};
@@ -35,8 +36,9 @@ pub(crate) fn number_text(x: f64) -> String {
     format!("{mantissa}e{}{}", if exponent < 0 { "-" } else { "+" }, exponent.abs())
 }
 
-/// Writes numbers as JSON.stringify does: 5.0 is 5.
-struct JsNumbers<F>(F);
+/// Writes numbers and half of a surrogate pair as JSON.stringify does: 5.0
+/// is 5, and a stand-in is the escape it stands for.
+struct JsFormat<F>(F);
 
 macro_rules! delegate {
     ($($name:ident($($arg:ident: $ty:ty),*);)*) => {
@@ -46,9 +48,19 @@ macro_rules! delegate {
     };
 }
 
-impl<F: Formatter> Formatter for JsNumbers<F> {
+impl<F: Formatter> Formatter for JsFormat<F> {
     fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
         w.write_all(number_text(value).as_bytes())
+    }
+
+    fn write_string_fragment<W: ?Sized + io::Write>(&mut self, w: &mut W, fragment: &str) -> io::Result<()> {
+        if !json_text::has_halves(fragment) {
+            return w.write_all(fragment.as_bytes());
+        }
+        fragment.chars().try_for_each(|c| match json_text::half(c) {
+            Some(half) => write!(w, "\\u{half:04x}"),
+            None => write!(w, "{c}"),
+        })
     }
 
     delegate! {
@@ -60,7 +72,7 @@ impl<F: Formatter> Formatter for JsNumbers<F> {
 
 fn write_json<F: Formatter>(v: &Value, format: F) -> Vec<u8> {
     let mut out = Vec::with_capacity(128);
-    let mut serializer = serde_json::Serializer::with_formatter(&mut out, JsNumbers(format));
+    let mut serializer = serde_json::Serializer::with_formatter(&mut out, JsFormat(format));
     serde::Serialize::serialize(v, &mut serializer).expect("writing JSON to memory");
     out
 }

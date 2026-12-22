@@ -42,7 +42,7 @@ pub(super) fn resolve_outputs(step: &Step, ty: &str, out: &mut Map<String, Value
         pictures.dedup();
         step.salvage(pictures);
     }
-    result.map_err(|error| naming_job(step, error))
+    result
 }
 
 fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<String, Value>) -> Result<()> {
@@ -50,25 +50,31 @@ fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<St
     // The outer error is that the step has to stop.
     let mut fetch = |value: &mut Value| -> Result<std::result::Result<(), NanoodleError>> {
         let Value::String(raw) = value else { return Ok(Ok(())) };
-        let Err(error) = resolve_file(step, raw, &mut cache) else { return Ok(Ok(())) };
+        let Err(mut error) = resolve_file(step, raw, &mut cache) else { return Ok(Ok(())) };
         stop::current().check()?;
+        if let Some(job) = step.ledger().run_id {
+            error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
+        } else if let Some(file) = absolute(step, raw.trim()).and_then(|link| file_id(&link)) {
+            error.message = format!("{} — NanoGPT file id {file}", error.message);
+        }
         if let Some(link) = absolute(step, raw.trim()) {
-            step.note_unfetched(link);
+            step.note_unfetched(link.clone());
+            error = error.with_url(link);
         }
         Ok(Err(error))
     };
     if let Some(Value::Array(pictures)) = out.get_mut("images") {
         let mut arrived = Vec::new();
-        let mut lost = None;
-        for picture in pictures.iter_mut() {
+        let mut lost = Vec::new();
+        for (index, picture) in pictures.iter_mut().enumerate() {
             let outcome = fetch(picture)?;
             arrived.push(outcome.is_ok());
-            lost = lost.or(outcome.err());
+            lost.extend(outcome.err().map(|error| (index, error)));
         }
-        if let Some(error) = lost {
-            let (total, missing) = (arrived.len(), arrived.iter().filter(|arrived| !**arrived).count());
-            if missing == total {
-                return Err(error);
+        if !lost.is_empty() {
+            let total = arrived.len();
+            if lost.len() == total {
+                return Err(lost.swap_remove(0).1);
             }
             // `layers` describes the pictures one by one.
             for port in ["images", "layers"] {
@@ -80,10 +86,10 @@ fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<St
             if fetch(&mut out["image"])?.is_err() {
                 out["image"] = out["images"][0].clone();
             }
-            let verb = if missing == 1 { "is" } else { "are" };
-            step.warn(ErrorCode::Download, format!(
-                "{missing} of {total} pictures could not be collected and {verb} left out ({})", error.message
-            ));
+            for (index, error) in lost {
+                let message = format!("picture {} of {total} could not be collected and is left out ({})", index + 1, error.message);
+                step.lost(message, error.url);
+            }
         }
     }
     for port in ports {
@@ -92,17 +98,18 @@ fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<St
             return Err(error);
         }
         out.remove(port);
-        step.warn(ErrorCode::Download, format!("the {port} file could not be collected and is left out ({})", error.message));
+        step.lost(format!("the {port} file could not be collected and is left out ({})", error.message), error.url);
     }
     Ok(())
 }
 
-/// Say where a finished job's result can still be found.
-fn naming_job(step: &Step, mut error: NanoodleError) -> NanoodleError {
-    if let (Some(ErrorCode::Download), Some(job)) = (error.code, step.ledger().run_id) {
-        error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
-    }
-    error
+/// Which file a content link names, from its id alone: the rest of the query
+/// may be a signature.
+fn file_id(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok().filter(|url| CONTENT_PATHS.contains(&url.path()))?;
+    let (_, id) = url.query_pairs().find(|(key, _)| key == "id")?;
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"_.-".contains(&b);
+    ((1..=128).contains(&id.len()) && id.bytes().all(plain)).then(|| id.into_owned())
 }
 
 /// A link with its site, if it is one.
@@ -140,15 +147,20 @@ fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, String>
 /// Resolve provider links that arrive on media wires, such as one kept in a
 /// Text step, before the step puts them in a request.
 pub(super) fn resolve_inputs<'i>(ctx: &Ctx, inputs: &'i Inputs) -> Result<Cow<'i, Inputs>> {
-    let mut inputs = Cow::Borrowed(inputs);
-    let links: Vec<(String, String)> = inputs.media_links().map(|(port, link)| (port.to_owned(), link.to_owned())).collect();
-    for (port, link) in links {
-        let resolved = resolve_url(ctx, &link)?;
+    let mut found = Cow::Borrowed(inputs);
+    for (port, place, link) in inputs.media_links() {
+        let resolved = resolve_url(ctx, link).map_err(|error| match absolute(ctx, link) {
+            Some(whole) => {
+                let named = file_id(&whole).map(|file| format!(" — NanoGPT file id {file}")).unwrap_or_default();
+                NanoodleError { message: format!("{}{named}", error.message), ..error }.with_url(whole)
+            }
+            None => error,
+        })?;
         if resolved != link {
-            inputs.to_mut().set(port, resolved);
+            found.to_mut().replace(port, place, resolved);
         }
     }
-    Ok(inputs)
+    Ok(found)
 }
 
 /// The exact paths that answer with a file. A prefix is not enough.
@@ -235,6 +247,7 @@ fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
     let shown = shown_url(url);
     let response = fetch_file(&request, agents).map_err(|error| match error.code {
         Some(ErrorCode::Network | ErrorCode::Timeout) => refused(format!("couldn't fetch {shown} (the connection failed three times)")),
+        Some(ErrorCode::Download) => refused(format!("couldn't fetch {shown} ({})", error.message)),
         _ => error,
     })?;
     if matches!(response.status, 300..=399) {
@@ -277,7 +290,10 @@ mod tests {
                 let step = Step::detached(&ctx);
                 let mut out = Map::from_iter([(port.clone(), Value::from("/api/v1/not-a-file"))]);
                 match resolve_outputs(&step, ty, &mut out) {
-                    Err(error) => assert_eq!((error.code, port), (Some(ErrorCode::Download), &spec.outputs[0].name), "{ty}"),
+                    Err(error) => {
+                        assert_eq!((error.code, port), (Some(ErrorCode::Download), &spec.outputs[0].name), "{ty}");
+                        assert_eq!(error.url.as_deref(), Some("http://127.0.0.1:9/api/v1/not-a-file"));
+                    }
                     Ok(()) => assert!(out.is_empty() && step.take_warnings().len() == 1, "{ty}.{port}"),
                 }
                 assert_eq!(step.take_unfetched().links[0], "http://127.0.0.1:9/api/v1/not-a-file");

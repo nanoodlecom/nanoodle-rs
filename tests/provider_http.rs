@@ -85,13 +85,29 @@ fn a_redirect_to_another_host_is_refused_and_named() {
 }
 
 #[test]
-fn a_redirect_that_drops_the_body_or_never_ends_is_an_error() {
-    for (status, requests) in [(302, 1), (307, 5)] {
+fn a_redirect_that_never_ends_or_drops_the_body_for_an_endpoint_is_an_error() {
+    for (status, requests, to_endpoint) in [(302, 5, 1), (307, 5, 5)] {
         let provider = Provider::start(move |_| Reply::redirect(status, "/again"));
-        for (count, step) in [step("llm"), node("n", "endpoint", json!({ "url": format!("{}/x", provider.url), "prompt": "p" }))].into_iter().enumerate() {
-            assert_eq!(fails(&provider, step).0, ErrorCode::Redirect);
-            assert_eq!(provider.requests().len(), requests * (count + 1));
-        }
+        assert_eq!(fails(&provider, step("llm")).0, ErrorCode::Redirect);
+        assert_eq!(provider.requests().len(), requests);
+        let endpoint = node("n", "endpoint", json!({ "url": format!("{}/x", provider.url), "prompt": "p" }));
+        assert_eq!(fails(&provider, endpoint).0, ErrorCode::Redirect);
+        assert_eq!(provider.requests().len(), requests + to_endpoint);
+    }
+}
+
+#[test]
+fn a_post_that_was_taken_is_answered_by_a_get_with_the_key() {
+    for status in [301, 302, 303] {
+        let provider = Provider::start(move |request| match &*request.path {
+            "/api/v1/chat/completions" => Reply::redirect(status, "/answer").header("x-cost", "0.2"),
+            _ => json!({ "choices": [{ "message": { "content": "hi" } }] }).into(),
+        });
+        let result = run(&provider, step("llm")).unwrap();
+        assert_eq!((result.outputs["n"].as_str(), result.cost_usd, result.cost_exact), (Some("hi"), 0.2, true));
+        let [_, second] = &provider.requests()[..] else { panic!("two requests") };
+        assert_eq!((second.route().as_str(), second.raw.len(), second.header("content-type")), ("GET /answer", 0, None));
+        assert_eq!(second.header("x-api-key"), Some("test-key"));
     }
 }
 

@@ -10,31 +10,39 @@ This lists what changed since 0.3.0 on crates.io, including work that was on `ma
 - **A catalog that is missing or not usable exits with 1 and a JSON report.** It was 2 without a report. A command that is typed wrong still exits with 2.
 - **The key is also read from `NANOGPT_API_KEY`**, and the provider's address from `NANOGPT_BASE_URL`. A blank value counts as none.
 - **Ctrl-C, SIGTERM, SIGQUIT and a closed terminal stop the run, print the report and exit with 130.** Before, the process ended at once, and finished outputs, their cost and job ids were lost. Finished files may take five more seconds to download; the report gives the link of one that does not make it. A second signal quits at once. A program started with `nohup` still ignores a closed terminal.
-- A log on stderr that is full or that nobody reads no longer ends the run.
+- A log on stderr that is full or that nobody reads no longer ends the run. When the report itself cannot be written to stdout, the files are saved and the command exits with 1.
+- **Saved files have names of at most 100 characters** before a port, a number and the ending. It was 200. A name that Windows keeps for a device, such as `CON`, starts with `_`.
 - `run` prints one line per step on stderr. `--json` turns these lines off. Job ids are always printed.
 
 ### Changes you may notice in a run
 - **Video, 3D and audio jobs are waited for**: a video up to an hour, a 3D model 25 minutes, audio 5 minutes, checked every 5 or 3 seconds. Jobs used to be given up after two minutes, although they were billed.
 - An empty setting goes out the same way as a missing one, so a video length of `0` asks for the model's default.
 - Wires that lead from or to a port that does not exist, and two wires into one input, stop the run before it starts.
-- **The API key never follows a redirect to another host.** Neither does a paid request.
+- **The API key never follows a redirect to another host.** Neither does a paid request. Within NanoGPT, a paid request that is answered with 301, 302 or 303 is not sent again: its answer is fetched with a GET, as in a browser. A price on the redirect counts.
 - Requests to the API carry the key as `x-api-key` too, next to `Authorization`, and name the runner in `User-Agent`. Downloads of finished files carry `Authorization` only.
 - Space around the key and the address is ignored. A key with a line break or another character that no header can hold (code `auth`), and an address that is not http(s) (`invalid-setting`), stop the run before it starts.
-- **A lipsync job goes out a second time, with its audio as a file, only after a refusal that is certain to be free**: status 400, 413, 415 or 422 without a price. A gateway's 504 could bill twice.
+- **A lipsync job goes out a second time, with its audio as a file, only after a refusal that is certain to be free**: status 400, 413, 415 or 422 without a price, a job id or a redirect. A gateway's 504 could bill twice.
 - **A step that ran out of time or was cancelled sends nothing any more.** It could still send its paid request after a slow connection or a redirect.
 - `costExact` stays true when nothing was sent, because the host was not found or not reached, or because TLS or a proxy refused.
-- A download ends when nothing arrives for five minutes.
-- When a picture of a batch or a file beside the main result cannot be downloaded, the step goes on with the rest and a warning. The first picture that is there stands in for a chosen one that is not. The links of paid results that could not be downloaded are in the JSON report, as `unfetched` of the step and `url` of the error.
+- A download ends with code `download` when nothing arrives for five minutes. It is not tried again.
+- After a redirect, a refusal no longer proves that nothing was billed, so `costExact` is false.
+- When a picture of a batch or a file beside the main result cannot be downloaded, the step goes on with the rest and a warning. The first picture that is there stands in for a chosen one that is not. The link of a paid result that could not be downloaded is the `url` of its error or warning in the `--json` report, and never in a message. Without `--json` it is in `lostUrls` of the step.
 - **`fields.timeoutMs` limits a step.** It was ignored.
 - **A model that cannot see or hear is refused before it is paid** to look at a picture or listen to a recording, when a catalog is given.
 - **Links from a custom endpoint stay with that endpoint** and are never read with your NanoGPT key. What an endpoint charges is not part of the cost.
 - Settings outside their limits, `extraJson` that is not a JSON object and unusable LoRA links are refused with a reason.
+- **What is certain to be refused is found before anything is paid for**: a stored endpoint address that is not allowed, a clip for Clean voice that has no public link, and a stored clip or picture that is too large to send.
+- An Edit step sends every picture of a list that is wired to one port, and a custom endpoint gets the list. Other steps use its first picture. Text that is neither a link nor a file is refused on a media port.
+- When a wire that sets a field brings nothing, the step uses its stored value or its default.
+- A Decide answer without the choice, score or probability that its mode needs is an error (`empty-result`), not a made-up answer.
+- Half of an emoji, left where a text was cut, goes to the provider as it was stored. Results show `�` for it.
+- With ffmpeg before version 7, Soundtrack no longer drops the last picture of a clip whose file does not say how long it is.
 - A saved number that cannot be read, such as `"5s"`, counts as not set. The same on a wire is an error.
 - With a catalog, settings and pictures that a model does not take are left out, with a warning for pictures. Prompts are cut to the length a model accepts.
 - A finished result is delivered at any size. Only requests have a limit.
 
 ### Changes for Rust code that uses the library
-- `NanoodleError` is a struct with `message`, `code` and `node_id`. It and `RunFailure` implement `Error`, so `?` and `unwrap` work.
+- `NanoodleError` is a struct with `message`, `code`, `node_id` and `url`, the link of a file that could not be fetched. `StepError` and `Warning` have `url` too. It and `RunFailure` implement `Error`, so `?` and `unwrap` work.
 - `NodeRecord::status` is the enum `Status`, `RunResult::errors` holds `StepError` and `Graph::warnings` holds `Warning`. All three can be displayed as text.
 - `NodeRecord::out` is shared (`Arc`) instead of copied.
 - The modules `audio`, `endpoint`, `local_media`, `render3d` and `video` are private. So are the helpers for writing step types, such as `NodeOutcome`, `NodeError`, `input_text` and `prompt_of`. `NODE_TYPE_NAMES` is now `node_type_names()`.

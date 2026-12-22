@@ -27,7 +27,7 @@ fn run_node(node: &crate::Node, values: &HashMap<String, Value>, ctx: &Ctx) -> s
     let changes = fields.into_iter().map(|(field, value)| (field, Some(value))).collect();
     let node = crate::preflight::with_changes(node, changes);
     let inputs = Inputs::from(data);
-    check_requirements(&node, &Given { ports: &inputs.ports(), pending: &[], catalog: ctx.catalog.as_ref() })
+    check_requirements(&node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: ctx.catalog.as_ref() })
         .and_then(|()| crate::nodes::run_node(&node, &inputs, &step))
         .map_err(|e| NodeFailure { message: e.message, cost: step.cost() })
 }
@@ -918,11 +918,11 @@ fn only_provider_media_ports_are_resolved() {
 fn a_download_that_stands_still_ends() {
     let stalled = || Reply { length: Some(200), stall: true, ..Reply::json(200, "{") };
     let start = Instant::now();
-    // The first is tried three times.
-    with_provider((0..4).map(|_| stalled()).collect(), |ctx| {
+    with_provider((0..2).map(|_| stalled()).collect(), |ctx| {
         let link = format!("{}/files/clip.mp4", ctx.base_url);
         let error = crate::MediaRef::new(link.as_str()).unwrap().read().unwrap_err();
-        assert!(error.message.contains("timeout"), "{error}");
+        assert_eq!((error.code, error.url.as_deref()), (Some(crate::ErrorCode::Download), Some(&*link)));
+        assert!(error.message.contains("no data arrived for"), "{error}");
         assert!(crate::Workflow::load(format!("{}/s/abc", ctx.base_url)).is_err());
     });
     assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());

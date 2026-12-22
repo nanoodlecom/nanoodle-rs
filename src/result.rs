@@ -4,7 +4,7 @@ use crate::engine::Outcome;
 use crate::inputs::Ports;
 use crate::io::{outputs_in_order, Output};
 use crate::preflight::Plan;
-use crate::{ErrorCode, MediaRef, NanoodleError, Node, Result, RunFailure, SkipReason, Warning};
+use crate::{json_text, ErrorCode, MediaRef, NanoodleError, Node, Result, RunFailure, SkipReason, Warning};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -92,6 +92,8 @@ pub struct NodeRecord {
     /// Pictures that were there when the run was stopped while others of
     /// their batch were still being fetched. As `data:` URLs.
     pub salvaged: Vec<String>,
+    /// The link that the error is about.
+    pub(crate) url: Option<String>,
     pub(crate) main_port: Option<String>,
     pub(crate) prompt_trims: Vec<PromptTrim>,
     pub(crate) warnings: Vec<Warning>,
@@ -121,6 +123,9 @@ pub struct StepError {
     pub code: Option<ErrorCode>,
     /// What went wrong.
     pub message: String,
+    /// The link of a result or file that could not be fetched. It can be
+    /// signed, so it is not in the message.
+    pub url: Option<String>,
 }
 
 impl fmt::Display for StepError {
@@ -283,13 +288,16 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
     let mut gates: HashMap<String, Vec<String>> = HashMap::new();
     for &index in order {
         let (node, record) = (&graph.nodes[index], &mut records[index]);
+        if record.out.values().any(json_text::value_has_halves) {
+            Arc::make_mut(&mut record.out).values_mut().for_each(json_text::make_readable);
+        }
         // Each figure is money spent, so the sum only grows.
         result.cost_usd += record.cost.unwrap_or_default();
         result.prompt_trims.append(&mut record.prompt_trims);
         result.warnings.append(&mut record.warnings);
         if let Some(message) = &record.error {
             result.errors.push(StepError {
-                node_id: node.id.clone(), name: node.display_name(), code: record.code, message: message.clone(),
+                node_id: node.id.clone(), name: node.display_name(), code: record.code, message: message.clone(), url: record.url.clone(),
             });
         }
         if let Some(Gate { yes, message }) = record.gate.clone() {

@@ -20,7 +20,8 @@ fn slow(status: u16, delay_ms: u64) -> impl Fn(&common::Request) -> Reply {
         let model = request.body["model"].as_str().unwrap();
         let delay = if model.starts_with("slow") { delay_ms } else { 0 };
         let status = if model.starts_with("bad") { status } else { 200 };
-        Reply { status, body: chat(model, 0.01), delay: Duration::from_millis(delay), ..Reply::default() }
+        let body = if status == 200 { chat(model, 0.01) } else { json!({ "error": "broken" }) };
+        Reply { status, body, delay: Duration::from_millis(delay), ..Reply::default() }
     }
 }
 

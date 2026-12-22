@@ -41,7 +41,7 @@ pub fn run(options: Options) -> ExitCode {
     let (result, failure) = match execute(&options, &workflow, prepared.inputs, prepared.settings, &cancel, &say) {
         Ok(result) => (result, None),
         Err(RunFailure { message, code, node_id, result }) => {
-            let error = NanoodleError { message, code, node_id };
+            let error = NanoodleError { message, code, node_id, url: None };
             let Some(result) = result else { return refuse(error, Some(&workflow)) };
             note(&if error.message.starts_with("run ") { error.message.clone() } else { format!("run failed: {error}") });
             (*result, Some(error))
@@ -55,13 +55,16 @@ pub fn run(options: Options) -> ExitCode {
     let failure = failure
         .or_else(|| cancel.reason().map(|reason| NanoodleError::with_code(ErrorCode::Cancelled, reason)))
         .or_else(|| saved.errors.first().map(|e| NanoodleError::with_code(ErrorCode::OutputSaveFailed, e.message.as_str())));
-    if options.json {
-        report::print(&report::run_report(&workflow, &result, saved, failure.as_ref()));
+    let printed = if options.json {
+        report::print(&report::run_report(&workflow, &result, saved, failure.as_ref()))
     } else {
-        plain::print_run(&workflow, &result, saved, failure.as_ref());
+        plain::print_run(&workflow, &result, saved, failure.as_ref())
+    };
+    if !printed {
+        note("error: the report could not be written to stdout");
     }
     summary(&workflow, &result, cancel.is_cancelled(), &say);
-    exit_code(&cancel, failure.is_some())
+    exit_code(&cancel, failure.is_some() || !printed)
 }
 
 fn exit_code(cancel: &CancelToken, failed: bool) -> ExitCode {

@@ -6,7 +6,7 @@ use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
 use crate::media::MEDIA_INLINE_MAX;
-use crate::requirements::{check_requirements, normal_field, Given};
+use crate::requirements::{check_requirements, held_media, normal_field, Given};
 use crate::spec::{port_number, Kind, Runs};
 use crate::values::{is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
@@ -35,6 +35,8 @@ pub(crate) struct Plan<'g> {
     pub nodes: Vec<Cow<'g, Node>>,
     /// Which nodes put out what a custom endpoint wrote.
     pub foreign: Vec<bool>,
+    /// Inputs that nobody set get their defaults.
+    pub defaults: bool,
 }
 
 /// New values for some fields of a node. None removes the field.
@@ -144,7 +146,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         ctx.check()?;
     }
     let foreign = foreign_nodes(graph, &wiring, &order);
-    Ok(Plan { graph, wiring, order, branches, nodes, foreign })
+    Ok(Plan { graph, wiring, order, branches, nodes, foreign, defaults: supplied.defaults })
 }
 
 fn field_of<'a>(graph: &'a Graph, changes: &'a [Changes], node: usize, field: &str) -> Option<&'a Value> {
@@ -303,11 +305,17 @@ fn check_certain_steps(
     let certain = || nodes.iter().enumerate().filter(|(index, node)| !conditional[*index] && !skips_failure(node));
     for (index, node) in certain() {
         // Data ports count as filled: only the run can tell what they carry.
-        let ports: Vec<_> = wiring.inbound[index].iter().map(|&link| &graph.links[link])
-            .filter(|link| !is_field_wire(node, link)).map(|link| (link.to_port.as_str(), true)).collect();
-        // One port with several suppliers still counts once.
-        let ports: Vec<_> = ports.into_iter().collect::<HashMap<_, _>>().into_iter().collect();
-        check_requirements(node, &Given { ports: &ports, pending: &pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
+        // But an input step hands on what the graph holds. One port with
+        // several suppliers counts once.
+        let ports: HashMap<&str, Option<&str>> = wiring.inbound[index].iter().map(|&link| &graph.links[link])
+            .filter(|link| !is_field_wire(node, link)).map(|link| {
+                let source = wiring.source(link);
+                let held = held_media(&nodes[source].ty).filter(|(field, _)| !pending[source].contains(field));
+                (link.to_port.as_str(), held.map(|(field, _)| nodes[source].fields.get(field).and_then(Value::as_str).unwrap_or_default()))
+            }).collect();
+        let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
+        let ports: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
+        check_requirements(node, &Given { ports: &ports, media: &media, pending: &pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
     }
     let mut found = HashSet::new();
     for (index, node) in certain() {

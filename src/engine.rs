@@ -3,16 +3,16 @@
 //! depend on which of them was faster.
 
 use crate::graph::is_field_wire;
-use crate::inputs::{Inputs, Ports};
+use crate::inputs::{Inputs, Ports, Supplier};
 use crate::nodes::{run_node, NodeOutcome};
 use crate::preflight::{skips_failure, step_limit, with_changes, Changes, Plan};
-use crate::requirements::{check_requirements, wired_field, Given};
+use crate::requirements::{check_requirements, stored_field, wired_field, Given};
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
 use crate::step::{Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
 use crate::values::{json_number, whole_number};
 use crate::wires::competing_wires;
-use crate::{Ctx, ErrorCode, Event, NanoodleError, Node, Progress, Result, SkipReason};
+use crate::{json_text, Ctx, ErrorCode, Event, NanoodleError, Node, Progress, Result, SkipReason};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -217,17 +217,25 @@ impl<'g> Run<'_, 'g> {
         }
         let mut inputs = Inputs::default();
         let mut changes = Changes::new();
+        // A wire that brought nothing leaves the stored value, read as if
+        // the wire were not there.
+        let brought: Vec<&str> = supplied.iter().map(|(link, _)| link.to_port.as_str()).collect();
+        let idle = inbound.iter().map(|&link| &graph.links[link])
+            .filter(|link| is_field_wire(node, link) && !brought.contains(&link.to_port.as_str()));
+        for link in idle {
+            if let Some(value) = stored_field(node, &link.to_port, self.plan.defaults) {
+                changes.insert(link.to_port.clone(), value);
+            }
+        }
         for (link, source) in supplied {
             let port = link.to_port.as_str();
             // A Choice can name just the path of a custom endpoint, which the
             // step joins onto the stored address.
             let route = node.ty == "endpoint" && matches!(port, "url" | "mode");
             if route || !is_field_wire(node, link) {
-                if self.plan.foreign[wiring.source(link)] {
-                    inputs.connect_foreign(port, &source.out, &link.from_port)?;
-                } else {
-                    inputs.connect(port, &source.out, &link.from_port);
-                }
+                inputs.connect(&node.ty, port, &Supplier {
+                    ports: &source.out, port: &link.from_port, name: &|| named(link), foreign: self.plan.foreign[wiring.source(link)],
+                })?;
             } else {
                 changes.insert(port.to_owned(), wired_field(node, port, &source.out[link.from_port.as_str()])?);
             }
@@ -262,7 +270,7 @@ impl<'g> Run<'_, 'g> {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
             stop.check()?;
-            check_requirements(node, &Given { ports: &inputs.ports(), pending: &[], catalog: self.ctx.catalog.as_ref() })?;
+            check_requirements(node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: self.ctx.catalog.as_ref() })?;
             let outcome = guarded(|| run_node(node, inputs, &step))?;
             // Local work can overrun its limit unnoticed. A result that was
             // paid for is kept even when it came late.
@@ -275,6 +283,7 @@ impl<'g> Run<'_, 'g> {
         let ledger = step.ledger();
         let ms = start.elapsed().as_millis() as u64;
         let unfetched = step.take_unfetched();
+        let link = unfetched.links.first().cloned();
         let record = NodeRecord {
             unfetched: unfetched.links, salvaged: unfetched.salvaged, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), ..NodeRecord::new(Status::Done)
         };
@@ -294,17 +303,18 @@ impl<'g> Run<'_, 'g> {
                 // Whatever broke while the step had to stop, the stop is why.
                 // An error that says so itself may also name a job.
                 let e = stop.check().err().filter(|reason| reason.code != e.code).unwrap_or(e);
-                self.failed(node, e, record, ledger)
+                self.failed(node, e, NodeRecord { url: link, ..record }, ledger)
             }
         }
     }
 
     fn failed(&self, node: &Node, e: NanoodleError, record: NodeRecord, ledger: Ledger) -> Settled {
-        let NanoodleError { message: error, code, .. } = e;
+        let NanoodleError { message, code, url, .. } = e;
+        let error = json_text::readable(&message).into_owned();
         // A stopped run is never skipped, and neither is a Decide that others
         // wait for to choose their branch.
         let skip = skips_failure(node) && !node.is_branch_decider() && self.stop.run_reason().is_none();
-        let record = NodeRecord { error: Some(error.clone()), code, ..record };
+        let record = NodeRecord { error: Some(error.clone()), code, url: url.or(record.url), ..record };
         if skip {
             let reason = SkipReason::Error;
             let event = Event::NodeSkipped { reason, gated_by: None, error: Some(error), code };

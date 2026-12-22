@@ -633,15 +633,15 @@ fn failed_run_exits_with_failure_and_keeps_partial_results() {
         report,
         json!({
             "loadWarnings": [],
-            "runError": "run failed — \"Resize\": media must be a data: or http(s) URL",
+            "runError": "run failed — \"Resize\": the image port needs a link to a file or the file itself, but Text gave something else",
             "outputs": {"message": "hello", "Result": "hello"},
             "nodes": {
                 "photo": {"status": "done", "error": null},
-                "resize": {"status": "error", "error": "media must be a data: or http(s) URL"},
+                "resize": {"status": "error", "error": "the image port needs a link to a file or the file itself, but Text gave something else"},
                 "message": {"status": "done", "error": null},
             },
             "cost": 0.0,
-            "errors": ["node resize: media must be a data: or http(s) URL"],
+            "errors": ["node resize: the image port needs a link to a file or the file itself, but Text gave something else"],
         })
     );
     assert_eq!(status, 1);

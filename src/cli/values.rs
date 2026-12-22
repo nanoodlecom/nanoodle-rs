@@ -32,6 +32,7 @@ fn read(pairs: &[(String, String)], flag: &str, not_text: ErrorCode, find: impl 
                         message: format!("{flag} {name:?}: {path} is not UTF-8 text (node {node})"),
                         code: Some(not_text),
                         node_id: Some(node),
+                        url: None,
                     })?;
                     text.into()
                 }

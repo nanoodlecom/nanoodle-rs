@@ -7,7 +7,7 @@
 mod reply;
 mod target;
 
-use crate::client::Request;
+use crate::client::{Redirects, Request};
 use crate::inputs::Inputs;
 use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
@@ -35,6 +35,11 @@ impl Mode {
     fn parse(text: &str) -> Option<Mode> {
         Self::ALL.iter().find(|(name, _)| text.eq_ignore_ascii_case(name)).map(|(_, mode)| *mode)
     }
+}
+
+/// Refuse a stored address that no request may go to.
+pub(crate) fn check_stored(node: &Node) -> Result<()> {
+    target::allowed(&target::resolve(node, &Inputs::default()).0).map(drop)
 }
 
 /// The port a step's stored settings lead to. A wire can still change it.
@@ -127,7 +132,8 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
 pub(crate) fn run_endpoint(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let (url, mode) = target::resolve(node, inputs);
     let url = target::allowed(&url)?;
-    let mut request = Request::post(url.as_str(), "application/json", json_bytes(&request_body(mode, node, inputs)?));
+    let body = json_bytes(&request_body(mode, node, inputs)?);
+    let mut request = Request { redirects: Redirects::Whole, ..Request::post(url.as_str(), "application/json", body) };
     let auth = trimmed(node, "auth");
     if !auth.is_empty() {
         let scheme = if auth.contains(char::is_whitespace) { "" } else { "Bearer " };

@@ -645,12 +645,11 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         done => return done,
     };
     let said = refusal.message.to_lowercase();
-    let seconds = if let Some(cap) = parse_duration_cap(&said) {
+    let seconds = if let Some(cap) = duration_cap(&said) {
         (cap - 0.1).clamp(1.0, 60.0)
-    } else if refusal.code == Some(ErrorCode::BodyTooLarge) || ["media_inline", "~4 mb", "inline"].iter().any(|word| said.contains(word))
-        || said.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == "large") {
+    } else if refusal.code == Some(ErrorCode::BodyTooLarge) || is_about_size(&said) {
         15.0
-    } else if has_left_right_audio(&said) {
+    } else if is_about_two_voices(&said) {
         return Err(NanoodleError::with_code(
             ErrorCode::UnsupportedModelInput,
             "this clip has different voices on the left and right channels — the model can't tell who's speaking. Use a mono or single-speaker clip.",
@@ -661,7 +660,10 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     note(step, format!("trimming audio to {}s…", seconds.round()));
     let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), 24000).map_err(|e| {
         if is_hosted(audio) {
-            NanoodleError::new("the audio is too long for this model and the trim fallback can't fetch remote audio in this runtime — host the audio as a data URL or pre-trim it to under a minute")
+            NanoodleError::with_code(ErrorCode::Download, format!(
+                "this model takes about {}s of audio, and the track could not be downloaded to shorten it — make it shorter where it comes from",
+                seconds.round()
+            )).with_url(audio)
         } else {
             e
         }
@@ -669,66 +671,52 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     submit(&trimmed)
 }
 
-/// JS /up to\s+(\d+(?:\.\d+)?)\s*second/i AND /INVALID_AUDIO_DURATION|audio.{0,15}duration/i
-fn parse_duration_cap(msg: &str) -> Option<f64> {
-    let low = msg.to_lowercase();
-    let durationish = low.contains("invalid_audio_duration") || window_match(&low, "audio", "duration", 15);
-    if !durationish {
+/// Every place where `word` stands in the text and no letter or digit
+/// touches it: "enlarge" is not "large", but "PAYLOAD_TOO_LARGE" has it.
+fn places<'t>(text: &'t str, word: &'t str) -> impl Iterator<Item = (usize, usize)> + 't {
+    let is_part = |b: Option<&u8>| b.is_some_and(u8::is_ascii_alphanumeric);
+    text.match_indices(word).map(|(start, word)| (start, start + word.len())).filter(move |(start, end)| {
+        !is_part(start.checked_sub(1).and_then(|before| text.as_bytes().get(before))) && !is_part(text.as_bytes().get(*end))
+    })
+}
+
+/// Does `first` begin a word, and `second` end one at most `gap` characters
+/// after it, on the same line?
+fn follow(text: &str, first: &str, second: &str, gap: usize) -> bool {
+    let starts_word = |at: usize| !text[..at].ends_with(|c: char| c.is_ascii_alphanumeric());
+    let ends_word = |at: usize| !text[at..].starts_with(|c: char| c.is_ascii_alphanumeric());
+    text.match_indices(first).filter(|(at, _)| starts_word(*at)).any(|(at, _)| {
+        let rest = at + first.len();
+        text[rest..].match_indices(second).any(|(distance, _)| {
+            let between = &text[rest..rest + distance];
+            between.chars().count() <= gap && !between.contains('\n') && ends_word(rest + distance + second.len())
+        })
+    })
+}
+
+/// The longest sound a refusal says the model takes, in seconds. `said` is
+/// in lowercase.
+fn duration_cap(said: &str) -> Option<f64> {
+    if !follow(said, "audio", "duration", 15) {
         return None;
     }
-    let bytes = low.as_bytes();
-    let mut search = 0usize;
-    while let Some(pos) = low[search..].find("up to").map(|p| p + search) {
-        let mut i = pos + 5;
-        while i < bytes.len() && (bytes[i] as char).is_whitespace() {
-            i += 1;
-        }
-        let num_start = i;
-        let mut dot = false;
-        while i < bytes.len() && (bytes[i].is_ascii_digit() || (bytes[i] == b'.' && !dot)) {
-            if bytes[i] == b'.' {
-                dot = true;
-            }
-            i += 1;
-        }
-        if i > num_start {
-            let mut j = i;
-            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                j += 1;
-            }
-            if low[j..].starts_with("second") {
-                if let Ok(v) = low[num_start..i].parse::<f64>() {
-                    return Some(v);
-                }
-            }
-        }
-        search = pos + 5;
-    }
-    None
+    said.match_indices("up to").filter(|(at, _)| !said[..*at].ends_with(|c: char| c.is_ascii_alphanumeric())).find_map(|(at, _)| {
+        let rest = &said[at + 5..];
+        let number = rest.trim_start();
+        let length = number.find(|c: char| !c.is_ascii_digit() && c != '.')?;
+        let unit = number[length..].trim_start().strip_prefix("second")?;
+        let unit = unit.strip_prefix('s').unwrap_or(unit);
+        let whole = number.len() < rest.len() && !unit.starts_with(|c: char| c.is_ascii_alphanumeric());
+        number[..length].parse().ok().filter(|_| whole)
+    })
 }
 
-/// "a" followed within `gap` chars by "b" (the JS regex /a.{0,N}b/).
-fn window_match(hay: &str, a: &str, b: &str, gap: usize) -> bool {
-    let mut search = 0usize;
-    while let Some(pos) = hay[search..].find(a).map(|p| p + search) {
-        let after = pos + a.len();
-        let window_end = (after + gap + b.len()).min(hay.len());
-        if hay[after..window_end].contains(b) {
-            // ensure b starts within the gap
-            if let Some(bp) = hay[after..].find(b) {
-                if bp <= gap {
-                    return true;
-                }
-            }
-        }
-        search = pos + 1;
-    }
-    false
+fn is_about_size(said: &str) -> bool {
+    ["large", "inline", "4 mb"].iter().any(|word| places(said, word).next().is_some())
 }
 
-fn has_left_right_audio(msg: &str) -> bool {
-    let low = msg.to_lowercase();
-    low.contains("left and right") || window_match(&low, "left", "audio", 6) || window_match(&low, "right", "audio", 6)
+fn is_about_two_voices(said: &str) -> bool {
+    places(said, "left and right").next().is_some() || ["left", "right"].iter().any(|side| follow(said, side, "audio", 6))
 }
 
 #[cfg(test)]

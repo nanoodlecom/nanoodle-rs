@@ -1,7 +1,6 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
-use crate::stop;
-use crate::{unset, ErrorCode, NanoodleError, Result};
+use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{self, Read};
@@ -190,10 +189,13 @@ pub(crate) const MAX_HOPS: usize = 5;
 pub(crate) enum Redirects {
     /// All. Only for downloads, which carry no key and cannot bill.
     Any,
-    /// Those within its origin that keep the request whole. Any other is an
-    /// error: the key and the body must not reach another host, and a POST
-    /// that becomes a GET has lost its body.
+    /// Those within its origin: the key and the body must not reach another
+    /// host. As in a browser, a POST that is answered with 301, 302 or 303
+    /// was taken, and a GET fetches its answer.
     AtHome,
+    /// Those within its origin that keep the request whole. Any other is an
+    /// error.
+    Whole,
     /// None: the redirect itself is the answer.
     Manual,
 }
@@ -222,7 +224,11 @@ pub(crate) struct Delivery(Mutex<DeliveryState>);
 struct DeliveryState {
     sent: bool,
     abandoned: bool,
-    /// The headers name a price before the body is there.
+    /// The first address answered with a redirect. What a later one says is
+    /// not about the request that was sent.
+    redirected: bool,
+    /// The last price in the headers of any answer so far. They are there
+    /// before the body, and a redirect can have some too.
     price: Option<f64>,
 }
 
@@ -251,7 +257,12 @@ impl Delivery {
         self.state().sent
     }
 
-    /// The price of an answer whose body did not arrive in time.
+    pub fn was_redirected(&self) -> bool {
+        self.state().redirected
+    }
+
+    /// The price of an answer whose body did not arrive in time, or of a
+    /// redirect to an answer without one.
     pub fn price(&self) -> Option<f64> {
         self.state().price
     }
@@ -325,12 +336,22 @@ impl Request {
         for _ in 0..MAX_HOPS {
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
             let response = self.send_hop(agent, left, delivery).map_err(failed)?;
-            if self.redirects != Redirects::AtHome {
+            if !matches!(self.redirects, Redirects::AtHome | Redirects::Whole) {
                 return Ok(response);
             }
-            match self.next_at_home(&response)? {
-                Some(next) => self.url = next,
-                None => return Ok(response),
+            if response.redirect().is_some() {
+                delivery.state().redirected = true;
+            }
+            let Some(next) = self.next_at_home(&response)? else { return Ok(response) };
+            // Nobody waits any more, so nothing else goes out.
+            if delivery.state().abandoned {
+                return Err(failed(io::Error::other("the step stopped before it could follow a redirect").into()));
+            }
+            self.url = next;
+            if self.method != "GET" && !matches!(response.status, 307 | 308) {
+                self.method = "GET";
+                self.body = Vec::new();
+                self.headers.retain(|(name, _)| *name != "Content-Type");
             }
         }
         Err(SendError::Redirect(format!("{} redirected the request {MAX_HOPS} times", origin_of(&self.url))))
@@ -360,7 +381,9 @@ impl Request {
             run!(request.header("Content-Length", self.body.len()).body(ureq::SendBody::from_reader(&mut upload))?)
         };
         let (parts, mut body) = sent?.into_parts();
-        delivery.state().price = header_cost(&parts.headers);
+        if let Some(price) = header_cost(&parts.headers) {
+            delivery.state().price = Some(price);
+        }
         let body = body.with_config().limit(self.max_bytes).read_to_vec();
         Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
     }
@@ -376,7 +399,7 @@ impl Request {
         if to.origin() != from.origin() {
             return refused(format!("redirected to another host ({}), so the request was not followed", origin_of(to.as_str())));
         }
-        if self.method != "GET" && !matches!(response.status, 307 | 308) {
+        if self.redirects == Redirects::Whole && self.method != "GET" && !matches!(response.status, 307 | 308) {
             return refused(format!(
                 "HTTP {} redirect to {} was not followed, because it would drop the request body", response.status, shown_url(&to)
             ));
@@ -414,10 +437,14 @@ impl SendError {
 
     /// The error of a request that can bill and had `limit` to be answered.
     pub fn billable(self, limit: Duration) -> NanoodleError {
+        let seconds = crate::values::number_text(limit.as_secs_f64());
         match self {
-            SendError::Transport { error: ureq::Error::Timeout(_), sent: true } => NanoodleError::with_code(ErrorCode::Timeout, format!(
-                "no answer after {}s — the request may have been billed", crate::values::number_text(limit.as_secs_f64())
-            )),
+            SendError::Transport { error: ureq::Error::Timeout(_), sent: true } => {
+                NanoodleError::with_code(ErrorCode::Timeout, format!("no answer after {seconds}s — the request may have been billed"))
+            }
+            SendError::Transport { error: ureq::Error::Timeout(kind), .. } if !is_connecting(kind) => {
+                NanoodleError::with_code(ErrorCode::Timeout, format!("could not connect within {seconds}s — nothing was sent"))
+            }
             _ => self.into(),
         }
     }
@@ -443,11 +470,19 @@ impl From<SendError> for NanoodleError {
         match error {
             SendError::Redirect(why) => NanoodleError::with_code(ErrorCode::Redirect, why),
             SendError::Transport { error, .. } => {
-                let code = if matches!(error, ureq::Error::Timeout(_)) { ErrorCode::Timeout } else { ErrorCode::Network };
+                let code = match error {
+                    ureq::Error::Timeout(kind) if !is_connecting(kind) => ErrorCode::Timeout,
+                    _ => ErrorCode::Network,
+                };
                 NanoodleError::with_code(code, format!("request failed: {error}"))
             }
         }
     }
+}
+
+/// Did only the attempt to connect take too long? Another one may work.
+fn is_connecting(kind: ureq::Timeout) -> bool {
+    matches!(kind, ureq::Timeout::Resolve | ureq::Timeout::Connect)
 }
 
 /// Statuses after which the same question may be answered a moment later.
@@ -456,13 +491,22 @@ fn may_pass(status: u16) -> bool {
 }
 
 /// GET a file. That is free, so a busy answer, a lost connection or a body
-/// that broke off is tried again, three times in all. The last answer comes
-/// back whatever its status, and its body is whole when the status is good.
+/// that broke off is tried again, three times in all. A host that falls
+/// silent is not: that took five minutes already. The last answer comes back
+/// whatever its status, and its body is whole when the status is good.
 pub(crate) fn fetch_file(request: &Request, agents: &Agents) -> Result<Response> {
     let mut attempt = 1;
     loop {
+        let silent = |error: &ureq::Error| matches!(error, ureq::Error::Timeout(kind) if !is_connecting(*kind));
+        let gave_up = || NanoodleError::with_code(ErrorCode::Download, format!("no data arrived for {} seconds", STALL_LIMIT.as_secs_f64()));
         let outcome = match request.clone().send(agents)? {
-            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) => Err(read_error(&error)),
+            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) => {
+                if silent(&error) {
+                    return Err(gave_up());
+                }
+                Err(read_error(&error))
+            }
+            Err(SendError::Transport { error, .. }) if silent(&error) => return Err(gave_up()),
             answer => answer.map_err(NanoodleError::from),
         };
         if attempt == 3 || outcome.as_ref().is_ok_and(|response| !may_pass(response.status)) {
@@ -587,8 +631,14 @@ impl Ctx {
         }
         let usable = Url::parse(&self.base_url).is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
             && self.base_url.parse::<ureq::http::Uri>().is_ok();
-        if !usable {
+        // The parser would also take "https:host".
+        if !usable || !self.base_url.contains("://") {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "the base URL is not an http(s) address"));
+        }
+        if Url::parse(&self.base_url).is_ok_and(|url| !url.username().is_empty() || url.password().is_some()) {
+            return Err(NanoodleError::with_code(
+                ErrorCode::InvalidSetting, "the base URL holds a user name or password, which cannot be sent",
+            ));
         }
         Ok(())
     }
@@ -642,7 +692,7 @@ impl Ctx {
         poll_with_remaining(interval, cap, timeout, |remaining| {
             let request = Request { timeout: Some(remaining), ..Request::get(format!("{}{path}", self.base_url)) };
             let why = match self.authorized(request).send(&self.agents)? {
-                Ok(response) if response.ok() => match response.body.map(|bytes| serde_json::from_slice(&bytes)) {
+                Ok(response) if response.ok() => match response.body.map(|bytes| parse_json(&bytes)) {
                     Ok(Ok(answer @ Value::Object(_))) => {
                         failed = 0;
                         return classify(answer);
@@ -670,7 +720,7 @@ pub(crate) fn read_error(error: &ureq::Error) -> NanoodleError {
 }
 
 pub(crate) fn parse_json(bytes: &[u8]) -> Result<Value> {
-    serde_json::from_slice(bytes).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
+    json_text::parse(&String::from_utf8_lossy(bytes)).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
 }
 
 /// What the headers of an answer say it cost.

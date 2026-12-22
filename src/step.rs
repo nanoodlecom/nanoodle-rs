@@ -8,7 +8,7 @@ use crate::media::MEDIA_INLINE_MAX;
 use crate::values::{json_bytes, value_text};
 use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result, Warning};
 use serde_json::Value;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::ops::Deref;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -32,7 +32,7 @@ pub(crate) struct Step<'a> {
     pub name: &'a str,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
-    refusal: Cell<Option<u16>>,
+    refusal: RefCell<Refusal>,
     unfetched: RefCell<Unfetched>,
     report: &'a dyn Fn(Event),
 }
@@ -42,6 +42,16 @@ impl Deref for Step<'_> {
     fn deref(&self) -> &Ctx {
         self.ctx
     }
+}
+
+/// What the last billed request was refused with.
+#[derive(Default)]
+struct Refusal {
+    /// The error status, when the answer proves that nothing was started or
+    /// billed: no redirect before it, no job, no price above zero.
+    free: Option<u16>,
+    /// The job it names all the same.
+    job: Option<String>,
 }
 
 /// Results that were paid for and could not be fetched.
@@ -91,7 +101,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), refusal: Cell::new(None), unfetched: RefCell::default(), report }
+        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
@@ -126,15 +136,23 @@ impl<'a> Step<'a> {
         self.warn(ErrorCode::InputDropped, message.into());
     }
 
-    pub fn warn(&self, code: ErrorCode, message: String) {
+    fn warn(&self, code: ErrorCode, message: String) {
         self.warnings.borrow_mut().push(Warning::new(code, message.as_str(), Some(self.id)));
         self.report(Event::NodeProgress { message });
     }
 
-    /// The error status of the last billed request, when that answer named no
-    /// price above zero.
+    /// Say that a file which was paid for could not be fetched.
+    pub fn lost(&self, message: String, url: Option<String>) {
+        self.warn(ErrorCode::Download, message);
+        if let Some(warning) = self.warnings.borrow_mut().last_mut() {
+            warning.url = url;
+        }
+    }
+
+    /// The error status of the last billed request, when its answer shows
+    /// that nothing was started or billed.
     pub fn free_refusal(&self) -> Option<u16> {
-        self.refusal.get()
+        self.refusal.borrow().free
     }
 
     pub fn note_unfetched(&self, link: String) {
@@ -171,7 +189,7 @@ impl<'a> Step<'a> {
         let request = Request { timeout: Some(self.request_timeout), ..request };
         crate::stop::current().check()?;
         self.sending();
-        self.refusal.set(None);
+        self.refusal.take();
         let delivery = Arc::<Delivery>::default();
         let answer = request.send_tracked(&self.agents, &delivery);
         if !matches!(answer, Ok(Ok(_))) {
@@ -186,12 +204,16 @@ impl<'a> Step<'a> {
         let stated = header_cost(headers);
         if !response.ok() {
             let answer = response.body.as_deref().ok().and_then(|bytes| parse_json(bytes).ok()).unwrap_or_default();
-            let priced = cost_of(&answer, stated).is_some_and(|usd| usd > 0.0);
-            self.refusal.set(Some(response.status).filter(|_| !priced));
-            match stated {
+            let price = cost_of(&answer, stated).or_else(|| delivery.price());
+            let redirected = delivery.was_redirected();
+            let job = ["runId", "id"].iter().filter_map(|key| answer.get(*key)?.as_str()).find(|id| !id.is_empty());
+            let free = !redirected && job.is_none() && !price.is_some_and(|usd| usd > 0.0);
+            self.refusal.replace(Refusal { free: Some(response.status).filter(|_| free), job: job.map(str::to_owned) });
+            match price {
                 Some(usd) => self.paid(usd),
-                // The provider checks these before it starts any work.
-                None if matches!(response.status, 401..=404) => self.settled(),
+                // The provider checks these before it starts any work. After
+                // a redirect the status is about another address.
+                None if !redirected && matches!(response.status, 401..=404) => self.settled(),
                 None => {}
             }
             return Err(http_error(response.status, headers, &response.body.unwrap_or_default()));
@@ -214,7 +236,7 @@ impl<'a> Step<'a> {
             let answer = answer.filter(|_| expect == Expect::Decision)?;
             answer.pointer("/usage/cost").filter(|cost| cost.is_number()).and_then(reported_usd)
         };
-        let usd = usage().or_else(|| answer.map_or(stated, |answer| cost_of(answer, stated)));
+        let usd = usage().or_else(|| answer.map_or(stated, |answer| cost_of(answer, stated))).or_else(|| delivery.price());
         let balance = remaining_balance(headers, answer);
         if let Some(usd) = usd {
             self.paid(usd);
@@ -252,7 +274,20 @@ impl<'a> Step<'a> {
             ));
         }
         let request = Request::post(format!("{}{path}", self.base_url), "application/json", bytes);
-        self.send_billed(self.authorized(request), expect)
+        let answer = self.send_billed(self.authorized(request), expect);
+        // A refusal that names a job may have started it.
+        if answer.is_err() && matches!(path, "/api/generate-video" | "/api/v1/audio/speech") {
+            if let Some(id) = self.refusal.borrow_mut().job.take() {
+                self.accepted(&id);
+            }
+        }
+        answer
+    }
+
+    /// The provider has a job by this id.
+    fn accepted(&self, id: &str) {
+        self.ledger.borrow_mut().run_id = Some(id.to_owned());
+        self.report(Event::NodeRunId { run_id: id.to_owned() });
     }
 
     /// Do two pieces of billed work at once. Both are waited for, so what
@@ -301,8 +336,7 @@ impl<'a> Step<'a> {
         (interval, cap): (Duration, Option<Duration>),
         result: impl Fn(&Value) -> Result<T>,
     ) -> Result<T> {
-        self.ledger.borrow_mut().run_id = Some(id.to_owned());
-        self.report(Event::NodeRunId { run_id: id.to_owned() });
+        self.accepted(id);
         let start = Instant::now();
         let job = Job { label, id };
         let mut unknown = 0;

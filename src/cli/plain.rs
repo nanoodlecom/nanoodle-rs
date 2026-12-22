@@ -33,14 +33,17 @@ struct LoadOnly<'a> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct NodeReport<'a> {
     error: Option<&'a str>,
-    /// What was paid for and is not an output, only when there is some.
+    /// Links to results that were paid for but not fetched, only when there
+    /// are some. They can be signed, so no message has them.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    lost_urls: &'a [String],
+    /// Pictures of a stopped step, only when there are some.
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     salvaged: &'a [String],
     status: &'a str,
-    #[serde(skip_serializing_if = "<[String]>::is_empty")]
-    unfetched: &'a [String],
 }
 
 /// Media can be large, so the report borrows it.
@@ -61,8 +64,9 @@ struct RunReport<'a> {
     step_files: Map<String, Value>,
 }
 
-fn print(report: &impl Serialize) {
-    super::print(&serde_json::to_string(report).expect("a report has only text keys"));
+/// Did anybody get it?
+fn print(report: &impl Serialize) -> bool {
+    super::print(&serde_json::to_string(report).expect("a report has only text keys"))
 }
 
 fn load_warnings(workflow: &Workflow) -> Vec<String> {
@@ -102,7 +106,7 @@ pub fn print_refused(error: &NanoodleError, workflow: Option<&Workflow>) {
     }
 }
 
-pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: Option<&NanoodleError>) {
+pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: Option<&NanoodleError>) -> bool {
     let graph = workflow.graph();
     // Output keys include display names. A final step could be named after an
     // intermediate step's ID, so also check the wires.
@@ -120,7 +124,7 @@ pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: O
     for node in &graph.nodes {
         let record = &result.nodes[&node.id];
         report.nodes.insert(&node.id, NodeReport {
-            error: record.error.as_deref(), salvaged: &record.salvaged, status: record.status.as_str(), unfetched: &record.unfetched,
+            error: record.error.as_deref(), lost_urls: &record.unfetched, salvaged: &record.salvaged, status: record.status.as_str(),
         });
         if !connected.contains(node.id.as_str()) && result.outputs.contains_key(&node.id) {
             let extra = extra_outputs(&node.ty, record);
@@ -129,5 +133,5 @@ pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: O
             }
         }
     }
-    print(&report);
+    print(&report)
 }

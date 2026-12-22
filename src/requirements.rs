@@ -7,10 +7,11 @@ use crate::lora::lora_params;
 use crate::model_rules::{lookup, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Kind, Runs};
-use crate::values::{is_blank, number, number_text, value_text};
+use crate::media::MEDIA_INLINE_MAX;
+use crate::values::{has_prefix, is_blank, number, number_text, value_text};
 use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
 use crate::air::air_params;
-use crate::{audio, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
+use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
 const IMAGE: &str = "no image input";
@@ -42,10 +43,24 @@ fn unsupported(message: impl Into<String>) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::UnsupportedModelInput, message)
 }
 
+/// The field with the file that an input step hands on, and what to say when
+/// it has none.
+pub(crate) fn held_media(ty: &str) -> Option<(&'static str, &'static str)> {
+    Some(match ty {
+        "upload" => ("image", "no image — this Image input has no image"),
+        "aupload" => ("audio", "no audio — this Audio input has no clip"),
+        "vupload" => ("video", "no video — this Video input has no clip"),
+        "mupload" => ("model", "no 3D file — drop a .glb first"),
+        _ => return None,
+    })
+}
+
 /// What is known about a step's surroundings.
 pub(crate) struct Given<'a> {
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
+    /// What a port will carry, where the graph already holds it.
+    pub media: &'a [(&'a str, &'a str)],
     /// Fields a wire decides later, so nothing about them is known yet.
     pub pending: &'a [&'a str],
     pub catalog: Option<&'a Value>,
@@ -59,14 +74,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if spec.runs == Runs::Network && !spec.has_default_model && check.known("model") && check.is_empty("model") {
         return Err(NanoodleError::with_code(ErrorCode::NoModel, format!("pick a model first (node {})", node.id)));
     }
-    let own_media = match ty {
-        "upload" => Some(("image", "no image — this Image input has no image")),
-        "aupload" => Some(("audio", "no audio — this Audio input has no clip")),
-        "vupload" => Some(("video", "no video — this Video input has no clip")),
-        "mupload" => Some(("model", "no 3D file — drop a .glb first")),
-        _ => None,
-    };
-    if let Some((field, message)) = own_media {
+    if let Some((field, message)) = held_media(ty) {
         if check.known("optional") && check.known(field) && check.is_empty(field) && !node.optional() {
             return Err(missing(message));
         }
@@ -100,9 +108,17 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "choice" if check.known("options") && choice_options(node.fields.get("options")).is_empty() => {
             return Err(missing("no options — this Choice has no options to pick from"));
         }
-        "cleanvoice" if check.known("url") && !check.has("audio") && !check.has("video") => {
-            audio::hosted_source(&node.field_str("url").unwrap_or_default())?;
-        }
+        "cleanvoice" => match ["audio", "video"].into_iter().find(|port| check.has(port)) {
+            Some(port) => {
+                check.media(port).map(audio::hosted_source).transpose()?;
+            }
+            None if check.known("url") => {
+                audio::hosted_source(&node.field_str("url").unwrap_or_default())?;
+            }
+            None => {}
+        },
+        // A wired address is checked when it arrives.
+        "endpoint" if ["url", "mode"].iter().all(|field| check.known(field) && check.port(field).is_none()) => endpoint::check_stored(node)?,
         "llm" if check.known("model") => {
             if check.has("audio") {
                 check.chat_model("audio_input", "cannot hear audio — pick a model that can, or remove the audio wire")?;
@@ -116,6 +132,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "model3d" if check.known("model") => check.model3d()?,
         _ => {}
     }
+    check.held_media()?;
     check.limits()?;
     // What a wire sets, and anything it could affect, is checked by the step.
     if given.pending.iter().all(|field| *field == "prompt") {
@@ -169,6 +186,39 @@ impl Check<'_> {
 
     fn port(&self, port: &str) -> Option<bool> {
         self.given.ports.iter().find(|(name, _)| *name == port).map(|(_, usable)| *usable)
+    }
+
+    fn media(&self, port: &str) -> Option<&str> {
+        self.given.media.iter().find(|(name, _)| *name == port).map(|(_, media)| *media)
+    }
+
+    /// The clips and pictures in the graph itself that no request can carry.
+    /// The step refuses them too, but by then an earlier one may have been
+    /// paid for.
+    fn held_media(&self) -> Result<()> {
+        let inline = |port: &str| self.media(port).filter(|media| has_prefix(media, "data:"));
+        let too_long = |port: &str| inline(port).is_some_and(|media| media.len() > MEDIA_INLINE_MAX);
+        match self.node.ty.as_str() {
+            "remix" if too_long("audio") && self.known("model") && self.known("extraJson") => {
+                let sends_link = audio::takes_audio_url(&self.model()) && !is_blank(audio::extra_json(self.node)?.get("audio_url"));
+                if sends_link { Ok(()) } else { Err(audio::source_too_large()) }
+            }
+            "llm" if too_long("audio") => Err(audio::clip_too_large()),
+            "transcribe" => inline("audio").map_or(Ok(()), audio::check_transcribable),
+            // Other steps make a picture smaller. This one's has to keep
+            // the size of its mask.
+            "inpaint" => {
+                let stored = || self.node.fields.get("image").and_then(Value::as_str).filter(|_| self.port("image").is_none() && self.known("image"));
+                let source = self.media("image").or_else(stored).filter(|media| has_prefix(media, "data:"));
+                if source.is_none_or(|media| media.len() <= MEDIA_INLINE_MAX) {
+                    return Ok(());
+                }
+                Err(NanoodleError::with_code(
+                    ErrorCode::BodyTooLarge, "the image to repaint is too large to inline (~4 MB send limit) — use a smaller image",
+                ))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn has(&self, port: &str) -> bool {
@@ -304,6 +354,30 @@ pub(crate) fn normal_field(node: &str, field: &str, is_number: bool, value: &Val
         return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("node {node}: fields.{field} expects text — got {shape}")).blaming(node));
     }
     Ok(if value.is_string() || value.is_null() { None } else { Some(Some(value_text(value).into())) })
+}
+
+/// The stored value of a field whose wire brought nothing, in the form that
+/// [`normal_field`] gives. The run is under way, so what cannot be read counts as
+/// unset. An input that is unset gets its default, unless the caller wants
+/// none.
+pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<Option<Value>> {
+    let spec = node.spec()?;
+    let stored = node.fields.get(field);
+    let read = if field == "timeoutMs" {
+        crate::preflight::step_limit(node).is_err().then_some(None)
+    } else {
+        match spec.scalar_fields().find(|(name, _)| *name == field).zip(stored) {
+            Some(((_, is_number), value)) => normal_field(&node.id, field, is_number, value).unwrap_or(Some(None)),
+            None => None,
+        }
+    };
+    let value = read.as_ref().map_or(stored, Option::as_ref);
+    let is_unset = matches!(value, None | Some(Value::Null)) || value.is_some_and(|value| value == "");
+    let default = spec.inputs.iter().find(|input| defaults && input.field == field).and_then(|input| input.default);
+    match default.filter(|default| is_unset && **default != "" && !default.is_null()) {
+        Some(default) => Some(Some(default.clone())),
+        None => read,
+    }
 }
 
 /// A value arriving on a wire that sets `field`; None when it sets nothing.

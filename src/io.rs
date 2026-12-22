@@ -5,7 +5,7 @@ use crate::graph::{Node, Wiring};
 use crate::spec::{Kind, MAX_FRAMES};
 use crate::values::{lines, value_text, whole_number};
 use crate::video::model3d_input_mods;
-use crate::{ErrorCode, Graph, NanoodleError, Result};
+use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -249,6 +249,12 @@ pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input
     input_entries(graph, catalog).into_iter().map(|entry| describe(graph, entry)).collect()
 }
 
+/// A stored value as its reader sees it.
+fn shown(mut value: Value) -> Value {
+    json_text::make_readable(&mut value);
+    value
+}
+
 fn describe(graph: &Graph, entry: InputEntry) -> Input {
     let node = &graph.nodes[entry.node];
     Input {
@@ -258,7 +264,7 @@ fn describe(graph: &Graph, entry: InputEntry) -> Input {
         kind: entry.kind,
         label: entry.label.to_owned(),
         optional: entry.optional,
-        default: entry.default.map(Cow::into_owned),
+        default: entry.default.map(Cow::into_owned).map(shown),
         options: entry.options,
         title: node.display_name(),
     }
@@ -339,13 +345,13 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
     let mut settings = Vec::new();
     for (index, node) in graph.nodes.iter().enumerate() {
         let Some(spec) = node.spec() else { continue };
-        let setting = |field: &str, kind, label: &str, default| Setting {
+        let setting = |field: &str, kind, label: &str, default: Option<Value>| Setting {
             key: format!("{}.{field}", node.id),
             node_id: node.id.clone(),
             field: field.to_owned(),
             kind,
             label: label.to_owned(),
-            default,
+            default: default.map(shown),
             options: Vec::new(),
             open: false,
             min: None,

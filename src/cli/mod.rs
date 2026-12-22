@@ -21,8 +21,8 @@ pub fn main() -> ExitCode {
         .map_err(|arg| UsageError(format!("this argument is not UTF-8 text: {arg:?}")))
         .and_then(args::parse);
     match command {
-        Ok(Command::Help) => print(&help::help()),
-        Ok(Command::Version) => print(&format!("nanoodle-rs {}", env!("CARGO_PKG_VERSION"))),
+        Ok(Command::Help) => _ = print(&help::help()),
+        Ok(Command::Version) => _ = print(&format!("nanoodle-rs {}", env!("CARGO_PKG_VERSION"))),
         Ok(Command::Load(path)) => return plain::load(&path),
         Ok(Command::Inspect(options)) => return inspect::inspect(&options),
         Ok(Command::Run(options)) => return run::run(options),
@@ -35,11 +35,11 @@ pub fn main() -> ExitCode {
 }
 
 /// Write to stdout. A reader that stopped listening, such as `head`, is not
-/// a reason to crash.
-fn print(text: &str) {
+/// a reason to crash. Returns whether all of it was written.
+fn print(text: &str) -> bool {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
-    let _ = writeln!(out, "{text}").and_then(|()| out.flush());
+    writeln!(out, "{text}").and_then(|()| out.flush()).is_ok()
 }
 
 /// Write to stderr. `eprintln!` panics when that fails, and a log that is

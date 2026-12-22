@@ -175,20 +175,31 @@ pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     // MiniMax Cover expects a hosted track in audio_url. As in the editor,
     // an explicit saved URL overrides the wire and only one source is sent.
     let saved = !is_blank(params.get("audio_url"));
-    if AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed)) && (saved || is_hosted(audio)) {
+    if takes_audio_url(&model) && (saved || is_hosted(audio)) {
         if !saved {
             params.insert("audio_url".into(), json!(audio));
         }
         params.shift_remove("audio");
     } else {
         if !is_hosted(audio) && audio.len() > MEDIA_INLINE_MAX {
-            return Err(NanoodleError::with_code(
-                ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip",
-            ));
+            return Err(source_too_large());
         }
         params.insert("audio".into(), json!(audio));
     }
     done(gen_audio(step, &model, &prompt_of(node), params)?)
+}
+
+/// Does this model read its source from a public link?
+pub(crate) fn takes_audio_url(model: &str) -> bool {
+    AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed))
+}
+
+pub(crate) fn source_too_large() -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip")
+}
+
+pub(crate) fn clip_too_large() -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::BodyTooLarge, "audio clip is too large to inline. Use a shorter clip.")
 }
 
 /// The request fields an author wrote by hand.
@@ -196,7 +207,7 @@ pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
     let refused = |why| NanoodleError::with_code(ErrorCode::InvalidSetting, format!("advanced params: {why}"));
     let parsed = match node.fields.get("extraJson") {
         field if is_blank(field) => return Ok(Map::new()),
-        Some(Value::String(text)) => serde_json::from_str(text).map_err(|_| refused("invalid JSON in extraJson"))?,
+        Some(Value::String(text)) => crate::json_text::parse(text).map_err(|_| refused("invalid JSON in extraJson"))?,
         field => field.cloned().unwrap_or_default(),
     };
     match parsed {
@@ -215,7 +226,7 @@ pub(crate) fn chat_part(source: &str) -> Result<Value> {
         &hosted
     };
     if inline.len() > MEDIA_INLINE_MAX {
-        return Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, "audio clip is too large to inline. Use a shorter clip."));
+        return Err(clip_too_large());
     }
     let (bytes, mime) = data_url_bytes(inline)?;
     if bytes.is_empty() {
@@ -230,7 +241,7 @@ pub(crate) fn chat_part(source: &str) -> Result<Value> {
     };
     let data = b64_encode(&bytes);
     if data.len() + mime.len() + "data:;base64,".len() > MEDIA_INLINE_MAX {
-        return Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, "audio clip is too large to inline. Use a shorter clip."));
+        return Err(clip_too_large());
     }
     Ok(json!({"type":"input_audio","input_audio":{"data":data,"format":format}}))
 }
@@ -244,17 +255,30 @@ fn form_part(body: &mut Vec<u8>, boundary: &str, head: &str, content: &[u8]) {
     body.extend_from_slice(b"\r\n");
 }
 
+const TRANSCRIBE_MAX: usize = 3_670_016;
+
+fn too_long_to_transcribe() -> NanoodleError {
+    NanoodleError::with_code(
+        ErrorCode::BodyTooLarge,
+        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; use a shorter clip",
+    )
+}
+
+/// Refuse a `data:` clip that is certainly too big, without decoding it. The
+/// 200 bytes are for its type and padding.
+pub(crate) fn check_transcribable(clip: &str) -> Result<()> {
+    let is_base64 = clip.split_once(',').is_some_and(|(head, _)| head.to_ascii_lowercase().ends_with(";base64"));
+    if is_base64 && clip.len() > TRANSCRIBE_MAX / 3 * 4 + 200 { Err(too_long_to_transcribe()) } else { Ok(()) }
+}
+
 fn transcribe(step: &Step, model: &str, audio: &str, language: &str) -> Result<String> {
     let (bytes, mime) = if has_prefix(audio, "data:") {
         data_url_bytes(audio)?
     } else {
         download(audio)?
     };
-    if bytes.len() as f64 > 3.5 * 1024.0 * 1024.0 {
-        return Err(NanoodleError::with_code(
-            ErrorCode::BodyTooLarge,
-            "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; use a shorter clip",
-        ));
+    if bytes.len() > TRANSCRIBE_MAX {
+        return Err(too_long_to_transcribe());
     }
     let mime = if mime.is_empty() { "audio/mpeg" } else { &mime };
     let extension = mime.split('/').nth(1).filter(|part| !part.is_empty()).unwrap_or("mp3");

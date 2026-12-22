@@ -214,6 +214,13 @@ fn lipsync_goes_out_again_only_after_a_free_refusal() {
         (429, "audio too large", None, 1),
         (409, "audio too large", None, 1),
         (400, "failed to enlarge the frame", None, 1),
+        (400, "send it largely unchanged", None, 1),
+        (400, "inlined media is not allowed", None, 1),
+        (400, "the 14 MB file has a bad header", None, 1),
+        (400, "FUNCTION_PAYLOAD_TOO_LARGE", None, 2),
+        (400, "over the ~4 MB limit", None, 2),
+        (400, "audio ünïtsßß dürätion: up to 10 seconds", None, 1),
+        (400, r#"{"error":"audio too large","id":"job-7"}"#, None, 1),
         (400, "audio too large", Some("0.4"), 1),
         (400, r#"{"error":"audio too large","cost":0.4}"#, None, 1),
         (400, "audio too large", Some("0"), 2),
@@ -337,13 +344,14 @@ fn pictures(urls: &'static [&'static str]) -> Provider {
 
 #[test]
 fn a_paid_picture_that_cannot_be_fetched_can_still_be_found() {
-    let provider = pictures(&["/v1/media/content?rid=PAID"]);
+    let provider = pictures(&["/v1/media/content?rid=PAID&id=file-7"]);
     let files = Files::new(&graph(&[node("i", "image", json!({ "model": "m", "prompt": "p" }))], &[]));
-    let link = format!("{}/v1/media/content?rid=PAID", provider.url);
+    let link = format!("{}/v1/media/content?rid=PAID&id=file-7", provider.url);
     let output = files.run(&provider.url, &["--json"]).output().unwrap();
     let report = report(&output);
     assert_eq!((&report["errors"][0]["code"], &report["errors"][0]["url"]), (&json!("download"), &json!(link)), "{report}");
-    assert_eq!(report["nodes"]["i"]["unfetched"], json!([link]));
+    assert_eq!(report["nodes"]["i"].get("unfetched"), None);
+    assert!(report["errors"][0]["message"].as_str().unwrap().ends_with("— NanoGPT file id file-7"), "{report}");
     assert_eq!(report["costUsd"], 0.3);
     assert!(!format!("{}{}", report["errors"][0]["message"], String::from_utf8_lossy(&output.stderr)).contains("PAID"));
 }
@@ -359,7 +367,8 @@ fn a_batch_goes_on_with_the_pictures_that_arrived() {
         assert_eq!(record.unfetched, [format!("{}/v1/media/content?rid=PAID", provider.url)]);
         let [warning] = &result.warnings[..] else { panic!("{:?}", result.warnings) };
         assert_eq!((warning.code, warning.node_id.as_deref()), (Some(ErrorCode::Download), Some("i")));
-        assert!(warning.message.starts_with("1 of 2 pictures could not be collected and is left out"), "{}", warning.message);
+        assert!(warning.message.starts_with(&format!("picture {place} of 2 could not be collected and is left out")), "{}", warning.message);
+        assert_eq!(warning.url.as_ref(), record.unfetched.first());
         assert!(!warning.message.contains("PAID"));
     }
 }
@@ -377,7 +386,7 @@ fn a_stop_while_a_picture_is_fetched_keeps_the_others() {
     signal(&child, "INT");
     let report = report(&finish(child, Duration::from_secs(5)));
     assert_eq!((&report["runError"]["code"], &report["costUsd"]), (&json!("cancelled"), &json!(0.3)), "{report}");
-    assert_eq!(report["nodes"]["i"]["unfetched"], json!([format!("{}/v1/media/content?rid=PAID", provider.url)]));
+    assert_eq!(report["errors"][0]["url"], json!(format!("{}/v1/media/content?rid=PAID", provider.url)));
     let kept = report["stepFiles"]["i"]["image1"].as_str().unwrap_or_else(|| panic!("{report}"));
     assert_eq!(std::fs::read(kept).unwrap(), b"\x89PNG\r\n\x1a\n");
 }

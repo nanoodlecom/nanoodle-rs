@@ -4,9 +4,8 @@ use crate::branches::BranchPlan;
 use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
 use crate::values::{has_prefix, is_true, number_text, value_text};
 use crate::wires::static_competing_wires;
-use crate::{ErrorCode, NanoodleError, Result};
+use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
-use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
 
@@ -101,17 +100,20 @@ pub struct Warning {
     pub code: Option<ErrorCode>,
     /// The step it is about, when it is about one.
     pub node_id: Option<String>,
+    /// The link of a file that was left out. It can be signed, so it is not
+    /// in the message.
+    pub url: Option<String>,
 }
 
 impl Warning {
     pub(crate) fn new(code: ErrorCode, message: impl Into<String>, node_id: Option<&str>) -> Self {
-        Warning { message: message.into(), code: Some(code), node_id: node_id.map(str::to_owned) }
+        Warning { message: message.into(), code: Some(code), node_id: node_id.map(str::to_owned), url: None }
     }
 }
 
 impl From<NanoodleError> for Warning {
     fn from(e: NanoodleError) -> Self {
-        Warning { message: e.message, code: e.code, node_id: e.node_id }
+        Warning { message: e.message, code: e.code, node_id: e.node_id, url: e.url }
     }
 }
 
@@ -310,7 +312,8 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
         nodes.push(node);
     }
     let links = raw_links.iter().map(|link| {
-        let end = |side: &str, key: &str| link.get(side).and_then(|end| end.get(key)).map(value_text).unwrap_or_default();
+        let end = |side: &str, key: &str| link.get(side).and_then(|end| end.get(key)).map(value_text)
+            .map(|text| json_text::readable(&text).into_owned()).unwrap_or_default();
         Link { from_node: end("from", "node"), from_port: end("from", "port"), to_node: end("to", "node"), to_port: end("to", "port") }
     }).collect();
     let mut graph = Graph { nodes, links, warnings };
@@ -325,7 +328,7 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
 fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     let Value::Object(mut raw) = raw else { return Err("must be an object") };
     let id = match raw.get("id") {
-        Some(Value::String(id)) if !id.trim().is_empty() => id.clone(),
+        Some(Value::String(id)) if !id.trim().is_empty() => json_text::readable(id).into_owned(),
         Some(Value::Number(id)) => id.as_f64().map(number_text).ok_or("has a missing or invalid id (expected a non-empty string or finite number)")?,
         _ => return Err("has a missing or invalid id (expected a non-empty string or finite number)"),
     };
@@ -341,7 +344,8 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
         fields.extend(implied.clone());
     }
     // A numeric name is a name someone typed. Nothing else but text is one.
-    let name = raw.get("name").filter(|name| name.is_string() || name.is_number()).map(value_text);
+    let name = raw.get("name").filter(|name| name.is_string() || name.is_number()).map(value_text)
+        .map(|name| json_text::readable(&name).into_owned());
     let node = Node { id, ty: ty.to_owned(), name, fields, unknown: node_spec(ty).is_none() };
     Ok((node, saved_type))
 }
@@ -388,77 +392,7 @@ pub(crate) fn parse_graph_json(bytes: &[u8], source: &str) -> Result<Value> {
     if text.trim().is_empty() {
         return Err(broken("it is empty".into()));
     }
-    parse_nested(text).or_else(|error| match repair_surrogates(text) {
-        Cow::Owned(text) => parse_nested(&text),
-        Cow::Borrowed(_) => Err(error),
-    }).map_err(|error| broken(error.to_string()))
-}
-
-/// serde_json stops at 128 levels to protect the stack. JavaScript has no
-/// such limit, so go on to a depth that is still safe on a small thread.
-fn parse_nested(text: &str) -> serde_json::Result<Value> {
-    const MAX_DEPTH: usize = 512;
-    serde_json::from_str(text).or_else(|error| {
-        if !error.to_string().starts_with("recursion limit") || nesting(text) > MAX_DEPTH {
-            return Err(error);
-        }
-        let mut deserializer = serde_json::Deserializer::from_str(text);
-        deserializer.disable_recursion_limit();
-        let value = serde::Deserialize::deserialize(&mut deserializer)?;
-        deserializer.end()?;
-        Ok(value)
-    })
-}
-
-/// How many brackets are open at once, at most.
-fn nesting(text: &str) -> usize {
-    let (mut depth, mut deepest, mut in_string, mut escaped) = (0_usize, 0, false, false);
-    for byte in text.bytes() {
-        match byte {
-            _ if escaped => escaped = false,
-            b'\\' if in_string => escaped = true,
-            b'"' => in_string = !in_string,
-            b'[' | b'{' if !in_string => {
-                depth += 1;
-                deepest = deepest.max(depth);
-            }
-            b']' | b'}' if !in_string => depth = depth.saturating_sub(1),
-            _ => {}
-        }
-    }
-    deepest
-}
-
-/// Text cut in the middle of an emoji leaves half of a "\ud83c\udf55" pair.
-/// JavaScript keeps it; Rust strings cannot, so it becomes U+FFFD.
-fn repair_surrogates(text: &str) -> Cow<'_, str> {
-    let bytes = text.as_bytes();
-    let unit = |at: usize| (bytes.get(at..at + 2) == Some(b"\\u"))
-        .then(|| u16::from_str_radix(text.get(at + 2..at + 6)?, 16).ok()).flatten();
-    let mut out = String::new();
-    let (mut copied, mut at) = (0, 0);
-    while at < bytes.len() {
-        if bytes[at] != b'\\' {
-            at += 1;
-            continue;
-        }
-        match unit(at) {
-            Some(0xD800..=0xDBFF) if matches!(unit(at + 6), Some(0xDC00..=0xDFFF)) => at += 12,
-            Some(0xD800..=0xDFFF) => {
-                out.push_str(&text[copied..at]);
-                out.push_str("\\ufffd");
-                at += 6;
-                copied = at;
-            }
-            // Skip the escaped character too: "\\ud83c" is a backslash and plain letters.
-            _ => at += 2,
-        }
-    }
-    if copied == 0 {
-        return Cow::Borrowed(text);
-    }
-    out.push_str(&text[copied..]);
-    Cow::Owned(out)
+    json_text::parse(text).map_err(|error| broken(error.to_string()))
 }
 
 const MEDIA_FIELD_KEYS: [&str; 4] = ["image", "mask", "audio", "video"];
