@@ -1,18 +1,20 @@
 //! Drive one local Chromium process through its loopback DevTools endpoint.
 
 use super::{err, TIMEOUT_MESSAGE};
-use crate::local_media::ffmpeg::{command, kill};
+use crate::local_media::ffmpeg::{command, Program};
 use crate::{NanoodleError, Result};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 
 const MAX_MESSAGE: usize = 32 * 1024 * 1024;
 const STARTUP_LIMIT: Duration = Duration::from_secs(30);
+/// A socket path holds 107 bytes, and Chromium adds up to 47 to its folder.
+const MAX_TEMP_PATH: usize = 60;
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {
@@ -154,7 +156,7 @@ impl Cdp {
 }
 
 pub(super) struct Chromium {
-    child: Child,
+    program: Program,
     cdp: Option<Cdp>,
     session: String,
 }
@@ -173,7 +175,14 @@ impl Chromium {
         };
         let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
         profile_arg.push(profile);
-        let child = command(exe)
+        let mut start = command(exe);
+        // Chromium makes folders of its own, and leaves them when it is
+        // killed. Beside the profile they go with it. On Linux only: its
+        // socket in there needs a short path.
+        if let Some(folder) = profile.parent().filter(|folder| cfg!(target_os = "linux") && folder.as_os_str().len() <= MAX_TEMP_PATH) {
+            start.env("TMPDIR", folder);
+        }
+        start
             .args([
                 "--headless=new",
                 "--remote-debugging-port=0",
@@ -190,11 +199,11 @@ impl Chromium {
             .arg(profile_arg)
             .arg("about:blank")
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
+            .stderr(Stdio::null());
+        let program = Program::start(&mut start)
             .map_err(|error| err(format!("render3d: could not launch Chromium: {error}")))?;
         let mut browser = Self {
-            child,
+            program,
             cdp: None,
             session: String::new(),
         };
@@ -286,10 +295,9 @@ impl Chromium {
                 }
             }
             if self
-                .child
-                .try_wait()
+                .program
+                .has_ended()
                 .map_err(|error| err(format!("render3d: {error}")))?
-                .is_some()
             {
                 return Err(err("render3d: Chromium exited during startup"));
             }
@@ -386,17 +394,12 @@ impl Drop for Chromium {
             let _ = cdp
                 .socket
                 .send(Message::text(r#"{"id":0,"method":"Browser.close"}"#));
-            loop {
-                match self.child.try_wait() {
-                    Ok(Some(_)) => return,
-                    Ok(None) if Instant::now() < limit => {
-                        std::thread::sleep(Duration::from_millis(10))
-                    }
-                    _ => break,
-                }
+            while matches!(self.program.has_ended(), Ok(false)) && Instant::now() < limit {
+                std::thread::sleep(Duration::from_millis(10));
             }
         }
-        kill(&mut self.child);
+        // Helpers can outlive it.
+        let _ = self.program.finish();
     }
 }
 

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -174,32 +174,79 @@ pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    #[cfg(target_os = "linux")]
+    // SAFETY: runs in the new process before the program starts, and only
+    // makes one system call. When this process is killed so that it cannot
+    // clean up, the program ends too. The thread that starts a program also
+    // waits for it, so the signal does not come earlier than that.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut command, || {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong);
+            Ok(())
+        });
+    }
     command.stdin(Stdio::null());
     command
 }
 
-/// End a program made by [`command`], and the ones it started, which could
-/// otherwise go on writing into its folder.
-pub(crate) fn kill(child: &mut Child) {
-    if !matches!(child.try_wait(), Ok(None)) {
-        return; // its number may belong to another program by now
-    }
-    #[cfg(unix)]
-    // SAFETY: a plain system call. The program leads a group of its own and
-    // has not been collected, so the number is still its.
-    unsafe {
-        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
-    }
-    let _ = child.kill();
-    let _ = child.wait();
+/// A program made by [`command`]. It and the ones it started, which could
+/// otherwise go on writing into its folder, are gone when this is dropped.
+pub(crate) struct Program {
+    pub child: Child,
+    ended: Option<ExitStatus>,
 }
 
-/// Kills the program when the step ends before it does, even by a panic.
-struct Running(Child);
+impl Program {
+    pub fn start(command: &mut Command) -> io::Result<Program> {
+        command.spawn().map(|child| Program { child, ended: None })
+    }
 
-impl Drop for Running {
+    /// Has it ended? It is not collected yet, so its number, which is also
+    /// the number of its group, stays its own until [`Program::finish`].
+    #[cfg(unix)]
+    pub fn has_ended(&mut self) -> io::Result<bool> {
+        if self.ended.is_some() {
+            return Ok(true);
+        }
+        // SAFETY: a plain system call that fills in `info`, for which all
+        // zeros is a valid value. A pid of zero in it means "still running".
+        unsafe {
+            let mut info: libc::siginfo_t = std::mem::zeroed();
+            match libc::waitid(libc::P_PID, self.child.id() as libc::id_t, &mut info, libc::WEXITED | libc::WNOHANG | libc::WNOWAIT) {
+                0 => Ok(info.si_pid() != 0),
+                _ => Err(io::Error::last_os_error()),
+            }
+        }
+    }
+
+    #[cfg(not(unix))]
+    pub fn has_ended(&mut self) -> io::Result<bool> {
+        Ok(self.child.try_wait()?.is_some())
+    }
+
+    /// End what is still running of it, and say how it ended.
+    pub fn finish(&mut self) -> io::Result<ExitStatus> {
+        if let Some(status) = self.ended {
+            return Ok(status);
+        }
+        #[cfg(unix)]
+        // SAFETY: a plain system call. The program leads a group of its own
+        // and has not been collected, so the number is still its.
+        unsafe {
+            libc::kill(-(self.child.id() as libc::pid_t), libc::SIGKILL);
+        }
+        #[cfg(not(unix))]
+        let _ = self.child.kill();
+        let status = self.child.wait()?;
+        self.ended = Some(status);
+        Ok(status)
+    }
+}
+
+/// Also when the step ends by a panic.
+impl Drop for Program {
     fn drop(&mut self) {
-        kill(&mut self.0);
+        let _ = self.finish();
     }
 }
 
@@ -208,14 +255,12 @@ impl Drop for Running {
 fn run_program(name: &str, args: Args, limit: Duration) -> Result<String> {
     let stop = stop::current();
     stop.check()?;
-    let mut child = command(name).args(args.0)
-        .stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().map(Running)
+    let mut program = Program::start(command(name).args(args.0).stdout(Stdio::piped()).stderr(Stdio::piped()))
         .map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => missing_program(name),
             _ => NanoodleError::with_code(ErrorCode::MissingTool, format!("could not start {name} ({e})")),
         })?;
-    let (mut out, mut err) = (child.0.stdout.take().expect("piped"), child.0.stderr.take().expect("piped"));
+    let (mut out, mut err) = (program.child.stdout.take().expect("piped"), program.child.stderr.take().expect("piped"));
     let out = std::thread::spawn(move || {
         let mut text = Vec::new();
         let _ = out.by_ref().take(STDOUT_MAX).read_to_end(&mut text);
@@ -238,21 +283,19 @@ fn run_program(name: &str, args: Args, limit: Duration) -> Result<String> {
         }
     });
     let start = Instant::now();
-    let mut ended = None;
-    let status = loop {
-        if ended.is_none() {
-            ended = child.0.try_wait().map_err(|e| media_failed(format!("{name} failed: {e}")))?;
-        }
+    let failed = |e: io::Error| media_failed(format!("{name} failed: {e}"));
+    loop {
         // A program it started may still hold the pipes.
-        if let Some(status) = ended.filter(|_| out.is_finished() && err.is_finished()) {
-            break status;
+        if out.is_finished() && err.is_finished() && program.has_ended().map_err(failed)? {
+            break;
         }
         stop.check()?;
         if start.elapsed() >= limit {
             return Err(NanoodleError::with_code(ErrorCode::Timeout, format!("{name} timed out after {}ms", limit.as_millis())));
         }
         std::thread::sleep(POLL);
-    };
+    }
+    let status = program.finish().map_err(failed)?;
     let text = |reader: std::thread::JoinHandle<Vec<u8>>| String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned();
     if status.success() {
         return Ok(text(out));
@@ -475,5 +518,26 @@ mod tests {
         let error = run_program("sh", Args::new("-c").arg("sleep 5 & wait"), Duration::from_millis(60)).unwrap_err();
         assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::Timeout), "sh timed out after 60ms"));
         assert!(start.elapsed() < Duration::from_secs(4));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn what_a_program_started_ends_with_it_also_when_the_program_ended_first() {
+        let dir = TempDir::new().unwrap();
+        let file = dir.path("pid");
+        // The sleeper keeps the pipes open, so the step waits until its time is up.
+        let script = Args::new("-c").arg("sleep 30 & echo $! > \"$0\"").arg(&file);
+        assert_eq!(run_program("sh", script, Duration::from_millis(500)).unwrap_err().code, Some(ErrorCode::Timeout));
+        let sleeper: libc::pid_t = std::fs::read_to_string(&file).unwrap().trim().parse().unwrap();
+        let start = Instant::now();
+        // SAFETY: signal 0 only asks whether the process is there.
+        while unsafe { libc::kill(sleeper, 0) } == 0 {
+            let state = std::fs::read_to_string(format!("/proc/{sleeper}/stat")).unwrap_or_default();
+            if state.contains(") Z ") {
+                break; // dead, and waiting for its new parent
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "process {sleeper} is still running");
+            std::thread::sleep(POLL);
+        }
     }
 }
