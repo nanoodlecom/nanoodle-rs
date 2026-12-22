@@ -214,7 +214,7 @@ pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String
     let scale = if (place.w, place.h) == (w.into(), h.into()) {
         format!("scale={w}:{h}")
     } else {
-        format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}")
+        format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:exact=1")
     };
     let out = dir.path("out.jpg");
     ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}{scale}", picture.turn)).opts("-frames:v 1 -q:v 2").arg(&out))?;
@@ -304,8 +304,11 @@ pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String>
     let (w, h) = Stored::write(&dir, "source", &source, source_url).map_err(reading("source image"))?.size;
     let mask = Stored::write(&dir, "mask", &mask, mask_url).map_err(reading("mask"))?;
     let out = dir.path("out.png");
-    ffmpeg(Args::new("-f lavfi -i").arg(format!("color=c=black:s={w}x{h}:d=1")).opts("-i").arg(&mask.file).opts("-filter_complex")
-        .arg(format!("[1:v]{}scale={w}:{h}:flags=bilinear,format=rgba[m];[0:v][m]overlay=0:0:format=auto", mask.turn))
+    // ffmpeg makes a plain picture in even sizes only: 3x5 would come out as 2x4.
+    ffmpeg(Args::new("-f lavfi -i").arg(format!("color=c=black:s={}x{}:d=1", w + w % 2, h + h % 2)).opts("-i").arg(&mask.file).opts("-filter_complex")
+        .arg(format!(
+            "[1:v]{}scale={w}:{h}:flags=bilinear,format=rgba[m];[0:v]format=rgba[b];[b][m]overlay=0:0:format=rgb,crop={w}:{h}:0:0:exact=1", mask.turn
+        ))
         .opts("-frames:v 1").arg(&out)).map_err(reading("mask"))?;
     Ok(bytes_to_data_url(&read_output(&out)?, Some(PNG)))
 }

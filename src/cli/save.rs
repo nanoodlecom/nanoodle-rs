@@ -1,7 +1,7 @@
 //! Writes a run's results to disk. A result that cannot be written stays in
 //! the report: it may have been paid for.
 
-use nanoodle::{CancelToken, ErrorCode, MediaRef, NanoodleError, Node, NodeRecord, Result, RunResult, Workflow};
+use nanoodle::{CancelToken, ErrorCode, Kind, MediaRef, NanoodleError, Node, NodeRecord, Port, Result, RunResult, Workflow};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -108,7 +108,9 @@ pub fn save_results(
     let outputs = workflow.outputs();
     for output in &outputs {
         let value = result.outputs.get(&output.key);
-        let shown = match value.and_then(Value::as_str).and_then(MediaRef::new) {
+        let main = result.nodes.get(&output.node_id).and_then(NodeRecord::main_output).map(|(port, _)| port);
+        let is_text = carries_text(&output.ports, main);
+        let shown = match value.and_then(Value::as_str).filter(|_| !is_text).and_then(MediaRef::new) {
             Some(media) => {
                 let path = folder.save(&output.node_id, &output.key, &output.key, "", Content::Media(media));
                 if let Some((port, _)) = result.nodes[&output.node_id].main_output() {
@@ -116,7 +118,11 @@ pub fn save_results(
                 }
                 path
             }
-            None => value.cloned().unwrap_or_default(),
+            None => match value.and_then(Value::as_str).filter(|text| !text.is_empty() && !is_text) {
+                // Text that a wire put where a file belongs.
+                Some(text) => folder.lost(&output.node_id, &output.key, &output.key, &NO_FILE, ("url", text.to_owned())),
+                None => value.cloned().unwrap_or_default(),
+            },
         };
         saved.outputs.insert(output.key.clone(), shown);
     }
@@ -151,8 +157,14 @@ pub fn save_results(
         for (port, suffix, value) in std::iter::once(main).chain(extra) {
             let path = paths.remove(&(node.id.clone(), port.clone())).unwrap_or_else(|| {
                 let text = value.as_str().unwrap_or_default();
-                let content = MediaRef::new(text).map_or(Content::Text(text), Content::Media);
-                folder.save(&node.id, &node.id, &format!("step-{}", node.id), &suffix, content)
+                let label = format!("step-{}", node.id);
+                match MediaRef::new(text) {
+                    _ if carries_text(&node.outputs(), Some(&port)) => folder.save(&node.id, &node.id, &label, &suffix, Content::Text(text)),
+                    Some(media) => folder.save(&node.id, &node.id, &label, &suffix, Content::Media(media)),
+                    // An optional file that was left out.
+                    None if text.is_empty() => "".into(),
+                    None => folder.lost(&node.id, &node.id, &(label + &suffix), &NO_FILE, ("url", text.to_owned())),
+                }
             });
             files.insert(port, path);
         }
@@ -173,6 +185,14 @@ pub fn save_results(
     }
     saved.errors = folder.errors;
     saved
+}
+
+const NO_FILE: &str = "it is neither a link nor a file";
+
+/// Does this port carry text? An answer that is a link stays an answer: only
+/// a media port has files behind its links. Without a name, the first port counts.
+fn carries_text(ports: &[Port], name: Option<&str>) -> bool {
+    ports.iter().find(|port| Some(port.name.as_str()) == name).or(ports.first()).is_none_or(|port| port.kind == Kind::Text)
 }
 
 enum Content<'a> {
@@ -201,17 +221,19 @@ impl Folder<'_> {
                 (self.say)(&format!("{label}: saved {}", path.display()));
                 path.to_string_lossy().into()
             }
-            Err(why) => {
-                let message = format!("could not save output {label:?} — {why}");
-                super::note(&format!("error: {message}"));
-                let unsaved = match content {
-                    Content::Media(media) => ("url", media.url().to_owned()),
-                    Content::Text(text) => ("text", text.to_owned()),
-                };
-                self.errors.push(SaveError { node_id: node_id.to_owned(), name: name.to_owned(), message, unsaved });
-                Value::Null
-            }
+            Err(why) => self.lost(node_id, name, &label, &why, match content {
+                Content::Media(media) => ("url", media.url().to_owned()),
+                Content::Text(text) => ("text", text.to_owned()),
+            }),
         }
+    }
+
+    /// Note what could not be saved, and say null for its path.
+    fn lost(&mut self, node_id: &str, name: &str, label: &str, why: &dyn std::fmt::Display, unsaved: (&'static str, String)) -> Value {
+        let message = format!("could not save output {label:?} — {why}");
+        super::note(&format!("error: {message}"));
+        self.errors.push(SaveError { node_id: node_id.to_owned(), name: name.to_owned(), message, unsaved });
+        Value::Null
     }
 
     fn write(&mut self, stem: &str, content: &Content) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {

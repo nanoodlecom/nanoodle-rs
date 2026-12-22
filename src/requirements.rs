@@ -134,10 +134,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     }
     check.held_media()?;
     check.limits()?;
-    // What a wire sets, and anything it could affect, is checked by the step.
-    if given.pending.iter().all(|field| *field == "prompt") {
-        check.request_settings()?;
-    }
+    check.request_settings()?;
     local_media::check_settings(node, |field| check.known(field))?;
     let no_prompt = match ty {
         "llm" | "image" | "tvideo" => "no prompt",
@@ -260,14 +257,22 @@ impl Check<'_> {
         Ok(())
     }
 
-    /// Settings of a request that no input can make right.
+    /// Settings of a request that no input can make right. What a wire has
+    /// yet to bring is checked by the step.
     fn request_settings(&self) -> Result<()> {
-        match self.node.ty.as_str() {
-            "tts" | "music" | "remix" => audio::extra_json(self.node).map(drop),
-            "tvideo" | "ivideo" | "vedit" => lora_params(self.node).map(drop),
-            "image" | "edit" | "inpaint" => lora_params(self.node).and_then(|_| air_params(self.node)).map(drop),
-            _ => Ok(()),
+        let known = |fields: &[&str]| fields.iter().all(|field| self.known(field));
+        let ty = self.node.ty.as_str();
+        let is_picture = matches!(ty, "image" | "edit" | "inpaint");
+        if (is_picture || matches!(ty, "tvideo" | "ivideo" | "vedit")) && known(&["model", "loras", "loraUrl", "loraStrength"]) {
+            lora_params(self.node)?;
         }
+        if is_picture && known(&["model", "customCivitaiAir"]) {
+            air_params(self.node)?;
+        }
+        if matches!(ty, "tts" | "music" | "remix") && known(&["extraJson"]) {
+            audio::extra_json(self.node)?;
+        }
+        Ok(())
     }
 
     fn edit_images(&self) -> Result<()> {

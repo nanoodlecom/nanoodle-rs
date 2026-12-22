@@ -27,8 +27,8 @@
 //! # Good to know before adding it
 //!
 //! - Building needs a C compiler: the AVIF and WebP decoders are C code.
-//! - The crate turns on the `preserve_order` and `unbounded_depth` features
-//!   of `serde_json`. Cargo shares features in a build, so
+//! - The crate turns on the `preserve_order`, `unbounded_depth` and
+//!   `float_roundtrip` features of `serde_json`. Cargo shares features in a build, so
 //!   `serde_json::Map` keeps the order of insertion in your whole program
 //!   instead of sorting its keys. Sort them yourself where you sign, hash or
 //!   compare JSON text.

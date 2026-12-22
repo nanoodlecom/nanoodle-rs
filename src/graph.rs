@@ -365,8 +365,22 @@ fn rename_old_ports(graph: &mut Graph) {
 /// Keep every wire: a user can inspect and repair its target before the next run.
 fn check_wires(graph: &Graph) -> Vec<Warning> {
     let wiring = Wiring::new(graph);
-    let mut found: Vec<Warning> = graph.links.iter()
-        .filter_map(|link| wire_issue(graph, &wiring, link)).map(Warning::from).collect();
+    let mut found = Vec::new();
+    let mut sound = Vec::with_capacity(graph.links.len());
+    for link in &graph.links {
+        match wire_issue(graph, &wiring, link) {
+            Some(issue) => found.push(Warning::from(issue)),
+            None => sound.push(link.clone()),
+        }
+    }
+    // A wire that leads nowhere closes no loop and competes with none.
+    let without;
+    let (graph, wiring) = if found.is_empty() {
+        (graph, wiring)
+    } else {
+        without = Graph { nodes: graph.nodes.clone(), links: sound, warnings: Vec::new() };
+        (&without, Wiring::new(&without))
+    };
     let order = match wiring.order(graph) {
         Ok(order) => order,
         Err(cycle) => {

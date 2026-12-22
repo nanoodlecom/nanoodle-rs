@@ -72,6 +72,13 @@ pub(crate) struct Picture {
     pub count: i64,
 }
 
+/// Does this text begin as base64 does? Anything else holds no picture.
+fn is_base64(text: &str) -> bool {
+    let mut start = text.bytes().filter(|byte| !byte.is_ascii_whitespace()).take(4);
+    let is_digit = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/' | b'-' | b'_');
+    start.next().is_some_and(is_digit) && start.next().is_some_and(is_digit)
+}
+
 /// Ask for pictures. Returns `image` (the one at `selected`), `images`, and
 /// `layers` when the model describes them: one entry for each picture.
 pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result<NodeOutcome> {
@@ -92,7 +99,7 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
     let (mut urls, mut layers) = (Vec::new(), Vec::new());
     let text = |value: &'_ Value| value.as_str().filter(|text| !text.is_empty()).map(str::to_owned);
     for item in answer["data"].as_array().into_iter().flatten() {
-        let inline = item["b64_json"].as_str().filter(|b64| !b64.is_empty());
+        let inline = item["b64_json"].as_str().filter(|b64| is_base64(b64));
         if let Some(url) = inline.map(|b64| format!("data:{};base64,{b64}", b64_image_mime(b64))).or_else(|| text(&item["url"])) {
             urls.push(url);
             layers.push(item["layer"].clone());

@@ -23,6 +23,9 @@ enum Supplied {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Inputs {
     ports: BTreeMap<String, Supplied>,
+    /// The ports in the order of their wires. It decides between `image` and
+    /// `image1`, which have the same number.
+    order: Vec<String>,
     /// Ports with media that a custom endpoint chose. Its links are never
     /// read with the provider's key: the endpoint would choose what the key
     /// opens.
@@ -62,6 +65,7 @@ impl Inputs {
     pub fn connect(&mut self, ty: &str, port: &str, from: &Supplier) -> Result<()> {
         let value = &from.ports[from.port];
         let whole = || Supplied::Wire(from.ports.clone(), from.port.to_owned(), None);
+        self.order.push(port.to_owned());
         if !is_media_port(port) {
             // A text port carries text: an object such as a Decide's
             // `decision` arrives as compact JSON.
@@ -143,12 +147,13 @@ impl Inputs {
         self.get(port)?.as_str().filter(|text| !text.is_empty())
     }
 
-    /// The media on the ports `prefix`, `prefix2`, `prefix3`, … by number,
+    /// The media on the ports `prefix`, `prefix2`, `prefix3`, … by number, then by wire,
     /// with every item of a list. Empty ones are left out.
     pub fn numbered(&self, prefix: &str) -> Vec<&str> {
         let mut found: Vec<_> = self.ports.iter()
-            .filter_map(|(port, supplied)| Some((port_number(port, prefix)?, supplied.value()))).collect();
-        found.sort_by_key(|(number, _)| *number);
+            .filter_map(|(port, supplied)| Some(((port_number(port, prefix)?, self.order.iter().position(|wired| wired == port)), supplied.value())))
+            .collect();
+        found.sort_by_key(|(place, _)| *place);
         found.into_iter().flat_map(|(_, value)| texts(value)).map(|(_, text)| text).filter(|text| !text.is_empty()).collect()
     }
 }
@@ -172,7 +177,7 @@ impl Supplied {
 impl From<HashMap<String, Value>> for Inputs {
     fn from(values: HashMap<String, Value>) -> Self {
         let ports = values.into_iter().map(|(port, value)| (port, Supplied::Own(value))).collect();
-        Inputs { ports, foreign: HashSet::new() }
+        Inputs { ports, order: Vec::new(), foreign: HashSet::new() }
     }
 }
 

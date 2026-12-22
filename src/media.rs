@@ -319,7 +319,9 @@ pub fn media_from_file(path: impl AsRef<Path>) -> Result<MediaRef<'static>> {
     let bytes = std::fs::read(path)
         .map_err(|e| NanoodleError::unreadable(format_args!("cannot read {}", path.display()), &e))?;
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
-    let mime = EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime);
+    // Text and JSON are no media, whatever they are called.
+    let mime = EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime)
+        .filter(|mime| !matches!(*mime, "text/plain" | "application/json"));
     Ok(MediaRef { url: bytes_to_data_url(&bytes, mime).into() })
 }
 

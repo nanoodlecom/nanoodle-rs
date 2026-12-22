@@ -636,7 +636,12 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
     }
     let refuse = |expected: String| if is_stored { Ok(text.clone().into()) } else { Err(format!("setting \"{key}\" expects {expected} — got {}", Value::from(text.as_str()))) };
     match setting.kind {
-        Kind::Number if crate::values::number(value).is_none() => refuse("a number".into()),
+        Kind::Number => match crate::values::number(value) {
+            None => refuse("a number".into()),
+            Some(number) if setting.min.is_some_and(|min| number < min) => refuse(format!("at least {}", setting.min.unwrap_or_default())),
+            Some(number) if setting.max.is_some_and(|max| number > max) => refuse(format!("at most {}", setting.max.unwrap_or_default())),
+            Some(_) => Ok(text.into()),
+        },
         Kind::Boolean => boolean_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
         Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
             .find(|option| option.to_lowercase() == trimmed.to_lowercase())

@@ -158,7 +158,7 @@ Methods of `RunOptions`. All are optional.
 
 ### Effects on your build
 
-- The crate turns on the features `preserve_order` and `unbounded_depth` of `serde_json` for your whole program. A `serde_json::Map` then keeps the order of insertion instead of sorting its keys.
+- The crate turns on the features `preserve_order`, `unbounded_depth` and `float_roundtrip` of `serde_json` for your whole program. A `serde_json::Map` then keeps the order of insertion instead of sorting its keys.
 - `default-features = false` leaves out the feature `cli`, which only the command needs.
 
 All types are on [docs.rs](https://docs.rs/nanoodle).

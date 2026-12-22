@@ -468,6 +468,7 @@ pub(super) struct SliceSettings {
     layers: usize,
     pub(super) colors: usize,
     outline: bool,
+    frames: usize,
 }
 
 impl SliceSettings {
@@ -499,6 +500,7 @@ impl SliceSettings {
                 true,
             )? as usize,
             outline: flag(fields, "outline", true),
+            frames: number(fields, "frames", 1., 1., 64., true)? as usize,
         })
     }
 }
@@ -542,7 +544,7 @@ pub(super) fn slice_model(
     palette: Option<&PngImage>,
     decode: &dyn Fn(&[u8]) -> Result<PngImage>,
 ) -> Result<Sliced> {
-    let count = number(fields, "frames", 1., 1., 64., true)? as usize;
+    let count = settings.frames;
     let clip = fields.get("clip").and_then(Value::as_str).unwrap_or("");
     let (first_pose, scene, source, default_axis) = if raw.starts_with(b"ply") {
         if count > 1 || !clip.is_empty() {
