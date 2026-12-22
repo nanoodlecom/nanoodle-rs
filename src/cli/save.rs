@@ -11,8 +11,9 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_OUT: &str = "noodle-out";
 
-/// File systems allow 255 bytes. This leaves room for a number and an ending.
-const MAX_STEM: usize = 200;
+/// The same in every nanoodle executor. A port, a number and an ending come
+/// after it, and the name has to fit in 255 bytes.
+const MAX_STEM: usize = 100;
 
 /// Refuse a folder that cannot be used while the run is still free. Creates
 /// nothing.
@@ -109,7 +110,7 @@ pub fn save_results(
         let value = result.outputs.get(&output.key);
         let shown = match value.and_then(Value::as_str).and_then(MediaRef::new) {
             Some(media) => {
-                let path = folder.save(&output.node_id, &output.key, &output.key, Content::Media(media));
+                let path = folder.save(&output.node_id, &output.key, &output.key, "", Content::Media(media));
                 if let Some((port, _)) = result.nodes[&output.node_id].main_output() {
                     paths.insert((output.node_id.clone(), port.to_owned()), path.clone());
                 }
@@ -125,7 +126,7 @@ pub fn save_results(
         let mut files = Map::new();
         for (port, value) in extra_outputs(&output.node_type, &result.nodes[&output.node_id]) {
             let Some(media) = value.as_str().and_then(MediaRef::new) else { continue };
-            let path = folder.save(&output.node_id, &output.key, &format!("{}_{port}", output.key), Content::Media(media));
+            let path = folder.save(&output.node_id, &output.key, &output.key, &format!("_{port}"), Content::Media(media));
             paths.insert((output.node_id.clone(), port.clone()), path.clone());
             files.insert(port, path);
         }
@@ -149,10 +150,9 @@ pub fn save_results(
         let mut files = Map::new();
         for (port, suffix, value) in std::iter::once(main).chain(extra) {
             let path = paths.remove(&(node.id.clone(), port.clone())).unwrap_or_else(|| {
-                let id: String = node.id.chars().take(80).collect();
                 let text = value.as_str().unwrap_or_default();
                 let content = MediaRef::new(text).map_or(Content::Text(text), Content::Media);
-                folder.save(&node.id, &node.id, &format!("step-{id}{suffix}"), content)
+                folder.save(&node.id, &node.id, &format!("step-{}", node.id), &suffix, content)
             });
             files.insert(port, path);
         }
@@ -164,8 +164,8 @@ pub fn save_results(
         let mut files = Map::new();
         for (number, picture) in (1..).zip(pictures) {
             let Some(media) = MediaRef::new(picture.as_str()) else { continue };
-            let id: String = node.id.chars().take(80).collect();
-            files.insert(format!("image{number}"), folder.save(&node.id, &node.display_name(), &format!("step-{id}_image{number}"), Content::Media(media)));
+            let path = folder.save(&node.id, &node.display_name(), &format!("step-{}", node.id), &format!("_image{number}"), Content::Media(media));
+            files.insert(format!("image{number}"), path);
         }
         if !files.is_empty() {
             saved.step_files.insert(node.id.clone(), files.into());
@@ -191,9 +191,12 @@ struct Folder<'a> {
 }
 
 impl Folder<'_> {
-    /// The path as text, or null after noting why there is none.
-    fn save(&mut self, node_id: &str, name: &str, label: &str, content: Content) -> Value {
-        match self.write(label, &content) {
+    /// The path as text, or null after noting why there is none. A long
+    /// label is cut before the suffix.
+    fn save(&mut self, node_id: &str, name: &str, label: &str, suffix: &str, content: Content) -> Value {
+        let stem = file_stem(label) + suffix;
+        let label = format!("{label}{suffix}");
+        match self.write(&stem, &content) {
             Ok(path) => {
                 (self.say)(&format!("{label}: saved {}", path.display()));
                 path.to_string_lossy().into()
@@ -211,7 +214,7 @@ impl Folder<'_> {
         }
     }
 
-    fn write(&mut self, label: &str, content: &Content) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
+    fn write(&mut self, stem: &str, content: &Content) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
         // Read first, then name the file: only a download tells its type.
         let file;
         let (bytes, extension) = match content {
@@ -222,7 +225,7 @@ impl Folder<'_> {
             Content::Text(text) => (text.as_bytes(), "txt"),
         };
         std::fs::create_dir_all(&self.path)?;
-        let (mut path, mut out) = self.claim(&file_stem(label), extension, matches!(content, Content::Text(_)))?;
+        let (mut path, mut out) = self.claim(stem, extension, matches!(content, Content::Text(_)))?;
         if let Err(e) = out.write_all(bytes) {
             // Half a file would look like the result.
             let _ = std::fs::remove_file(&path);
@@ -273,6 +276,14 @@ impl Folder<'_> {
     }
 }
 
+/// Windows opens a device instead of a file by these names, whatever ending
+/// they have.
+fn is_device(stem: &str) -> bool {
+    let name = stem.split('.').next().unwrap_or_default().to_ascii_lowercase();
+    let numbered = |family: &str| name.strip_prefix(family).is_some_and(|number| number.len() == 1 && number.as_bytes()[0].is_ascii_digit());
+    matches!(name.as_str(), "con" | "prn" | "aux" | "nul") || numbered("com") || numbered("lpt")
+}
+
 /// Runs of anything but letters, digits, `.`, `_` and `-` become one `_`.
 fn file_stem(label: &str) -> String {
     let mut stem = String::with_capacity(label.len());
@@ -286,6 +297,9 @@ fn file_stem(label: &str) -> String {
         }
         replaced = !plain;
     }
+    if is_device(&stem) {
+        stem.insert(0, '_');
+    }
     stem.truncate(MAX_STEM);
     stem
 }
@@ -296,7 +310,9 @@ mod tests {
 
     #[test]
     fn names_are_safe_on_every_file_system() {
-        for (label, stem) in [("Video → frames", "Video_frames"), ("../a b/c", ".._a_b_c"), ("x_1-2.y", "x_1-2.y"), ("🍜", "_")] {
+        for (label, stem) in [("Video → frames", "Video_frames"), ("../a b/c", ".._a_b_c"), ("x_1-2.y", "x_1-2.y"), ("🍜", "_"),
+            ("CON", "_CON"), ("nul.txt", "_nul.txt"), ("com1", "_com1"), ("com10", "com10"), ("console", "console"),
+        ] {
             assert_eq!(file_stem(label), stem);
         }
         assert_eq!(file_stem(&"a".repeat(300)).len(), MAX_STEM);
