@@ -8,12 +8,12 @@
 use crate::client::Request;
 use crate::inputs::Inputs;
 use crate::local_media::MEDIA_INLINE_MAX;
-use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download};
+use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download, is_page};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
-use crate::step::{job_id, Content, Expect, Step};
+use crate::step::{empty_result, job_id, Content, Expect, Step};
 use crate::unset::{is_unset, js_number, js_trim};
 use crate::values::{has_prefix, is_blank, is_hosted, json_number, object, value_text};
-use crate::{ErrorCode, NanoodleError, Node, PollStep, Result};
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
@@ -215,30 +215,23 @@ fn form_encode(s: &str) -> String {
 /// Wait for an audio job that `submitted` announced.
 fn poll_audio(step: &Step, model: &str, submitted: &Value, id: &str) -> Result<String> {
     let mut query = format!("runId={}&model={}", form_encode(id), form_encode(model));
+    // With these the server can refund a job that fails.
     for key in ["cost", "paymentSource", "isApiRequest"] {
-        if let Some(value) = submitted.get(key).filter(|value| !value.is_null()) {
-            query.push_str(&format!("&{key}={}", form_encode(&value_text(value))));
+        let value = submitted.get(key).filter(|value| !value.is_null()).map(value_text);
+        if let Some(value) = value.filter(|value| !(key == "paymentSource" && value.is_empty())) {
+            query.push_str(&format!("&{key}={}", form_encode(&value)));
         }
     }
     let limits = (step.polling.audio_interval, Some(step.polling.audio_timeout));
-    let status_of = |answer: &Value| answer.get("status").map(value_text).unwrap_or_default().to_ascii_lowercase();
-    step.poll_job("audio", id, &format!("/api/tts/status?{query}"), limits, status_of, |status, answer| match status {
-        "completed" | "succeeded" => match audio_url(&answer, ["audioUrl", "url"]) {
-            Some(url) => PollStep::Done(url),
-            None => PollStep::Failed("completed but no audio url".into()),
-        },
-        "error" | "failed" | "canceled" | "cancelled" | "content_policy_violation" => {
-            let why = ["error", "message"].iter().filter_map(|key| answer.get(*key)).map(value_text).find(|why| !why.is_empty());
-            PollStep::Failed(format!("audio failed: {}", why.as_deref().unwrap_or(status)))
-        }
-        _ => PollStep::Pending,
+    step.poll_job("audio", id, &format!("/api/tts/status?{query}"), limits, |answer| {
+        audio_url(answer, ["audioUrl", "url"]).ok_or_else(|| empty_result("completed but no audio url"))
     })
 }
 
 /// The first of these keys that holds a URL, at the top or in `data`.
 fn audio_url(answer: &Value, keys: [&str; 2]) -> Option<String> {
     [Some(answer), answer.get("data")].into_iter().flatten()
-        .flat_map(|place| keys.map(|key| place.get(key))).flatten().map(value_text).find(|url| !url.is_empty())
+        .flat_map(|place| keys.map(|key| place.get(key))).flatten().filter_map(Value::as_str).find(|url| !url.trim().is_empty()).map(str::to_owned)
 }
 
 /// Ask for speech or music. Returns a hosted URL or a data: URL.
@@ -266,9 +259,11 @@ fn gen_audio(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -
             if let Some(url) = audio_url(&submitted, ["url", "audioUrl"]) {
                 return Ok(url);
             }
-            let id = job_id(&submitted).ok_or_else(|| NanoodleError::new("no audio url in response"))?;
+            let id = job_id(&submitted).ok_or_else(|| empty_result("no audio url in response"))?;
             poll_audio(step, model, &submitted, &id)
         }
+        Content::Bytes(bytes) if bytes.is_empty() => Err(empty_result("no audio in response (empty)")),
+        Content::Bytes(_) if is_page(&answer.mime) => Err(empty_result(format!("no audio in response ({})", answer.mime))),
         Content::Bytes(bytes) => {
             let generic = matches!(answer.mime.as_str(), "" | "application/octet-stream" | "binary/octet-stream");
             let mime = if generic { audio_mime_for(format.as_deref()) } else { &answer.mime };
@@ -337,12 +332,12 @@ pub(crate) fn check_chat_model(catalog: Option<&Value>, model: &str) -> Result<(
 }
 
 /// The recording as the inline part a chat request carries.
-pub(crate) fn chat_part(step: &Step, source: &str) -> Result<Value> {
+pub(crate) fn chat_part(source: &str) -> Result<Value> {
     let hosted;
     let inline = if has_prefix(source, "data:") {
         source
     } else {
-        hosted = crate::provider_media::download_recording(step, source)?;
+        hosted = crate::provider_media::download_recording(source)?;
         &hosted
     };
     if inline.len() > MEDIA_INLINE_MAX {
@@ -403,7 +398,7 @@ fn transcribe(step: &Step, model: &str, audio: &str, language: &str) -> Result<S
     let answer = step.send_billed(step.authorized(request), Expect::Json)?.json()?;
     ["/transcription", "/text", "/data/transcription", "/data/text"].iter()
         .filter_map(|place| answer.pointer(place)).find(|text| !text.is_null()).map(value_text)
-        .ok_or_else(|| NanoodleError::new("no transcription in response"))
+        .ok_or_else(|| empty_result("no transcription in response"))
 }
 
 pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {

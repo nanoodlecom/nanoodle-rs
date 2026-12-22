@@ -2,7 +2,7 @@
 
 use crate::inputs::Inputs;
 use crate::nodes::{model_of, trimmed, NodeOutcome};
-use crate::step::{Expect, Step};
+use crate::step::{empty_result, Expect, Step};
 use crate::values::{is_blank, is_true, json_number, lines, number, number_text, value_text};
 use crate::{cat_item, local_media, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -137,7 +137,7 @@ fn state<'a>(text: &str, images: impl ExactSizeIterator<Item = &'a String>) -> V
 }
 
 fn no_answer() -> NanoodleError {
-    NanoodleError::new("the decision model returned no answer")
+    empty_result("the decision model returned no answer")
 }
 
 /// A probability or score in an answer; zero when it is not a number.

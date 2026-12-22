@@ -2,10 +2,10 @@
 
 use crate::inputs::Inputs;
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
-use crate::step::Step;
+use crate::step::{empty_result, Step};
 use crate::unset::is_unset;
 use crate::values::{is_true, json_number, number, object};
-use crate::{audio, NanoodleError, Node, Result};
+use crate::{audio, Node, Result};
 use serde_json::{json, Value};
 
 /// The knobs of a chat request.
@@ -40,7 +40,7 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
     let text = match &message["content"] {
         Value::String(text) => text.clone(),
         Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect(),
-        _ => return Err(NanoodleError::new("no text in response")),
+        _ => return Err(empty_result("no text in response")),
     };
     Ok(match message["reasoning"].as_str() {
         Some(reasoning) if options.show_thinking => format!("```thinking\n{reasoning}\n```\n\n{text}"),
@@ -50,7 +50,7 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
 
 pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let prompt = prompt_of(node);
-    let audio = inputs.text("audio").map(|source| audio::chat_part(step, source)).transpose()?;
+    let audio = inputs.text("audio").map(audio::chat_part).transpose()?;
     let images = inputs.numbered("img");
     let mut messages = Vec::new();
     // Blank means none. The editor's default was filled in with the inputs.

@@ -20,7 +20,7 @@ fn slow(status: u16, delay_ms: u64) -> impl Fn(&common::Request) -> Reply {
         let model = request.body["model"].as_str().unwrap();
         let delay = if model.starts_with("slow") { delay_ms } else { 0 };
         let status = if model.starts_with("bad") { status } else { 200 };
-        Reply { status, body: chat(model, 0.01), delay: Duration::from_millis(delay) }
+        Reply { status, body: chat(model, 0.01), delay: Duration::from_millis(delay), ..Reply::default() }
     }
 }
 
@@ -116,7 +116,7 @@ fn errors_follow_the_graph_and_the_message_names_the_cause() {
     // The first step fails last, and is still listed first.
     let provider = Provider::start(|request| {
         let first = request.body["model"] == "a";
-        Reply { status: 500, body: json!("boom"), delay: Duration::from_millis(if first { 150 } else { 0 }) }
+        Reply { status: 500, body: json!("boom"), delay: Duration::from_millis(if first { 150 } else { 0 }), ..Reply::default() }
     });
     let nodes = [llm("a", json!({})), llm("b", json!({})), node("end", "join", json!({}))];
     let failure = provider.workflow(graph(&nodes, &["b.text > end.a"])).run(RunOptions::new()).unwrap_err();
@@ -132,7 +132,7 @@ fn errors_follow_the_graph_and_the_message_names_the_cause() {
 fn the_cost_is_exact_only_when_every_price_is_known() {
     let run = |status: u16, body: Value| {
         let body = Mutex::new(body);
-        let provider = Provider::start(move |_| Reply { status, body: body.lock().unwrap().clone(), delay: Duration::ZERO });
+        let provider = Provider::start(move |_| Reply { status, body: body.lock().unwrap().clone(), delay: Duration::ZERO, ..Reply::default() });
         let outcome = provider.workflow(graph(&[llm("n", json!({}))], &[])).run(RunOptions::new());
         let result = outcome.unwrap_or_else(|failure| failure.result.unwrap());
         (result.nodes["n"].cost, result.cost_exact)
@@ -154,7 +154,7 @@ fn a_pick_that_half_fails_keeps_the_price_of_the_other_half() {
             "answers": { "answer": { "type": "choice", "probabilities": { "image_1": 0.7, "image_2": 0.3 } } },
             "usage": { "cost": 0.03 }
         })),
-        _ => Reply { status: 500, body: json!({}), delay: Duration::from_millis(100) },
+        _ => Reply { status: 500, body: json!({}), delay: Duration::from_millis(100), ..Reply::default() },
     });
     let pixel = nanoodle::media_from_file("tests/fixtures/media/pixel.png").unwrap();
     let picture = |id: &str| node(id, "upload", json!({ "image": pixel.url() }));

@@ -5,7 +5,7 @@
 //! - `#j=` the same without gzip
 //! - `#a=` an app: gzipped JSON with the graph in `graph`; `#a=u` is not gzipped
 
-use crate::client::{media_agent, Request};
+use crate::client::{media_agent, Redirects, Request};
 use crate::graph::{from_value, parse_graph_json, Graph, Warning};
 use crate::media::b64_decode;
 use crate::values::has_prefix;
@@ -50,9 +50,9 @@ pub(crate) fn decode(reference: &str) -> Result<Graph> {
             return decode_fragment(fragment);
         }
         let mut request = Request::get(link.as_str());
-        request.max_redirects = Some(0);
+        request.redirects = Redirects::Manual;
         let response = request.send(media_agent())?.map_err(|e| {
-            NanoodleError::with_code(ErrorCode::Network, format!("share link: could not resolve {link}: {e}"))
+            NanoodleError::with_code(ErrorCode::Network, format!("share link: could not resolve {link}: {}", NanoodleError::from(e).message))
         })?;
         let next = response.header("location").filter(|_| (300..400).contains(&response.status))
             .and_then(|next| Url::parse(&link).ok()?.join(next).ok());

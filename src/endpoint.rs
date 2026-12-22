@@ -5,14 +5,14 @@
 //! auth is only fields.auth). http is allowed for loopback and LAN hosts; a
 //! public host must be https.
 
-use crate::client::{media_agent, read_error, Request};
+use crate::client::{read_error, Request};
 use crate::inputs::Inputs;
 use crate::media::{b64_image_mime, bytes_to_data_url};
 use crate::nodes::NodeOutcome;
 use crate::spec::{Kind, Port};
 use crate::step::Step;
 use crate::values::{json_bytes, pretty_json, value_text};
-use crate::{NanoodleError, Node, Result};
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 const ENDPOINT_DEF_URL: &str = "http://127.0.0.1:8787/v1/chat/completions";
@@ -561,7 +561,7 @@ fn endpoint_api_message(body: &str) -> Option<String> {
     }
 }
 
-fn endpoint_http_error(status: u16, body: &str) -> NanoodleError {
+fn endpoint_http_error(status: u16, body: &str) -> String {
     let extracted = endpoint_api_message(body);
     let hint = match status {
         404 => "check the custom endpoint URL",
@@ -572,40 +572,40 @@ fn endpoint_http_error(status: u16, body: &str) -> NanoodleError {
         _ => "",
     };
     if let Some(m) = extracted {
-        return NanoodleError::new(if hint.is_empty() {
+        return if hint.is_empty() {
             m
         } else {
             format!("{} — {}", m, hint)
-        });
+        };
     }
     let low = body.to_ascii_lowercase();
     if low.contains("<html") || low.contains("<body") || low.contains("<!doctype") {
-        return NanoodleError::new(format!(
+        return format!(
             "{} — the URL returned a web page, not JSON; check the custom endpoint URL",
             status
-        ));
+        );
     }
     if !hint.is_empty() {
-        return NanoodleError::new(format!("{} — {}", status, hint));
+        return format!("{} — {}", status, hint);
     }
     if collapse_ws(body).is_empty() {
-        return NanoodleError::new(format!(
+        return format!(
             "{} — the endpoint returned an error with no body; check the URL and mode",
             status
-        ));
+        );
     }
     let t = body.trim_start();
     if t.starts_with('{') || t.starts_with('[') {
-        return NanoodleError::new(format!(
+        return format!(
             "{} — the endpoint rejected the request (check URL, mode, and the posted JSON)",
             status
-        ));
+        );
     }
-    NanoodleError::new(format!(
+    format!(
         "{}: {}",
         status,
         collapse_ws(body).chars().take(160).collect::<String>()
-    ))
+    )
 }
 
 fn endpoint_not_json_error(mode: &str, ct: &str, raw: &str) -> NanoodleError {
@@ -877,23 +877,15 @@ pub(crate) fn run_endpoint(node: &Node, inputs: &Inputs, step: &Step) -> Result<
         let scheme = if auth.contains(char::is_whitespace) { "" } else { "Bearer " };
         request = request.header("Authorization", format!("{scheme}{auth}"));
     }
-    request.timeout = Some(step.request_timeout);
     // The host's prices are its own business: the run's cost counts what
     // NanoGPT charges.
-    let response = request.send(media_agent())?.map_err(|error| {
-        let local = parse_url(&url).is_some_and(|url| host_is_local(&url.host));
-        NanoodleError::new(if local {
-            "blocked — CORS (Access-Control-Allow-Origin + OPTIONS) or Chrome local-network permission".to_owned()
-        } else {
-            format!("blocked by CORS — your server needs Access-Control-Allow-Origin ({error})")
-        })
-    })?;
+    let response = step.send_elsewhere(request)?;
     let content_type = response.header("content-type").unwrap_or_default().to_owned();
     let (ok, status) = (response.ok(), response.status);
     let bytes = response.body.map_err(|error| read_error(&error))?;
     if !ok {
         let start: String = String::from_utf8_lossy(&bytes).chars().take(800).collect();
-        return Err(endpoint_http_error(status, &start));
+        return Err(NanoodleError::with_code(ErrorCode::Http, endpoint_http_error(status, &start)));
     }
     Ok(NodeOutcome::Done(parse_response(&mode, &content_type, &bytes)?))
 }

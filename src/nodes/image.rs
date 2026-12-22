@@ -3,10 +3,10 @@
 use crate::inputs::Inputs;
 use crate::media::b64_image_mime;
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
-use crate::step::Step;
+use crate::step::{empty_result, Step};
 use crate::unset::is_unset;
 use crate::values::{json_number, number, value_text, whole_number};
-use crate::{local_media, NanoodleError, Node, Result};
+use crate::{local_media, Node, Result};
 use serde_json::{json, Map, Value};
 
 // The graph owns the route, credential, source pixels and number of images.
@@ -84,7 +84,7 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
         urls.extend(text(&answer["url"]).or_else(|| text(&answer["image_url"])));
     }
     let Some(last) = urls.len().checked_sub(1) else {
-        return Err(NanoodleError::new("no image in response"));
+        return Err(empty_result("no image in response"));
     };
     let selected = usize::try_from(selected).unwrap_or(0).min(last);
     let mut out = Map::from_iter([("image".to_owned(), json!(urls[selected])), ("images".to_owned(), json!(urls))]);

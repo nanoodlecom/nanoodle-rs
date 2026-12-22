@@ -4,10 +4,10 @@
 use crate::inputs::Inputs;
 use crate::local_media::{self, MEDIA_INLINE_MAX};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
-use crate::step::{job_id, Step};
+use crate::step::{empty_result, job_id, Step};
 use crate::unset::is_unset;
 use crate::values::{is_hosted, json_number, number, value_text};
-use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, PollStep, Result};
+use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 fn model_opts(node: &Node) -> Map<String, Value> {
@@ -303,11 +303,11 @@ fn url_encode(s: &str) -> String {
     out
 }
 
-/// First non-empty string at a JSON pointer-ish path (JS `a || b` chains skip
-/// empty strings and nulls alike).
+/// Text that is not blank. A blank link is no link, and must not hide the
+/// next place to look.
 fn js_str(v: Option<&Value>) -> Option<String> {
     match v {
-        Some(Value::String(s)) if !s.is_empty() => Some(s.clone()),
+        Some(Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
         _ => None,
     }
 }
@@ -347,7 +347,7 @@ fn model3d_status_url(s: &Value, model: &str) -> String {
     let from_list = match out.get("videoUrls") {
         Some(Value::Array(list)) => match list.first() {
             Some(Value::String(u)) => {
-                if u.is_empty() {
+                if u.trim().is_empty() {
                     None
                 } else {
                     Some(u.clone())
@@ -529,34 +529,19 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
         body.insert("keyframes".into(), keyframes);
     }
     let submitted = step.post_json("/api/generate-video", &Value::Object(body))?;
-    let id = job_id(&submitted).ok_or_else(|| NanoodleError::new("no runId returned"))?;
+    let id = job_id(&submitted).ok_or_else(|| empty_result("no runId returned"))?;
 
     let (label, cap) = if job.is3d { ("3D", Some(step.polling.model3d_timeout)) } else { ("video", step.polling.video_timeout) };
     let path = format!("/api/video/status?requestId={}", url_encode(&id));
-    let status_of = |answer: &Value| {
-        let status = |place: &str| answer.pointer(place).map(value_text).filter(|status| !status.is_empty());
-        status("/data/status").or_else(|| status("/status")).unwrap_or_default().to_uppercase()
-    };
-    step.poll_job(label, &id, &path, (step.polling.video_interval, cap), status_of, |status, answer| match status {
-        "COMPLETED" | "SUCCEEDED" => {
-            let url = if job.is3d {
-                Some(model3d_status_url(&answer, &job.model)).filter(|url| !url.is_empty())
-            } else {
-                video_status_url(&status_output(&answer))
-            };
-            match url {
-                Some(url) => {
-                    let assets = asset_outputs(&parse_status_assets(&answer), &url, job.is3d);
-                    PollStep::Done((url, assets))
-                }
-                None => PollStep::Failed(format!("completed but no {} url", if job.is3d { "model" } else { "video" })),
-            }
-        }
-        "FAILED" | "ERROR" | "CANCELED" | "CANCELLED" | "CONTENT_POLICY_VIOLATION" => {
-            let why = ["/data/error", "/error"].iter().filter_map(|place| answer.pointer(place)).map(value_text).find(|why| !why.is_empty());
-            PollStep::Failed(format!("{label} failed: {}", why.as_deref().unwrap_or(status)))
-        }
-        _ => PollStep::Pending,
+    step.poll_job(label, &id, &path, (step.polling.video_interval, cap), |answer| {
+        let url = if job.is3d {
+            Some(model3d_status_url(answer, &job.model)).filter(|url| !url.is_empty())
+        } else {
+            video_status_url(&status_output(answer))
+        };
+        let url = url.ok_or_else(|| empty_result(format!("completed but no {} url", if job.is3d { "model" } else { "video" })))?;
+        let assets = asset_outputs(&parse_status_assets(answer), &url, job.is3d);
+        Ok((url, assets))
     })
 }
 

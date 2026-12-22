@@ -33,6 +33,7 @@ mod errors;
 mod graph;
 mod inputs;
 mod io;
+mod job_status;
 mod local_media;
 mod media;
 mod nodes;

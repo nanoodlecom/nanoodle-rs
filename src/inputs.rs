@@ -1,7 +1,7 @@
 //! The values a step's wires delivered.
 
 use crate::spec::port_number;
-use crate::values::value_text;
+use crate::values::{is_hosted, value_text};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -54,6 +54,18 @@ impl Inputs {
     /// Port → does it carry something usable?
     pub fn ports(&self) -> Vec<(&str, bool)> {
         self.0.iter().map(|(port, supplied)| (port.as_str(), !crate::values::is_blank(Some(supplied.value())))).collect()
+    }
+
+    /// The links on media ports that could lead to the provider: web links,
+    /// and paths on its site.
+    pub fn media_links(&self) -> impl Iterator<Item = (&str, &str)> {
+        self.0.iter().filter(|(port, _)| is_media_port(port))
+            .filter_map(|(port, supplied)| Some((port.as_str(), supplied.value().as_str()?)))
+            .filter(|(_, link)| is_hosted(link) || link.starts_with('/') && !link.starts_with("//"))
+    }
+
+    pub fn set(&mut self, port: String, value: impl Into<Value>) {
+        self.0.insert(port, Supplied::Own(value.into()));
     }
 
     /// The port's text or media URL, unless it is empty.

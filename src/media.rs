@@ -1,6 +1,6 @@
 //! Media values: `data:` URLs, hosted files, and what kind of file they hold.
 
-use crate::client::{media_agent, read_error, Request};
+use crate::client::{fetch_file, media_agent, read_error, Request};
 use crate::values::{has_prefix, is_hosted};
 use crate::{ErrorCode, NanoodleError, Result};
 use base64::alphabet;
@@ -145,34 +145,30 @@ fn extension_for(mime: &str) -> &'static str {
     EXTENSIONS.iter().find(|(_, listed)| listed.eq_ignore_ascii_case(mime)).map_or("bin", |(extension, _)| extension)
 }
 
-fn is_generic(mime: &str) -> bool {
+pub(crate) fn is_generic(mime: &str) -> bool {
     mime.is_empty() || mime.eq_ignore_ascii_case("application/octet-stream") || mime.eq_ignore_ascii_case("binary/octet-stream")
 }
 
+/// A type that says the server sent a page or a message, not a file.
+pub(crate) fn is_page(mime: &str) -> bool {
+    matches!(mime, "text/html" | "application/xhtml+xml" | "application/json" | "application/problem+json")
+}
+
 /// The bytes behind a media URL and the type its host states. Hosts get no
-/// credentials. Reading a file is free, so a broken connection is tried
-/// three times.
+/// credentials.
 pub(crate) fn download(url: &str) -> Result<(Vec<u8>, String)> {
     let failed = |why: String| NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}"));
-    let mut attempt = 1;
-    loop {
-        let why = match Request::get(url).send(media_agent())? {
-            Ok(response) if !response.ok() => return Err(failed(format!("http status: {}", response.status))),
-            Ok(response) => {
-                let mime = response.mime();
-                match response.body {
-                    Ok(bytes) => return Ok((bytes, mime)),
-                    Err(e) => read_error(&e).message,
-                }
-            }
-            Err(e) => e.to_string(),
-        };
-        if attempt == 3 {
-            return Err(failed(why));
-        }
-        crate::stop::current().sleep(std::time::Duration::from_millis(100 * attempt))?;
-        attempt += 1;
+    let request = Request::get(url);
+    let response = fetch_file(&request, media_agent()).map_err(|error| match error.code {
+        Some(ErrorCode::Network | ErrorCode::Timeout) => failed(error.message),
+        _ => error,
+    })?;
+    if !response.ok() {
+        return Err(failed(format!("http status: {}", response.status)));
     }
+    let mime = response.mime();
+    let bytes = response.body.map_err(|error| failed(read_error(&error).message))?;
+    Ok((bytes, mime))
 }
 
 /// The bytes of a `data:` or hosted media value.

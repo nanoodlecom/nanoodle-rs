@@ -5,13 +5,13 @@ use crate::{unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::time::{Duration, Instant};
 use ureq::http::HeaderMap;
+use url::Url;
 
 /// One classification of an async job's status response. Every NanoGPT
 /// long-running job (video, 3D, audio, lipsync) is the same implicit state
-/// machine: submit → poll → (Pending)* → Done | Failed. Transient poll errors
-/// (network, 5xx, 408, 429) stay in Pending and terminal 4xx fail fast. Each
-/// kind of job classifies a single successful response; the shared loop owns
-/// the cadence and the deadline.
+/// machine: submit → poll → (Pending)* → Done | Failed. Status checks that
+/// fail for a passing reason stay in Pending and terminal 4xx fail fast. The
+/// shared loop owns the cadence and the deadline.
 pub enum PollStep<T> {
     Pending,
     Done(T),
@@ -94,7 +94,7 @@ pub struct Ctx {
 /// lip-sync job every 5 seconds and stop waiting for a video after an hour
 /// and for a 3D model after 25 minutes; check audio every 3 seconds for up
 /// to 5 minutes. Stop after `max_failed_polls` status checks in a row that
-/// got no answer or an error status. A job keeps running at the provider
+/// failed or named no known status. A job keeps running at the provider
 /// after the runner stops waiting, so the runner prints each job's request
 /// ID on stderr when it is submitted and names it again in the error.
 #[derive(Clone, Debug, PartialEq)]
@@ -105,8 +105,9 @@ pub struct Polling {
     pub model3d_timeout: Duration,
     pub audio_interval: Duration,
     pub audio_timeout: Duration,
-    /// Status checks in a row that may fail (no answer, or an HTTP status
-    /// that could clear up, like 429 or 503) before the runner gives up.
+    /// Status checks in a row that may fail (no usable answer, or an HTTP
+    /// status that could clear up, like 429 or 503), or name a status nobody
+    /// knows, before the runner gives up.
     pub max_failed_polls: u32,
 }
 
@@ -118,7 +119,7 @@ impl Default for Polling {
             model3d_timeout: Duration::from_secs(25 * 60),
             audio_interval: Duration::from_secs(3),
             audio_timeout: Duration::from_secs(300),
-            max_failed_polls: 10,
+            max_failed_polls: 60,
         }
     }
 }
@@ -131,10 +132,13 @@ pub(crate) struct Job<'a> {
     pub id: &'a str,
 }
 
-/// The message for a job the runner stopped waiting for.
-fn job_timeout_message(label: &str, cap: Option<Duration>, run_id: &str) -> String {
-    let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
-    format!("{label} timed out{waited} — the job may still be running on NanoGPT's side (request ID {run_id})")
+impl Job<'_> {
+    /// An error about a job the runner stopped waiting for.
+    pub fn abandoned(&self, why: &str) -> NanoodleError {
+        NanoodleError::with_code(ErrorCode::PollTimeout, format!(
+            "{} {why} — the job may still be running on NanoGPT's side (request ID {})", self.label, self.id
+        ))
+    }
 }
 
 /// The most a provider answer or a downloaded media file may hold. ureq
@@ -148,15 +152,33 @@ pub const DEFAULT_BASE_URL: &str = "https://nano-gpt.com";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 
+const USER_AGENT: &str = concat!("nanoodle-rs/", env!("CARGO_PKG_VERSION"));
+
+/// Requests one call may take when its server keeps redirecting it.
+pub(crate) const MAX_HOPS: usize = 5;
+
+/// Which redirects a request follows.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Redirects {
+    /// All. Only for downloads, which carry no key and cannot bill.
+    Any,
+    /// Those within its origin that keep the request whole. Any other is an
+    /// error: the key and the body must not reach another host, and a POST
+    /// that becomes a GET has lost its body.
+    AtHome,
+    /// None: the redirect itself is the answer.
+    Manual,
+}
+
 /// One HTTP request, ready to be sent from any thread.
+#[derive(Clone)]
 pub(crate) struct Request {
     pub method: &'static str,
     pub url: String,
     pub headers: Vec<(&'static str, String)>,
     pub body: Vec<u8>,
     pub timeout: Option<Duration>,
-    /// None uses the agent's setting.
-    pub max_redirects: Option<u32>,
+    pub redirects: Redirects,
     pub max_bytes: u64,
 }
 
@@ -168,13 +190,15 @@ impl Request {
             headers: Vec::new(),
             body: Vec::new(),
             timeout: None,
-            max_redirects: None,
+            redirects: Redirects::Any,
             max_bytes: MAX_RESPONSE_BYTES,
         }
     }
 
+    /// Sent once. Only a redirect at home sends it on.
     pub fn post(url: impl Into<String>, content_type: &str, body: Vec<u8>) -> Self {
-        Request { method: "POST", headers: vec![("Content-Type", content_type.to_owned())], body, ..Request::get(url) }
+        let headers = vec![("Content-Type", content_type.to_owned())];
+        Request { method: "POST", headers, body, redirects: Redirects::AtHome, ..Request::get(url) }
     }
 
     pub fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
@@ -184,33 +208,151 @@ impl Request {
 
     /// Send it and read the whole answer. Stops waiting when the current
     /// step has to stop; the outer error says why.
-    pub fn send(self, agent: &ureq::Agent) -> Result<std::result::Result<Response, ureq::Error>> {
+    pub fn send(self, agent: &ureq::Agent) -> Result<std::result::Result<Response, SendError>> {
         let agent = agent.clone();
         stop::current().wait_for(move || self.send_now(&agent))
     }
 
-    fn send_now(self, agent: &ureq::Agent) -> std::result::Result<Response, ureq::Error> {
+    fn send_now(mut self, agent: &ureq::Agent) -> std::result::Result<Response, SendError> {
+        let deadline = self.timeout.and_then(|limit| Instant::now().checked_add(limit));
+        for _ in 0..MAX_HOPS {
+            let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
+            let response = self.send_hop(agent, left)?;
+            if self.redirects != Redirects::AtHome {
+                return Ok(response);
+            }
+            match self.next_at_home(&response)? {
+                Some(next) => self.url = next,
+                None => return Ok(response),
+            }
+        }
+        Err(SendError::Redirect(format!("{} redirected the request {MAX_HOPS} times", origin_of(&self.url))))
+    }
+
+    /// One exchange. ureq never repeats a request by itself, also not when a
+    /// kept connection turns out to be closed.
+    fn send_hop(&self, agent: &ureq::Agent, limit: Option<Duration>) -> std::result::Result<Response, ureq::Error> {
         let mut request = ureq::http::Request::builder().method(self.method).uri(&self.url);
-        for (name, value) in self.headers {
-            request = request.header(name, value);
+        for (name, value) in &self.headers {
+            request = request.header(*name, value);
+        }
+        macro_rules! run {
+            ($body:expr) => {{
+                let config = agent.configure_request(request.body($body)?).timeout_global(limit);
+                agent.run(if self.redirects == Redirects::Any { config } else { config.max_redirects(0) }.build())
+            }};
         }
         // Without a body, the request must not announce an empty one.
-        let sent = if self.method == "GET" {
-            let mut config = agent.configure_request(request.body(())?).timeout_global(self.timeout);
-            if let Some(max) = self.max_redirects {
-                config = config.max_redirects(max);
-            }
-            agent.run(config.build())
-        } else {
-            let mut config = agent.configure_request(request.body(self.body)?).timeout_global(self.timeout);
-            if let Some(max) = self.max_redirects {
-                config = config.max_redirects(max);
-            }
-            agent.run(config.build())
-        };
+        let sent = if self.method == "GET" { run!(()) } else { run!(&self.body[..]) };
         let (parts, mut body) = sent?.into_parts();
         let body = body.with_config().limit(self.max_bytes).read_to_vec();
         Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
+    }
+
+    /// Where a request that must stay at home goes next, None at the end.
+    fn next_at_home(&self, response: &Response) -> std::result::Result<Option<String>, SendError> {
+        let Some(location) = response.redirect() else { return Ok(None) };
+        let refused = |why: String| Err(SendError::Redirect(why));
+        let from = Url::parse(&self.url).ok();
+        let Some((from, to)) = from.and_then(|from| from.join(location).ok().map(|to| (from, to))) else {
+            return refused(format!("{} redirected to no usable location", origin_of(&self.url)));
+        };
+        if to.origin() != from.origin() {
+            return refused(format!("redirected to another host ({}), so the request was not followed", origin_of(to.as_str())));
+        }
+        if self.method != "GET" && !matches!(response.status, 307 | 308) {
+            return refused(format!(
+                "HTTP {} redirect to {} was not followed, because it would drop the request body", response.status, shown_url(&to)
+            ));
+        }
+        Ok(Some(to.into()))
+    }
+}
+
+/// A URL without what may be secret in it: login, query and fragment.
+pub(crate) fn shown_url(url: &Url) -> String {
+    if url.has_host() { format!("{}{}", url.origin().ascii_serialization(), url.path()) } else { format!("a {}: address", url.scheme()) }
+}
+
+fn origin_of(url: &str) -> String {
+    Url::parse(url).map_or_else(|_| "the server".into(), |url| {
+        if url.has_host() { url.origin().ascii_serialization() } else { shown_url(&url) }
+    })
+}
+
+/// Why there is no answer at all.
+#[derive(Debug)]
+pub(crate) enum SendError {
+    Transport(ureq::Error),
+    /// The server sent the request somewhere it must not go.
+    Redirect(String),
+}
+
+impl From<ureq::Error> for SendError {
+    fn from(error: ureq::Error) -> Self {
+        SendError::Transport(error)
+    }
+}
+
+impl SendError {
+    /// Could the server have received the request? When it could not,
+    /// nothing was billed.
+    pub fn was_sent(&self) -> bool {
+        use ureq::{Error, Timeout};
+        match self {
+            SendError::Redirect(_) => true,
+            SendError::Transport(error) => match error {
+                Error::Http(_) | Error::BadUri(_) | Error::HostNotFound | Error::ConnectionFailed | Error::Tls(_) | Error::Rustls(_) => false,
+                Error::Timeout(Timeout::Resolve | Timeout::Connect) => false,
+                Error::Io(e) => !matches!(e.kind(), std::io::ErrorKind::ConnectionRefused),
+                _ => true,
+            },
+        }
+    }
+
+    /// The error of a request that can bill and had `limit` to be answered.
+    pub fn billable(self, limit: Duration) -> NanoodleError {
+        match self {
+            SendError::Transport(ureq::Error::Timeout(_)) if self.was_sent() => NanoodleError::with_code(ErrorCode::Timeout, format!(
+                "no answer after {}s — the request may have been billed", crate::values::number_text(limit.as_secs_f64())
+            )),
+            _ => self.into(),
+        }
+    }
+}
+
+impl From<SendError> for NanoodleError {
+    fn from(error: SendError) -> Self {
+        match error {
+            SendError::Redirect(why) => NanoodleError::with_code(ErrorCode::Redirect, why),
+            SendError::Transport(error) => {
+                let code = if matches!(error, ureq::Error::Timeout(_)) { ErrorCode::Timeout } else { ErrorCode::Network };
+                NanoodleError::with_code(code, format!("request failed: {error}"))
+            }
+        }
+    }
+}
+
+/// Statuses after which the same question may be answered a moment later.
+fn may_pass(status: u16) -> bool {
+    matches!(status, 408 | 409 | 425 | 429) || status >= 500
+}
+
+/// GET a file. That is free, so a busy answer, a lost connection or a body
+/// that broke off is tried again, three times in all. The last answer comes
+/// back whatever its status, and its body is whole when the status is good.
+pub(crate) fn fetch_file(request: &Request, agent: &ureq::Agent) -> Result<Response> {
+    let mut attempt = 1;
+    loop {
+        let outcome = match request.clone().send(agent)? {
+            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) => Err(read_error(&error)),
+            answer => answer.map_err(NanoodleError::from),
+        };
+        if attempt == 3 || outcome.as_ref().is_ok_and(|response| !may_pass(response.status)) {
+            return outcome;
+        }
+        stop::current().sleep(Duration::from_millis(200 * attempt * attempt))?;
+        attempt += 1;
     }
 }
 
@@ -231,28 +373,16 @@ impl Response {
         self.headers.get(name)?.to_str().ok()
     }
 
+    /// The address a redirect gives.
+    pub fn redirect(&self) -> Option<&str> {
+        self.header("location").filter(|_| matches!(self.status, 301 | 302 | 303 | 307 | 308))
+    }
+
     /// The media type, lowercase and without parameters. Empty when not given.
     pub fn mime(&self) -> String {
         let value = self.header("content-type").unwrap_or("");
         value.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
     }
-}
-
-/// Could the server have received the request? When it could not, nothing
-/// was billed.
-pub(crate) fn was_sent(error: &ureq::Error) -> bool {
-    use ureq::{Error, Timeout};
-    match error {
-        Error::Http(_) | Error::BadUri(_) | Error::HostNotFound | Error::ConnectionFailed | Error::Tls(_) | Error::Rustls(_) => false,
-        Error::Timeout(Timeout::Resolve | Timeout::Connect) => false,
-        Error::Io(e) => !matches!(e.kind(), std::io::ErrorKind::ConnectionRefused),
-        _ => true,
-    }
-}
-
-pub(crate) fn request_error(error: &ureq::Error) -> NanoodleError {
-    let code = if matches!(error, ureq::Error::Timeout(_)) { ErrorCode::Timeout } else { ErrorCode::Network };
-    NanoodleError::with_code(code, format!("request failed: {error}"))
 }
 
 /// An agent for hosts other than NanoGPT, which never see its key.
@@ -284,8 +414,13 @@ impl Ctx {
         }
     }
 
+    /// A request to NanoGPT itself, which must not leave there with the key.
     pub(crate) fn authorized(&self, request: Request) -> Request {
-        request.header("Authorization", format!("Bearer {}", self.api_key))
+        let request = Request { redirects: Redirects::AtHome, ..request }.header("User-Agent", USER_AGENT);
+        if self.api_key.is_empty() {
+            return request;
+        }
+        request.header("Authorization", format!("Bearer {}", self.api_key)).header("x-api-key", &*self.api_key)
     }
 
     /// Look the model up in the catalog, when there is one.
@@ -304,11 +439,11 @@ impl Ctx {
     /// GET JSON from a NanoGPT path.
     pub fn get_json(&self, path: &str) -> Result<Value> {
         let request = Request { timeout: Some(POLL_REQUEST_TIMEOUT), ..Request::get(format!("{}{path}", self.base_url)) };
-        let response = self.authorized(request).send(&self.agent)?.map_err(|e| request_error(&e))?;
+        let response = self.authorized(request).send(&self.agent)??;
         let ok = response.ok();
         let bytes = response.body.map_err(|e| read_error(&e))?;
         if !ok {
-            return Err(http_error(response.status, &String::from_utf8_lossy(&bytes)));
+            return Err(http_error(response.status, &response.headers, &bytes));
         }
         parse_json(&bytes)
     }
@@ -321,44 +456,35 @@ impl Ctx {
         interval: Duration,
         cap: Option<Duration>,
         job: &Job,
-        mut classify: impl FnMut(Value) -> PollStep<T>,
+        mut classify: impl FnMut(Value) -> Result<PollStep<T>>,
     ) -> Result<T> {
         let node: String = job.node.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
         eprintln!("nanoodle: {node} submitted {} job {}", job.label, job.id);
-        let timeout = job_timeout_message(job.label, cap, job.id);
+        let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
+        let timeout = job.abandoned(&format!("timed out{waited}")).message;
         let mut failed = 0u32;
-        let max = self.polling.max_failed_polls.max(1);
-        // A status check with no answer, or one that may clear up (408, 429,
-        // 5xx), is tried again, but not forever: the job may be gone.
-        let fail = |failed: &mut u32, what: String| -> Result<PollStep<T>> {
-            *failed += 1;
-            if *failed >= max {
-                return Err(NanoodleError::with_code(ErrorCode::PollTimeout, format!(
-                    "{} status checks failed {} times in a row (last: {what}) — the job may still be running on NanoGPT's side (request ID {})",
-                    job.label, *failed, job.id
-                )));
-            }
-            Ok(PollStep::Pending)
-        };
         poll_with_remaining(interval, cap, timeout, |remaining| {
             let request = Request { timeout: Some(remaining), ..Request::get(format!("{}{path}", self.base_url)) };
-            let response = match self.authorized(request).send(&self.agent)? {
-                Ok(response) => response,
-                Err(error) => return fail(&mut failed, request_error(&error).message),
+            let why = match self.authorized(request).send(&self.agent)? {
+                Ok(response) if response.ok() => match response.body.map(|bytes| serde_json::from_slice(&bytes)) {
+                    Ok(Ok(answer @ Value::Object(_))) => {
+                        failed = 0;
+                        return classify(answer);
+                    }
+                    _ => "an answer that is not a JSON object".to_owned(),
+                },
+                Ok(response) if may_pass(response.status) => format!("HTTP {}", response.status),
+                // The status alone explains most of these, even if the
+                // server leaves the error body incomplete.
+                Ok(response) => return Err(http_error(response.status, &response.headers, &response.body.unwrap_or_default())),
+                Err(error) => NanoodleError::from(error).message,
             };
-            match response.status {
-                200..=299 => {
-                    failed = 0;
-                    let answer = response.body.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
-                    Ok(answer.map_or(PollStep::Pending, &mut classify))
-                }
-                status @ 400..=499 if !matches!(status, 408 | 429) => {
-                    // The status alone explains most of these, even if the
-                    // server leaves the error body incomplete.
-                    Err(http_error(status, &String::from_utf8_lossy(&response.body.unwrap_or_default())))
-                }
-                status => fail(&mut failed, format!("HTTP {status}")),
+            // The job is paid for, so ask again, but not forever: it may be gone.
+            failed += 1;
+            if failed >= self.polling.max_failed_polls.max(1) {
+                return Err(job.abandoned(&format!("status checks failed {failed} times in a row (last: {why})")));
             }
+            Ok(PollStep::Pending)
         })
     }
 }
@@ -373,20 +499,16 @@ pub(crate) fn parse_json(bytes: &[u8]) -> Result<Value> {
 
 /// What the headers of an answer say it cost.
 pub(crate) fn header_cost(headers: &HeaderMap) -> Option<f64> {
-    headers
-        .get("x-nanogpt-pricing")
-        .and_then(|value| serde_json::from_slice(value.as_bytes()).ok())
-        .and_then(|pricing| pricing_cost(&pricing))
-        .or_else(|| {
-            // An x-cost that is not a cost counts as absent, so x-nano-cost is read.
-            // A header sent on several lines is read as its lines joined by
-            // ", ", as fetch reads it: that is no plain decimal, so a repeated
-            // x-cost is not a cost either.
-            ["x-cost", "x-nano-cost"].iter().find_map(|key| {
-                let lines = headers.get_all(*key).iter().map(|value| value.to_str().ok());
-                reported_usd_text(&lines.collect::<Option<Vec<_>>>()?.join(", "))
-            })
-        })
+    // A figure that is not a cost counts as absent, so the next header is
+    // read. A header sent on several lines is read as its lines joined by
+    // ", ", as fetch reads it: that is no plain decimal, so a repeated
+    // x-cost is not a cost either.
+    let plain = |key: &&str| {
+        let lines = headers.get_all(*key).iter().map(|value| value.to_str().ok());
+        reported_usd_text(&lines.collect::<Option<Vec<_>>>()?.join(", "))
+    };
+    let pricing = || pricing_cost(&serde_json::from_slice(headers.get("x-nanogpt-pricing")?.as_bytes()).ok()?);
+    ["x-cost", "x-nano-cost"].iter().find_map(plain).or_else(pricing)
 }
 
 /// What is left on the account, from the headers or the body.
@@ -400,9 +522,12 @@ pub(crate) fn remaining_balance(headers: &HeaderMap, answer: Option<&Value>) -> 
     header.or_else(body).filter(|balance: &f64| balance.is_finite())
 }
 
-pub(crate) fn http_error(status: u16, body: &str) -> NanoodleError {
+pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> NanoodleError {
+    let body = String::from_utf8_lossy(body);
     let low = body.to_ascii_lowercase();
-    if status == 403 && low.contains("<title>") && low.contains("vercel security checkpoint") {
+    let challenged = || headers.get("x-vercel-mitigated").is_some_and(|value| value == "challenge")
+        || low.contains("<title>") && low.contains("vercel security checkpoint");
+    if status == 403 && challenged() {
         return NanoodleError::with_code(ErrorCode::Blocked, "NanoGPT's automated traffic protection challenged this request (HTTP 403).");
     }
     if status == 401 || status == 403 {

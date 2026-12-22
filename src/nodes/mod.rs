@@ -21,6 +21,7 @@ pub(crate) enum NodeOutcome {
 }
 
 pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let inputs = &*provider_media::resolve_inputs(step, inputs)?;
     let mut outcome = match node.ty.as_str() {
         "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs),
         "llm" => llm::run_llm(node, inputs, step),
@@ -50,7 +51,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;
     if let NodeOutcome::Done(out) = &mut outcome {
-        provider_media::resolve_outputs(step, &node.ty, out)?;
+        provider_media::resolve_outputs(step, &node.ty, out, step.ledger().run_id.as_deref())?;
     }
     Ok(outcome)
 }

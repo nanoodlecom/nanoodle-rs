@@ -1,9 +1,10 @@
 //! What a running step may use: the provider, and a record of what it spent.
 
 use crate::client::{
-    cost_of, header_cost, http_error, parse_json, read_error, remaining_balance, reported_usd, request_error, was_sent,
-    Job, Request,
+    cost_of, header_cost, http_error, media_agent, parse_json, read_error, remaining_balance, reported_usd, Job, Request, Response, SendError,
 };
+use crate::job_status::{failure_reason, stage, status_of, Stage};
+use crate::media::MEDIA_INLINE_MAX;
 use crate::values::{json_bytes, value_text};
 use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result, Warning};
 use serde_json::Value;
@@ -56,7 +57,7 @@ pub(crate) enum Content {
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Expect {
     Json,
-    /// JSON from the decisions API, which can state its price as `usage.cost`.
+    /// JSON from the decisions API, whose real price is `usage.cost`.
     Decision,
     /// JSON only when the answer says that it is.
     Either,
@@ -121,29 +122,25 @@ impl<'a> Step<'a> {
         crate::stop::current().check()?;
         self.sending();
         let response = request.send(&self.agent)?.map_err(|error| {
-            if !was_sent(&error) {
+            if !error.was_sent() {
                 self.settled();
-            } else if matches!(error, ureq::Error::Timeout(_)) {
-                return NanoodleError::with_code(ErrorCode::Timeout, format!(
-                    "no answer after {}s — the request may have been billed", self.request_timeout.as_secs()
-                ));
             }
-            request_error(&error)
+            error.billable(self.request_timeout)
         })?;
         let (mime, headers) = (response.mime(), &response.headers);
         let stated = header_cost(headers);
         if !response.ok() {
             match stated {
-                // The provider checks these before it starts any work.
-                _ if matches!(response.status, 401..=404) => self.settled(),
                 Some(usd) => self.paid(usd),
+                // The provider checks these before it starts any work.
+                None if matches!(response.status, 401..=404) => self.settled(),
                 None => {}
             }
-            return Err(http_error(response.status, &String::from_utf8_lossy(&response.body.unwrap_or_default())));
+            return Err(http_error(response.status, headers, &response.body.unwrap_or_default()));
         }
         let content = response.body.map_err(|error| read_error(&error)).and_then(|bytes| {
-            if expect != Expect::Either || mime == "application/json" {
-                parse_json(&bytes).map(Content::Json)
+            if expect != Expect::Either || mime == "application/json" || mime.ends_with("+json") {
+                parse_json(&bytes).map(Content::Json).map_err(|error| empty_result(error.message))
             } else {
                 Ok(Content::Bytes(bytes))
             }
@@ -156,7 +153,7 @@ impl<'a> Step<'a> {
             let answer = answer.filter(|_| expect == Expect::Decision)?;
             answer.pointer("/usage/cost").filter(|cost| cost.is_number()).and_then(reported_usd)
         };
-        let usd = answer.map_or(stated, |answer| cost_of(answer, stated)).or_else(usage);
+        let usd = usage().or_else(|| answer.map_or(stated, |answer| cost_of(answer, stated)));
         let balance = remaining_balance(headers, answer);
         if let Some(usd) = usd {
             self.paid(usd);
@@ -167,9 +164,34 @@ impl<'a> Step<'a> {
         Ok(Answer { mime, content: content? })
     }
 
-    /// POST JSON to a NanoGPT path.
+    /// POST to a host the user named, once and without the provider's key.
+    /// What an answer cost, a redirect included, is that host's business. A
+    /// request without an answer may have cost something.
+    pub fn send_elsewhere(&self, request: Request) -> Result<Response> {
+        let request = Request { timeout: Some(self.request_timeout), ..request };
+        crate::stop::current().check()?;
+        self.sending();
+        let response = request.send(media_agent())?.map_err(|error| {
+            if !error.was_sent() || matches!(error, SendError::Redirect(_)) {
+                self.settled();
+            }
+            error.billable(self.request_timeout)
+        })?;
+        self.settled();
+        Ok(response)
+    }
+
+    /// POST JSON to a NanoGPT path. A body the provider would refuse for its
+    /// size is not sent.
     pub fn post(&self, path: &str, body: &Value, expect: Expect) -> Result<Answer> {
-        let request = Request::post(format!("{}{path}", self.base_url), "application/json", json_bytes(body));
+        let bytes = json_bytes(body);
+        if bytes.len() > MEDIA_INLINE_MAX {
+            return Err(NanoodleError::with_code(
+                ErrorCode::BodyTooLarge,
+                "request body is too large (~4 MB max) — nanoodle sends media inline as base64; use smaller/shorter media",
+            ));
+        }
+        let request = Request::post(format!("{}{path}", self.base_url), "application/json", bytes);
         self.send_billed(self.authorized(request), expect)
     }
 
@@ -178,31 +200,46 @@ impl<'a> Step<'a> {
         self.post(path, body, Expect::Json)?.json()
     }
 
-    /// Wait for a job the provider accepted. `status_of` finds its state in
-    /// an answer, and `classify` decides what that state means.
+    /// Wait for a job the provider accepted. `result` reads what it made.
     pub fn poll_job<T>(
         &self,
         label: &str,
         id: &str,
         path: &str,
         (interval, cap): (Duration, Option<Duration>),
-        status_of: impl Fn(&Value) -> String,
-        mut classify: impl FnMut(&str, Value) -> PollStep<T>,
+        result: impl Fn(&Value) -> Result<T>,
     ) -> Result<T> {
         self.ledger.borrow_mut().run_id = Some(id.to_owned());
         self.report(Event::NodeRunId { run_id: id.to_owned() });
         let start = Instant::now();
-        self.poll_json(path, interval, cap, &Job { node: self.name, label, id }, |answer| {
+        let job = Job { node: self.name, label, id };
+        let mut unknown = 0;
+        self.poll_json(path, interval, cap, &job, |answer| {
             let status = status_of(&answer);
             self.report(Event::Poll {
                 run_id: id.to_owned(),
-                status: status.clone(),
+                // As each queue spells it.
+                status: if label == "audio" { status.to_lowercase() } else { status.clone() },
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 queue_position: answer.get("queuePosition").cloned(),
             });
-            classify(&status, answer)
+            let stage = stage(&status);
+            unknown = if stage == Stage::Unknown { unknown + 1 } else { 0 };
+            match stage {
+                Stage::Done => result(&answer).map(PollStep::Done),
+                Stage::Failed => Ok(PollStep::Failed(format!("{label} failed: {}", failure_reason(&answer).unwrap_or(&status)))),
+                Stage::Unknown if unknown >= self.polling.max_failed_polls.max(1) => {
+                    Err(job.abandoned(&format!("gave no known status {unknown} times in a row (last: {status:?})")))
+                }
+                Stage::Pending | Stage::Unknown => Ok(PollStep::Pending),
+            }
         })
     }
+}
+
+/// The provider answered, and billed, but there is nothing usable in it.
+pub(crate) fn empty_result(message: impl Into<String>) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::EmptyResult, message)
 }
 
 impl Answer {

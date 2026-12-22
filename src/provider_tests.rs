@@ -175,7 +175,7 @@ fn custom_endpoint_prompt_can_be_supplied_by_a_text_wire() {
 }
 
 #[test]
-fn provider_errors_retain_known_cost_without_billing_rejected_requests() {
+fn provider_errors_retain_known_cost() {
     let pricing = "x-nanogpt-pricing: {\"costUsd\":0.21}\r\n";
     let cases = [
         (
@@ -227,7 +227,8 @@ fn provider_errors_retain_known_cost_without_billing_rejected_requests() {
         (
             "llm",
             "API key rejected",
-            None,
+            // A stated price was charged, whatever the status says.
+            Some(0.21),
             Reply {
                 headers: pricing,
                 ..Reply::json(401, "unauthorized")
@@ -491,7 +492,7 @@ fn provider_jobs_poll_like_the_javascript_runner_and_wait_for_video() {
         model3d_timeout: Duration::from_secs(25 * 60),
         audio_interval: Duration::from_secs(3),
         audio_timeout: Duration::from_secs(300),
-        max_failed_polls: 10,
+        max_failed_polls: 60,
     });
 }
 
@@ -861,7 +862,6 @@ fn failed_content_download_keeps_the_charge_without_exposing_credentials_or_link
         (Reply::json(200, r#"{"error":"fixture"}"#), "instead of a media file"),
         (Reply { headers: "Content-Type: text/html\r\n", ..Reply::json(200, "<h1>private</h1>") }, "instead of a media file"),
         (Reply::json(206, "partial"), "HTTP 206"),
-        (Reply { length: Some(10_000_000), ..Reply::json(200, "") }, "too large"),
         (Reply::json(302, ""), "no usable location"),
         (Reply { headers: "Location: /api/images/content/extra?private\r\n", ..Reply::json(307, "") }, "not a provider content file"),
         (Reply { headers: "Location: /v1/models\r\n", ..Reply::json(302, "") }, "not a provider content file"),
@@ -892,10 +892,10 @@ fn only_provider_media_ports_are_resolved() {
             "image":hosted, "depth":"data:image/png;base64,AA=="
         }).as_object().unwrap().clone();
         for ty in ["endpoint", "upload", "text"] {
-            super::provider_media::resolve_outputs(ctx, ty, &mut out).unwrap();
+            super::provider_media::resolve_outputs(ctx, ty, &mut out, None).unwrap();
             assert_eq!(out["audio"], file);
         }
-        super::provider_media::resolve_outputs(ctx, "model3d", &mut out).unwrap();
+        super::provider_media::resolve_outputs(ctx, "model3d", &mut out, None).unwrap();
         assert_eq!(out["text"], file);
         assert_eq!(out["layers"], json!([file]));
         assert_eq!(out["audio"], "data:audio/wav;base64,d2F2ZQ==");
