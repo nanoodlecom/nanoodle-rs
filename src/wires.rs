@@ -33,7 +33,7 @@ pub(crate) fn competing_wires<'a>(links: impl IntoIterator<Item = &'a Link>) -> 
 
 /// Some declared ports only carry a value in particular modes, or when the
 /// provider returns enough media.
-fn always_emits(ty: &str, port: &str) -> bool {
+pub(crate) fn always_emits(ty: &str, port: &str) -> bool {
     match ty {
         "endpoint" | "render3d" | "vframes" => false,
         "model3d" => port == "model",

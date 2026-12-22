@@ -210,7 +210,7 @@ pub struct RunFailure {
     /// Why the run stopped, or the code of the first step that failed by itself.
     pub code: Option<ErrorCode>,
     /// What the run made and spent, if it started.
-    pub result: Option<RunResult>,
+    pub result: Option<Box<RunResult>>,
     /// The step to blame when the run was refused.
     pub node_id: Option<String>,
 }
@@ -218,6 +218,14 @@ pub struct RunFailure {
 impl From<NanoodleError> for RunFailure {
     fn from(e: NanoodleError) -> Self {
         RunFailure { message: e.message, code: e.code, result: None, node_id: e.node_id }
+    }
+}
+
+/// Lets `?` work in a function that returns [`Result`]. The new error cannot
+/// hold what the run made and spent, so [`RunFailure::result`] is dropped.
+impl From<RunFailure> for NanoodleError {
+    fn from(failure: RunFailure) -> Self {
+        NanoodleError { message: failure.message, code: failure.code, node_id: failure.node_id }
     }
 }
 

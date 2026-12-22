@@ -27,7 +27,7 @@ pub fn main() -> ExitCode {
         Ok(Command::Inspect(options)) => return inspect::inspect(&options),
         Ok(Command::Run(options)) => return run::run(options),
         Err(UsageError(message)) => {
-            eprintln!("{message}\n{}", help::USAGE);
+            note(&format!("{message}\n{}", help::USAGE));
             return ExitCode::from(2);
         }
     }
@@ -40,4 +40,11 @@ fn print(text: &str) {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{text}").and_then(|()| out.flush());
+}
+
+/// Write to stderr. `eprintln!` panics when that fails, and a log that is
+/// full or that nobody reads must not end a run that was paid for.
+fn note(text: &str) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr().lock(), "{text}");
 }

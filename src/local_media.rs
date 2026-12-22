@@ -85,7 +85,8 @@ pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Resul
     }
 }
 
-/// What a step cannot do without. A step that is not listed may still use
+/// What a step cannot do without. Every local type is in the test of
+/// `spec.rs`, so that a new one is not forgotten. One not listed may still use
 /// ffmpeg for unusual files. `known` says whether a field is final, and
 /// `has_picture` whether a Decide step gets a picture.
 pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has_picture: bool) -> &'static [Tool] {

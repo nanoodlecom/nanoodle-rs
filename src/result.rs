@@ -86,6 +86,12 @@ pub struct NodeRecord {
     pub ms: Option<u64>,
     /// The provider's id of the job it waited for.
     pub run_id: Option<String>,
+    /// Links to results that were paid for but could not be fetched. The
+    /// links to NanoGPT itself open only with the API key.
+    pub unfetched: Vec<String>,
+    /// Pictures that arrived although the step failed, because the chosen
+    /// one of their batch did not. As `data:` URLs.
+    pub salvaged: Vec<String>,
     pub(crate) main_port: Option<String>,
     pub(crate) prompt_trims: Vec<PromptTrim>,
     pub(crate) warnings: Vec<Warning>,
@@ -315,7 +321,7 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
     result.nodes = graph.nodes.iter().map(|node| node.id.clone()).zip(records).collect();
     match failure {
         None => Ok(result),
-        Some((message, code)) => Err(RunFailure { message, code, result: Some(result), node_id: None }),
+        Some((message, code)) => Err(RunFailure { message, code, result: Some(Box::new(result)), node_id: None }),
     }
 }
 

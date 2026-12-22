@@ -10,7 +10,7 @@
 //! / CHROME_PATH, the Playwright browser cache, then PATH. Video mode
 //! assembles frames with ffmpeg, same as the other local steps.
 
-use crate::client::{media_agent, Request};
+use crate::client::{media_agents, Request};
 use crate::inputs::Inputs;
 use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Encode};
 use crate::local_media::TempDir;
@@ -146,40 +146,54 @@ impl Plan {
 }
 
 pub(crate) fn find_chromium() -> Option<PathBuf> {
-    for var in ["NANOODLE_CHROME", "CHROME_PATH"] {
-        if let Ok(p) = std::env::var(var) {
-            let pb = PathBuf::from(p);
-            if pb.exists() {
-                return Some(pb);
-            }
+    find_chromium_with(&|name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from))
+}
+
+/// Where Playwright's builds, old and new, keep the program.
+const PLAYWRIGHT_PROGRAMS: [&str; 15] = [
+    "chrome-headless-shell-linux64/chrome-headless-shell",
+    "chrome-linux64/chrome",
+    "chrome-linux/headless_shell",
+    "chrome-linux/chrome",
+    "chrome-headless-shell-mac-arm64/chrome-headless-shell",
+    "chrome-headless-shell-mac-x64/chrome-headless-shell",
+    "chrome-mac/headless_shell",
+    "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+    "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
+    "chrome-headless-shell-win64/chrome-headless-shell.exe",
+    "chrome-win64/chrome.exe",
+    "chrome-win/headless_shell.exe",
+    "chrome-win/chrome.exe",
+    "chrome-win32/chrome.exe",
+];
+
+fn find_chromium_with(var: &dyn Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
+    if let Some(named) = ["NANOODLE_CHROME", "CHROME_PATH"].into_iter().filter_map(var).find(|path| path.exists()) {
+        return Some(named);
+    }
+    let caches = [
+        var("PLAYWRIGHT_BROWSERS_PATH"),
+        var("HOME").map(|home| home.join(".cache/ms-playwright")),
+        var("HOME").map(|home| home.join("Library/Caches/ms-playwright")),
+        var("LOCALAPPDATA").map(|data| data.join("ms-playwright")),
+    ];
+    for cache in caches.into_iter().flatten() {
+        let mut builds: Vec<PathBuf> = std::fs::read_dir(cache).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+        builds.sort();
+        let found = builds.iter().rev().flat_map(|build| PLAYWRIGHT_PROGRAMS.map(|program| build.join(program))).find(|path| path.exists());
+        if found.is_some() {
+            return found;
         }
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        let cache = PathBuf::from(home).join(".cache/ms-playwright");
-        if let Ok(rd) = std::fs::read_dir(&cache) {
-            let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).collect();
-            dirs.sort();
-            for d in dirs.iter().rev() {
-                for sub in ["chrome-headless-shell-linux64/chrome-headless-shell", "chrome-linux64/chrome", "chrome-mac/Chromium.app/Contents/MacOS/Chromium"] {
-                    let p = d.join(sub);
-                    if p.exists() {
-                        return Some(p);
-                    }
-                }
-            }
-        }
-    }
-    if let Some(path) = std::env::var_os("PATH") {
-        for dir in std::env::split_paths(&path) {
-            for name in ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome.exe"] {
-                let p = dir.join(name);
-                if p.exists() {
-                    return Some(p);
-                }
-            }
-        }
-    }
-    None
+    let on_path = var("PATH").into_iter().flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
+        .flat_map(|folder| ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome.exe"].map(|name| folder.join(name)));
+    // Installers for Windows and macOS put nothing on PATH.
+    let windows = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].into_iter().filter_map(var)
+        .flat_map(|root| ["Google/Chrome/Application/chrome.exe", "Chromium/Application/chrome.exe"].map(|program| root.join(program)));
+    let mac = ["Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium"].into_iter()
+        .filter(|_| cfg!(target_os = "macos")).map(|program| PathBuf::from("/Applications").join(program));
+    on_path.chain(windows).chain(mac).find(|path| path.exists())
 }
 
 fn no_chromium_error() -> NanoodleError {
@@ -256,7 +270,7 @@ fn model_bytes(src: &str) -> Result<Vec<u8>> {
     request.timeout = Some(RENDER_TIMEOUT);
     request.max_bytes = MAX_MODEL_BYTES as u64;
     let failed = |message: &str| NanoodleError::with_code(ErrorCode::Download, message);
-    let response = request.send(media_agent())?.ok().filter(|response| response.ok())
+    let response = request.send(media_agents())?.ok().filter(|response| response.ok())
         .ok_or_else(|| failed("render3d: could not download the model"))?;
     response.body.map_err(|_| failed("render3d: could not read the model within the 64 MiB limit"))
 }
@@ -387,6 +401,24 @@ mod tests {
                 Err(error) => panic!("expected {expected:?}, got {error}"),
                 Ok(_) => panic!("expected {expected:?}, unexpectedly rendered a frame"),
             }
+        }
+    }
+
+    #[test]
+    fn a_browser_is_found_where_playwright_and_installers_put_it() {
+        let dir = TempDir::new().unwrap();
+        for (variable, folder, program) in [
+            ("HOME", "home", ".cache/ms-playwright/chromium-1100/chrome-linux/chrome"),
+            ("HOME", "mac", "Library/Caches/ms-playwright/chromium-1300/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
+            ("LOCALAPPDATA", "local", "ms-playwright/chromium-1200/chrome-win/chrome.exe"),
+            ("ProgramFiles", "programs", "Google/Chrome/Application/chrome.exe"),
+            ("PLAYWRIGHT_BROWSERS_PATH", "browsers", "chromium_headless_shell-1300/chrome-headless-shell-linux64/chrome-headless-shell"),
+        ] {
+            let root = dir.path(folder);
+            let expected = root.join(program);
+            std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
+            std::fs::write(&expected, "").unwrap();
+            assert_eq!(find_chromium_with(&|name| (name == variable).then(|| root.clone())), Some(expected));
         }
     }
 

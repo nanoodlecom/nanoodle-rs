@@ -48,6 +48,9 @@ fn node_entry(record: &NodeRecord) -> Value {
     if let Some(gate) = &record.gated_by {
         entry["gatedBy"] = json!(gate);
     }
+    if !record.unfetched.is_empty() {
+        entry["unfetched"] = json!(record.unfetched);
+    }
     entry
 }
 
@@ -63,7 +66,14 @@ pub fn run_report(workflow: &Workflow, result: &RunResult, saved: Saved, error: 
     report["costExact"] = json!(result.cost_exact);
     report["remainingBalance"] = json!(result.remaining_balance.map(number));
     report["errors"] = result.errors.iter()
-        .map(|e| json!({ "nodeId": e.node_id, "name": e.name, "code": code_name(e.code), "message": e.message }))
+        .map(|e| {
+            let mut entry = json!({ "nodeId": e.node_id, "name": e.name, "code": code_name(e.code), "message": e.message });
+            // Not in the message, which ends up in logs: a link can be signed.
+            if let Some(link) = result.nodes.get(&e.node_id).and_then(|record| record.unfetched.first()) {
+                entry["url"] = json!(link);
+            }
+            entry
+        })
         .chain(saved.errors.into_iter().map(|e| {
             let mut entry = json!({ "nodeId": e.node_id, "name": e.name, "code": code_name(Some(ErrorCode::OutputSaveFailed)), "message": e.message });
             let (key, value) = e.unsaved;

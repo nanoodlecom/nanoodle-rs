@@ -1,6 +1,6 @@
 //! Media values: `data:` URLs, hosted files, and what kind of file they hold.
 
-use crate::client::{fetch_file, media_agent, read_error, Request};
+use crate::client::{fetch_file, media_agents, read_error, Request};
 use crate::values::{has_prefix, is_hosted};
 use crate::stop::{self, CancelToken, Deadline, Stop};
 use crate::{ErrorCode, NanoodleError, Result};
@@ -161,7 +161,7 @@ pub(crate) fn is_page(mime: &str) -> bool {
 pub(crate) fn download(url: &str) -> Result<(Vec<u8>, String)> {
     let failed = |why: String| NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}"));
     let request = Request::get(url);
-    let response = fetch_file(&request, media_agent()).map_err(|error| match error.code {
+    let response = fetch_file(&request, media_agents()).map_err(|error| match error.code {
         Some(ErrorCode::Network | ErrorCode::Timeout) => failed(error.message),
         _ => error,
     })?;
@@ -247,7 +247,9 @@ impl<'a> MediaRef<'a> {
     }
 
     /// The file and its type. A hosted one is downloaded, without any
-    /// credentials.
+    /// credentials. A download may take as long as it needs, but a host that
+    /// sends nothing for five minutes is given up on, after three tries.
+    /// [`MediaRef::read_until`] can stop sooner.
     pub fn read(&self) -> Result<MediaFile> {
         let (bytes, stated) = if is_hosted(&self.url) { download(&self.url)? } else { data_url_bytes(&self.url)? };
         // File hosts often serve models and clips as plain binary.
@@ -257,12 +259,20 @@ impl<'a> MediaRef<'a> {
 
     /// [`MediaRef::read`], but give up on a download that takes longer.
     pub fn read_within(&self, limit: Duration) -> Result<MediaFile> {
-        let _current = stop::enter(Stop::new(CancelToken::new(), Deadline::after(limit, "download")));
+        self.read_until(&CancelToken::new(), Some(limit))
+    }
+
+    /// [`MediaRef::read`], but give up on a download when the token is
+    /// cancelled or, with a limit, when it takes longer than that. A file
+    /// that is here already is always returned.
+    pub fn read_until(&self, cancel: &CancelToken, limit: Option<Duration>) -> Result<MediaFile> {
+        let deadline = limit.and_then(|limit| Deadline::after(limit, "download"));
+        let _current = stop::enter(Stop::new(cancel.clone(), deadline));
         self.read()
     }
 
     /// Write the file and return its path. A path without an extension gets
-    /// the one that fits the file.
+    /// the one that fits the file. Downloads as [`MediaRef::read`] does.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<PathBuf> {
         let mut path = path.as_ref().to_owned();
         let file = self.read()?;

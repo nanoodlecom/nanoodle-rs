@@ -19,7 +19,7 @@ pub fn inspect(options: &Options) -> ExitCode {
             ExitCode::SUCCESS
         }
         Err(error) => {
-            eprintln!("error: {error}");
+            super::note(&format!("error: {error}"));
             if options.json {
                 report::print(&report::failed_inspect_report(&error));
             }

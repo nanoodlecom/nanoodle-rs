@@ -10,6 +10,7 @@ use crate::stop::{self, CancelToken, Deadline, Stop};
 use crate::{share, Ctx, ErrorCode, NanoodleError, Progress, Result, RunFailure};
 use serde_json::Value;
 use std::fmt;
+use std::path::Path;
 use std::time::Duration;
 
 /// A saved graph, ready to be looked at and run any number of times.
@@ -51,14 +52,25 @@ impl Workflow {
         if share::is_share_ref(source) {
             return Ok(Self::from_graph(share::decode(source)?));
         }
-        let bytes = std::fs::read(source).map_err(|e| {
-            let mut error = NanoodleError::unreadable(format_args!("cannot read {source}"), &e);
-            if e.kind() == std::io::ErrorKind::NotFound && ["#g=", "#j=", "#a="].iter().any(|mark| source.contains(mark)) {
+        Self::from_file(source).map_err(|mut error| {
+            if error.code == Some(ErrorCode::FileNotFound) && ["#g=", "#j=", "#a="].iter().any(|mark| source.contains(mark)) {
                 error.message.push_str(" — to open a share link, include https:// at the start");
             }
             error
-        })?;
-        Ok(Self::from_graph(from_value(parse_graph_json(&bytes, source)?)?))
+        })
+    }
+
+    /// Load a graph file by its path, whatever the path looks like.
+    ///
+    /// ```
+    /// let folder = std::path::PathBuf::from("examples");
+    /// let workflow = nanoodle::Workflow::from_file(folder.join("greeting.json"))?;
+    /// # Ok::<(), nanoodle::NanoodleError>(())
+    /// ```
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        let bytes = std::fs::read(path).map_err(|e| NanoodleError::unreadable(format_args!("cannot read {}", path.display()), &e))?;
+        Ok(Self::from_graph(from_value(parse_graph_json(&bytes, &path.to_string_lossy())?)?))
     }
 
     /// Load a graph from its JSON text.
@@ -72,9 +84,10 @@ impl Workflow {
         Workflow { graph, ctx: Ctx::new(DEFAULT_BASE_URL, key.trim()) }
     }
 
-    /// Use this NanoGPT key.
+    /// Use this NanoGPT key. Space around it, such as the line break at the
+    /// end of a file, is ignored.
     pub fn api_key(mut self, key: impl Into<String>) -> Self {
-        self.ctx.api_key = key.into();
+        self.ctx.api_key = key.into().trim().to_owned();
         self
     }
 

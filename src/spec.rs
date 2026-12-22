@@ -223,6 +223,12 @@ impl NodeSpec {
             })
     }
 
+    /// Is it a port for files? `layers` only describes the pictures of a
+    /// batch.
+    pub fn emits_media(&self, port: &str) -> bool {
+        self.emits(port) && port != "layers" && self.outputs.iter().all(|output| output.name != port || output.kind.is_media())
+    }
+
     /// The name an old save's port goes by now.
     pub fn current_port<'a>(&self, port: &'a str) -> &'a str {
         self.port_aliases.iter().find(|(old, _)| *old == port).map_or(port, |(_, new)| new)
@@ -370,5 +376,58 @@ mod tests {
         let slicer = node_spec("slice-3d").unwrap();
         assert!(!slicer.is_input_port("clip"), "clip is a setting of Slice 3D, not a video input");
         assert_eq!(node_spec("music").unwrap().current_port("text"), "prompt");
+    }
+}
+
+/// Some rules are lists of names in the code that uses them. These tests
+/// compare each list with the table, so that a new step cannot be missed.
+#[cfg(test)]
+mod coverage {
+    use super::*;
+    use crate::{inputs, local_media, wires, Graph};
+
+    fn specs() -> impl Iterator<Item = (&'static str, &'static NodeSpec)> {
+        node_type_names().into_iter().map(|ty| (ty, node_spec(ty).unwrap()))
+    }
+
+    #[test]
+    fn media_ports_are_known_by_name() {
+        for (ty, spec) in specs() {
+            for input in spec.inputs.iter().filter(|input| spec.is_input_port(input.field)) {
+                assert_eq!(inputs::is_media_port(input.field), input.kind.is_media(), "{ty}.{}", input.field);
+            }
+            for port in &spec.input_ports {
+                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || spec.runs == Runs::Never;
+                assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
+            }
+        }
+    }
+
+    #[test]
+    fn a_port_a_step_may_leave_empty_is_not_counted_on() {
+        for (ty, spec) in specs() {
+            let extra = spec.extra_outputs.iter().map(|port| port.to_string());
+            let numbered = spec.output_families.iter().map(|family| format!("{}{}", family.prefix, family.first.unwrap_or(1) + 1));
+            for port in extra.chain(numbered) {
+                // The batch holds at least the chosen picture.
+                let always = port == "images" && ty != "endpoint" || port == "decision";
+                assert_eq!(wires::always_emits(ty, &port), always, "{ty}.{port}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_programs_of_every_local_step_are_decided() {
+        for (ty, _) in specs().filter(|(_, spec)| spec.runs == Runs::Local) {
+            let graph: Graph = crate::materialize(&serde_json::json!({ "nodes": [{ "id": "n", "type": ty }], "links": [] })).unwrap();
+            let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, true).is_empty();
+            let expected = match ty {
+                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" => true,
+                "aupload" | "choice" | "composite" | "join" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
+                | "trim" | "upload" | "vupload" => false,
+                other => panic!("does {other} need a program? Add it to needed_tools and here"),
+            };
+            assert_eq!(needs, expected, "{ty}");
+        }
     }
 }

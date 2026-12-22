@@ -66,7 +66,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;
     if let NodeOutcome::Done(out) = &mut outcome {
-        provider_media::resolve_outputs(step, &node.ty, out, step.ledger().run_id.as_deref())?;
+        provider_media::resolve_outputs(step, &node.ty, out)?;
     }
     Ok(outcome)
 }

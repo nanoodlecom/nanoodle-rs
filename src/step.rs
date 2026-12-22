@@ -1,15 +1,16 @@
 //! What a running step may use: the provider, and a record of what it spent.
 
 use crate::client::{
-    cost_of, header_cost, http_error, media_agent, parse_json, read_error, remaining_balance, reported_usd, Job, Request, SendError,
+    cost_of, header_cost, http_error, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
 use crate::media::MEDIA_INLINE_MAX;
 use crate::values::{json_bytes, value_text};
 use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result, Warning};
 use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Deref;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// What one step spent. Every request that can bill goes through [`Step`],
@@ -31,6 +32,8 @@ pub(crate) struct Step<'a> {
     pub name: &'a str,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
+    refusal: Cell<Option<u16>>,
+    unfetched: RefCell<Unfetched>,
     report: &'a dyn Fn(Event),
 }
 
@@ -39,6 +42,15 @@ impl Deref for Step<'_> {
     fn deref(&self) -> &Ctx {
         self.ctx
     }
+}
+
+/// Results that were paid for and could not be fetched.
+#[derive(Default)]
+pub(crate) struct Unfetched {
+    /// Where they can still be found.
+    pub links: Vec<String>,
+    /// Pictures of the same answer that did arrive.
+    pub salvaged: Vec<String>,
 }
 
 /// The answer to a billed request.
@@ -79,7 +91,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), report }
+        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), refusal: Cell::new(None), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
@@ -111,9 +123,33 @@ impl<'a> Step<'a> {
 
     /// Say that the chosen model takes no such input, so it was left out.
     pub fn dropped(&self, message: impl Into<String>) {
-        let message = message.into();
-        self.warnings.borrow_mut().push(Warning::new(ErrorCode::InputDropped, message.as_str(), Some(self.id)));
+        self.warn(ErrorCode::InputDropped, message.into());
+    }
+
+    pub fn warn(&self, code: ErrorCode, message: String) {
+        self.warnings.borrow_mut().push(Warning::new(code, message.as_str(), Some(self.id)));
         self.report(Event::NodeProgress { message });
+    }
+
+    /// The error status of the last billed request, when that answer named no
+    /// price above zero.
+    pub fn free_refusal(&self) -> Option<u16> {
+        self.refusal.get()
+    }
+
+    pub fn note_unfetched(&self, link: String) {
+        let links = &mut self.unfetched.borrow_mut().links;
+        if !links.contains(&link) {
+            links.push(link);
+        }
+    }
+
+    pub fn salvage(&self, pictures: Vec<String>) {
+        self.unfetched.borrow_mut().salvaged = pictures;
+    }
+
+    pub fn take_unfetched(&self) -> Unfetched {
+        self.unfetched.take()
     }
 
     pub fn take_warnings(&self) -> Vec<Warning> {
@@ -135,15 +171,19 @@ impl<'a> Step<'a> {
         let request = Request { timeout: Some(self.request_timeout), ..request };
         crate::stop::current().check()?;
         self.sending();
-        let response = request.send(&self.agent)?.map_err(|error| {
-            if !error.was_sent() {
-                self.settled();
-            }
-            error.billable(self.request_timeout)
-        })?;
+        self.refusal.set(None);
+        let delivery = Arc::<Delivery>::default();
+        let answer = request.send_tracked(&self.agents, &delivery);
+        if !matches!(answer, Ok(Ok(_))) && !delivery.was_sent() {
+            self.settled();
+        }
+        let response = answer?.map_err(|error| error.billable(self.request_timeout))?;
         let (mime, headers) = (response.mime(), &response.headers);
         let stated = header_cost(headers);
         if !response.ok() {
+            let answer = response.body.as_deref().ok().and_then(|bytes| parse_json(bytes).ok()).unwrap_or_default();
+            let priced = cost_of(&answer, stated).is_some_and(|usd| usd > 0.0);
+            self.refusal.set(Some(response.status).filter(|_| !priced));
             match stated {
                 Some(usd) => self.paid(usd),
                 // The provider checks these before it starts any work.
@@ -152,7 +192,10 @@ impl<'a> Step<'a> {
             }
             return Err(http_error(response.status, headers, &response.body.unwrap_or_default()));
         }
-        let content = response.body.map_err(|error| read_error(&error)).and_then(|bytes| {
+        let content = response.body.map_err(|error| match error {
+            ureq::Error::Timeout(_) => SendError::while_reading(error).billable(self.request_timeout),
+            _ => read_error(&error),
+        }).and_then(|bytes| {
             if expect != Expect::Either || mime == "application/json" || mime.ends_with("+json") {
                 parse_json(&bytes).map(Content::Json).map_err(|error| empty_result(error.message))
             } else {
@@ -185,11 +228,11 @@ impl<'a> Step<'a> {
         crate::stop::current().check()?;
         let url = request.url.clone();
         let failed = |error: SendError| error.elsewhere(&url, self.request_timeout);
-        let response = request.send(media_agent())?.map_err(failed)?;
+        let response = request.send(media_agents())?.map_err(failed)?;
         let (status, mime) = (response.status, response.mime());
         let bytes = match response.body {
             Err(_) if !(200..300).contains(&status) => Vec::new(),
-            body => body.map_err(|error| failed(error.into()))?,
+            body => body.map_err(|error| failed(SendError::while_reading(error)))?,
         };
         Ok(Reply { status, mime, bytes })
     }
@@ -257,7 +300,7 @@ impl<'a> Step<'a> {
         self.ledger.borrow_mut().run_id = Some(id.to_owned());
         self.report(Event::NodeRunId { run_id: id.to_owned() });
         let start = Instant::now();
-        let job = Job { node: self.name, label, id };
+        let job = Job { label, id };
         let mut unknown = 0;
         self.poll_json(path, interval, cap, &job, |answer| {
             let status = status_of(&answer);

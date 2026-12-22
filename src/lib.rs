@@ -23,6 +23,19 @@
 //! println!("${} {}", result.cost_usd, if result.cost_exact { "" } else { "or more" });
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
+//!
+//! # Good to know before adding it
+//!
+//! - Building needs a C compiler: the AVIF and WebP decoders are C code.
+//! - The crate turns on the `preserve_order` and `unbounded_depth` features
+//!   of `serde_json`. Cargo shares features in a build, so
+//!   `serde_json::Map` keeps the order of insertion in your whole program
+//!   instead of sorting its keys. Sort them yourself where you sign, hash or
+//!   compare JSON text.
+//! - The default feature `cli` is for the `nanoodle-rs` command. Turn it off
+//!   with `default-features = false`.
+//! - The library prints nothing. [`Event::NodeRunId`] tells the id of a paid
+//!   job as soon as it is known, and [`NodeRecord::run_id`] keeps it.
 
 #![warn(missing_docs)]
 

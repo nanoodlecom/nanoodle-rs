@@ -159,7 +159,7 @@ fn shared_branch_fixture_and_legacy_round_trip() {
                 }
                 Err(error) => {
                     assert_eq!(scenario["error"], true, "{name}: {}", error.message);
-                    let result = error.result.unwrap();
+                    let result = *error.result.unwrap();
                     assert!(result
                         .errors
                         .iter()
@@ -280,7 +280,7 @@ fn branch_or_legacy_gate_checks_live_conflicts_before_calling_the_consumer() {
                 let result = if answer == 1 {
                     let failure = run(&graph, ctx).unwrap_err();
                     let diagnostic = "input n4.prompt has competing wires from left.text, right.text. Leave one active wire for this input.";
-                    let result = failure.result.unwrap();
+                    let result = *failure.result.unwrap();
                     assert_eq!(result.nodes["n4"].error.as_deref(), Some(diagnostic));
                     result
                 } else {

@@ -23,7 +23,7 @@ fn run(provider: &Provider, node: Value) -> Result<RunResult, RunFailure> {
 
 fn fails(provider: &Provider, node: Value) -> (ErrorCode, String, RunResult) {
     let failure = run(provider, node).unwrap_err();
-    let result = failure.result.unwrap();
+    let result = *failure.result.unwrap();
     (failure.code.unwrap_or_else(|| panic!("no code: {}", failure.message)), result.errors[0].message.clone(), result)
 }
 
@@ -373,5 +373,7 @@ fn a_picture_link_from_the_provider_is_fetched_with_the_key() {
         _ => Reply::file("image/png", PNG),
     });
     assert_eq!(run(&provider, step("image")).unwrap().outputs["n"], PNG_URL);
-    assert_eq!(provider.requests()[1].header("x-api-key"), Some("test-key"));
+    let requests = provider.requests();
+    assert_eq!(requests[1].header("authorization"), Some("Bearer test-key"));
+    assert_eq!(requests[1].header("x-api-key"), None, "that header is for the API itself");
 }

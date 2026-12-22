@@ -13,6 +13,7 @@ use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::step::{answer_text, empty_result, job_id, Content, Expect, Step};
 use crate::unset::{is_unset, js_trim};
 use crate::values::{has_prefix, is_blank, is_hosted, is_true, json_number, number, object, value_text};
+use crate::video::url_encode;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -96,17 +97,7 @@ fn audio_mime_for(fmt: Option<&str>) -> &'static str {
 
 /// application/x-www-form-urlencoded component encoding (URLSearchParams).
 fn form_encode(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'*' | b'-' | b'.' | b'_' => {
-                out.push(b as char)
-            }
-            b' ' => out.push('+'),
-            _ => out.push_str(&format!("%{:02X}", b)),
-        }
-    }
-    out
+    url_encode(s).replace("%20", "+").replace("%2A", "*").replace('~', "%7E")
 }
 
 /// Wait for an audio job that `submitted` announced.

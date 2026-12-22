@@ -145,7 +145,7 @@ fn the_cost_is_exact_only_when_every_price_is_known() {
         let body = Mutex::new(body);
         let provider = Provider::start(move |_| Reply { status, body: body.lock().unwrap().clone(), delay: Duration::ZERO, ..Reply::default() });
         let outcome = provider.workflow(graph(&[llm("n", json!({}))], &[])).run(RunOptions::new());
-        let result = outcome.unwrap_or_else(|failure| failure.result.unwrap());
+        let result = outcome.unwrap_or_else(|failure| *failure.result.unwrap());
         (result.nodes["n"].cost, result.cost_exact)
     };
     assert_eq!(run(200, chat("ok", 0.0)), (Some(0.0), true));

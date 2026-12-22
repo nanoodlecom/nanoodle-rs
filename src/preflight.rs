@@ -140,10 +140,8 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         }
     }
     check_certain_steps(graph, &wiring, &nodes, &pending, &conditional, catalog)?;
-    if has_network && ctx.api_key.trim().is_empty() {
-        return Err(NanoodleError::with_code(
-            ErrorCode::NoKey, "no API key — pass one or set NANOGPT_API_KEY (this workflow calls the NanoGPT API)",
-        ));
+    if has_network {
+        ctx.check()?;
     }
     let foreign = foreign_nodes(graph, &wiring, &order);
     Ok(Plan { graph, wiring, order, branches, nodes, foreign })

@@ -50,7 +50,7 @@ fn api_key(options: &Options) -> Result<Option<String>> {
     let key = env_file_key(&String::from_utf8_lossy(&text)).ok_or_else(|| missing("no NANOGPT_API_KEY entry"))?;
     let key = given(Some(key)).ok_or_else(|| missing("NANOGPT_API_KEY is empty"))?;
     if ambient.is_some_and(|ambient| ambient != key) {
-        eprintln!("warning: using the key from {path}, not the different one in the {KEY_VARIABLE} variable");
+        super::note(&format!("warning: using the key from {path}, not the different one in the {KEY_VARIABLE} variable"));
     }
     Ok(Some(key))
 }

@@ -630,7 +630,7 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
                 "/status",
                 Duration::ZERO,
                 Some(Duration::from_millis(150)),
-                &Job { node: "Clip", label: "video", id: "job" },
+                &Job { label: "video", id: "job" },
                 |_| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
@@ -898,10 +898,12 @@ fn only_provider_media_ports_are_resolved() {
             "image":hosted, "depth":"data:image/png;base64,AA=="
         }).as_object().unwrap().clone();
         for ty in ["endpoint", "upload", "text"] {
-            super::provider_media::resolve_outputs(ctx, ty, &mut out, None).unwrap();
+            super::provider_media::resolve_outputs(&crate::step::Step::detached(ctx), ty, &mut out).unwrap();
             assert_eq!(out["audio"], file);
         }
-        super::provider_media::resolve_outputs(ctx, "model3d", &mut out, None).unwrap();
+        for ty in ["model3d", "music", "image"] {
+            super::provider_media::resolve_outputs(&crate::step::Step::detached(ctx), ty, &mut out).unwrap();
+        }
         assert_eq!(out["text"], file);
         assert_eq!(out["layers"], json!([file]));
         assert_eq!(out["audio"], "data:audio/wav;base64,d2F2ZQ==");
@@ -910,6 +912,20 @@ fn only_provider_media_ports_are_resolved() {
         assert_eq!(out["depth"], "data:image/png;base64,AA==");
     });
     assert_eq!(calls, ["GET /v1/audio/content?job=3"]);
+}
+
+#[test]
+fn a_download_that_stands_still_ends() {
+    let stalled = || Reply { length: Some(200), stall: true, ..Reply::json(200, "{") };
+    let start = Instant::now();
+    // The first is tried three times.
+    with_provider((0..4).map(|_| stalled()).collect(), |ctx| {
+        let link = format!("{}/files/clip.mp4", ctx.base_url);
+        let error = crate::MediaRef::new(link.as_str()).unwrap().read().unwrap_err();
+        assert!(error.message.contains("timeout"), "{error}");
+        assert!(crate::Workflow::load(format!("{}/s/abc", ctx.base_url)).is_err());
+    });
+    assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());
 }
 
 fn listen_graph(recording: &str) -> super::Graph {

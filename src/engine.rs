@@ -274,8 +274,9 @@ impl<'g> Run<'_, 'g> {
         });
         let ledger = step.ledger();
         let ms = start.elapsed().as_millis() as u64;
+        let unfetched = step.take_unfetched();
         let record = NodeRecord {
-            cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), ..NodeRecord::new(Status::Done)
+            unfetched: unfetched.links, salvaged: unfetched.salvaged, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), ..NodeRecord::new(Status::Done)
         };
         match result {
             Ok(NodeOutcome::Done(out)) => {

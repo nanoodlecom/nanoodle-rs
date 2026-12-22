@@ -1,7 +1,7 @@
 //! Writes a run's results to disk. A result that cannot be written stays in
 //! the report: it may have been paid for.
 
-use nanoodle::{ErrorCode, MediaRef, NanoodleError, Node, NodeRecord, Result, RunResult, Workflow};
+use nanoodle::{CancelToken, ErrorCode, MediaRef, NanoodleError, Node, NodeRecord, Result, RunResult, Workflow};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
@@ -93,11 +93,13 @@ pub struct Saved {
 }
 
 /// Save the final outputs, then the steps asked for with `--save-step`.
-/// Downloads end at `deadline`; `say` hears where each file went.
+/// Downloads end at `deadline` or with `stop`; `say` hears where each file
+/// went.
 pub fn save_results(
-    workflow: &Workflow, result: &RunResult, steps: &[Node], folder: &str, deadline: Option<Instant>, say: &dyn Fn(&str),
+    workflow: &Workflow, result: &RunResult, steps: &[Node], folder: &str,
+    deadline: Option<Instant>, stop: &CancelToken, say: &dyn Fn(&str),
 ) -> Saved {
-    let mut folder = Folder { path: folder.into(), deadline, say, names: HashSet::new(), errors: Vec::new() };
+    let mut folder = Folder { path: folder.into(), deadline, stop, say, names: HashSet::new(), errors: Vec::new() };
     let mut saved = Saved::default();
     // Step and port → its path, so that nothing is downloaded twice.
     let mut paths: HashMap<(String, String), Value> = HashMap::new();
@@ -156,6 +158,19 @@ pub fn save_results(
         }
         saved.step_files.insert(node.id.clone(), files.into());
     }
+    // Pictures of a failed step, by their place in what is left of the batch.
+    for node in &workflow.graph().nodes {
+        let pictures = result.nodes.get(&node.id).map(|record| record.salvaged.as_slice()).unwrap_or_default();
+        let mut files = Map::new();
+        for (number, picture) in (1..).zip(pictures) {
+            let Some(media) = MediaRef::new(picture.as_str()) else { continue };
+            let id: String = node.id.chars().take(80).collect();
+            files.insert(format!("image{number}"), folder.save(&node.id, &node.display_name(), &format!("step-{id}_image{number}"), Content::Media(media)));
+        }
+        if !files.is_empty() {
+            saved.step_files.insert(node.id.clone(), files.into());
+        }
+    }
     saved.errors = folder.errors;
     saved
 }
@@ -168,6 +183,7 @@ enum Content<'a> {
 struct Folder<'a> {
     path: PathBuf,
     deadline: Option<Instant>,
+    stop: &'a CancelToken,
     say: &'a dyn Fn(&str),
     /// Used in this run, in lowercase: some file systems ignore case.
     names: HashSet<String>,
@@ -184,7 +200,7 @@ impl Folder<'_> {
             }
             Err(why) => {
                 let message = format!("could not save output {label:?} — {why}");
-                eprintln!("error: {message}");
+                super::note(&format!("error: {message}"));
                 let unsaved = match content {
                     Content::Media(media) => ("url", media.url().to_owned()),
                     Content::Text(text) => ("text", text.to_owned()),
@@ -217,19 +233,14 @@ impl Folder<'_> {
         Ok(path)
     }
 
-    /// The deadline is for downloads. A result that is already here is
-    /// always written.
+    /// The deadline and the stop are for downloads. A result that is already
+    /// here is always written.
     fn fetch(&self, media: &MediaRef) -> Result<nanoodle::MediaFile> {
-        match self.deadline.filter(|_| media.is_hosted()) {
-            None => media.read(),
-            Some(deadline) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left == Duration::ZERO {
-                    return Err(NanoodleError::with_code(ErrorCode::Timeout, "the run's time was up before the download"));
-                }
-                media.read_within(left)
-            }
+        let left = self.deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        if media.is_hosted() && left == Some(Duration::ZERO) {
+            return Err(NanoodleError::with_code(ErrorCode::Timeout, "the run's time was up before the download"));
         }
+        media.read_until(self.stop, left)
     }
 
     /// Create a file that was not there. An earlier run's output may have

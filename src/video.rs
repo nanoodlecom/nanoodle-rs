@@ -169,7 +169,7 @@ struct VideoJob<'a> {
     is3d: bool,
 }
 
-fn url_encode(s: &str) -> String {
+pub(crate) fn url_encode(s: &str) -> String {
     let mut out = String::new();
     for b in s.bytes() {
         match b {
@@ -294,21 +294,10 @@ fn parse_status_assets(s: &Value) -> Vec<StatusAsset> {
     assets
 }
 
-/// The assets JSON in the JS/Py shape — fixed key order (label, url, kind),
-/// no spaces — built by hand because serde_json::Map sorts its keys.
+/// The assets as JSON text. The order of the keys is the shared one.
 fn assets_json(assets: &[StatusAsset]) -> String {
-    let parts: Vec<String> = assets
-        .iter()
-        .map(|a| {
-            format!(
-                "{{\"label\":{},\"url\":{},\"kind\":{}}}",
-                serde_json::to_string(&a.label).unwrap_or_default(),
-                serde_json::to_string(&a.url).unwrap_or_default(),
-                serde_json::to_string(&a.kind).unwrap_or_default()
-            )
-        })
-        .collect();
-    format!("[{}]", parts.join(","))
+    let list: Vec<_> = assets.iter().map(|asset| json!({ "label": asset.label, "url": asset.url, "kind": asset.kind })).collect();
+    Value::from(list).to_string()
 }
 
 /// JS assetOutputs: role ports for companion assets. The `assets` port
@@ -632,7 +621,8 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
 /// Models cap the length of the sound, and the catalog does not always say
 /// where. So the sound goes out as it is, and when the model refuses it, a
 /// trimmed copy goes out once. A refused request started no job. Once a job
-/// was accepted, its failure is final: another submit would bill twice.
+/// was accepted, its failure is final: another submit would bill twice. So is
+/// any answer that does not prove that the request was refused for free.
 pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let portrait = crate::requirements::needs_portrait(step.catalog.as_ref(), &model_of(node));
     if !portrait && inputs.text("image").is_some() {
@@ -647,13 +637,18 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         Ok(NodeOutcome::Done(crate::values::object("video", url)))
     };
     let refusal = match submit(audio) {
-        Err(e) if step.ledger().run_id.is_none() && matches!(e.code, Some(ErrorCode::Http | ErrorCode::BodyTooLarge)) => e,
+        // Not sent at all, because of its size.
+        Err(e) if e.code == Some(ErrorCode::BodyTooLarge) => e,
+        // Any other status can come from a gateway after the job started,
+        // and a refusal with a price was billed.
+        Err(e) if e.code == Some(ErrorCode::Http) && matches!(step.free_refusal(), Some(400 | 413 | 415 | 422)) => e,
         done => return done,
     };
     let said = refusal.message.to_lowercase();
     let seconds = if let Some(cap) = parse_duration_cap(&said) {
         (cap - 0.1).clamp(1.0, 60.0)
-    } else if refusal.code == Some(ErrorCode::BodyTooLarge) || ["large", "media_inline", "~4 mb", "inline"].iter().any(|word| said.contains(word)) {
+    } else if refusal.code == Some(ErrorCode::BodyTooLarge) || ["media_inline", "~4 mb", "inline"].iter().any(|word| said.contains(word))
+        || said.split(|c: char| !c.is_alphanumeric() && c != '_').any(|word| word == "large") {
         15.0
     } else if has_left_right_audio(&said) {
         return Err(NanoodleError::with_code(

@@ -26,7 +26,7 @@ enum Supplied {
 pub(crate) struct Inputs(BTreeMap<String, Supplied>);
 
 /// Ports that carry media, whatever shape it has. All others carry text.
-fn is_media_port(port: &str) -> bool {
+pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
         "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "model" | "sheet" | "paletteImage"

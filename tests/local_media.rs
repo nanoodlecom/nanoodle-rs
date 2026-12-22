@@ -169,7 +169,7 @@ fn a_step_limit_ends_the_program_and_removes_its_files() {
 
 #[test]
 fn signals_stop_the_program_and_still_print_the_report() {
-    for signal in ["INT", "TERM"] {
+    for signal in ["INT", "TERM", "HUP", "QUIT"] {
         let provider = Provider::start(|_| Reply::from(chat("paid for", 0.25)));
         let bench = Bench::new(signal);
         let path = std::env::join_paths([bench.0.join("bin"), "/bin".into(), "/usr/bin".into()]).unwrap();
@@ -193,5 +193,35 @@ fn signals_stop_the_program_and_still_print_the_report() {
         assert_eq!((&report["outputs"]["paid"], &report["cost"]), (&json!("paid for"), &json!(0.25)));
         assert!(!is_running(pid.trim()));
         assert_eq!(bench.left_behind(), 0);
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_browser_leaves_no_helper_and_no_folder_behind() {
+    let model = json!({ "asset": { "version": "2.0" } }).to_string();
+    let step = node("n", "render3d", json!({ "timeoutMs": 700 }));
+    let source = node("m", "mupload", json!({ "model": format!("data:model/gltf+json,{model}") }));
+    // One browser never answers. The other ends at once and leaves a helper.
+    for (name, end) in [("hang", "sleep 30"), ("exit", "exit 1")] {
+        let bench = Bench::new(name);
+        let pid = bench.0.join("pid");
+        bench.program("chrome", &format!("mktemp -d\nsleep 30 &\necho $! > '{}'\n{end}", pid.display()));
+        let provider = Provider::echo();
+        let mut command = bench.command(&provider, &graph(&[source.clone(), step.clone()], &["m.model > n.model"]), "/bin:/usr/bin".into());
+        // Chromium's folder only moves to a short path.
+        let temp = PathBuf::from(format!("/tmp/nb{}", std::process::id()));
+        std::fs::create_dir(&temp).unwrap();
+        let output = command.env("NANOODLE_CHROME", bench.0.join("bin/chrome")).env("TMPDIR", &temp).output().unwrap();
+        let left_behind = std::fs::read_dir(&temp).unwrap().count();
+        std::fs::remove_dir_all(&temp).unwrap();
+        assert_eq!(output.status.code(), Some(1), "{}", report(&output));
+        let helper = std::fs::read_to_string(&pid).unwrap_or_else(|_| panic!("the browser did not start: {}", report(&output)));
+        let start = Instant::now();
+        while is_running(helper.trim()) {
+            assert!(start.elapsed() < Duration::from_secs(5), "{name}: the helper is still running");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(left_behind, 0, "{name}");
     }
 }

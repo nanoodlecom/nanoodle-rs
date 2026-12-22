@@ -4,7 +4,7 @@ use super::args::Options;
 use super::load::load_workflow;
 use super::save::{check_folder, save_results, select_steps, Saved, DEFAULT_OUT};
 use super::values::{read_inputs, read_settings, Values};
-use super::{interrupt, plain, report};
+use super::{interrupt, note, plain, report};
 use nanoodle::{CancelToken, ErrorCode, Event, NanoodleError, Node, Progress, Result, RunFailure, RunOptions, RunResult, SkipReason, Workflow};
 use std::collections::HashMap;
 use std::process::ExitCode;
@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 pub fn run(options: Options) -> ExitCode {
     let cancel = interrupt::cancel_token();
     let quiet = options.json;
-    let say = |line: &str| if !quiet { eprintln!("{line}") };
+    let say = |line: &str| if !quiet { note(line) };
     let refuse = |error: NanoodleError, workflow: Option<&Workflow>| {
-        eprintln!("error: {error}");
+        note(&format!("error: {error}"));
         if options.json {
             report::print(&report::refused_report(&error, workflow));
         } else {
@@ -43,13 +43,13 @@ pub fn run(options: Options) -> ExitCode {
         Err(RunFailure { message, code, node_id, result }) => {
             let error = NanoodleError { message, code, node_id };
             let Some(result) = result else { return refuse(error, Some(&workflow)) };
-            eprintln!("{}", if error.message.starts_with("run ") { error.message.clone() } else { format!("run failed: {error}") });
-            (result, Some(error))
+            note(&if error.message.starts_with("run ") { error.message.clone() } else { format!("run failed: {error}") });
+            (*result, Some(error))
         }
     };
 
     let saved = match &prepared.folder {
-        Some(folder) => save_results(&workflow, &result, &prepared.steps, folder, deadline, &say),
+        Some(folder) => save_results(&workflow, &result, &prepared.steps, folder, deadline, &interrupt::saving_token(&cancel), &say),
         None => Saved::default(),
     };
     let failure = failure
@@ -119,6 +119,11 @@ fn execute(
 ) -> std::result::Result<RunResult, RunFailure> {
     let mut statuses = HashMap::new();
     let mut run = RunOptions::new().cancel(cancel).on_progress(|progress| {
+        // Also with --json: it is the only way to find a paid job when this
+        // process dies.
+        if let Event::NodeRunId { run_id } = &progress.event {
+            note(&submitted_line(workflow, progress, run_id));
+        }
         if let Some(line) = progress_line(progress, &mut statuses) {
             say(&line);
         }
@@ -136,6 +141,17 @@ fn execute(
         run = run.setting(name, value);
     }
     workflow.run(run)
+}
+
+fn submitted_line(workflow: &Workflow, progress: &Progress, run_id: &str) -> String {
+    let node = workflow.graph().nodes.iter().find(|node| node.id == progress.node_id);
+    let kind = match node.map_or("", |node| &node.ty) {
+        "model3d" => "3D",
+        "music" | "tts" | "remix" | "cleanvoice" => "audio",
+        _ => "video",
+    };
+    let name: String = progress.name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    format!("nanoodle: {name} submitted {kind} job {run_id}")
 }
 
 /// One line per event worth telling a person about: a mark, the step, and
@@ -158,8 +174,6 @@ fn progress_line(progress: &Progress, statuses: &mut HashMap<String, String>) ->
         }
         Event::NodeProgress { message } => ("·", format!(": {message}")),
         Event::PromptTrimmed { from, to, cap } => ("✂", format!(" prompt trimmed {from} → {to} characters: the model takes at most {cap}")),
-        // The library itself prints the id of each job, also with --json: it
-        // is the only way to find a paid job when this process dies.
         _ => return None,
     };
     Some(format!("{mark} {} ({}){what}", progress.name, progress.node_id))

@@ -2,87 +2,109 @@
 //! Keep signed file links intact. Only a content route at the configured
 //! provider can receive credentials, including after any redirect.
 
-use crate::client::{fetch_file, media_agent, shown_url, Redirects, Request, MAX_HOPS};
+use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, MAX_HOPS};
 use crate::inputs::Inputs;
 use crate::media::{bytes_to_data_url, is_generic, is_page};
 use crate::values::{has_prefix, is_hosted};
-use crate::{Ctx, ErrorCode, NanoodleError, Result};
+use crate::spec::{node_spec, Runs};
+use crate::step::Step;
+use crate::{stop, Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::time::Duration;
 use url::Url;
 
-/// `job` is the provider's id of the paid job, so that an error says where
-/// its result can still be found.
-pub(super) fn resolve_outputs(ctx: &Ctx, ty: &str, out: &mut Map<String, Value>, job: Option<&str>) -> Result<()> {
-    // Do not treat uploads, text, custom endpoints or layer metadata as handles.
-    if !matches!(
-        ty,
-        "image" | "edit" | "inpaint" | "tvideo" | "ivideo" | "vedit" | "model3d" | "lipsync" | "music" | "tts" | "remix" | "cleanvoice"
-    ) {
-        return Ok(());
+/// Fetch what a finished step made when only the provider's key opens it.
+///
+/// The answer was paid for, so a link that cannot be fetched stays in the
+/// step's record. A missing picture of a batch is left out with a warning,
+/// unless it is the chosen one: without that, or any other file, the step
+/// fails, and the pictures that came inline are kept in its record.
+pub(super) fn resolve_outputs(step: &Step, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
+    let Some(spec) = node_spec(ty).filter(|spec| spec.runs == Runs::Network) else { return Ok(()) };
+    if ty == "decide" {
+        return Ok(()); // it hands on pictures it was given
     }
-    resolve_ports(ctx, ty, out).map_err(|mut error| {
-        if let (Some(ErrorCode::Download), Some(job)) = (error.code, job) {
-            error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
+    let mut cache = HashMap::new();
+    let ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
+    let links: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
+        Value::Array(items) => items.iter().collect(),
+        item => vec![item],
+    }).filter_map(|item| absolute(step, item.as_str()?.trim())).collect();
+
+    for port in &ports {
+        let Some(Value::String(raw)) = out.get_mut(port) else { continue };
+        if let Err(error) = resolve_file(step, raw, &mut cache) {
+            for link in absolute(step, raw.trim()).into_iter().chain(links) {
+                step.note_unfetched(link);
+            }
+            let pictures = out.get("images").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
+            step.salvage(pictures.filter(|picture| has_prefix(picture, "data:")).map(str::to_owned).collect());
+            return Err(naming_job(step, error));
         }
-        error
-    })
+    }
+    // The chosen picture is there. The others are extras.
+    let Some(Value::Array(pictures)) = out.get_mut("images") else { return Ok(()) };
+    let total = pictures.len();
+    let mut missing = Vec::new();
+    for (index, picture) in pictures.iter_mut().enumerate() {
+        let Value::String(raw) = picture else { continue };
+        let Err(error) = resolve_file(step, raw, &mut cache) else { continue };
+        if let Some(link) = absolute(step, raw.trim()) {
+            step.note_unfetched(link);
+        }
+        stop::current().check()?;
+        let message = format!("picture {} of {total} is missing — {}", index + 1, error.message);
+        step.warn(error.code.unwrap_or(ErrorCode::Download), message);
+        missing.push(index);
+    }
+    // `layers` describes the pictures one by one.
+    for port in ["images", "layers"] {
+        if let Some(Value::Array(items)) = out.get_mut(port) {
+            let mut index = 0..;
+            items.retain(|_| index.next().is_some_and(|index| !missing.contains(&index)));
+        }
+    }
+    Ok(())
 }
 
-fn resolve_ports(ctx: &Ctx, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
-    let mut cache = HashMap::<String, String>::new();
-    let mut resolve = |value: &mut Value| -> Result<()> {
-        let Value::String(raw) = value else {
-            return Ok(());
-        };
-        let s = raw.trim();
-        if s.is_empty() || has_prefix(s, "data:") {
-            return Ok(());
-        }
-        // Whatever a provider calls a result, only a web link or the file
-        // itself may become an output.
-        if !is_hosted(s) && !(s.starts_with('/') && !s.starts_with("//")) {
-            return Err(refused("the result is not an http(s) link"));
-        }
-        // An image may appear both in the selected output and in the batch.
-        if let Some(previous) = cache.get(s) {
-            *raw = previous.clone();
-        } else {
-            let resolved = resolve_url(ctx, s)?;
-            cache.insert(s.to_owned(), resolved.clone());
-            *raw = resolved;
-        }
-        Ok(())
-    };
-    for (port, value) in out {
-        if port == "images" {
-            if let Value::Array(items) = value {
-                for item in items {
-                    resolve(item)?;
-                }
-            }
-        } else if matches!(
-            port.as_str(),
-            "image"
-                | "video"
-                | "audio"
-                | "matte"
-                | "cutout"
-                | "model"
-                | "depth"
-                | "normals"
-                | "mask"
-                | "points"
-        ) || (ty == "model3d"
-            && port
-                .strip_prefix("model")
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())))
-        {
-            resolve(value)?;
-        }
+/// Say where a finished job's result can still be found.
+fn naming_job(step: &Step, mut error: NanoodleError) -> NanoodleError {
+    if let (Some(ErrorCode::Download), Some(job)) = (error.code, step.ledger().run_id) {
+        error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
     }
+    error
+}
+
+/// A link with its site, if it is one.
+fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
+    if is_hosted(link) {
+        return Some(link.to_owned());
+    }
+    let path = Some(link).filter(|link| link.starts_with('/') && !link.starts_with("//"))?;
+    Some(Url::parse(&ctx.base_url).ok()?.join(path).ok()?.into())
+}
+
+/// Replace a provider link by what it leads to. A picture may appear both as
+/// the chosen output and in the batch, and is fetched once.
+fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, String>) -> Result<()> {
+    let link = raw.trim();
+    if link.is_empty() || has_prefix(link, "data:") {
+        return Ok(());
+    }
+    // Whatever a provider calls a result, only a web link or the file itself
+    // may become an output.
+    if !is_hosted(link) && !(link.starts_with('/') && !link.starts_with("//")) {
+        return Err(refused("the result is not an http(s) link"));
+    }
+    *raw = match cache.get(link) {
+        Some(resolved) => resolved.clone(),
+        None => {
+            let resolved = resolve_url(ctx, link)?;
+            cache.insert(link.to_owned(), resolved.clone());
+            resolved
+        }
+    };
     Ok(())
 }
 
@@ -145,8 +167,8 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
         return Ok(if raw.starts_with('/') { current.into() } else { raw.to_owned() });
     }
     for _ in 0..MAX_HOPS {
-        let request = ctx.authorized(Request { timeout: Some(FILE_TIMEOUT), ..Request::get(current.as_str()) });
-        let answer = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agent, &current)?;
+        let request = ctx.authorized_file(Request::get(current.as_str()));
+        let answer = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
         match answer {
             Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
             Fetched::Moved(next) => current = next,
@@ -165,8 +187,8 @@ pub(super) fn download_recording(raw: &str) -> Result<String> {
     let mut current = Url::parse(raw).map_err(|_| refused("expected a hosted recording or an audio data URL"))?;
     for _ in 0..MAX_HOPS {
         check_file_url(&current)?;
-        let request = Request { timeout: Some(FILE_TIMEOUT), redirects: Redirects::Manual, ..Request::get(current.as_str()) };
-        match fetch(request, media_agent(), &current)? {
+        let request = Request { redirects: Redirects::Manual, ..Request::get(current.as_str()) };
+        match fetch(request, media_agents(), &current)? {
             Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
             Fetched::Moved(next) => current = next,
         }
@@ -174,18 +196,15 @@ pub(super) fn download_recording(raw: &str) -> Result<String> {
     Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
 }
 
-/// How long one try to read a file may take.
-const FILE_TIMEOUT: Duration = Duration::from_secs(300);
-
 enum Fetched {
     /// With its type, unless that says nothing.
     File(Vec<u8>, Option<String>),
     Moved(Url),
 }
 
-fn fetch(request: Request, agent: &ureq::Agent, url: &Url) -> Result<Fetched> {
+fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
     let shown = shown_url(url);
-    let response = fetch_file(&request, agent).map_err(|error| match error.code {
+    let response = fetch_file(&request, agents).map_err(|error| match error.code {
         Some(ErrorCode::Network | ErrorCode::Timeout) => refused(format!("couldn't fetch {shown} (the connection failed three times)")),
         _ => error,
     })?;
@@ -207,4 +226,33 @@ fn fetch(request: Request, agent: &ureq::Agent, url: &Url) -> Result<Fetched> {
     }
     let usable = !is_generic(&mime) && mime.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b));
     Ok(Fetched::File(bytes, usable.then_some(mime)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spec::node_type_names;
+
+    /// A link that needs the key is no use as an output.
+    #[test]
+    fn every_file_a_provider_step_makes_is_resolved() {
+        let mut checked = 0;
+        for ty in node_type_names() {
+            let spec = node_spec(ty).unwrap();
+            let files: Vec<_> = spec.outputs.iter().filter(|port| port.kind.is_media()).map(|port| &port.name).collect();
+            if spec.runs != Runs::Network || ty == "decide" {
+                continue;
+            }
+            for port in files {
+                let ctx = Ctx::new("http://127.0.0.1:9", "k");
+                let step = Step::detached(&ctx);
+                let mut out = Map::from_iter([(port.clone(), Value::from("/api/v1/not-a-file"))]);
+                let error = resolve_outputs(&step, ty, &mut out).unwrap_err();
+                assert_eq!(error.code, Some(ErrorCode::Download), "{ty}.{port}");
+                assert_eq!(step.take_unfetched().links[0], "http://127.0.0.1:9/api/v1/not-a-file");
+                checked += 1;
+            }
+        }
+        assert!(checked > 12);
+    }
 }

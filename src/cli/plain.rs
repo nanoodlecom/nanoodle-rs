@@ -35,7 +35,12 @@ struct LoadOnly<'a> {
 #[derive(Serialize)]
 struct NodeReport<'a> {
     error: Option<&'a str>,
+    /// What was paid for and is not an output, only when there is some.
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    salvaged: &'a [String],
     status: &'a str,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    unfetched: &'a [String],
 }
 
 /// Media can be large, so the report borrows it.
@@ -114,7 +119,9 @@ pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: O
     };
     for node in &graph.nodes {
         let record = &result.nodes[&node.id];
-        report.nodes.insert(&node.id, NodeReport { error: record.error.as_deref(), status: record.status.as_str() });
+        report.nodes.insert(&node.id, NodeReport {
+            error: record.error.as_deref(), salvaged: &record.salvaged, status: record.status.as_str(), unfetched: &record.unfetched,
+        });
         if !connected.contains(node.id.as_str()) && result.outputs.contains_key(&node.id) {
             let extra = extra_outputs(&node.ty, record);
             if !extra.is_empty() {

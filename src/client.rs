@@ -4,7 +4,8 @@ use crate::stop;
 use crate::{unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::io::{self, Read};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::http::HeaderMap;
 use url::Url;
@@ -87,7 +88,7 @@ pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str
     capabilities.and_then(Value::as_object).is_none_or(|listed| listed.get(ability) == Some(&Value::Bool(true)))
 }
 
-/// Where and how to reach NanoGPT: URL, key and pooled HTTP agent. One can
+/// Where and how to reach NanoGPT: URL, key and kept connections. One can
 /// serve any number of runs.
 pub struct Ctx {
     /// The address, without a slash at the end.
@@ -102,7 +103,7 @@ pub struct Ctx {
     /// How long to wait for the answer to a request that generates something.
     /// Generous, because an answer that arrives after it is lost but billed.
     pub request_timeout: Duration,
-    pub(crate) agent: ureq::Agent,
+    pub(crate) agents: Agents,
     prompt_caps: Mutex<PromptCaps>,
 }
 
@@ -114,8 +115,9 @@ type PromptCaps = HashMap<(&'static str, String), usize>;
 /// and for a 3D model after 25 minutes; check audio every 3 seconds for up
 /// to 5 minutes. Stop after `max_failed_polls` status checks in a row that
 /// failed or named no known status. A job keeps running at the provider
-/// after the runner stops waiting, so the runner prints each job's request
-/// ID on stderr when it is submitted and names it again in the error.
+/// after the runner stops waiting, so each job's request ID is announced with
+/// [`Event::NodeRunId`](crate::Event::NodeRunId) when it is submitted, kept in
+/// the step's record, and named again in the error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Polling {
     /// The wait before each check of a video, 3D or lip-sync job.
@@ -147,10 +149,9 @@ impl Default for Polling {
     }
 }
 
-/// A provider job the runner waits for: the node that sent it, its kind
-/// ("video", "3D", "audio") and the provider's request ID.
+/// A provider job the runner waits for: its kind ("video", "3D", "audio")
+/// and the provider's request ID.
 pub(crate) struct Job<'a> {
-    pub node: &'a str,
     pub label: &'a str,
     pub id: &'a str,
 }
@@ -174,6 +175,10 @@ pub(crate) const MAX_RESPONSE_BYTES: u64 = 1 << 30;
 pub const DEFAULT_BASE_URL: &str = "https://nano-gpt.com";
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// A file that sends nothing for this long counts as stuck. A large one on a
+/// slow line may take as long as it needs, as in the JavaScript executor.
+pub(crate) const STALL_LIMIT: Duration = if cfg!(test) { Duration::from_millis(1500) } else { Duration::from_secs(300) };
 
 const USER_AGENT: &str = concat!("nanoodle-rs/", env!("CARGO_PKG_VERSION"));
 
@@ -200,12 +205,58 @@ pub(crate) struct Request {
     pub url: String,
     pub headers: Vec<(&'static str, String)>,
     pub body: Vec<u8>,
+    /// For the whole exchange.
     pub timeout: Option<Duration>,
+    /// For each wait on a silent server.
+    pub stall: Option<Duration>,
     pub redirects: Redirects,
     pub max_bytes: u64,
 }
 
+/// Whether a request can have reached its server. Shared by the thread that
+/// sends it and the step that waits for it.
+#[derive(Default)]
+pub(crate) struct Delivery(Mutex<(bool, bool)>);
+
+impl Delivery {
+    /// The body is about to leave. Refused when nobody waits any more: the
+    /// answer would be paid for and thrown away.
+    fn begin(&self) -> io::Result<()> {
+        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (sent, abandoned) = &mut *state;
+        if *abandoned {
+            return Err(io::Error::other("the step stopped before the request was sent"));
+        }
+        *sent = true;
+        Ok(())
+    }
+
+    /// Nobody waits any more. What was not sent by now never is.
+    fn abandon(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).1 = true;
+    }
+
+    pub fn was_sent(&self) -> bool {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0
+    }
+}
+
+/// A request body. ureq asks for it once it is connected and the headers are
+/// out. A server that got no more than those has not got the request.
+struct Upload<'a> {
+    rest: &'a [u8],
+    delivery: &'a Delivery,
+}
+
+impl Read for Upload<'_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.delivery.begin()?;
+        self.rest.read(buffer)
+    }
+}
+
 impl Request {
+    /// For what can be asked again and does not bill.
     pub fn get(url: impl Into<String>) -> Self {
         Request {
             method: "GET",
@@ -213,6 +264,7 @@ impl Request {
             headers: Vec::new(),
             body: Vec::new(),
             timeout: None,
+            stall: Some(STALL_LIMIT),
             redirects: Redirects::Any,
             max_bytes: MAX_RESPONSE_BYTES,
         }
@@ -221,7 +273,7 @@ impl Request {
     /// Sent once. Only a redirect at home sends it on.
     pub fn post(url: impl Into<String>, content_type: &str, body: Vec<u8>) -> Self {
         let headers = vec![("Content-Type", content_type.to_owned())];
-        Request { method: "POST", headers, body, redirects: Redirects::AtHome, ..Request::get(url) }
+        Request { method: "POST", headers, body, stall: None, redirects: Redirects::AtHome, ..Request::get(url) }
     }
 
     pub fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
@@ -231,16 +283,32 @@ impl Request {
 
     /// Send it and read the whole answer. Stops waiting when the current
     /// step has to stop; the outer error says why.
-    pub fn send(self, agent: &ureq::Agent) -> Result<std::result::Result<Response, SendError>> {
-        let agent = agent.clone();
-        stop::current().wait_for(move || self.send_now(&agent))
+    pub fn send(self, agents: &Agents) -> Result<std::result::Result<Response, SendError>> {
+        self.send_tracked(agents, &Arc::default())
     }
 
-    fn send_now(mut self, agent: &ureq::Agent) -> std::result::Result<Response, SendError> {
+    /// The same, for a caller that has to know whether it was sent.
+    pub fn send_tracked(self, agents: &Agents, delivery: &Arc<Delivery>) -> Result<std::result::Result<Response, SendError>> {
+        let agent = agents.take();
+        let (used, tracked) = (agent.clone(), delivery.clone());
+        let answer = stop::current().wait_for(move || self.send_now(&used, &tracked));
+        match &answer {
+            Ok(_) => agents.put_back(agent),
+            Err(_) => {
+                delivery.abandon();
+                // Hang up, so that the thread and the connection end now.
+                agent.shutdown();
+            }
+        }
+        answer
+    }
+
+    fn send_now(mut self, agent: &ureq::Agent, delivery: &Delivery) -> std::result::Result<Response, SendError> {
+        let failed = |error| SendError::Transport { error, sent: delivery.was_sent() };
         let deadline = self.timeout.and_then(|limit| Instant::now().checked_add(limit));
         for _ in 0..MAX_HOPS {
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
-            let response = self.send_hop(agent, left)?;
+            let response = self.send_hop(agent, left, delivery).map_err(failed)?;
             if self.redirects != Redirects::AtHome {
                 return Ok(response);
             }
@@ -254,19 +322,27 @@ impl Request {
 
     /// One exchange. ureq never repeats a request by itself, also not when a
     /// kept connection turns out to be closed.
-    fn send_hop(&self, agent: &ureq::Agent, limit: Option<Duration>) -> std::result::Result<Response, ureq::Error> {
+    fn send_hop(&self, agent: &ureq::Agent, limit: Option<Duration>, delivery: &Delivery) -> std::result::Result<Response, ureq::Error> {
         let mut request = ureq::http::Request::builder().method(self.method).uri(&self.url);
         for (name, value) in &self.headers {
             request = request.header(*name, value);
         }
         macro_rules! run {
-            ($body:expr) => {{
-                let config = agent.configure_request(request.body($body)?).timeout_global(limit);
+            ($request:expr) => {{
+                let config = agent.configure_request($request).timeout_global(limit).timeout_per_read(self.stall);
                 agent.run(if self.redirects == Redirects::Any { config } else { config.max_redirects(0) }.build())
             }};
         }
-        // Without a body, the request must not announce an empty one.
-        let sent = if self.method == "GET" { run!(()) } else { run!(&self.body[..]) };
+        let sent = if self.method == "GET" {
+            // Without a body, the request must not announce an empty one.
+            run!(request.body(())?)
+        } else {
+            if self.body.is_empty() {
+                delivery.begin()?; // nobody asks for what is not there
+            }
+            let mut upload = Upload { rest: &self.body, delivery };
+            run!(request.header("Content-Length", self.body.len()).body(ureq::SendBody::from_reader(&mut upload))?)
+        };
         let (parts, mut body) = sent?.into_parts();
         let body = body.with_config().limit(self.max_bytes).read_to_vec();
         Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
@@ -306,58 +382,41 @@ fn origin_of(url: &str) -> String {
 /// Why there is no answer at all.
 #[derive(Debug)]
 pub(crate) enum SendError {
-    Transport(ureq::Error),
+    /// `sent` when the server can have received the request. When it cannot,
+    /// nothing was billed.
+    Transport { error: ureq::Error, sent: bool },
     /// The server sent the request somewhere it must not go.
     Redirect(String),
 }
 
-impl From<ureq::Error> for SendError {
-    fn from(error: ureq::Error) -> Self {
-        SendError::Transport(error)
-    }
-}
-
 impl SendError {
-    /// Could the server have received the request? When it could not,
-    /// nothing was billed.
-    pub fn was_sent(&self) -> bool {
-        use ureq::{Error, Timeout};
-        match self {
-            SendError::Redirect(_) => true,
-            SendError::Transport(error) => match error {
-                Error::Http(_) | Error::BadUri(_) | Error::HostNotFound | Error::ConnectionFailed | Error::Tls(_) | Error::Rustls(_) => false,
-                Error::Timeout(Timeout::Resolve | Timeout::Connect) => false,
-                Error::Io(e) => !matches!(e.kind(), std::io::ErrorKind::ConnectionRefused),
-                _ => true,
-            },
-        }
+    /// The answer broke off while it was being read.
+    pub fn while_reading(error: ureq::Error) -> Self {
+        SendError::Transport { error, sent: true }
     }
 
     /// The error of a request that can bill and had `limit` to be answered.
     pub fn billable(self, limit: Duration) -> NanoodleError {
         match self {
-            SendError::Transport(ureq::Error::Timeout(_)) if self.was_sent() => NanoodleError::with_code(ErrorCode::Timeout, format!(
+            SendError::Transport { error: ureq::Error::Timeout(_), sent: true } => NanoodleError::with_code(ErrorCode::Timeout, format!(
                 "no answer after {}s — the request may have been billed", crate::values::number_text(limit.as_secs_f64())
             )),
             _ => self.into(),
         }
     }
-}
 
-impl SendError {
     /// The error of a request to a custom endpoint at `url`.
     pub fn elsewhere(self, url: &str, limit: Duration) -> NanoodleError {
         let origin = origin_of(url);
-        let sent = self.was_sent();
         match self {
             SendError::Redirect(_) => self.into(),
-            SendError::Transport(ureq::Error::Timeout(_)) if sent => NanoodleError::with_code(ErrorCode::Timeout, format!(
+            SendError::Transport { error: ureq::Error::Timeout(_), sent: true } => NanoodleError::with_code(ErrorCode::Timeout, format!(
                 "no answer from {origin} within {}s — the endpoint may have done the work", crate::values::number_text(limit.as_secs_f64())
             )),
-            SendError::Transport(error) if sent => NanoodleError::with_code(ErrorCode::Network, format!(
+            SendError::Transport { error, sent: true } => NanoodleError::with_code(ErrorCode::Network, format!(
                 "the connection to {origin} was lost ({error}) — the endpoint may have done the work"
             )),
-            SendError::Transport(error) => NanoodleError::with_code(ErrorCode::Network, format!("could not reach {origin}: {error}")),
+            SendError::Transport { error, .. } => NanoodleError::with_code(ErrorCode::Network, format!("could not reach {origin}: {error}")),
         }
     }
 }
@@ -366,7 +425,7 @@ impl From<SendError> for NanoodleError {
     fn from(error: SendError) -> Self {
         match error {
             SendError::Redirect(why) => NanoodleError::with_code(ErrorCode::Redirect, why),
-            SendError::Transport(error) => {
+            SendError::Transport { error, .. } => {
                 let code = if matches!(error, ureq::Error::Timeout(_)) { ErrorCode::Timeout } else { ErrorCode::Network };
                 NanoodleError::with_code(code, format!("request failed: {error}"))
             }
@@ -382,10 +441,10 @@ fn may_pass(status: u16) -> bool {
 /// GET a file. That is free, so a busy answer, a lost connection or a body
 /// that broke off is tried again, three times in all. The last answer comes
 /// back whatever its status, and its body is whole when the status is good.
-pub(crate) fn fetch_file(request: &Request, agent: &ureq::Agent) -> Result<Response> {
+pub(crate) fn fetch_file(request: &Request, agents: &Agents) -> Result<Response> {
     let mut attempt = 1;
     loop {
-        let outcome = match request.clone().send(agent)? {
+        let outcome = match request.clone().send(agents)? {
             Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) => Err(read_error(&error)),
             answer => answer.map_err(NanoodleError::from),
         };
@@ -426,19 +485,39 @@ impl Response {
     }
 }
 
-/// An agent for hosts other than NanoGPT, which never see its key.
-pub(crate) fn media_agent() -> &'static ureq::Agent {
-    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    AGENT.get_or_init(new_agent)
+/// Agents that no request uses at the moment, with the connections they keep.
+/// One agent serves one request at a time, so that shutting it down ends that
+/// request alone.
+#[derive(Default)]
+pub(crate) struct Agents(Mutex<Vec<ureq::Agent>>);
+
+impl Agents {
+    /// The one used last, which is the likeliest to be still connected.
+    fn take(&self) -> ureq::Agent {
+        let kept = self.0.lock().unwrap_or_else(PoisonError::into_inner).pop();
+        kept.unwrap_or_else(new_agent)
+    }
+
+    fn put_back(&self, agent: ureq::Agent) {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // As many as run at once by default, so that each keeps its connection.
+        if kept.len() < crate::DEFAULT_MAX_CONCURRENCY {
+            kept.push(agent);
+        }
+    }
+}
+
+/// For hosts other than NanoGPT, which never see its key.
+pub(crate) fn media_agents() -> &'static Agents {
+    static AGENTS: std::sync::OnceLock<Agents> = std::sync::OnceLock::new();
+    AGENTS.get_or_init(Agents::default)
 }
 
 fn new_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
+        .timeout_resolve(Some(CONNECT_TIMEOUT))
         .timeout_connect(Some(CONNECT_TIMEOUT))
-        // As many as run at once by default, so that each keeps its connection.
-        .max_idle_connections_per_host(crate::DEFAULT_MAX_CONCURRENCY)
-        .max_idle_connections(2 * crate::DEFAULT_MAX_CONCURRENCY)
         .build()
         .into()
 }
@@ -447,23 +526,54 @@ impl Ctx {
     /// A client for this address and key, with default limits and no catalog.
     pub fn new(base_url: &str, api_key: &str) -> Ctx {
         Ctx {
-            base_url: base_url.trim_end_matches('/').to_string(),
-            api_key: api_key.to_string(),
+            base_url: base_url.trim().trim_end_matches('/').to_string(),
+            api_key: api_key.trim().to_string(),
             catalog: None,
             polling: Polling::default(),
             request_timeout: Duration::from_secs(1800),
-            agent: new_agent(),
+            agents: Agents::default(),
             prompt_caps: Mutex::default(),
         }
     }
 
     /// A request to NanoGPT itself, which must not leave there with the key.
     pub(crate) fn authorized(&self, request: Request) -> Request {
-        let request = Request { redirects: Redirects::AtHome, ..request }.header("User-Agent", USER_AGENT);
-        if self.api_key.is_empty() {
-            return request;
+        let request = self.authorized_file(request);
+        match self.api_key.trim() {
+            "" => request,
+            key => request.header("x-api-key", key),
         }
-        request.header("Authorization", format!("Bearer {}", self.api_key)).header("x-api-key", &*self.api_key)
+    }
+
+    /// The same for a file, which takes the key in one header only.
+    pub(crate) fn authorized_file(&self, request: Request) -> Request {
+        let request = Request { redirects: Redirects::AtHome, ..request }.header("User-Agent", USER_AGENT);
+        match self.api_key.trim() {
+            "" => request,
+            key => request.header("Authorization", format!("Bearer {key}")),
+        }
+    }
+
+    /// Can requests be made with this address and key? Said before a run,
+    /// because each request would fail in the same way.
+    pub(crate) fn check(&self) -> Result<()> {
+        let key = self.api_key.trim();
+        if key.is_empty() {
+            return Err(NanoodleError::with_code(
+                ErrorCode::NoKey, "no API key — pass one or set NANOGPT_API_KEY (this workflow calls the NanoGPT API)",
+            ));
+        }
+        if !key.bytes().all(|byte| byte.is_ascii_graphic() || byte == b' ') {
+            return Err(NanoodleError::with_code(
+                ErrorCode::Auth, "the API key holds a line break or another character that cannot be sent — copy it again",
+            ));
+        }
+        let usable = Url::parse(&self.base_url).is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+            && self.base_url.parse::<ureq::http::Uri>().is_ok();
+        if !usable {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "the base URL is not an http(s) address"));
+        }
+        Ok(())
     }
 
     /// Prompt limits the provider told while refusing a prompt. They hold for
@@ -485,20 +595,22 @@ impl Ctx {
         Ok((answer, step.cost()))
     }
 
-    /// GET JSON from a NanoGPT path.
-    pub fn get_json(&self, path: &str) -> Result<Value> {
+    /// GET JSON from a NanoGPT path. Returns the parsed answer and its cost
+    /// in USD when it says so.
+    pub fn get_json(&self, path: &str) -> Result<(Value, Option<f64>)> {
         let request = Request { timeout: Some(POLL_REQUEST_TIMEOUT), ..Request::get(format!("{}{path}", self.base_url)) };
-        let response = self.authorized(request).send(&self.agent)??;
+        let response = self.authorized(request).send(&self.agents)??;
         let ok = response.ok();
         let bytes = response.body.map_err(|e| read_error(&e))?;
         if !ok {
             return Err(http_error(response.status, &response.headers, &bytes));
         }
-        parse_json(&bytes)
+        let answer = parse_json(&bytes)?;
+        let cost = cost_of(&answer, header_cost(&response.headers));
+        Ok((answer, cost))
     }
 
-    /// Poll a submitted provider job. The job's request ID goes to stderr
-    /// first, so a run that is interrupted while it waits can still be traced.
+    /// Poll a submitted provider job.
     pub(crate) fn poll_json<T>(
         &self,
         path: &str,
@@ -507,14 +619,12 @@ impl Ctx {
         job: &Job,
         mut classify: impl FnMut(Value) -> Result<PollStep<T>>,
     ) -> Result<T> {
-        let node: String = job.node.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-        eprintln!("nanoodle: {node} submitted {} job {}", job.label, job.id);
         let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
         let timeout = job.abandoned(&format!("timed out{waited}")).message;
         let mut failed = 0u32;
         poll_with_remaining(interval, cap, timeout, |remaining| {
             let request = Request { timeout: Some(remaining), ..Request::get(format!("{}{path}", self.base_url)) };
-            let why = match self.authorized(request).send(&self.agent)? {
+            let why = match self.authorized(request).send(&self.agents)? {
                 Ok(response) if response.ok() => match response.body.map(|bytes| serde_json::from_slice(&bytes)) {
                     Ok(Ok(answer @ Value::Object(_))) => {
                         failed = 0;
