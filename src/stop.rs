@@ -34,6 +34,7 @@ const TICK: Duration = Duration::from_millis(20);
 pub struct CancelToken(Arc<OnceLock<String>>);
 
 impl CancelToken {
+    /// A token that has not been cancelled.
     pub fn new() -> Self {
         Self::default()
     }
@@ -48,8 +49,14 @@ impl CancelToken {
         let _ = self.0.set(reason.into());
     }
 
+    /// Has it been cancelled?
     pub fn is_cancelled(&self) -> bool {
-        self.0.get().is_some()
+        self.reason().is_some()
+    }
+
+    /// The message it was cancelled with.
+    pub fn reason(&self) -> Option<&str> {
+        self.0.get().map(String::as_str)
     }
 }
 
@@ -87,8 +94,8 @@ impl Stop {
 
     /// Why the whole run has to stop.
     pub fn run_reason(&self) -> Option<NanoodleError> {
-        if let Some(reason) = self.token.0.get() {
-            return Some(NanoodleError::with_code(ErrorCode::Cancelled, reason.as_str()));
+        if let Some(reason) = self.token.reason() {
+            return Some(NanoodleError::with_code(ErrorCode::Cancelled, reason));
         }
         expired(&self.run)
     }

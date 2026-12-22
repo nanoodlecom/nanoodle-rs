@@ -104,9 +104,10 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     let mut explicit = HashSet::new();
     for (index, value) in inputs {
         let entry = &entries[index];
-        let value = input_value(entry, value)?;
+        let node = &graph.nodes[entry.node].id;
+        let value = input_value(entry, value).map_err(|e| e.at_node(node))?;
         if has_network && !is_trimmed_audio(graph, &wiring, entry) {
-            check_inline_size(entry, &value)?;
+            check_inline_size(entry, &value).map_err(|e| e.at_node(node))?;
         }
         changes[entry.node].insert(entry.field.to_owned(), Some(value));
         explicit.insert(index);
@@ -130,7 +131,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
             }
         }
     }
-    fill_inputs(graph, &mut changes, &pending, entries, &explicit, supplied.defaults)?;
+    fill_inputs(graph, &mut changes, entries, &explicit, supplied.defaults)?;
 
     let nodes: Vec<Cow<Node>> = graph.nodes.iter().zip(changes).map(|(node, changes)| with_changes(node, changes)).collect();
     for (node, pending) in nodes.iter().zip(&pending) {
@@ -165,12 +166,12 @@ fn check_nodes(graph: &Graph) -> Result<()> {
         if !seen.insert(node.id.as_str()) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidGraph, format!(
                 "duplicate node id \"{}\" — every node must have a unique id", node.id
-            )));
+            )).blaming(&node.id));
         }
         if node.unknown || node.spec().is_none() {
             return Err(NanoodleError::with_code(ErrorCode::UnknownNodeType, format!(
                 "node {}: unknown node type '{}' — this graph needs a newer nanoodle library", node.id, node.ty
-            )));
+            )).blaming(&node.id));
         }
     }
     Ok(())
@@ -191,10 +192,8 @@ fn resolve_inputs<'g>(
         let names = InputNames::new(graph, entries);
         for (name, value) in supplied {
             let index = match names.unlisted_image(&name, catalog) {
-                Some(node) => {
-                    unlisted.push(InputEntry {
-                        node, field: "image", key: name, label: "Image", kind: Kind::Image, optional: true, default: None, options: Vec::new(),
-                    });
+                Some(entry) => {
+                    unlisted.push(entry);
                     entries.len() + unlisted.len() - 1
                 }
                 None => names.find(&name)?,
@@ -219,30 +218,28 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
         let setting = &settings[names.find(&name)?];
         let node = wiring.by_id[setting.node_id.as_str()];
         if setting.locked {
-            return Err(NanoodleError::with_code(ErrorCode::Locked, format!(
+            let message = format!(
                 "setting \"{name}\" targets locked node {} ({}) — a locked node always runs with its stored fields, so settings can't override {}",
                 setting.node_id, setting.title, setting.key
-            )));
+            );
+            return Err(NanoodleError::with_code(ErrorCode::Locked, message).blaming(&setting.node_id));
         }
         match setting_value(setting, &value, graph.nodes[node].fields.get(&setting.field)) {
             Ok(value) => resolved.push((node, setting.field.clone(), Some(value).filter(|value| !value.is_null()))),
-            Err(problem) => problems.push(problem),
+            Err(problem) => problems.push(NanoodleError::with_code(ErrorCode::InvalidSetting, problem).at_node(&setting.node_id)),
         }
     }
-    match problems.as_slice() {
-        [] => Ok(resolved),
-        [problem] => Err(NanoodleError::with_code(ErrorCode::InvalidSetting, problem.as_str())),
-        several => Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!(
-            "{} settings are invalid — {}", several.len(), several.join("; ")
-        ))),
+    if problems.len() < 2 {
+        return problems.pop().map_or(Ok(resolved), Err);
     }
+    let listed: Vec<_> = problems.iter().map(|problem| problem.message.as_str()).collect();
+    Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{} settings are invalid — {}", listed.len(), listed.join("; "))))
 }
 
 /// Fill inputs with their defaults and refuse a required one that is empty.
 fn fill_inputs(
     graph: &Graph,
     changes: &mut [Changes],
-    pending: &[Vec<&str>],
     entries: Vec<InputEntry>,
     explicit: &HashSet<usize>,
     defaults: bool,
@@ -261,12 +258,10 @@ fn fill_inputs(
                 changes[entry.node].insert(entry.field.to_owned(), Some(default.into_owned()));
             }
             None if entry.optional => {}
-            // The options to pick from arrive on a wire.
-            None if entry.kind == Kind::Choice && pending[entry.node].contains(&"options") => {}
             None => {
                 let node = &graph.nodes[entry.node].id;
                 let message = format!("missing required input \"{}\" ({node}.{})", entry.key, entry.field);
-                return Err(NanoodleError { node_id: Some(node.clone()), ..NanoodleError::with_code(ErrorCode::MissingInput, message) });
+                return Err(NanoodleError::with_code(ErrorCode::MissingInput, message).blaming(node));
             }
         }
     }

@@ -13,9 +13,13 @@ use std::fmt;
 /// One step of a graph.
 #[derive(Debug, Clone)]
 pub struct Node {
+    /// Unique in the graph.
     pub id: String,
+    /// The type, such as `llm`. An old name is replaced when a graph loads.
     pub ty: String,
+    /// The name its author gave it.
     pub name: Option<String>,
+    /// The stored settings and inputs.
     pub fields: Map<String, Value>,
     /// This version does not know the step's type, so a run is refused.
     pub unknown: bool,
@@ -70,9 +74,13 @@ pub(crate) fn scalar_text(v: Option<&Value>) -> Option<String> {
 /// A wire. An empty node id stands for an end the file left out.
 #[derive(Debug, Clone)]
 pub struct Link {
+    /// The id of the step it leaves.
     pub from_node: String,
+    /// The output it leaves from.
     pub from_port: String,
+    /// The id of the step it arrives at.
     pub to_node: String,
+    /// The input or field it supplies.
     pub to_port: String,
 }
 
@@ -87,7 +95,9 @@ impl fmt::Display for Link {
 /// that it can be inspected and repaired, or about a run that went ahead.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Warning {
+    /// What to look at.
     pub message: String,
+    /// The kind of problem, when it is known.
     pub code: Option<ErrorCode>,
     /// The step it is about, when it is about one.
     pub node_id: Option<String>,
@@ -122,8 +132,11 @@ impl PartialEq<&str> for Warning {
 /// and every run checks it again.
 #[derive(Debug, Clone)]
 pub struct Graph {
+    /// The steps, in file order.
     pub nodes: Vec<Node>,
+    /// The wires.
     pub links: Vec<Link>,
+    /// What the loader noticed.
     pub warnings: Vec<Warning>,
 }
 

@@ -4,7 +4,7 @@ use crate::engine::Outcome;
 use crate::inputs::Ports;
 use crate::io::{outputs_in_order, Output};
 use crate::preflight::Plan;
-use crate::{ErrorCode, MediaRef, NanoodleError, Result, RunFailure, SkipReason, Warning};
+use crate::{ErrorCode, MediaRef, NanoodleError, Node, Result, RunFailure, SkipReason, Warning};
 use serde::ser::{Serialize, SerializeMap, Serializer};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -12,10 +12,13 @@ use std::fmt;
 use std::ops::Index;
 use std::sync::Arc;
 
+/// How a step ended.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Status {
+    /// It made its result.
     Done,
+    /// It failed, and so did what depends on it.
     Error,
     /// A Decide gate that answered no. It ran, and what waits behind it did not.
     Gated,
@@ -25,6 +28,7 @@ pub enum Status {
 }
 
 impl Status {
+    /// The shared spelling, such as `"done"`.
     pub fn as_str(self) -> &'static str {
         match self {
             Status::Done => "done",
@@ -53,6 +57,7 @@ impl PartialEq<&str> for Status {
 pub struct Gate {
     /// The probability of a yes.
     pub yes: Option<f64>,
+    /// Why it closed.
     pub message: String,
 }
 
@@ -60,6 +65,7 @@ pub struct Gate {
 #[derive(Clone, Debug, Default)]
 #[non_exhaustive]
 pub struct NodeRecord {
+    /// How it ended.
     pub status: Status,
     /// Why a skipped step was skipped. A note has no reason.
     pub skip_reason: Option<SkipReason>,
@@ -69,7 +75,9 @@ pub struct NodeRecord {
     pub gate: Option<Gate>,
     /// Everything the step made, by port.
     pub out: Arc<Map<String, Value>>,
+    /// What went wrong.
     pub error: Option<String>,
+    /// The kind of failure, when it is known.
     pub code: Option<ErrorCode>,
     /// What the step cost in USD, also when it failed. None when no price
     /// was reported, as for local steps.
@@ -78,6 +86,7 @@ pub struct NodeRecord {
     pub ms: Option<u64>,
     /// The provider's id of the job it waited for.
     pub run_id: Option<String>,
+    pub(crate) main_port: Option<String>,
     pub(crate) prompt_trims: Vec<PromptTrim>,
     pub(crate) warnings: Vec<Warning>,
 }
@@ -86,15 +95,25 @@ impl NodeRecord {
     pub(crate) fn new(status: Status) -> Self {
         NodeRecord { status, ..NodeRecord::default() }
     }
+
+    /// The port and value a workflow output would show for this step. A step
+    /// whose result another step uses has one too.
+    pub fn main_output(&self) -> Option<(&str, &Value)> {
+        let port = self.main_port.as_deref()?;
+        Some((port, self.out.get(port)?))
+    }
 }
 
 /// A step that failed.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepError {
+    /// Which step.
     pub node_id: String,
     /// The step's name.
     pub name: String,
+    /// The kind of failure, when it is known.
     pub code: Option<ErrorCode>,
+    /// What went wrong.
     pub message: String,
 }
 
@@ -108,10 +127,13 @@ impl fmt::Display for StepError {
 /// behind it, so it does not make a run fail.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GatedStep {
+    /// Which step.
     pub node_id: String,
+    /// The step's name.
     pub name: String,
     /// The probability of a yes.
     pub yes: Option<f64>,
+    /// Why it closed.
     pub message: String,
     /// The ids of the steps that did not run.
     pub skipped: Vec<String>,
@@ -120,10 +142,15 @@ pub struct GatedStep {
 /// A prompt that was shortened to the model's limit, in characters.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PromptTrim {
+    /// Which step.
     pub node_id: String,
+    /// The step's name.
     pub name: String,
+    /// How long it was.
     pub from: usize,
+    /// How long it is now.
     pub to: usize,
+    /// The most the model takes.
     pub cap: usize,
 }
 
@@ -138,18 +165,22 @@ impl Outputs {
         self.0.get(name).map(|(ports, port)| &ports[port.as_str()])
     }
 
+    /// Was an output with exactly this key or node id made?
     pub fn contains_key(&self, name: &str) -> bool {
         self.0.contains_key(name)
     }
 
+    /// The number of names, not of outputs: most outputs have two.
     pub fn len(&self) -> usize {
         self.0.len()
     }
 
+    /// Was no output made?
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
+    /// Every name with its value, in alphabetical order.
     pub fn iter(&self) -> impl Iterator<Item = (&String, &Value)> {
         self.0.iter().map(|(name, (ports, port))| (name, &ports[port.as_str()]))
     }
@@ -195,6 +226,7 @@ pub struct RunResult {
     pub remaining_balance: Option<f64>,
     /// Every Decide gate that closed.
     pub gated: Vec<GatedStep>,
+    /// Every prompt that was cut.
     pub prompt_trims: Vec<PromptTrim>,
     /// What the run went ahead without, such as a picture its model does not
     /// take. Warnings about the graph are in
@@ -257,6 +289,7 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
         if let Some(Gate { yes, message }) = record.gate.clone() {
             result.gated.push(GatedStep { node_id: node.id.clone(), name: node.display_name(), yes, message, skipped: Vec::new() });
         }
+        record.main_port = main_port(node, &record.out);
         if let Some(gate) = &record.gated_by {
             gates.entry(gate.clone()).or_default().push(node.id.clone());
         }
@@ -270,7 +303,7 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
             let gate = graph.nodes[wiring.by_id[gate.as_str()]].display_name();
             result.behind_gate.push((output.key.clone(), output.node_id.clone(), gate));
         }
-        if let Some(port) = output_port(output, &record.out) {
+        if let Some(port) = &record.main_port {
             result.outputs.insert(&output.key, &record.out, port);
             result.outputs.insert(&output.node_id, &record.out, port);
         }
@@ -286,19 +319,22 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
     }
 }
 
-/// The port that an output shows. Settings and wires can change the mode of
-/// a custom endpoint or a 3D render after its ports were predicted.
-fn output_port<'a>(output: &'a Output, out: &'a Map<String, Value>) -> Option<&'a str> {
-    let primary = output.ports[0].name.as_str();
-    if out.contains_key(primary) {
-        return Some(primary);
+/// The port that shows a step's result. Settings and wires can change the
+/// mode of a custom endpoint or a 3D render after its ports were predicted.
+fn main_port(node: &Node, out: &Map<String, Value>) -> Option<String> {
+    if out.is_empty() {
+        return None;
     }
-    let by_mode: &[&str] = match output.node_type.as_str() {
+    let predicted = node.outputs().into_iter().next()?.name;
+    if out.contains_key(&predicted) {
+        return Some(predicted);
+    }
+    let by_mode: &[&str] = match node.ty.as_str() {
         "endpoint" => &["text", "image", "video", "audio"],
         "render3d" => &["image", "video"],
         _ => &[],
     };
-    by_mode.iter().copied().find(|port| out.contains_key(*port))
+    by_mode.iter().find(|port| out.contains_key(**port)).map(|port| port.to_string())
 }
 
 /// Why a run failed: an output failed, or every output was skipped after

@@ -23,20 +23,26 @@ pub enum Kind {
     Textarea,
     /// A model id.
     Model,
+    /// A number, given as one or as text.
     Number,
+    /// Yes or no.
     Boolean,
     /// One of a list of options.
     Select,
     /// One of the options of a Choice step.
     Choice,
+    /// A picture.
     Image,
+    /// A sound file.
     Audio,
+    /// A video.
     Video,
     /// A 3D file.
     Model3d,
 }
 
 impl Kind {
+    /// The shared spelling, such as `"textarea"`.
     pub fn as_str(self) -> &'static str {
         match self {
             Kind::Text => "text",
@@ -53,6 +59,7 @@ impl Kind {
         }
     }
 
+    /// Is it a file, rather than text or a number?
     pub fn is_media(self) -> bool {
         matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d)
     }
@@ -107,9 +114,12 @@ impl Family {
     }
 }
 
+/// One thing a step makes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Port {
+    /// Its name in [`NodeRecord::out`](crate::NodeRecord::out).
     pub name: String,
+    /// What it carries.
     pub kind: Kind,
 }
 

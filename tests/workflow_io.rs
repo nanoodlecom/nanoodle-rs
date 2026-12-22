@@ -170,3 +170,47 @@ fn an_old_or_unsupported_wire_is_a_warning_until_the_run() {
     }
     assert!(provider.requests().is_empty());
 }
+
+#[test]
+fn a_name_finds_its_input_or_setting_before_a_run() {
+    let nodes = [
+        json!({ "id": "t", "type": "text", "name": "Topic" }),
+        json!({ "id": "m", "type": "model3d", "fields": { "model": "any" } }),
+        json!({ "id": "x", "type": "text", "name": "Fixed", "fields": { "text": "kept", "locked": true } }),
+        json!({ "id": "j", "type": "join", "name": "Glue" }),
+    ];
+    let workflow = load(graph(&nodes, &["t.text > j.a"]));
+    assert_eq!(workflow.find_input("topic").unwrap().kind, Kind::Textarea);
+    // A text-or-image 3D step takes a picture without listing it.
+    assert_eq!(workflow.find_input("m.image").unwrap().kind, Kind::Image);
+    assert_eq!(workflow.find_setting("Glue.sep").unwrap().key, "j.sep");
+
+    let locked = workflow.find_input("Fixed").unwrap_err();
+    assert_eq!((locked.code, locked.node_id.as_deref()), (Some(ErrorCode::Locked), Some("x")));
+    for error in [workflow.find_input("Nobody").unwrap_err(), load(graph(&nodes[..1], &[])).find_input("Nobody").unwrap_err()] {
+        assert_eq!((error.code, error.node_id), (Some(ErrorCode::UnknownInput), None));
+    }
+}
+
+#[test]
+fn a_blank_value_clears_an_optional_picture_and_keeps_a_required_one() {
+    let picture = "data:image/png;base64,iVBORw0KGgo=";
+    let run = |fields: Value| {
+        let workflow = load(graph(&[node("u", "upload", fields)], &[]));
+        workflow.run(RunOptions::new().input("Image", " "))
+    };
+    assert_eq!(run(json!({ "image": picture })).unwrap().text("u").unwrap(), picture);
+    let cleared = run(json!({ "image": picture, "optional": true })).unwrap();
+    assert_eq!(cleared.text("u").unwrap_or_default(), "");
+}
+
+#[test]
+fn a_choice_can_be_made_when_its_options_arrive_on_a_wire() {
+    let nodes = [node("o", "text", json!({ "text": "a\nb" })), json!({ "id": "c", "type": "choice", "name": "Pick", "fields": { "selected": "b" } })];
+    let workflow = load(graph(&nodes, &["o.text > c.options"]));
+    let input = workflow.find_input("Pick").unwrap();
+    assert_eq!((input.optional, input.options), (true, Vec::new()));
+    let pick = |options: RunOptions| workflow.run(options).unwrap().text("Pick").unwrap().to_owned();
+    assert_eq!(pick(RunOptions::new()), "b");
+    assert_eq!(pick(RunOptions::new().input("Pick", "a")), "a");
+}

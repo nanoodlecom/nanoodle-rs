@@ -146,12 +146,15 @@ impl PartialEq<&str> for ErrorCode {
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct NanoodleError {
+    /// What went wrong.
     pub message: String,
+    /// The kind of failure, when it is known.
     pub code: Option<ErrorCode>,
     /// The step to blame, when a check found one before the run.
     pub node_id: Option<String>,
 }
 
+/// A result that fails with a [`NanoodleError`].
 pub type Result<T> = std::result::Result<T, NanoodleError>;
 
 impl NanoodleError {
@@ -160,8 +163,16 @@ impl NanoodleError {
         NanoodleError { message: message.into(), code: None, node_id: None }
     }
 
+    /// An error of a known kind.
     pub fn with_code(code: ErrorCode, message: impl Into<String>) -> Self {
         NanoodleError { message: message.into(), code: Some(code), node_id: None }
+    }
+
+    /// A file the caller named cannot be read. `what` says which, such as
+    /// `cannot read graph.json`.
+    pub(crate) fn unreadable(what: impl fmt::Display, cause: &std::io::Error) -> Self {
+        let code = if cause.kind() == std::io::ErrorKind::NotFound { ErrorCode::FileNotFound } else { ErrorCode::FileUnreadable };
+        NanoodleError::with_code(code, format!("{what}: {cause}"))
     }
 
     /// The same failure, saying which step it belongs to.
@@ -170,6 +181,11 @@ impl NanoodleError {
         if !self.message.contains(&place) {
             self.message = format!("{} {place}", self.message);
         }
+        self.blaming(id)
+    }
+
+    /// The same failure of this step, when the message names it already.
+    pub(crate) fn blaming(mut self, id: &str) -> Self {
         self.node_id = Some(id.to_owned());
         self
     }
@@ -189,9 +205,11 @@ impl std::error::Error for NanoodleError {}
 /// before any step started, so nothing was sent and nothing was billed.
 #[derive(Debug)]
 pub struct RunFailure {
+    /// What went wrong.
     pub message: String,
     /// Why the run stopped, or the code of the first step that failed by itself.
     pub code: Option<ErrorCode>,
+    /// What the run made and spent, if it started.
     pub result: Option<RunResult>,
     /// The step to blame when the run was refused.
     pub node_id: Option<String>,

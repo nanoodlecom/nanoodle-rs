@@ -301,7 +301,7 @@ pub(crate) fn normal_field(node: &str, field: &str, is_number: bool, value: &Val
         return Ok(if value.is_number() { None } else { Some(crate::values::number(value).map(crate::values::json_number)) });
     }
     if let Some(shape) = crate::values::not_scalar(value) {
-        return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("node {node}: fields.{field} expects text — got {shape}")));
+        return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("node {node}: fields.{field} expects text — got {shape}")).blaming(node));
     }
     Ok(if value.is_string() || value.is_null() { None } else { Some(Some(value_text(value).into())) })
 }

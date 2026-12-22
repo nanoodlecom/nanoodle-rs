@@ -34,7 +34,7 @@ impl Bench {
     fn command(&self, provider: &Provider, graph: &Value, path: OsString) -> Command {
         let file = self.0.join("graph.json");
         std::fs::write(&file, graph.to_string()).unwrap();
-        let mut command = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"));
+        let mut command = common::cli();
         command.arg("run").arg(file).args(["--api-key", "test-key", "--base-url", &provider.url])
             .env("PATH", path).env("TMPDIR", self.0.join("tmp")).stdout(Stdio::piped()).stderr(Stdio::piped());
         command

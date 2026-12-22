@@ -3,7 +3,7 @@
 use crate::client::DEFAULT_BASE_URL;
 use crate::engine::{execute, Listener, DEFAULT_MAX_CONCURRENCY};
 use crate::graph::{from_value, parse_graph_json, Graph, Warning};
-use crate::io::{derive_inputs, derive_outputs, derive_settings, Input, Output, Setting};
+use crate::io::{derive_inputs, derive_outputs, derive_settings, find_input, find_setting, Input, Output, Setting};
 use crate::preflight::{plan, Supplied};
 use crate::result::{finish, RunResult};
 use crate::stop::{self, CancelToken, Deadline, Stop};
@@ -52,13 +52,11 @@ impl Workflow {
             return Ok(Self::from_graph(share::decode(source)?));
         }
         let bytes = std::fs::read(source).map_err(|e| {
-            let hint = if e.kind() == std::io::ErrorKind::NotFound && ["#g=", "#j=", "#a="].iter().any(|mark| source.contains(mark)) {
-                " — to open a share link, include https:// at the start"
-            } else {
-                ""
-            };
-            let code = if e.kind() == std::io::ErrorKind::NotFound { ErrorCode::FileNotFound } else { ErrorCode::FileUnreadable };
-            NanoodleError::with_code(code, format!("cannot read {source}: {e}{hint}"))
+            let mut error = NanoodleError::unreadable(format_args!("cannot read {source}"), &e);
+            if e.kind() == std::io::ErrorKind::NotFound && ["#g=", "#j=", "#a="].iter().any(|mark| source.contains(mark)) {
+                error.message.push_str(" — to open a share link, include https:// at the start");
+            }
+            error
         })?;
         Ok(Self::from_graph(from_value(parse_graph_json(&bytes, source)?)?))
     }
@@ -68,6 +66,7 @@ impl Workflow {
         Ok(Self::from_graph(from_value(parse_graph_json(json.as_bytes(), "graph JSON")?)?))
     }
 
+    /// Use a graph that was built or loaded with [`materialize`](crate::materialize).
     pub fn from_graph(graph: Graph) -> Self {
         let key = std::env::var("NANOGPT_API_KEY").unwrap_or_default();
         Workflow { graph, ctx: Ctx::new(DEFAULT_BASE_URL, key.trim()) }
@@ -94,6 +93,7 @@ impl Workflow {
         self
     }
 
+    /// The graph itself: its steps and wires.
     pub fn graph(&self) -> &Graph {
         &self.graph
     }
@@ -108,6 +108,11 @@ impl Workflow {
         derive_inputs(&self.graph, self.ctx.catalog.as_ref())
     }
 
+    /// The input that goes by this name in [`RunOptions::input`].
+    pub fn find_input(&self, name: &str) -> Result<Input> {
+        find_input(&self.graph, self.ctx.catalog.as_ref(), name)
+    }
+
     /// What it makes.
     pub fn outputs(&self) -> Vec<Output> {
         derive_outputs(&self.graph)
@@ -116,6 +121,11 @@ impl Workflow {
     /// Stored choices, such as models, that a run can override.
     pub fn settings(&self) -> Vec<Setting> {
         derive_settings(&self.graph)
+    }
+
+    /// The setting that goes by this name in [`RunOptions::setting`].
+    pub fn find_setting(&self, name: &str) -> Result<Setting> {
+        find_setting(&self.graph, name)
     }
 
     /// Check everything, then run every step.
@@ -175,6 +185,7 @@ impl Default for RunOptions<'_> {
 }
 
 impl<'a> RunOptions<'a> {
+    /// The stored values, no time limit, [`DEFAULT_MAX_CONCURRENCY`] steps at once.
     pub fn new() -> Self {
         Self::default()
     }

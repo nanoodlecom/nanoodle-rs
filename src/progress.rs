@@ -17,6 +17,7 @@ pub enum SkipReason {
 }
 
 impl SkipReason {
+    /// The shared spelling, such as `"gated"`.
     pub fn as_str(self) -> &'static str {
         match self {
             SkipReason::Branch => "branch",
@@ -35,9 +36,11 @@ impl fmt::Display for SkipReason {
 /// One thing that happened to one step.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Progress {
+    /// Which step.
     pub node_id: String,
     /// The step's name.
     pub name: String,
+    /// What happened.
     pub event: Event,
 }
 
@@ -45,20 +48,72 @@ pub struct Progress {
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum Event {
+    /// It started.
     NodeStart,
-    NodeDone { ms: u64, cost_usd: Option<f64> },
-    NodeError { error: String, code: Option<ErrorCode> },
-    NodeSkipped { reason: SkipReason, gated_by: Option<String>, error: Option<String>, code: Option<ErrorCode> },
+    /// It made its result.
+    NodeDone {
+        /// How long it worked.
+        ms: u64,
+        /// What it cost, when a price was reported.
+        cost_usd: Option<f64>,
+    },
+    /// It failed.
+    NodeError {
+        /// What went wrong.
+        error: String,
+        /// The kind of failure, when it is known.
+        code: Option<ErrorCode>,
+    },
+    /// It did not run, or failed with its author choosing to go on.
+    NodeSkipped {
+        /// Which of these it was.
+        reason: SkipReason,
+        /// The id of the closed gate.
+        gated_by: Option<String>,
+        /// What went wrong, if it failed.
+        error: Option<String>,
+        /// The kind of failure, when it is known.
+        code: Option<ErrorCode>,
+    },
     /// A Decide gate answered no.
-    NodeGated { message: String, yes: Option<f64>, cost_usd: Option<f64> },
+    NodeGated {
+        /// Why it closed.
+        message: String,
+        /// The probability of a yes.
+        yes: Option<f64>,
+        /// What the answer cost, when a price was reported.
+        cost_usd: Option<f64>,
+    },
     /// The provider accepted a job. Keep the id: it finds the job again.
-    NodeRunId { run_id: String },
+    NodeRunId {
+        /// The provider's id of the job.
+        run_id: String,
+    },
     /// A status check of a provider job.
-    Poll { run_id: String, status: String, elapsed_ms: u64, queue_position: Option<Value> },
+    Poll {
+        /// The provider's id of the job.
+        run_id: String,
+        /// The provider's word for how it is going.
+        status: String,
+        /// Time since the job was accepted.
+        elapsed_ms: u64,
+        /// Its place in line, when the provider says so.
+        queue_position: Option<Value>,
+    },
     /// A note about how the step works around something.
-    NodeProgress { message: String },
+    NodeProgress {
+        /// The note.
+        message: String,
+    },
     /// A prompt was shortened to the model's limit, in characters.
-    PromptTrimmed { from: usize, to: usize, cap: usize },
+    PromptTrimmed {
+        /// How long it was.
+        from: usize,
+        /// How long it is now.
+        to: usize,
+        /// The most the model takes.
+        cap: usize,
+    },
 }
 
 impl Event {

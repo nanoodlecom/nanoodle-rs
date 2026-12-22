@@ -5,8 +5,18 @@ use nanoodle::{Ctx, Workflow};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+/// The command line program, unable to spend: it knows no key, and the
+/// address it falls back to answers nothing. A test that forgets
+/// `--base-url` must not reach NanoGPT with the developer's own key.
+pub fn cli() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"));
+    command.env_remove("NANOGPT_API_KEY").env("NANOGPT_BASE_URL", "http://127.0.0.1:9");
+    command
+}
 
 /// A request as it arrived.
 #[derive(Clone, Debug)]

@@ -24,6 +24,8 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+#![warn(missing_docs)]
+
 mod air;
 mod audio;
 mod branches;
@@ -57,18 +59,21 @@ mod video;
 mod wires;
 mod workflow;
 
-pub use client::{cat_item, poll_loop, Ctx, PollStep, Polling, DEFAULT_BASE_URL};
+pub use client::{Ctx, Polling, DEFAULT_BASE_URL};
 pub use engine::DEFAULT_MAX_CONCURRENCY;
 pub use errors::{ErrorCode, NanoodleError, Result, RunFailure};
-pub use graph::{is_input_port, materialize, topo_sort, Graph, Link, Node, Warning};
+pub use graph::{materialize, topo_sort, Graph, Link, Node, Warning};
 pub use io::{Input, Output, Port, Setting};
-pub use media::{media_from_file, MediaRef};
+pub use media::{media_from_file, MediaFile, MediaRef};
 pub use progress::{Event, Progress, SkipReason};
 pub use result::{Gate, GatedStep, NodeRecord, Outputs, PromptTrim, RunResult, Status, StepError};
 pub use spec::{node_type_names, Kind};
 pub use stop::CancelToken;
-pub use values::value_text;
 pub use workflow::{run, RunOptions, Workflow};
+
+// Building blocks that earlier versions exported. Not meant for new code.
+#[doc(hidden)]
+pub use {client::{cat_item, poll_loop, PollStep}, graph::is_input_port, values::value_text};
 
 #[cfg(test)]
 mod provider_tests;

@@ -2,6 +2,7 @@
 
 use crate::client::{fetch_file, media_agent, read_error, Request};
 use crate::values::{has_prefix, is_hosted};
+use crate::stop::{self, CancelToken, Deadline, Stop};
 use crate::{ErrorCode, NanoodleError, Result};
 use base64::alphabet;
 use base64::engine::{general_purpose::GeneralPurposeConfig, DecodePaddingMode, GeneralPurpose};
@@ -10,6 +11,7 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 /// The longest `data:` URL a request to NanoGPT can carry. The JavaScript
 /// executor uses the same number: 4.4 × 1024 × 1024 characters.
@@ -184,6 +186,31 @@ pub(crate) fn url_bytes(url: &str) -> Result<Vec<u8>> {
     }
 }
 
+/// What a media value holds.
+#[derive(Clone, PartialEq)]
+#[non_exhaustive]
+pub struct MediaFile {
+    /// The whole file.
+    pub bytes: Vec<u8>,
+    /// Its type, such as `image/png`. The first bytes tell it when the host
+    /// did not.
+    pub mime: String,
+}
+
+impl MediaFile {
+    /// The file ending for its type, without a dot. `bin` when unknown.
+    pub fn extension(&self) -> &'static str {
+        extension_for(&self.mime)
+    }
+}
+
+/// Shows the type and size, not the whole file.
+impl fmt::Debug for MediaFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "MediaFile({}, {} bytes)", self.mime, self.bytes.len())
+    }
+}
+
 /// A picture, sound, video or 3D file that a workflow takes or made: a
 /// `data:` URL that holds the file, or the address of a hosted one.
 #[derive(Clone, PartialEq)]
@@ -198,6 +225,7 @@ impl<'a> MediaRef<'a> {
         (has_prefix(&url, "data:") || is_hosted(&url)).then_some(MediaRef { url })
     }
 
+    /// The `data:` URL or address itself.
     pub fn url(&self) -> &str {
         &self.url
     }
@@ -210,25 +238,38 @@ impl<'a> MediaRef<'a> {
 
     /// The file. A hosted one is downloaded, without any credentials.
     pub fn bytes(&self) -> Result<Vec<u8>> {
-        Ok(self.fetch()?.0)
+        Ok(self.read()?.bytes)
     }
 
-    fn fetch(&self) -> Result<(Vec<u8>, String)> {
+    /// Is the file on another computer, so that reading it takes a download?
+    pub fn is_hosted(&self) -> bool {
+        is_hosted(&self.url)
+    }
+
+    /// The file and its type. A hosted one is downloaded, without any
+    /// credentials.
+    pub fn read(&self) -> Result<MediaFile> {
         let (bytes, stated) = if is_hosted(&self.url) { download(&self.url)? } else { data_url_bytes(&self.url)? };
         // File hosts often serve models and clips as plain binary.
         let mime = if is_generic(&stated) { sniff_mime(&bytes).to_owned() } else { stated };
-        Ok((bytes, mime))
+        Ok(MediaFile { bytes, mime })
+    }
+
+    /// [`MediaRef::read`], but give up on a download that takes longer.
+    pub fn read_within(&self, limit: Duration) -> Result<MediaFile> {
+        let _current = stop::enter(Stop::new(CancelToken::new(), Deadline::after(limit, "download")));
+        self.read()
     }
 
     /// Write the file and return its path. A path without an extension gets
     /// the one that fits the file.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<PathBuf> {
         let mut path = path.as_ref().to_owned();
-        let (bytes, mime) = self.fetch()?;
+        let file = self.read()?;
         if path.extension().is_none() {
-            path.set_extension(extension_for(&mime));
+            path.set_extension(file.extension());
         }
-        std::fs::write(&path, bytes).map_err(|e| {
+        std::fs::write(&path, file.bytes).map_err(|e| {
             NanoodleError::with_code(ErrorCode::OutputSaveFailed, format!("couldn't write {}: {e}", path.display()))
         })?;
         Ok(path)
@@ -266,7 +307,7 @@ impl From<MediaRef<'_>> for Value {
 pub fn media_from_file(path: impl AsRef<Path>) -> Result<MediaRef<'static>> {
     let path = path.as_ref();
     let bytes = std::fs::read(path)
-        .map_err(|e| NanoodleError::with_code(ErrorCode::InvalidInput, format!("cannot read {}: {e}", path.display())))?;
+        .map_err(|e| NanoodleError::unreadable(format_args!("cannot read {}", path.display()), &e))?;
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
     let mime = EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime);
     Ok(MediaRef { url: bytes_to_data_url(&bytes, mime).into() })

@@ -18,15 +18,19 @@ pub use crate::spec::Port;
 pub struct Input {
     /// The name to supply it by. `nodeId.field` works too.
     pub key: String,
+    /// The id of the step it belongs to.
     pub node_id: String,
+    /// The field of that step.
     pub field: String,
+    /// What it takes.
     pub kind: Kind,
+    /// What the editor calls the field.
     pub label: String,
     /// The run goes ahead without it.
     pub optional: bool,
     /// Used when the caller supplies nothing.
     pub default: Option<Value>,
-    /// The choices, for [`Kind::Choice`].
+    /// The choices, for [`Kind::Choice`]. Empty when they arrive on a wire.
     pub options: Vec<String>,
     /// The name of the step it belongs to.
     pub title: String,
@@ -37,7 +41,9 @@ pub struct Input {
 pub struct Output {
     /// Its name in [`RunResult::outputs`](crate::RunResult::outputs). The node id works too.
     pub key: String,
+    /// The id of the step that makes it.
     pub node_id: String,
+    /// The type of that step.
     pub node_type: String,
     /// The first port is the one the output shows.
     pub ports: Vec<Port>,
@@ -48,15 +54,23 @@ pub struct Output {
 pub struct Setting {
     /// `nodeId.field`
     pub key: String,
+    /// The id of the step it belongs to.
     pub node_id: String,
+    /// The field of that step.
     pub field: String,
+    /// What it takes.
     pub kind: Kind,
+    /// What the editor calls the field.
     pub label: String,
+    /// The stored value, or what the step uses without one.
     pub default: Option<Value>,
+    /// The usual values, if there is a list.
     pub options: Vec<String>,
     /// Values outside `options` are allowed too.
     pub open: bool,
+    /// The smallest number allowed.
     pub min: Option<f64>,
+    /// The largest number allowed.
     pub max: Option<f64>,
     /// The name of the step it belongs to.
     pub title: String,
@@ -175,7 +189,13 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 }
             }
             "choice" => {
-                offer("selected", "Choice", Kind::Choice, false, None);
+                // Options that arrive on a wire are not known yet, so neither
+                // is the choice.
+                let unknown = fed("options");
+                offer("selected", "Choice", Kind::Choice, unknown, None);
+                if unknown {
+                    continue;
+                }
                 let entry = entries.last_mut().expect("just offered");
                 entry.options = choice_options(node.fields.get("options"));
                 // A select always holds a value: an unset or stale one shows the first option.
@@ -226,20 +246,43 @@ pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
 }
 
 pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {
-    input_entries(graph, catalog).into_iter().map(|entry| {
-        let node = &graph.nodes[entry.node];
-        Input {
-            key: entry.key,
-            node_id: node.id.clone(),
-            field: entry.field.to_owned(),
-            kind: entry.kind,
-            label: entry.label.to_owned(),
-            optional: entry.optional,
-            default: entry.default.map(Cow::into_owned),
-            options: entry.options,
-            title: node.display_name(),
+    input_entries(graph, catalog).into_iter().map(|entry| describe(graph, entry)).collect()
+}
+
+fn describe(graph: &Graph, entry: InputEntry) -> Input {
+    let node = &graph.nodes[entry.node];
+    Input {
+        key: entry.key,
+        node_id: node.id.clone(),
+        field: entry.field.to_owned(),
+        kind: entry.kind,
+        label: entry.label.to_owned(),
+        optional: entry.optional,
+        default: entry.default.map(Cow::into_owned),
+        options: entry.options,
+        title: node.display_name(),
+    }
+}
+
+/// The input that goes by this name.
+pub(crate) fn find_input(graph: &Graph, catalog: Option<&Value>, name: &str) -> Result<Input> {
+    let mut entries = input_entries(graph, catalog);
+    let names = InputNames::new(graph, &entries);
+    let entry = match names.unlisted_image(name, catalog) {
+        Some(entry) => entry,
+        None => {
+            let index = names.find(name)?;
+            entries.swap_remove(index)
         }
-    }).collect()
+    };
+    Ok(describe(graph, entry))
+}
+
+/// The setting that goes by this name.
+pub(crate) fn find_setting(graph: &Graph, name: &str) -> Result<Setting> {
+    let mut settings = derive_settings(graph);
+    let index = SettingNames::new(graph, &Wiring::new(graph), &settings).find(name)?;
+    Ok(settings.swap_remove(index))
 }
 
 /// Outputs keyed by display name, in the order the steps can run.
@@ -254,28 +297,40 @@ pub(crate) fn outputs_in_order(graph: &Graph, wiring: &Wiring, order: &[usize]) 
     let leaves: HashSet<&str> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
     let sinks: Vec<_> = order.iter().copied()
         .filter(|&node| !leaves.contains(graph.nodes[node].id.as_str()))
-        .filter_map(|node| Some((node, graph.nodes[node].spec().filter(|spec| !spec.outputs.is_empty())?)))
+        .filter(|&node| graph.nodes[node].spec().is_some_and(|spec| !spec.outputs.is_empty()))
         .collect();
     // Every sink's id addresses it, so no other sink may take that id as its key.
-    let mut names = KeyAllocator::new(sinks.iter().map(|&(node, _)| (graph.nodes[node].id.to_lowercase(), Some(node))));
-    sinks.iter().map(|&(index, spec)| {
+    let mut names = KeyAllocator::new(sinks.iter().map(|&node| (graph.nodes[node].id.to_lowercase(), Some(node))));
+    sinks.iter().map(|&index| {
         let node = &graph.nodes[index];
-        let port = |name: &str, kind| Port { name: name.to_owned(), kind };
-        let mut ports = spec.outputs.clone();
-        match node.ty.as_str() {
-            "vframes" => {
-                let stored = whole_number(node.fields.get("frames"), 1).clamp(1, MAX_FRAMES);
-                let count = stored.max(wiring.frame_floor(graph, index));
-                ports = (1..=count).map(|n| port(&format!("frame{n}"), Kind::Image)).collect();
-            }
-            // The stored route predicts the port; a wire or setting can still change it.
-            "endpoint" => ports = vec![endpoint::stored_output_port(node)],
-            "render3d" if node.fields.get("mode").and_then(Value::as_str) == Some("video") => ports.reverse(),
-            _ => {}
-        }
+        let least_frames = if node.ty == "vframes" { wiring.frame_floor(graph, index) } else { 1 };
+        let ports = output_ports(node, least_frames);
         let output = Output { key: names.allocate(&node.display_name(), index), node_id: node.id.clone(), node_type: node.ty.clone(), ports };
         (index, output)
     }).collect()
+}
+
+/// What a step makes, as far as its stored fields tell. A wire or a setting
+/// can still change it.
+fn output_ports(node: &Node, least_frames: i64) -> Vec<Port> {
+    let Some(spec) = node.spec() else { return Vec::new() };
+    match node.ty.as_str() {
+        "vframes" => {
+            let stored = whole_number(node.fields.get("frames"), 1).clamp(1, MAX_FRAMES);
+            (1..=stored.max(least_frames)).map(|n| Port { name: format!("frame{n}"), kind: Kind::Image }).collect()
+        }
+        "endpoint" => vec![endpoint::stored_output_port(node)],
+        "render3d" if node.fields.get("mode").and_then(Value::as_str) == Some("video") => spec.outputs.iter().rev().cloned().collect(),
+        _ => spec.outputs.clone(),
+    }
+}
+
+impl Node {
+    /// What the step makes, as far as its stored fields tell. The first port
+    /// is the main one. Empty for a note and for an unknown step.
+    pub fn outputs(&self) -> Vec<Port> {
+        output_ports(self, 1)
+    }
 }
 
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
@@ -417,9 +472,9 @@ impl<'a, 'g> InputNames<'a, 'g> {
             match addressed(here, head)[..] {
                 [] => {}
                 [(_, Some(index))] => return Ok(index),
-                [(_, None)] => return Err(NanoodleError::with_code(ErrorCode::Wired, format!(
+                [(id, None)] => return Err(NanoodleError::with_code(ErrorCode::Wired, format!(
                     "\"{given}\" is wired from another node in this workflow and can't be supplied as an input"
-                ))),
+                )).at_node(id)),
                 ref several => return Err(ambiguous("input", given, several.iter().map(|&(id, entry)| match entry {
                     Some(index) => self.address(index),
                     None => format!("{id}.{} (wired)", field.to_lowercase()),
@@ -439,6 +494,11 @@ impl<'a, 'g> InputNames<'a, 'g> {
                 _ => return Err(self.several(given, &matches)),
             }
         }
+        if let Some(node) = locked_target(self.graph, given) {
+            return Err(NanoodleError::with_code(ErrorCode::Locked, format!(
+                "input \"{given}\" targets locked node {} ({}) — a locked node always runs with its stored fields", node.id, node.display_name()
+            )).blaming(&node.id));
+        }
         let listed: Vec<_> = self.entries.iter().map(|entry| format!("\"{}\"", entry.key)).collect();
         let listed = if listed.is_empty() { "(none)".into() } else { listed.join(", ") };
         Err(NanoodleError::with_code(ErrorCode::UnknownInput, format!("unknown input \"{given}\" — available inputs: {listed}")))
@@ -447,16 +507,36 @@ impl<'a, 'g> InputNames<'a, 'g> {
     /// A photo for a text-or-image 3D step. It is not listed, so that the
     /// step's one listed input keeps the step's name, but `nodeId.image`
     /// reaches it.
-    pub fn unlisted_image(&self, given: &str, catalog: Option<&Value>) -> Option<usize> {
+    pub fn unlisted_image(&self, given: &str, catalog: Option<&Value>) -> Option<InputEntry<'g>> {
         let name = clean(given);
         if self.addresses.contains_key(&name) {
             return None;
         }
-        self.graph.nodes.iter().position(|node| {
+        let node = self.graph.nodes.iter().position(|node| {
             node.ty == "model3d" && !node.locked() && clean(&format!("{}.image", node.id)) == name
                 && model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default()).0
+        })?;
+        Some(InputEntry {
+            node, field: "image", key: given.to_owned(), label: "Image", kind: Kind::Image, optional: true, default: None, options: Vec::new(),
         })
     }
+}
+
+/// The locked step whose input would go by this name if it had any.
+fn locked_target<'g>(graph: &'g Graph, given: &str) -> Option<&'g Node> {
+    let unlocked = Graph {
+        nodes: graph.nodes.iter().filter(|node| node.locked()).cloned()
+            .map(|mut node| { node.fields.remove("locked"); node }).collect(),
+        links: graph.links.clone(),
+        warnings: Vec::new(),
+    };
+    if unlocked.nodes.is_empty() {
+        return None;
+    }
+    let entries = input_entries(&unlocked, None);
+    let index = InputNames::new(&unlocked, &entries).find(given).ok()?;
+    let id = &unlocked.nodes[entries[index].node].id;
+    graph.nodes.iter().find(|node| node.id == *id)
 }
 
 /// Every way to name a setting, gathered once.
@@ -500,7 +580,7 @@ impl<'a> SettingNames<'a> {
             match addressed(here, head)[..] {
                 [] => {}
                 [(_, Some(index))] => return Ok(index),
-                [(_, None)] => return Err(wired()),
+                [(id, None)] => return Err(wired().at_node(id)),
                 ref found => return Err(several(found.iter()
                     .map(|&(id, index)| index.map_or_else(|| format!("{id}.{} (wired)", field.to_lowercase()), key)).collect())),
             }
@@ -564,8 +644,10 @@ pub(crate) fn input_value(entry: &InputEntry, value: Value) -> Result<Value> {
     let key = &entry.key;
     let invalid = |why: String| Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("input \"{key}\"{why}")));
     if entry.kind.is_media() {
-        if entry.kind == Kind::Model3d && (value.is_null() || value == "") {
-            return Ok(value);
+        // Blank means no file, or the stored one when the step cannot go
+        // without.
+        if crate::values::is_blank(Some(&value)) {
+            return Ok("".into());
         }
         return match &value {
             Value::String(url) if ["data:", "http:", "https:"].iter().any(|scheme| crate::values::has_prefix(url, scheme)) => Ok(value),
@@ -583,7 +665,7 @@ pub(crate) fn input_value(entry: &InputEntry, value: Value) -> Result<Value> {
         Value::String(_) | Value::Null => value,
         scalar => value_text(&scalar).into(),
     };
-    if entry.kind == Kind::Choice && !entry.options.iter().any(|option| text.as_str() == Some(option)) {
+    if entry.kind == Kind::Choice && !entry.options.is_empty() && !entry.options.iter().any(|option| text.as_str() == Some(option)) {
         return invalid(format!(": \"{}\" is not one of the choices ({})", value_text(&text), entry.options.join(", ")));
     }
     Ok(text)

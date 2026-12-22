@@ -15,8 +15,11 @@ use url::Url;
 /// fail for a passing reason stay in Pending and terminal 4xx fail fast. The
 /// shared loop owns the cadence and the deadline.
 pub enum PollStep<T> {
+    /// Ask again later.
     Pending,
+    /// It finished.
     Done(T),
+    /// It failed, and why.
     Failed(String),
 }
 
@@ -87,7 +90,9 @@ pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str
 /// Where and how to reach NanoGPT: URL, key and pooled HTTP agent. One can
 /// serve any number of runs.
 pub struct Ctx {
+    /// The address, without a slash at the end.
     pub base_url: String,
+    /// The NanoGPT key. Empty is no key.
     pub api_key: String,
     /// Opt-in model catalog ({chat, image, video, audio} raw arrays), never
     /// fetched by the library: the caller supplies it, like the JS SDK.
@@ -113,11 +118,15 @@ type PromptCaps = HashMap<(&'static str, String), usize>;
 /// ID on stderr when it is submitted and names it again in the error.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Polling {
+    /// The wait before each check of a video, 3D or lip-sync job.
     pub video_interval: Duration,
     /// None waits until the job ends, as the JavaScript runner does.
     pub video_timeout: Option<Duration>,
+    /// How long to wait for a 3D model.
     pub model3d_timeout: Duration,
+    /// The wait before each check of an audio job.
     pub audio_interval: Duration,
+    /// How long to wait for audio.
     pub audio_timeout: Duration,
     /// Status checks in a row that may fail (no usable answer, or an HTTP
     /// status that could clear up, like 429 or 503), or name a status nobody
@@ -435,6 +444,7 @@ fn new_agent() -> ureq::Agent {
 }
 
 impl Ctx {
+    /// A client for this address and key, with default limits and no catalog.
     pub fn new(base_url: &str, api_key: &str) -> Ctx {
         Ctx {
             base_url: base_url.trim_end_matches('/').to_string(),
