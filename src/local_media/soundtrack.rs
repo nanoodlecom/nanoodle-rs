@@ -1,0 +1,60 @@
+//! Replacing the sound of a video.
+
+use super::combine::{Clip, AAC, MP4};
+use super::ffmpeg::{ffmpeg, ffprobe, h264_args, is_final, positive, read_output, Args, Encode, TempDir};
+use super::media_failed;
+use crate::media::{bytes_to_data_url, url_bytes};
+use crate::values::number_text;
+use crate::{ErrorCode, Result};
+use std::path::Path;
+
+/// H.264 with 4:2:0 colour needs even sides.
+pub(super) const EVEN: &str = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
+
+/// How long the picture lasts, whatever the sound does and without cover
+/// images. Matroska written to a pipe does not say, so read it through then.
+fn picture_seconds(file: &Path) -> Result<f64> {
+    match ffprobe("-select_streams V:0 -show_entries stream=duration", file) {
+        Ok(found) => {
+            if let Some(seconds) = positive(&found["streams"][0]["duration"]) {
+                return Ok(seconds);
+            }
+        }
+        Err(e) if is_final(&e) && e.code != Some(ErrorCode::MissingTool) => return Err(e),
+        Err(_) => {}
+    }
+    let report = ffmpeg(Args::new("-i").arg(file).opts("-map 0:V:0 -fps_mode passthrough -f null - -progress pipe:1"))?;
+    report.lines().rev().find_map(|line| line.strip_prefix("out_time_us=")?.parse::<u64>().ok()).filter(|&time| time > 0)
+        .map(|time| time as f64 / 1e6)
+        .ok_or_else(|| media_failed("video has no readable duration"))
+}
+
+/// Keep every picture. Past the end of the new sound, repeat it or play
+/// silence.
+pub(super) fn replace(video_url: &str, audio_url: &str, repeat: bool) -> Result<String> {
+    let dir = TempDir::new()?;
+    let video = dir.write("video", &url_bytes(video_url)?, video_url)?;
+    let audio = dir.write("audio", &url_bytes(audio_url)?, audio_url)?;
+    let out = dir.path("out.mp4");
+    let seconds = number_text(picture_seconds(&video)?);
+    // A repeated MP3 can bring its encoder delay on every pass. Count
+    // decoded samples instead, so that the new clock has no holes.
+    let clock = format!("asettb=1/sr,asetpts=N{}", if repeat { String::new() } else { format!(",apad=whole_dur={seconds}") });
+    let mux = |picture: Args| {
+        let args = Args::new("-i").arg(&video).opts(if repeat { "-stream_loop -1 -i" } else { "-i" }).arg(&audio)
+            .opts("-map 0:V:0 -map 1:a:0").args(picture).opts("-af").arg(&clock).opts(AAC);
+        ffmpeg(args.opts("-t").arg(&seconds).opts("-movflags +faststart").arg(&out))
+    };
+    match mux(Args::new("-c:v copy")) {
+        Err(e) if is_final(&e) => return Err(e),
+        Err(e) if e.message.contains("matches no streams") => return Err(media_failed("the audio input has no sound in it")),
+        Err(_) => {
+            // MP4 cannot hold this picture format, so encode it.
+            let clip = Clip::probe(&video)?;
+            let encoder = h264_args(&Encode { crf: 18, preset: Some("ultrafast"), size: clip.size, fps: clip.frame.recip() })?;
+            mux(Args::new("-vf").arg(format!("{EVEN},format=yuv420p")).args(encoder))?;
+        }
+        Ok(_) => {}
+    }
+    Ok(bytes_to_data_url(&read_output(&out)?, Some(MP4)))
+}

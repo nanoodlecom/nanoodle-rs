@@ -1,7 +1,15 @@
 //! Match browser bitmap orientation for JPEG APP1 and PNG eXIf metadata.
 use super::PngImage;
+use std::borrow::Cow;
 
-fn tiff_orientation(tiff: &[u8]) -> Option<u8> {
+/// An orientation tag, and where its two bytes are.
+struct Tag {
+    value: u8,
+    at: usize,
+    little: bool,
+}
+
+fn tiff_orientation(tiff: &[u8]) -> Option<Tag> {
     let little = match tiff.get(..2)? {
         b"II" => true,
         b"MM" => false,
@@ -32,18 +40,24 @@ fn tiff_orientation(tiff: &[u8]) -> Option<u8> {
     }
     let ifd = tiff.get(offset..)?;
     let count = usize::from(word(ifd)?);
-    for entry in ifd.get(2..)?.get(..count * 12)?.chunks_exact(12) {
+    for (index, entry) in ifd.get(2..)?.get(..count * 12)?.chunks_exact(12).enumerate() {
         // IFD0 Orientation is a single inline SHORT. Offsets to thumbnails
         // and sub-IFDs describe other images and must not affect this bitmap.
         if word(entry)? == 0x0112 && word(&entry[2..])? == 3 && dword(&entry[4..])? == 1 {
             let value = word(&entry[8..])?;
-            return (1..=8).contains(&value).then_some(value as u8);
+            let at = offset + 2 + index * 12 + 8;
+            return (1..=8).contains(&value).then_some(Tag { value: value as u8, at, little });
         }
     }
     None
 }
 
-fn orientation(raw: &[u8]) -> Option<u8> {
+fn orientation(raw: &[u8]) -> Option<Tag> {
+    // The parser counts from the start of the TIFF part.
+    let found = |tiff: &[u8]| {
+        let before = tiff.as_ptr() as usize - raw.as_ptr() as usize;
+        tiff_orientation(tiff).map(|tag| Tag { at: before + tag.at, ..tag })
+    };
     if let Some(mut rest) = raw.strip_prefix(b"\xff\xd8") {
         while let Some((&0xff, mut marker)) = rest.split_first() {
             while marker.first() == Some(&0xff) {
@@ -61,7 +75,7 @@ fn orientation(raw: &[u8]) -> Option<u8> {
             let len = usize::from(u16::from_be_bytes(body.get(..2)?.try_into().ok()?));
             let payload = body.get(2..len)?;
             if id == 0xe1 {
-                if let Some(tag) = payload.strip_prefix(b"Exif\0\0").and_then(tiff_orientation) {
+                if let Some(tag) = payload.strip_prefix(b"Exif\0\0").and_then(found) {
                     return Some(tag);
                 }
             }
@@ -75,7 +89,7 @@ fn orientation(raw: &[u8]) -> Option<u8> {
                 return None;
             }
             match &chunks[4..8] {
-                b"eXIf" => return tiff_orientation(&body[..n]),
+                b"eXIf" => return found(&body[..n]),
                 b"IEND" => break,
                 _ => chunks = &body[n + 4..],
             }
@@ -85,7 +99,17 @@ fn orientation(raw: &[u8]) -> Option<u8> {
 }
 
 pub(super) fn apply(raw: &[u8], img: PngImage) -> PngImage {
-    orient(img, orientation(raw).unwrap_or(1))
+    orient(img, orientation(raw).map_or(1, |tag| tag.value))
+}
+
+/// Split a JPEG's orientation from its picture: the tag, and bytes that say
+/// "as stored". A program that reads those neither turns the picture itself
+/// nor copies the tag to its output, which ffmpeg versions do differently.
+pub(super) fn take_from_jpeg(raw: &[u8]) -> (u8, Cow<'_, [u8]>) {
+    let Some(tag) = orientation(raw) else { return (1, raw.into()) };
+    let mut plain = raw.to_vec();
+    plain[tag.at..tag.at + 2].copy_from_slice(&if tag.little { 1u16.to_le_bytes() } else { 1u16.to_be_bytes() });
+    (tag.value, plain.into())
 }
 
 fn orient(mut img: PngImage, mode: u8) -> PngImage {
@@ -189,6 +213,9 @@ mod tests {
                 png.extend(b"eXIf");
                 png.extend(&data);
                 png.extend([0; 4]);
+                let (tag, plain) = take_from_jpeg(&jpg);
+                assert_eq!((tag, take_from_jpeg(&plain).0), (mode, 1));
+                assert_eq!(plain.iter().zip(&jpg).filter(|(a, b)| a != b).count(), usize::from(mode != 1));
                 for bytes in [jpg, png] {
                     let img = PngImage {
                         width: 3,
@@ -209,12 +236,12 @@ mod tests {
 
     #[test]
     fn invalid_directory_or_value_is_ignored() {
-        assert_eq!(tiff_orientation(&tiff(9, true)), None);
+        assert!(tiff_orientation(&tiff(9, true)).is_none());
         let mut dir = tiff(6, false);
         dir[4..8].fill(255);
-        assert_eq!(tiff_orientation(&dir), None);
+        assert!(tiff_orientation(&dir).is_none());
         for length in 0..22 {
-            assert_eq!(tiff_orientation(&tiff(6, true)[..length]), None);
+            assert!(tiff_orientation(&tiff(6, true)[..length]).is_none());
         }
     }
 }

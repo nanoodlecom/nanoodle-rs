@@ -1,4 +1,4 @@
-use super::super::zlib_inflate;
+use crate::local_media::png::zlib_inflate;
 use super::{dimensions, err, PngImage, Result};
 
 const ADAM7: [(usize, usize, usize, usize); 7] = [
@@ -251,7 +251,7 @@ pub(in crate::local_media) fn read_png(raw: &[u8], allow_strip: bool) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_media::{png_chunk, zlib_deflate};
+    use crate::local_media::png::{png_chunk, zlib_deflate};
 
     #[test]
     fn first_animation_frame_uses_its_subrectangle_and_excludes_the_poster() {

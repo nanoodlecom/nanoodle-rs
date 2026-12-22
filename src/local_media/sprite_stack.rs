@@ -2,12 +2,12 @@
 use super::sprite_codecs::{decode_image, encode_turntable};
 use super::sprite_geometry::{slice_model, SliceSettings};
 use super::sprite_sequence::read_sequence;
-use super::{
-    bytes_to_data_url, encode_png_rgba, bad_setting, err, js_number, url_bytes, PngImage,
-};
+use super::png::encode_png_rgba;
+use super::{bad_setting, err, PngImage};
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
-use crate::values::compact_json;
+use crate::media::{bytes_to_data_url, url_bytes};
+use crate::values::{compact_json, is_blank};
 use crate::{Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -20,10 +20,9 @@ pub(super) fn number(
     integer: bool,
 ) -> Result<f64> {
     let field = fields.get(key);
-    let value = match field {
-        None | Some(Value::Null) => default,
-        Some(Value::String(s)) if s.is_empty() => default,
-        _ => js_number(field).unwrap_or(f64::NAN),
+    let value = match field.filter(|_| !is_blank(field)) {
+        Some(value) => crate::values::number(value).unwrap_or(f64::NAN),
+        None => default,
     };
     if !(min..=max).contains(&value) || (integer && value.fract() != 0.0) {
         let kind = if integer { "an integer " } else { "" };

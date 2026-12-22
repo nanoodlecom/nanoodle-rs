@@ -957,7 +957,7 @@ fn chat_audio_carries_the_recording_after_the_image_without_forwarding_the_key()
 
 #[test]
 fn chat_audio_rejects_invalid_or_oversized_clips_before_the_chat_request() {
-    let too_big = "data:audio/mp3;base64,".to_owned() + &"A".repeat(super::local_media::MEDIA_INLINE_MAX);
+    let too_big = "data:audio/mp3;base64,".to_owned() + &"A".repeat(super::media::MEDIA_INLINE_MAX);
     for (url, issue) in [
         ("data:audio/mp3;base64,", "empty"),
         ("data:audio/mp3;base64,!?", "base64"),

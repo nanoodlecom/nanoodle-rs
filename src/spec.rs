@@ -10,10 +10,6 @@ use std::sync::OnceLock;
 
 const TABLE: &str = include_str!("../conformance/nodes.json");
 
-/// In the shared table but without a runner here yet. They load like any
-/// step this version does not know, and a run refuses them before it starts.
-const NOT_IMPLEMENTED: [&str; 2] = ["composite", "depthshift"];
-
 /// The most still frames one Video → frames step makes.
 pub(crate) const MAX_FRAMES: i64 = 48;
 
@@ -281,7 +277,6 @@ fn table() -> &'static Table {
             .as_object()
             .expect("nodes.json lists nodes by type")
             .iter()
-            .filter(|(ty, _)| !NOT_IMPLEMENTED.contains(&ty.as_str()))
             .map(|(ty, node)| (ty.as_str(), NodeSpec::parse(ty, node)))
             .collect();
         let aliases = types
@@ -359,7 +354,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 34);
+        assert_eq!(node_type_names().len(), 36);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();

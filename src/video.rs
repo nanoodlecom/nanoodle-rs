@@ -664,7 +664,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         return Err(refusal);
     };
     note(step, format!("trimming audio to {}s…", seconds.round()));
-    let trimmed = local_media::trim_audio_to_wav(audio, 0.0, seconds, 24000, false).map_err(|e| {
+    let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), 24000).map_err(|e| {
         if is_hosted(audio) {
             NanoodleError::new("the audio is too long for this model and the trim fallback can't fetch remote audio in this runtime — host the audio as a data URL or pre-trim it to under a minute")
         } else {

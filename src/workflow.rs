@@ -6,7 +6,7 @@ use crate::graph::{from_value, parse_graph_json, Graph, Warning};
 use crate::io::{derive_inputs, derive_outputs, derive_settings, Input, Output, Setting};
 use crate::preflight::{plan, Supplied};
 use crate::result::{finish, RunResult};
-use crate::stop::{CancelToken, Deadline, Stop};
+use crate::stop::{self, CancelToken, Deadline, Stop};
 use crate::{share, Ctx, ErrorCode, NanoodleError, Progress, Result, RunFailure};
 use serde_json::Value;
 use std::fmt;
@@ -235,11 +235,15 @@ pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailur
 
 fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Result<RunResult, RunFailure> {
     let RunOptions { inputs, settings, defaults, timeout, cancel, max_concurrency, listener } = options;
-    let plan = plan(graph, ctx, Supplied { inputs, settings, defaults })?;
     if max_concurrency == 0 {
         return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "max_concurrency expects a whole number of steps, 1 or more").into());
     }
     let stop = Stop::new(cancel, timeout.and_then(|limit| Deadline::after(limit, "run")));
+    let plan = {
+        // Trying out an encoder takes a moment, and can be stopped too.
+        let _current = stop::enter(stop.clone());
+        plan(graph, ctx, Supplied { inputs, settings, defaults })?
+    };
     let outcome = execute(&plan, ctx, &stop, max_concurrency, listener);
     finish(&plan, outcome, stop.run_reason())
 }

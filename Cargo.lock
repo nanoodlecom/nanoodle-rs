@@ -421,6 +421,7 @@ dependencies = [
  "base64",
  "cc",
  "flate2",
+ "libc",
  "libwebp-sys",
  "serde",
  "serde_json",

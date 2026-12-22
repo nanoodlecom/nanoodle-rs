@@ -1,0 +1,430 @@
+//! Pictures: resizing, masks, composites, and shrinking one to fit a request.
+//!
+//! PNG is read, drawn and written here, with the geometry of a browser
+//! canvas. Other formats go through ffmpeg. Camera orientation counts
+//! everywhere, as it does in a browser.
+
+use super::ffmpeg::{ffmpeg, ffprobe, is_final, read_output, Args, TempDir};
+use super::png::{decode_png, encode_png_rgba, PngImage};
+use super::sprite_codecs::decode_image;
+use super::{bad_setting, media_failed, sprite_orientation, MAX_IMAGE_DIM};
+use crate::media::{bytes_to_data_url, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
+use crate::stop::{self, Stop};
+use crate::values::whole_number;
+use crate::{ErrorCode, NanoodleError, Node, Result};
+use std::borrow::Cow;
+use std::path::PathBuf;
+
+const PNG: &str = "image/png";
+const JPEG: &str = "image/jpeg";
+
+/// JavaScript's Math.round.
+pub(super) fn js_round(x: f64) -> f64 {
+    (x + 0.5).floor()
+}
+
+// ---------------------------------------------------------------- reading
+
+/// The ffmpeg filters that turn a stored picture upright, by orientation tag.
+const UPRIGHT: [&str; 9] =
+    ["", "", "hflip,", "hflip,vflip,", "vflip,", "transpose=0,", "transpose=1,", "transpose=3,", "transpose=2,"];
+
+/// A picture on disk for ffmpeg.
+struct Stored {
+    file: PathBuf,
+    /// Its upright size.
+    size: (u32, u32),
+    /// Filters that turn it upright, each followed by a comma.
+    turn: &'static str,
+}
+
+impl Stored {
+    fn write(dir: &TempDir, name: &str, bytes: &[u8], url: &str) -> Result<Stored> {
+        let (tag, bytes) = if sniff_mime(bytes) == JPEG { sprite_orientation::take_from_jpeg(bytes) } else { (1, Cow::Borrowed(bytes)) };
+        let file = dir.write(name, &bytes, url)?;
+        let found = ffprobe("-select_streams v:0 -show_entries stream=width,height", &file)?;
+        let side = |key: &str| found["streams"][0][key].as_u64().and_then(|side| u32::try_from(side).ok()).filter(|side| *side > 0);
+        let (Some(width), Some(height)) = (side("width"), side("height")) else {
+            return Err(media_failed("couldn't read that image"));
+        };
+        let size = if tag >= 5 { (height, width) } else { (width, height) };
+        Ok(Stored { file, size, turn: UPRIGHT[usize::from(tag)] })
+    }
+}
+
+/// Upright pixels of a PNG.
+fn png_pixels(bytes: &[u8]) -> Result<PngImage> {
+    Ok(sprite_orientation::apply(bytes, decode_png(bytes)?))
+}
+
+/// Upright pixels of any picture. ffmpeg reads what the codecs here do not.
+pub(super) fn load_pixels(url: &str) -> Result<PngImage> {
+    let bytes = url_bytes(url)?;
+    stop::current().check()?;
+    let image = decode_image(&bytes).or_else(|_| {
+        let dir = TempDir::new()?;
+        let picture = Stored::write(&dir, "image", &bytes, url)?;
+        let out = dir.path("out.png");
+        ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}format=rgba", picture.turn)).opts("-frames:v 1").arg(&out))?;
+        decode_png(&read_output(&out)?)
+    })?;
+    if image.width.max(image.height) > MAX_IMAGE_DIM {
+        return Err(media_failed(format!("unsupported image dimensions {}×{}", image.width, image.height)));
+    }
+    Ok(image)
+}
+
+// ---------------------------------------------------------------- drawing
+
+/// Where a picture goes on a canvas.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Place {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+}
+
+struct Canvas(PngImage);
+
+impl Canvas {
+    fn new((width, height): (u32, u32), fill: [u8; 4]) -> Canvas {
+        Canvas(PngImage { width, height, rgba: fill.repeat(width as usize * height as usize) })
+    }
+
+    /// The canvas drawImage with smoothing: sample at pixel centres, blending
+    /// the four nearest pixels, and lay the result over what is there.
+    fn draw(&mut self, img: &PngImage, at: Place, stop: &Stop) -> Result<()> {
+        // Source position of a destination pixel along one side: the two
+        // nearest pixels and the weight of the second.
+        let sample = |pixel: u32, start: f64, length: f64, size: u32| {
+            let position = (f64::from(pixel) + 0.5 - start) / length * f64::from(size) - 0.5;
+            let inside = (-0.5..=f64::from(size) - 0.5).contains(&position);
+            inside.then(|| {
+                let position = position.clamp(0.0, f64::from(size) - 1.0);
+                let first = position.floor();
+                (first as usize, (first as usize + 1).min(size as usize - 1), position - first)
+            })
+        };
+        let span = |start: f64, length: f64, limit: u32| start.floor().max(0.0) as u32..((start + length).ceil().max(0.0) as u32).min(limit);
+        let columns: Vec<_> = span(at.x, at.w, self.0.width)
+            .filter_map(|x| sample(x, at.x, at.w, img.width).map(|found| (x as usize * 4, found))).collect();
+        let line = self.0.width as usize * 4;
+        for y in span(at.y, at.h, self.0.height) {
+            stop.check()?;
+            let Some((top, bottom, fy)) = sample(y, at.y, at.h, img.height) else { continue };
+            let row = |y: usize| &img.rgba[y * img.width as usize * 4..][..img.width as usize * 4];
+            let (top, bottom) = (row(top), row(bottom));
+            let out = &mut self.0.rgba[y as usize * line..][..line];
+            for &(x, (left, right, fx)) in &columns {
+                let blend = |channel: usize| {
+                    let (l, r) = (left * 4 + channel, right * 4 + channel);
+                    js_round(
+                        f64::from(top[l]) * (1.0 - fx) * (1.0 - fy) + f64::from(top[r]) * fx * (1.0 - fy)
+                            + f64::from(bottom[l]) * (1.0 - fx) * fy + f64::from(bottom[r]) * fx * fy,
+                    )
+                };
+                over(&mut out[x..x + 4], [blend(0), blend(1), blend(2), blend(3)]);
+            }
+        }
+        Ok(())
+    }
+
+    fn into_url(self) -> String {
+        bytes_to_data_url(&encode_png_rgba(&self.0), Some(PNG))
+    }
+}
+
+/// Lay one pixel over another. Halves round to even, as canvas bytes do.
+fn over(under: &mut [u8], pixel: [f64; 4]) {
+    let alpha = pixel[3] / 255.0;
+    if under[3] == 0 || alpha >= 1.0 {
+        for (out, value) in under.iter_mut().zip(pixel) {
+            *out = value as u8;
+        }
+    } else if alpha > 0.0 {
+        let below = f64::from(under[3]) / 255.0 * (1.0 - alpha);
+        let total = alpha + below;
+        for channel in 0..3 {
+            under[channel] = ((pixel[channel] * alpha + f64::from(under[channel]) * below) / total).round_ties_even() as u8;
+        }
+        under[3] = (total * 255.0).round_ties_even() as u8;
+    }
+}
+
+// ---------------------------------------------------------------- resize
+
+/// The size a resize asks for. Zero for one side means that it follows the
+/// other.
+pub(super) fn resize_target(node: &Node) -> Result<(u32, u32)> {
+    let side = |key| whole_number(node.fields.get(key), 0).clamp(0, u32::MAX.into()) as u32;
+    match (side("width"), side("height")) {
+        (0, 0) => Err(bad_setting("set a width or height to resize to")),
+        (width, height) => output_size(f64::from(width), f64::from(height)).map(|()| (width, height)),
+    }
+}
+
+fn output_size(width: f64, height: f64) -> Result<()> {
+    if width.max(height) <= f64::from(MAX_IMAGE_DIM) {
+        return Ok(());
+    }
+    let side = |side: f64| if side > 0.0 { side.to_string() } else { "?".into() };
+    Err(bad_setting(format!("the resized image would be {}×{} — at most {MAX_IMAGE_DIM} pixels a side", side(width), side(height))))
+}
+
+/// Canvas size, and where the whole source picture lands on it.
+fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)) -> Result<((u32, u32), Place)> {
+    let (sw, sh, tw, th) = (f64::from(sw), f64::from(sh), f64::from(tw), f64::from(th));
+    let side = |length: f64| js_round(length).max(1.0);
+    let wanted = |target: f64, source: f64| if target > 0.0 { target / source } else { f64::INFINITY };
+    let (width, height) = if mode == "fit" {
+        let scale = wanted(tw, sw).min(wanted(th, sh)).min(1.0); // never upscale
+        (side(sw * scale), side(sh * scale))
+    } else {
+        (if tw > 0.0 { tw } else { side(th * sw / sh) }, if th > 0.0 { th } else { side(tw * sh / sw) })
+    };
+    output_size(width, height)?;
+    let place = if matches!(mode, "fit" | "exact") {
+        Place { x: 0.0, y: 0.0, w: width, h: height }
+    } else {
+        // Fill: cover the canvas, centred, and lose what sticks out.
+        let scale = (width / sw).max(height / sh);
+        let (w, h) = (sw * scale, sh * scale);
+        Place { x: (width - w) / 2.0, y: (height - h) / 2.0, w, h }
+    };
+    Ok(((width as u32, height as u32), place))
+}
+
+/// Resize a picture. `mode` is fit, fill or exact. A PNG stays a PNG and
+/// needs no other program; anything else comes back as a JPEG. The size is
+/// limited in pixels only: whether the result fits into a request is up to
+/// the step that sends it.
+pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String> {
+    let bytes = url_bytes(url)?;
+    if sniff_mime(&bytes) == PNG {
+        let img = png_pixels(&bytes)?;
+        let (size, place) = resize_plan((img.width, img.height), mode, target)?;
+        let mut canvas = Canvas::new(size, [0; 4]);
+        canvas.draw(&img, place, &stop::current())?;
+        return Ok(canvas.into_url());
+    }
+    let dir = TempDir::new()?;
+    let picture = Stored::write(&dir, "image", &bytes, url)?;
+    let ((w, h), place) = resize_plan(picture.size, mode, target)?;
+    let scale = if (place.w, place.h) == (w.into(), h.into()) {
+        format!("scale={w}:{h}")
+    } else {
+        format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}")
+    };
+    let out = dir.path("out.jpg");
+    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}{scale}", picture.turn)).opts("-frames:v 1 -q:v 2").arg(&out))?;
+    Ok(bytes_to_data_url(&read_output(&out)?, Some(JPEG)))
+}
+
+// ---------------------------------------------------------------- fitting into a request
+
+/// Long edges to try in order. "fit" never upscales, so a dense small
+/// picture only shrinks from the rung below its own size.
+const FIT_SIDES: [u32; 5] = [2048, 1448, 1024, 724, 512];
+/// Leaves room for the JSON around the picture.
+const INLINE_IMAGE_BUDGET: usize = MEDIA_INLINE_MAX - 128 * 1024;
+
+fn too_large(message: impl Into<String>) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::BodyTooLarge, message)
+}
+
+/// The picture itself when it can be sent inline, or a smaller copy. A
+/// hosted one is sent as its link.
+pub(crate) fn fit_image_inline(url: &str) -> Result<Cow<'_, str>> {
+    if !crate::values::has_prefix(url, "data:") || url.len() <= INLINE_IMAGE_BUDGET {
+        return Ok(url.into());
+    }
+    for side in FIT_SIDES {
+        let smaller = resize(url, "fit", (side, side)).map_err(|e| {
+            if matches!(e.code, Some(ErrorCode::Timeout | ErrorCode::Cancelled)) {
+                return e;
+            }
+            let code = e.code.filter(|_| is_final(&e)).unwrap_or(ErrorCode::BodyTooLarge);
+            NanoodleError::with_code(code, format!(
+                "image is too large to send inline (~4 MB max) and couldn't be resized down ({}) — use a smaller image", e.message
+            ))
+        })?;
+        if smaller.len() <= INLINE_IMAGE_BUDGET {
+            return Ok(smaller.into());
+        }
+    }
+    Err(too_large("image is too large to send inline even after resizing (~4 MB max) — use a smaller image"))
+}
+
+/// A JPEG for a decision model: long edge up to `max_side` and a data: URL
+/// up to `budget` characters. On white, so that a transparent picture does
+/// not turn black. Quality goes down first, then the size.
+pub(crate) fn fit_image_jpeg(url: &str, max_side: i64, budget: usize) -> Result<String> {
+    let dir = TempDir::new()?;
+    let picture = Stored::write(&dir, "image", &url_bytes(url)?, url)?;
+    let (sw, sh) = (f64::from(picture.size.0), f64::from(picture.size.1));
+    let mut scale = (max_side as f64 / sw.max(sh)).min(1.0);
+    let out = dir.path("out.jpg");
+    for _ in 0..6 {
+        let even = |side: f64| (js_round(side * scale / 2.0) * 2.0).max(2.0);
+        let (w, h) = (even(sw), even(sh));
+        for quality in ["3", "5", "8", "12"] {
+            ffmpeg(Args::new("-i").arg(&picture.file).opts("-filter_complex")
+                .arg(format!(
+                    "color=c=white:s={w}x{h}[bg];[0:v]{}scale={w}:{h},format=rgba[fg];[bg][fg]overlay=shortest=1,format=yuvj420p",
+                    picture.turn
+                ))
+                .opts("-frames:v 1 -q:v").arg(quality).arg(&out))?;
+            let fitted = bytes_to_data_url(&read_output(&out)?, Some(JPEG));
+            if fitted.len() <= budget {
+                return Ok(fitted);
+            }
+        }
+        scale *= 0.75;
+    }
+    Err(too_large("couldn't shrink an image small enough for the decision model"))
+}
+
+// ---------------------------------------------------------------- inpaint mask
+
+/// The mask on opaque black at the source picture's size: white is painted
+/// over, black is kept. Two PNGs need no other program.
+pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
+    let (source, mask) = (url_bytes(source_url)?, url_bytes(mask_url)?);
+    // Name the picture that failed, unless something else ended the work.
+    let reading = |what: &'static str| move |e: NanoodleError| if is_final(&e) { e } else { media_failed(format!("couldn't read the {what}")) };
+    if sniff_mime(&source) == PNG && sniff_mime(&mask) == PNG {
+        let source = png_pixels(&source).map_err(reading("source image"))?;
+        let mask = png_pixels(&mask).map_err(reading("mask"))?;
+        let mut canvas = Canvas::new((source.width, source.height), [0, 0, 0, 255]);
+        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: source.width.into(), h: source.height.into() }, &stop::current())?;
+        return Ok(canvas.into_url());
+    }
+    let dir = TempDir::new()?;
+    let (w, h) = Stored::write(&dir, "source", &source, source_url).map_err(reading("source image"))?.size;
+    let mask = Stored::write(&dir, "mask", &mask, mask_url).map_err(reading("mask"))?;
+    let out = dir.path("out.png");
+    ffmpeg(Args::new("-f lavfi -i").arg(format!("color=c=black:s={w}x{h}:d=1")).opts("-i").arg(&mask.file).opts("-filter_complex")
+        .arg(format!("[1:v]{}scale={w}:{h}:flags=bilinear,format=rgba[m];[0:v][m]overlay=0:0:format=auto", mask.turn))
+        .opts("-frames:v 1").arg(&out)).map_err(reading("mask"))?;
+    Ok(bytes_to_data_url(&read_output(&out)?, Some(PNG)))
+}
+
+// ---------------------------------------------------------------- composite
+
+/// Canvas size and one place per picture. A stack scales every picture to
+/// the widest width and a row to the tallest height. A grid is near square
+/// and centres each picture in a cell that holds the largest.
+fn composite_plan(sizes: &[(f64, f64)], layout: &str, gap: f64) -> ((f64, f64), Vec<Place>) {
+    let widest = sizes.iter().map(|size| size.0).fold(0.0, f64::max);
+    let tallest = sizes.iter().map(|size| size.1).fold(0.0, f64::max);
+    let side = |length: f64| js_round(length).max(1.0);
+    if layout == "grid" {
+        let columns = (sizes.len() as f64).sqrt().ceil();
+        let rows = (sizes.len() as f64 / columns).ceil();
+        let places = sizes.iter().enumerate().map(|(index, &(sw, sh))| {
+            let scale = (widest / sw).min(tallest / sh);
+            let (w, h) = (side(sw * scale), side(sh * scale));
+            let (column, row) = (index as f64 % columns, (index as f64 / columns).floor());
+            Place { x: column * (widest + gap) + js_round((widest - w) / 2.0), y: row * (tallest + gap) + js_round((tallest - h) / 2.0), w, h }
+        }).collect();
+        return ((columns * widest + (columns - 1.0) * gap, rows * tallest + (rows - 1.0) * gap), places);
+    }
+    let mut end = 0.0;
+    let places = sizes.iter().map(|&(sw, sh)| {
+        if layout == "row" {
+            let place = Place { x: end, y: 0.0, w: side(sw * tallest / sh), h: tallest };
+            end += place.w + gap;
+            place
+        } else {
+            let place = Place { x: 0.0, y: end, w: widest, h: side(sh * widest / sw) };
+            end += place.h + gap;
+            place
+        }
+    }).collect();
+    (if layout == "row" { (end - gap, tallest) } else { (widest, end - gap) }, places)
+}
+
+/// Transparent, unless it is a colour we know or #rrggbb.
+fn background_colour(name: &str) -> [u8; 4] {
+    let hex = name.trim();
+    let hex = hex.strip_prefix('#').unwrap_or(hex);
+    match name {
+        "dark" => [24, 26, 32, 255],
+        "light" => [242, 243, 245, 255],
+        _ if hex.len() == 6 && hex.bytes().all(|c| c.is_ascii_hexdigit()) => {
+            let [_, r, g, b] = u32::from_str_radix(hex, 16).expect("six hex digits").to_be_bytes();
+            [r, g, b, 255]
+        }
+        _ => [0; 4],
+    }
+}
+
+/// Lay out two or more pictures on one PNG.
+pub(super) fn composite(urls: &[&str], layout: &str, gap: f64, background: &str) -> Result<String> {
+    let too_large = || media_failed("composite: result would exceed the max image dimension");
+    let limit = f64::from(MAX_IMAGE_DIM);
+    let mut images = Vec::with_capacity(urls.len());
+    let mut pixels = 0.0;
+    for url in urls {
+        let image = load_pixels(url)?;
+        // No picture is made smaller, so this many cannot fit. Say so before
+        // holding them all.
+        pixels += f64::from(image.width) * f64::from(image.height);
+        if pixels > limit * limit {
+            return Err(too_large());
+        }
+        images.push(image);
+    }
+    let sizes: Vec<_> = images.iter().map(|image| (f64::from(image.width), f64::from(image.height))).collect();
+    let ((width, height), places) = composite_plan(&sizes, layout, js_round(gap).max(0.0));
+    if width.max(height) > limit {
+        return Err(too_large());
+    }
+    let mut canvas = Canvas::new((width as u32, height as u32), background_colour(background));
+    let stop = stop::current();
+    for (image, place) in images.iter().zip(places) {
+        canvas.draw(image, place, &stop)?;
+    }
+    Ok(canvas.into_url())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resizing_rounds_halves_up_and_never_returns_an_empty_side() {
+        let plan = |source, mode, target| resize_plan(source, mode, target).map(|(size, _)| size);
+        // 5 × 0.5 = 2.5 → 3, where rounding to even would give 2.
+        assert_eq!(plan((10, 5), "fit", (5, 0)).unwrap(), (5, 3));
+        assert_eq!(plan((10, 5), "fit", (500, 500)).unwrap(), (10, 5));
+        assert_eq!(plan((1000, 1), "fit", (10, 0)).unwrap(), (10, 1));
+        assert_eq!(plan((10, 5), "exact", (0, 9)).unwrap(), (18, 9));
+        assert_eq!(resize_plan((10, 5), "fill", (4, 4)).unwrap(), ((4, 4), Place { x: -2.0, y: 0.0, w: 8.0, h: 4.0 }));
+        let error = plan((2, 100), "exact", (2000, 0)).unwrap_err();
+        assert_eq!(error.message, "the resized image would be 2000×100000 — at most 8192 pixels a side");
+        assert_eq!(error.code, Some(ErrorCode::InvalidSetting));
+    }
+
+    #[test]
+    fn composites_share_a_side_or_a_cell() {
+        let sizes = [(10.0, 20.0), (20.0, 10.0), (5.0, 5.0)];
+        let place = |x, y, w, h| Place { x, y, w, h };
+        assert_eq!(composite_plan(&sizes, "over", 2.0), ((20.0, 74.0), vec![place(0., 0., 20., 40.), place(0., 42., 20., 10.), place(0., 54., 20., 20.)]));
+        assert_eq!(composite_plan(&sizes, "row", 0.0), ((70.0, 20.0), vec![place(0., 0., 10., 20.), place(10., 0., 40., 20.), place(50., 0., 20., 20.)]));
+        assert_eq!(composite_plan(&sizes, "grid", 1.0), ((41.0, 41.0), vec![place(5., 0., 10., 20.), place(21., 5., 20., 10.), place(0., 21., 20., 20.)]));
+    }
+
+    #[test]
+    fn a_half_clear_pixel_blends_with_what_is_under_it() {
+        let mut pixel = [0, 0, 0, 255];
+        over(&mut pixel, [255.0, 255.0, 255.0, 128.0]);
+        assert_eq!(pixel, [128, 128, 128, 255]);
+        let mut pixel = [0; 4];
+        over(&mut pixel, [9.0, 8.0, 7.0, 6.0]);
+        assert_eq!(pixel, [9, 8, 7, 6]);
+        assert_eq!(background_colour("#0a0B0c"), [10, 11, 12, 255]);
+        assert_eq!(background_colour("+12345"), [0; 4]);
+    }
+}

@@ -21,6 +21,9 @@ tungstenite = "0.29"
 ureq = { version = "3", features = ["rustls", "json"] }
 url = "2"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 # Compile the packaged AVIF decoder into the executor.
 [build-dependencies]
 cc = "1"

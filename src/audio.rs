@@ -7,8 +7,7 @@
 
 use crate::client::Request;
 use crate::inputs::Inputs;
-use crate::local_media::MEDIA_INLINE_MAX;
-use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download, is_page};
+use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download, is_page, MEDIA_INLINE_MAX};
 use crate::model_rules::{orders_songs, takes_audio_prompt, takes_audio_style, AUDIO_URL_MODELS};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::step::{answer_text, empty_result, job_id, Content, Expect, Step};

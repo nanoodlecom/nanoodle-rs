@@ -6,7 +6,7 @@ use super::{
     sprite_stack::{flag, number},
     PngImage,
 };
-use crate::Result;
+use crate::{stop, Result};
 use serde_json::{json, Map, Value};
 use std::rc::Rc;
 mod gltf;
@@ -272,7 +272,11 @@ fn scan(
     }
 }
 
-fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) {
+/// Shapes painted between two looks at the clock.
+const BATCH: usize = 4096;
+
+fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) -> Result<()> {
+    let stop = stop::current();
     let dims = [grid.size, grid.size, grid.layers];
     let mut rays = vec![Vec::<Hit>::new(); grid.size * grid.size];
     for m in meshes {
@@ -287,7 +291,10 @@ fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) {
         } else {
             None
         };
-        for n in (0..count - 2).step_by(if m.mode == 4 { 3 } else { 1 }) {
+        for (done, n) in (0..count - 2).step_by(if m.mode == 4 { 3 } else { 1 }).enumerate() {
+            if done % BATCH == 0 {
+                stop.check()?;
+            }
             let corners = match m.mode {
                 6 => [0, n + 1, n + 2],
                 5 if n % 2 == 1 => [n + 1, n, n + 2],
@@ -393,12 +400,17 @@ fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) {
             }
         }
     }
+    Ok(())
 }
 
-fn paint_splats(grid: &Grid, splats: &[Splat], img: &mut PngImage) {
+fn paint_splats(grid: &Grid, splats: &[Splat], img: &mut PngImage) -> Result<()> {
+    let stop = stop::current();
     let dims = [grid.size, grid.size, grid.layers];
     let mut weights = vec![0_f32; img.rgba.len() / 4];
-    for s in splats {
+    for (done, s) in splats.iter().enumerate() {
+        if done % BATCH == 0 {
+            stop.check()?;
+        }
         let center = grid.project(s.center);
         let [u, v, h] = grid.axis;
         let radius = [
@@ -448,6 +460,7 @@ fn paint_splats(grid: &Grid, splats: &[Splat], img: &mut PngImage) {
             }
         }
     }
+    Ok(())
 }
 
 pub(super) struct SliceSettings {
@@ -505,7 +518,7 @@ fn rasterize(
     match model {
         Model::Mesh(meshes) => paint_mesh(grid, meshes, &mut img),
         Model::Splat(splats) => paint_splats(grid, splats, &mut img),
-    }
+    }?;
     palette::finish(
         &mut img,
         grid.size,
@@ -635,7 +648,7 @@ mod tests {
         let bytes: Vec<_> = positions.into_iter().flat_map(f32::to_le_bytes).collect();
         let mesh = json!({
             "asset":{"version":"2.0"},
-            "buffers":[{"byteLength":bytes.len(),"uri":super::super::bytes_to_data_url(&bytes,None)}],
+            "buffers":[{"byteLength":bytes.len(),"uri":crate::media::bytes_to_data_url(&bytes,None)}],
             "bufferViews":[{"buffer":0,"byteLength":bytes.len()}],
             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
             "materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],

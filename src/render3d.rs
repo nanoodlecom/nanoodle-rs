@@ -8,20 +8,20 @@
 //! drives a single Chromium scene over CDP for all frames. Chromium
 //! discovery mirrors the ffmpeg contract: NANOODLE_CHROME
 //! / CHROME_PATH, the Playwright browser cache, then PATH. Video mode
-//! assembles frames with ffmpeg, same as the other local nodes.
+//! assembles frames with ffmpeg, same as the other local steps.
 
 use crate::client::{media_agent, Request};
 use crate::inputs::Inputs;
+use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Encode};
 use crate::local_media::TempDir;
-use crate::media::{b64_decode, b64_encode, data_url_bytes};
+use crate::media::{b64_decode, bytes_to_data_url, data_url_bytes};
 use crate::nodes::NodeOutcome;
-use crate::values::{has_prefix, is_hosted, object};
+use crate::values::{has_prefix, is_hosted, is_true, number, object};
 use crate::{stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -49,53 +49,100 @@ fn bad_setting(msg: &str) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::InvalidSetting, msg)
 }
 
-fn field_f64(node: &Node, key: &str, def: f64) -> f64 {
-    match node.fields.get(key) {
-        Some(Value::Number(n)) => n.as_f64(),
-        Some(Value::String(s)) => s.trim().parse::<f64>().ok(),
-        _ => None,
-    }.filter(|n| n.is_finite()).unwrap_or(def)
+const SIDES: std::ops::RangeInclusive<f64> = 16.0..=2048.0;
+const MAX_FRAMES: f64 = 240.0;
+const MAX_VIDEO_PIXELS: f64 = 200_000_000.0;
+
+/// What a step asks for, read and checked without a browser, so that a run
+/// can refuse a bad size or length before it pays for the model.
+pub(crate) struct Plan {
+    /// The fields of scene.html.
+    scene: Map<String, Value>,
+    size: (u32, u32),
+    video: Option<Video>,
 }
 
-fn field_str<'a>(node: &'a Node, key: &str) -> Option<String> {
-    match node.fields.get(key) {
-        Some(Value::String(s)) => Some(s.clone()),
-        Some(Value::Number(n)) => Some(n.to_string()),
-        Some(Value::Bool(b)) => Some(b.to_string()),
-        _ => None,
-    }
+/// What changes from frame to frame.
+struct Video {
+    fps: u32,
+    seconds: f64,
+    frames: u32,
+    /// Degrees the camera goes around. Zero is a still camera.
+    turntable: f64,
+    clip_sweep: bool,
 }
 
-/// Node fields → scene fields. Mirror of JS `render3dSceneFields`.
-pub fn scene_fields(node: &Node) -> Value {
-    let mut f = Map::new();
-    f.insert("azimuth".into(), json!(field_f64(node, "azimuth", 35.0)));
-    f.insert("elevation".into(), json!(field_f64(node, "elevation", 18.0)));
-    f.insert("distance".into(), json!(field_f64(node, "distance", 1.9)));
-    f.insert("width".into(), json!((field_f64(node, "width", 800.0).round() as i64).max(16)));
-    f.insert("height".into(), json!((field_f64(node, "height", 600.0).round() as i64).max(16)));
-    f.insert("background".into(), json!(field_str(node, "background").filter(|s| !s.is_empty()).unwrap_or_else(|| "dark".to_string())));
-    f.insert("explode".into(), json!(field_f64(node, "explode", 0.0)));
-    if let Some(axis) = field_str(node, "clipAxis").filter(|s| !s.is_empty() && s != "none") {
-        f.insert("clipAxis".into(), json!(axis));
-        f.insert("clipPos".into(), json!(field_f64(node, "clipPos", 0.0)));
-    }
-    if let Some(raw) = field_str(node, "isolate").map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
-        if let Ok(n) = raw.parse::<i64>() {
-            f.insert("isolate".into(), json!(n));
-        } else {
-            f.insert("isolate".into(), json!(raw));
+pub(crate) fn makes_video(node: &Node) -> bool {
+    node.field_str("mode").as_deref() == Some("video")
+}
+
+impl Plan {
+    pub(crate) fn from_node(node: &Node) -> Result<Plan> {
+        let field = |key: &str, unset: f64| node.fields.get(key).and_then(number).unwrap_or(unset);
+        let text = |key: &str| node.field_str(key).map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+        let side = |key: &str, unset: f64| (field(key, unset) + 0.5).floor().max(*SIDES.start());
+        let (width, height) = (side("width", 800.0), side("height", 600.0));
+        let mut scene = Map::new();
+        for (key, unset) in [("azimuth", 35.0), ("elevation", 18.0), ("distance", 1.9), ("explode", 0.0), ("animTime", 0.0)] {
+            scene.insert(key.into(), json!(field(key, unset)));
         }
-    }
-    if let Some(raw) = field_str(node, "animClip").filter(|s| !s.is_empty()) {
-        if let Ok(n) = raw.trim().parse::<i64>() {
-            f.insert("animClip".into(), json!(n));
-        } else {
-            f.insert("animClip".into(), json!(raw));
+        scene.insert("background".into(), json!(text("background").unwrap_or_else(|| "dark".into())));
+        match text("clipAxis").as_deref() {
+            None | Some("none") => {}
+            Some(axis @ ("x" | "y" | "z")) => {
+                scene.insert("clipAxis".into(), json!(axis));
+                scene.insert("clipPos".into(), json!(field("clipPos", 0.0)));
+            }
+            Some(_) => return Err(bad_setting("render3d clipAxis must be none, x, y or z")),
         }
+        // A part or clip goes by number or by name.
+        for key in ["isolate", "animClip"] {
+            if let Some(name) = text(key) {
+                scene.insert(key.into(), name.parse::<i64>().map_or_else(|_| json!(name), |index| json!(index)));
+            }
+        }
+        if width.max(height) > *SIDES.end() {
+            return Err(bad_setting("render3d dimensions must be 16–2048 pixels"));
+        }
+        let size = (width as u32, height as u32);
+        scene.insert("width".into(), json!(size.0));
+        scene.insert("height".into(), json!(size.1));
+        if !makes_video(node) {
+            return Ok(Plan { scene, size, video: None });
+        }
+        let (fps, seconds) = ((field("fps", 24.0) + 0.5).floor(), field("duration", 2.0));
+        let frames = (fps * seconds + 0.5).floor();
+        if !(1.0..=60.0).contains(&fps) || !(0.1..=10.0).contains(&seconds) || frames > MAX_FRAMES
+            || width * height * frames > MAX_VIDEO_PIXELS || width % 2.0 != 0.0 || height % 2.0 != 0.0 {
+            return Err(bad_setting("render3d video needs even dimensions, 1–60 fps, 0.1–10 seconds, at most 240 frames and 200 million pixels"));
+        }
+        if fps * seconds < 1.0 {
+            return Err(bad_setting("render3d video duration must be at least one frame at the selected fps"));
+        }
+        let video = Video {
+            fps: fps as u32, seconds, frames: frames as u32,
+            turntable: field("turntable", 360.0), clip_sweep: is_true(node.fields.get("clipSweep")),
+        };
+        Ok(Plan { scene, size, video: Some(video) })
     }
-    f.insert("animTime".into(), json!(field_f64(node, "animTime", 0.0)));
-    Value::Object(f)
+
+    /// The scene of one frame of a video.
+    fn frame(&self, video: &Video, index: u32) -> Map<String, Value> {
+        // A single-frame clip shows the start of each sweep.
+        let part = if video.frames == 1 { 0.0 } else { f64::from(index) / f64::from(video.frames - 1) };
+        let mut scene = self.scene.clone();
+        if video.turntable != 0.0 {
+            let start = scene["azimuth"].as_f64().unwrap_or_default();
+            scene.insert("azimuth".into(), json!(start + video.turntable * part));
+        }
+        if scene.contains_key("animClip") {
+            scene.insert("animTime".into(), json!(video.seconds * part));
+        }
+        if video.clip_sweep {
+            scene.insert("clipPos".into(), json!(1.05 - 2.1 * part));
+        }
+        scene
+    }
 }
 
 pub(crate) fn find_chromium() -> Option<PathBuf> {
@@ -180,39 +227,11 @@ fn serve_scene(glb: Vec<u8>, stop: Arc<AtomicBool>) -> Result<(u16, JoinHandle<(
     Ok((port, worker))
 }
 
-fn run_with_timeout(mut cmd: Command, deadline: Instant, program: &str) -> Result<std::process::ExitStatus> {
-    if Instant::now() >= deadline {
-        return Err(err(TIMEOUT_MESSAGE));
-    }
-    let mut child = cmd.stderr(Stdio::null()).spawn()
-        .map_err(|e| err(format!("render3d: could not launch {program}: {e}")))?;
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
-            Ok(None) => {
-                if Instant::now() >= deadline || stop::current().check().is_err() {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(err(TIMEOUT_MESSAGE));
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err(err(format!("render3d: {e}")));
-            }
-        }
-    }
-}
-
-fn canvas_png(browser: &mut Chromium, fields: &Value) -> Result<Vec<u8>> {
-    let data = browser.frame(fields)?;
+fn canvas_png(browser: &mut Chromium, scene: Map<String, Value>, (width, height): (u32, u32)) -> Result<Vec<u8>> {
+    let data = browser.frame(&Value::Object(scene))?;
     let base64 = data.strip_prefix("data:image/png;base64,")
         .ok_or_else(|| err("render3d: scene did not produce a PNG frame"))?;
     let png = b64_decode(base64)?;
-    let width = fields["width"].as_u64().unwrap_or_default() as u32;
-    let height = fields["height"].as_u64().unwrap_or_default() as u32;
     if png.len() < 24 || !png.starts_with(b"\x89PNG\r\n\x1a\n") ||
         png[16..20] != width.to_be_bytes() || png[20..24] != height.to_be_bytes() {
         return Err(err("render3d: invalid rendered PNG or unexpected dimensions"));
@@ -247,108 +266,109 @@ pub(crate) fn missing_chromium() -> Option<NanoodleError> {
     find_chromium().is_none().then(no_chromium_error)
 }
 
-pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
-    let base = scene_fields(node);
-    let width = base["width"].as_u64().unwrap_or_default();
-    let height = base["height"].as_u64().unwrap_or_default();
-    if width > 2048 || height > 2048 {
-        return Err(bad_setting("render3d dimensions must be 16–2048 pixels"));
+/// Chromium would fetch what the model links to, and only say that it
+/// failed. Models the scene cannot read are left for it to report.
+fn check_assets(model: &[u8]) -> Result<()> {
+    let json = match model.strip_prefix(b"glTF") {
+        Some(_) => model.get(12..16).and_then(|size| model.get(20..20 + u32::from_le_bytes(size.try_into().ok()?) as usize)).unwrap_or_default(),
+        None => model,
+    };
+    let Ok(model) = serde_json::from_slice::<Value>(json) else { return Ok(()) };
+    let mut assets = ["buffers", "images"].into_iter().filter_map(|list| model[list].as_array()).flatten();
+    if assets.any(|asset| asset["uri"].as_str().is_some_and(|uri| !has_prefix(uri, "data:"))) {
+        return Err(err("render3d needs a self-contained model without external assets"));
     }
-    let video = if field_str(node, "mode").as_deref() == Some("video") {
-        let fps = field_f64(node, "fps", 24.0).round();
-        let duration = field_f64(node, "duration", 2.0);
-        let requested_frames = fps * duration;
-        let frames = requested_frames.round() as u64;
-        if !(1.0..=60.0).contains(&fps) || !(0.1..=10.0).contains(&duration) ||
-            frames > 240 || width * height * frames > 200_000_000 || width % 2 != 0 || height % 2 != 0 {
-            return Err(bad_setting("render3d video needs even dimensions, 1–60 fps, 0.1–10 seconds, at most 240 frames and 200 million pixels"));
-        }
-        if requested_frames < 1.0 {
-            return Err(bad_setting("render3d video duration must be at least one frame at the selected fps"));
-        }
-        Some((fps as u32, duration, frames))
-    } else { None };
+    Ok(())
+}
+
+pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
+    let plan = Plan::from_node(node)?;
     let exe = find_chromium().ok_or_else(no_chromium_error)?;
-    let deadline = Instant::now() + RENDER_TIMEOUT.min(stop::current().time_left());
+    let deadline = Instant::now() + RENDER_TIMEOUT;
     let glb = model_bytes(inputs.text("model").unwrap_or_default())?;
-    let stop = Arc::new(AtomicBool::new(false));
-    let (port, worker) = serve_scene(glb, stop.clone())?;
-    let result = render_with(node, &exe, port, &base, video, deadline);
-    stop.store(true, Ordering::Relaxed);
+    check_assets(&glb)?;
+    let done = Arc::new(AtomicBool::new(false));
+    let (port, worker) = serve_scene(glb, done.clone())?;
+    let result = render(&plan, &exe, port, deadline);
+    done.store(true, Ordering::Relaxed);
     let _ = worker.join();
-    let (port_name, data_url) = result?;
+    // Being stopped looks like a dozen failures further down. Say it once.
+    let (port_name, data_url) = result.map_err(|error| match stop::current().check() {
+        Err(stopped) => stopped,
+        Ok(()) if Instant::now() >= deadline => err(TIMEOUT_MESSAGE),
+        Ok(()) => error,
+    })?;
     Ok(NodeOutcome::Done(object(port_name, data_url)))
 }
 
-fn render_with(node: &Node, exe: &PathBuf, port: u16, base: &Value, video: Option<(u32, f64, u64)>, deadline: Instant) -> Result<(&'static str, String)> {
+fn render(plan: &Plan, exe: &Path, port: u16, deadline: Instant) -> Result<(&'static str, String)> {
     let dir = TempDir::new()?;
     let mut browser = Chromium::open(exe, &dir.path("chrome-profile"), port, deadline)?;
-    let Some((fps, duration, frames)) = video else {
-        let png = canvas_png(&mut browser, base)?;
-        return Ok(("image", format!("data:image/png;base64,{}", b64_encode(&png))));
+    let Some(video) = &plan.video else {
+        let png = canvas_png(&mut browser, plan.scene.clone(), plan.size)?;
+        return Ok(("image", bytes_to_data_url(&png, Some("image/png"))));
     };
-    // Video: sweep turntable / clip timeline / slice plane across frames.
-    let turntable = if node.fields.contains_key("turntable") { field_f64(node, "turntable", 360.0) } else { 360.0 };
-    let has_clip_sweep = match node.fields.get("clipSweep") {
-        Some(Value::Bool(b)) => *b,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    };
-    let has_anim = base.get("animClip").is_some();
-    let base_az = base.get("azimuth").and_then(|v| v.as_f64()).unwrap_or(35.0);
-    for i in 0..frames {
-        // A single-frame clip shows the start of each sweep.
-        let t = if frames == 1 { 0.0 } else { i as f64 / (frames - 1) as f64 };
-        let mut f = base.clone();
-        let obj = f.as_object_mut().expect("scene fields object");
-        if turntable != 0.0 {
-            obj.insert("azimuth".into(), json!(base_az + turntable * t));
-        }
-        if has_anim {
-            obj.insert("animTime".into(), json!(duration * t));
-        }
-        if has_clip_sweep {
-            obj.insert("clipPos".into(), json!(1.05 - 2.1 * t));
-        }
-        let png = canvas_png(&mut browser, &f)?;
-        std::fs::write(dir.path(&format!("frame-{i:03}.png")), png)
-            .map_err(|e| err(format!("render3d: {e}")))?;
+    for index in 0..video.frames {
+        let png = canvas_png(&mut browser, plan.frame(video, index), plan.size)?;
+        std::fs::write(dir.path(&format!("frame-{index:03}.png")), png).map_err(|e| err(format!("render3d: {e}")))?;
     }
     drop(browser);
-    let out_mp4 = dir.path("out.mp4");
-    let mut cmd = Command::new("ffmpeg");
-    cmd.args(["-y", "-loglevel", "error", "-framerate", &fps.to_string(), "-i"])
-        .arg(dir.path("frame-%03d.png"))
-        .args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20"])
-        .arg(&out_mp4)
-        .stdout(Stdio::null());
-    if !run_with_timeout(cmd, deadline, "ffmpeg")?.success() {
-        return Err(err("render3d: ffmpeg failed to assemble the video"));
-    }
-    let mp4 = std::fs::read(out_mp4).map_err(|e| err(format!("render3d: {e}")))?;
-    Ok(("video", format!("data:video/mp4;base64,{}", b64_encode(&mp4))))
+    let encoder = h264_args(&Encode { crf: 20, preset: None, size: plan.size, fps: video.fps.into() })?;
+    let out = dir.path("out.mp4");
+    let args = Args::new("-framerate").arg(video.fps.to_string()).opts("-i").arg(dir.path("frame-%03d.png"))
+        .args(encoder).opts("-pix_fmt yuv420p").arg(&out);
+    ffmpeg_within(args, deadline.saturating_duration_since(Instant::now()))?;
+    Ok(("video", bytes_to_data_url(&read_output(&out)?, Some("video/mp4"))))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::media::b64_encode;
+    use std::process::Command;
+
+    fn plan(fields: Value) -> Result<Plan> {
+        Plan::from_node(&Node { id: "r".into(), ty: "render3d".into(), name: None, fields: fields.as_object().unwrap().clone(), unknown: false })
+    }
 
     #[test]
-    fn scene_fields_defaults_and_mapping() {
-        let mut fields = Map::new();
-        fields.insert("clipAxis".into(), json!("y"));
-        fields.insert("clipPos".into(), json!("0.5"));
-        fields.insert("isolate".into(), json!("2"));
-        let node = Node { id: "r".into(), ty: "render3d".into(), name: None, fields, unknown: false };
-        let f = scene_fields(&node);
-        assert_eq!(f["azimuth"], json!(35.0));
-        assert_eq!(f["clipAxis"], json!("y"));
-        assert_eq!(f["clipPos"], json!(0.5));
-        assert_eq!(f["isolate"], json!(2));
-        let empty = Node { id: "r".into(), ty: "render3d".into(), name: None, fields: Map::new(), unknown: false };
-        let d = scene_fields(&empty);
-        assert!(d.get("clipAxis").is_none());
-        assert!(d.get("isolate").is_none());
+    fn blank_and_bad_numbers_mean_the_default() {
+        let scene = plan(json!({"clipAxis": "y", "clipPos": "0.5", "isolate": " 2 ", "animClip": "Walk", "azimuth": "20deg", "width": ""})).unwrap().scene;
+        for (key, want) in [
+            ("azimuth", json!(35.0)), ("clipAxis", json!("y")), ("clipPos", json!(0.5)), ("isolate", json!(2)),
+            ("animClip", json!("Walk")), ("width", json!(800)), ("background", json!("dark")),
+        ] {
+            assert_eq!(scene[key], want, "{key}");
+        }
+        let scene = plan(json!({"clipAxis": "none", "width": 3})).unwrap().scene;
+        assert_eq!((scene.get("clipAxis"), scene.get("isolate"), &scene["width"]), (None, None, &json!(16)));
+        let error = plan(json!({"clipAxis": "w"})).err().unwrap();
+        assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::InvalidSetting), "render3d clipAxis must be none, x, y or z"));
+
+        // A blank turntable goes around once, and 0 keeps the camera still.
+        for (turntable, last) in [(json!(""), 395.0), (json!(0), 35.0), (json!("90"), 125.0)] {
+            let plan = plan(json!({"mode": "video", "fps": " ", "turntable": turntable})).unwrap();
+            let video = plan.video.as_ref().unwrap();
+            assert_eq!((video.fps, video.frames), (24, 48));
+            assert_eq!(plan.frame(video, 47)["azimuth"], json!(last));
+        }
+    }
+
+    #[test]
+    fn a_model_that_links_to_other_files_is_refused_before_a_browser_starts() {
+        let linked = |uri: &str| json!({"buffers": [{"uri": uri}], "images": [{}]}).to_string().into_bytes();
+        let packed = |json: Vec<u8>| [&b"glTF\x02\0\0\0\0\0\0\0"[..], &(json.len() as u32).to_le_bytes(), b"JSON", &json].concat();
+        for uri in ["data:application/octet-stream;base64,AAAA", "DATA:,x"] {
+            assert_eq!(check_assets(&linked(uri)), Ok(()));
+            assert_eq!(check_assets(&packed(linked(uri))), Ok(()));
+        }
+        for model in [linked("http://127.0.0.1/model.bin"), linked("model.bin"), packed(linked("texture.png"))] {
+            assert_eq!(check_assets(&model).unwrap_err().message, "render3d needs a self-contained model without external assets");
+        }
+        // The scene reports what it cannot read.
+        for broken in [&b"glTF"[..], b"glTF\x02\0\0\0\0\0\0\0\xff\xff\xff\xffJSON", b"junk"] {
+            assert_eq!(check_assets(broken), Ok(()));
+        }
     }
 
     #[test]

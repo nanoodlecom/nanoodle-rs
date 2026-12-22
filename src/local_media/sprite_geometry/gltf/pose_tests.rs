@@ -1,5 +1,5 @@
 use super::*;
-use crate::local_media::bytes_to_data_url;
+use crate::media::bytes_to_data_url;
 use serde_json::json;
 
 type Samples = (Vec<Vec<Mesh>>, Option<(String, f64, f64)>);

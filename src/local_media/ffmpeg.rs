@@ -1,0 +1,479 @@
+//! ffmpeg and ffprobe: finding them, running them on private files, and
+//! choosing an H.264 encoder. What they are asked to do is in `picture`,
+//! `sound`, `frames`, `combine`, `soundtrack`, `depthshift` and `render3d`.
+
+use super::media_failed;
+use crate::media::sniff_mime;
+use crate::values::{is_hosted, number_text};
+use crate::{stop, ErrorCode, NanoodleError, Result};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::ffi::{OsStr, OsString};
+use std::io::{self, Read};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+const PROGRAM_LIMIT: Duration = Duration::from_secs(120);
+const STDOUT_MAX: u64 = 32 * 1024 * 1024;
+const STDERR_TAIL: usize = 64 * 1024;
+const POLL: Duration = Duration::from_millis(5);
+const TEMP_PREFIX: &str = "nanoodle-media-";
+
+// ---------------------------------------------------------------- files
+
+/// A folder of its own, gone when dropped.
+pub(crate) struct TempDir(PathBuf);
+
+impl TempDir {
+    pub(crate) fn new() -> Result<TempDir> {
+        static COUNTER: AtomicU64 = AtomicU64::new(0);
+        let failed = |e: io::Error| media_failed(format!("couldn't create a temporary folder: {e}"));
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_nanos());
+        loop {
+            let number = COUNTER.fetch_add(1, Ordering::Relaxed);
+            let folder = std::env::temp_dir().join(format!("{TEMP_PREFIX}{}-{nanos}-{number}", std::process::id()));
+            let mut builder = std::fs::DirBuilder::new();
+            // The files may be private, and the parent is open to everybody.
+            #[cfg(unix)]
+            std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+            match builder.create(&folder) {
+                Ok(()) => return Ok(TempDir(folder)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(failed(e)),
+            }
+        }
+    }
+
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
+        self.0.join(name)
+    }
+
+    /// Write one input. The bytes decide the extension; `url` only helps
+    /// with types they do not give away.
+    pub(super) fn write(&self, name: &str, bytes: &[u8], url: &str) -> Result<PathBuf> {
+        let known = match sniff_mime(bytes) {
+            "image/png" => Some("png"),
+            "image/jpeg" => Some("jpg"),
+            "image/webp" => Some("webp"),
+            "image/gif" => Some("gif"),
+            "audio/wav" => Some("wav"),
+            "audio/mpeg" => Some("mp3"),
+            "audio/ogg" => Some("ogg"),
+            "audio/flac" => Some("flac"),
+            "video/mp4" => Some("mp4"),
+            "video/webm" => Some("webm"),
+            _ => None,
+        };
+        let extension = known.map(str::to_owned).or_else(|| url_extension(url)).unwrap_or_else(|| "bin".into());
+        let file = self.path(&format!("{name}.{extension}"));
+        std::fs::write(&file, bytes).map_err(|e| media_failed(format!("couldn't write a temporary file: {e}")))?;
+        Ok(file)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        // A program that was just killed may still have a file open, or a
+        // helper that writes one more.
+        for _ in 0..20 {
+            match std::fs::remove_dir_all(&self.0) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => std::thread::sleep(Duration::from_millis(10)),
+                _ => return,
+            }
+        }
+    }
+}
+
+fn url_extension(url: &str) -> Option<String> {
+    let path = url.split(['?', '#']).next().filter(|_| is_hosted(url))?;
+    let extension = path.rsplit_once('.')?.1;
+    ((2..=5).contains(&extension.len()) && extension.bytes().all(|c| c.is_ascii_alphanumeric())).then(|| extension.to_ascii_lowercase())
+}
+
+/// Read what a program wrote.
+pub(crate) fn read_output(file: &Path) -> Result<Vec<u8>> {
+    std::fs::read(file).map_err(|e| media_failed(format!("couldn't read a temporary file: {e}")))
+}
+
+// ---------------------------------------------------------------- programs
+
+/// The arguments of a command. Options are written as one string, split at
+/// spaces; anything that may hold a space goes through `arg`.
+#[derive(Default)]
+pub(crate) struct Args(Vec<OsString>);
+
+impl Args {
+    pub(crate) fn new(options: &str) -> Self {
+        Self::default().opts(options)
+    }
+
+    pub(crate) fn opts(mut self, options: &str) -> Self {
+        self.0.extend(options.split_whitespace().map(OsString::from));
+        self
+    }
+
+    pub(crate) fn arg(mut self, value: impl AsRef<OsStr>) -> Self {
+        self.0.push(value.as_ref().to_owned());
+        self
+    }
+
+    pub(crate) fn args(mut self, more: Args) -> Self {
+        self.0.extend(more.0);
+        self
+    }
+}
+
+/// Full path of a program on PATH.
+fn find_program(name: &str) -> Option<PathBuf> {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(&file)).find(|path| is_program(path))
+}
+
+fn is_program(path: &Path) -> bool {
+    let Ok(found) = path.metadata() else { return false };
+    #[cfg(unix)]
+    let runs = std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o111 != 0;
+    #[cfg(not(unix))]
+    let runs = true;
+    found.is_file() && runs
+}
+
+fn missing_program(name: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::MissingTool, format!(
+        "local media nodes need ffmpeg on PATH (not found: {name}). Install ffmpeg, or run this graph in the nanoodle browser app."
+    ))
+}
+
+/// Something a local step cannot do without.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Tool {
+    Ffmpeg,
+    Ffprobe,
+    /// An ffmpeg that can write H.264 on this computer.
+    H264,
+    Chromium,
+}
+
+/// The error a step would end in without this program, if it is missing.
+pub(super) fn missing(name: &str) -> Option<NanoodleError> {
+    find_program(name).is_none().then(|| missing_program(name))
+}
+
+/// Did the program end because it was told to, or because it is not there?
+/// Then no other way of asking helps.
+pub(super) fn is_final(error: &NanoodleError) -> bool {
+    error.code != Some(ErrorCode::MediaFailed)
+}
+
+/// A command that Ctrl-C in a terminal does not reach. It is ours to stop, so
+/// that the step ends as cancelled and not with the program's own error.
+pub(crate) fn command(program: impl AsRef<OsStr>) -> Command {
+    let mut command = Command::new(program);
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    command.stdin(Stdio::null());
+    command
+}
+
+/// End a program made by [`command`], and the ones it started, which could
+/// otherwise go on writing into its folder.
+pub(crate) fn kill(child: &mut Child) {
+    if !matches!(child.try_wait(), Ok(None)) {
+        return; // its number may belong to another program by now
+    }
+    #[cfg(unix)]
+    // SAFETY: a plain system call. The program leads a group of its own and
+    // has not been collected, so the number is still its.
+    unsafe {
+        libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+    }
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+/// Kills the program when the step ends before it does, even by a panic.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        kill(&mut self.0);
+    }
+}
+
+/// Run a program to its end and return what it printed. It is killed when
+/// the step has to stop or the time is up.
+fn run_program(name: &str, args: Args, limit: Duration) -> Result<String> {
+    let stop = stop::current();
+    stop.check()?;
+    let mut child = command(name).args(args.0)
+        .stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().map(Running)
+        .map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => missing_program(name),
+            _ => NanoodleError::with_code(ErrorCode::MissingTool, format!("could not start {name} ({e})")),
+        })?;
+    let (mut out, mut err) = (child.0.stdout.take().expect("piped"), child.0.stderr.take().expect("piped"));
+    let out = std::thread::spawn(move || {
+        let mut text = Vec::new();
+        let _ = out.by_ref().take(STDOUT_MAX).read_to_end(&mut text);
+        // Keep reading, so that a long answer does not block the program.
+        let _ = io::copy(&mut out, &mut io::sink());
+        text
+    });
+    let err = std::thread::spawn(move || {
+        let mut tail = Vec::new();
+        let mut chunk = [0; 8192];
+        loop {
+            match err.read(&mut chunk) {
+                Ok(0) => return tail,
+                Ok(n) => tail.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return tail,
+            }
+            let extra = tail.len().saturating_sub(STDERR_TAIL);
+            tail.drain(..extra);
+        }
+    });
+    let start = Instant::now();
+    let mut ended = None;
+    let status = loop {
+        if ended.is_none() {
+            ended = child.0.try_wait().map_err(|e| media_failed(format!("{name} failed: {e}")))?;
+        }
+        // A program it started may still hold the pipes.
+        if let Some(status) = ended.filter(|_| out.is_finished() && err.is_finished()) {
+            break status;
+        }
+        stop.check()?;
+        if start.elapsed() >= limit {
+            return Err(NanoodleError::with_code(ErrorCode::Timeout, format!("{name} timed out after {}ms", limit.as_millis())));
+        }
+        std::thread::sleep(POLL);
+    };
+    let text = |reader: std::thread::JoinHandle<Vec<u8>>| String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned();
+    if status.success() {
+        return Ok(text(out));
+    }
+    let said = without_temp_paths(&text(err));
+    let said = said.trim();
+    let tail = said.char_indices().rev().nth(399).map_or(said, |(at, _)| &said[at..]);
+    let exit = status.code().map_or_else(|| "by a signal".into(), |code| code.to_string());
+    Err(media_failed(format!("{name} failed (exit {exit}): {}", if tail.is_empty() { "no message" } else { tail })))
+}
+
+/// Temporary folders have a new name every time and mean nothing to a
+/// reader. What stays is the file name, which is the port's.
+fn without_temp_paths(text: &str) -> String {
+    let ends = |c: char| c.is_whitespace() || matches!(c, '\'' | '"');
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(TEMP_PREFIX) {
+        let folder = &rest[at..];
+        let start = rest[..at].rfind(|c| ends(c) || c == '[').map_or(0, |before| before + rest[before..].chars().next().map_or(0, char::len_utf8));
+        let end = folder.find(|c| ends(c) || matches!(c, '/' | '\\')).filter(|&end| folder[end..].starts_with(['/', '\\']));
+        match end {
+            Some(_) => out.push_str(&rest[..start]),
+            None => out.push_str(&rest[..at + TEMP_PREFIX.len()]),
+        }
+        rest = &folder[end.map_or(TEMP_PREFIX.len(), |end| end + 1)..];
+    }
+    out + rest
+}
+
+/// Run ffmpeg. Only errors are printed, so the message holds the cause and
+/// not the build banner.
+pub(crate) fn ffmpeg(args: Args) -> Result<String> {
+    ffmpeg_within(args, PROGRAM_LIMIT)
+}
+
+pub(crate) fn ffmpeg_within(args: Args, limit: Duration) -> Result<String> {
+    run_program("ffmpeg", Args::new("-hide_banner -loglevel error -y").args(args), limit)
+}
+
+/// Ask ffprobe about a file: its JSON answer.
+pub(super) fn ffprobe(options: &str, file: &Path) -> Result<Value> {
+    let text = run_program("ffprobe", Args::new("-v error").opts(options).opts("-of json").arg(file), PROGRAM_LIMIT)?;
+    serde_json::from_str(&text).map_err(|_| media_failed("ffprobe gave no readable answer about this file"))
+}
+
+/// A number ffprobe wrote as text, above zero.
+pub(super) fn positive(value: &Value) -> Option<f64> {
+    crate::values::number(value).filter(|n| *n > 0.0)
+}
+
+/// A fraction such as "24000/1001" as its two numbers, both above zero.
+pub(super) fn fraction(value: &Value) -> Option<(f64, f64)> {
+    let (n, d) = value.as_str()?.split_once('/')?;
+    Some((n.parse().ok()?, d.parse().ok()?)).filter(|(n, d): &(f64, f64)| *n > 0.0 && *d > 0.0 && n.is_finite() && d.is_finite())
+}
+
+// ---------------------------------------------------------------- H.264
+
+/// What to encode. The quality and preset are for libx264, the size and
+/// rate for encoders that need a bit rate.
+pub(crate) struct Encode {
+    pub crf: u32,
+    pub preset: Option<&'static str>,
+    pub size: (u32, u32),
+    pub fps: f64,
+}
+
+#[derive(Clone, Copy)]
+enum Mode {
+    Quality,
+    /// Every picture keeps the quality the encoder starts with.
+    Fixed,
+    /// For encoders without a constant quality we can rely on.
+    BitRate,
+}
+
+/// In order of preference. The encoder list of a build says nothing about
+/// whether one works on this computer, so each is tried. libopenh264 by
+/// itself aims at a fixed 2 Mbit/s, which ruins large pictures.
+const H264_ENCODERS: [(&str, Mode); 8] = [
+    ("libx264", Mode::Quality),
+    ("libopenh264", Mode::Fixed),
+    ("libopenh264", Mode::BitRate), // ffmpeg builds from before rc_mode
+    ("h264_videotoolbox", Mode::BitRate),
+    ("h264_mf", Mode::BitRate),
+    ("h264_nvenc", Mode::BitRate),
+    ("h264_qsv", Mode::BitRate),
+    ("h264_amf", Mode::BitRate),
+];
+const TRY_LIMIT: Duration = Duration::from_secs(20);
+
+fn encoder_args((name, mode): (&str, Mode), want: &Encode) -> Args {
+    let args = Args::new("-c:v").arg(name);
+    match mode {
+        Mode::Quality => match want.preset {
+            Some(preset) => args.opts("-preset").arg(preset),
+            None => args,
+        }.opts("-crf").arg(want.crf.to_string()),
+        Mode::Fixed => args.opts("-rc_mode off"),
+        Mode::BitRate => {
+            let bits = f64::from(want.size.0) * f64::from(want.size.1) * want.fps * 0.5;
+            args.opts("-b:v").arg(number_text(bits.max(1e6).round()))
+        }
+    }
+}
+
+fn first_working_encoder() -> Result<(&'static str, Mode)> {
+    let want = Encode { crf: 18, preset: Some("ultrafast"), size: (1280, 720), fps: 30.0 };
+    for encoder in H264_ENCODERS {
+        let args = Args::new("-f lavfi -i color=s=256x256:d=0.1 -frames:v 1 -pix_fmt yuv420p").args(encoder_args(encoder, &want)).opts("-f null -");
+        match ffmpeg_within(args, TRY_LIMIT) {
+            Ok(_) => return Ok(encoder),
+            Err(e) if is_final(&e) => return Err(e),
+            Err(_) => {}
+        }
+    }
+    let mut tried = H264_ENCODERS.map(|(name, _)| name).to_vec();
+    tried.dedup();
+    Err(NanoodleError::with_code(ErrorCode::MissingTool, format!(
+        "this ffmpeg has no working H.264 encoder (tried {}). Install an ffmpeg build with libx264.", tried.join(", ")
+    )))
+}
+
+/// What a search found. The lock is held while searching, so steps that need
+/// an encoder at the same time share one search. A search that was stopped
+/// or timed out leaves nothing, and the next step in line does its own.
+type Search = Arc<Mutex<Option<Result<(&'static str, Mode)>>>>;
+
+fn h264_encoder() -> Result<(&'static str, Mode)> {
+    static SEARCHES: Mutex<Option<HashMap<(PathBuf, Option<SystemTime>), Search>>> = Mutex::new(None);
+    let file = find_program("ffmpeg").ok_or_else(|| missing_program("ffmpeg"))?;
+    // A replaced ffmpeg is a new one.
+    let changed = file.metadata().and_then(|found| found.modified()).ok();
+    let search = SEARCHES.lock().unwrap_or_else(PoisonError::into_inner)
+        .get_or_insert_default().entry((file, changed)).or_default().clone();
+    let mut found = loop {
+        match search.try_lock() {
+            Ok(found) => break found,
+            Err(TryLockError::Poisoned(found)) => break found.into_inner(),
+            Err(TryLockError::WouldBlock) => stop::current().sleep(POLL)?,
+        }
+    };
+    if let Some(answer) = &*found {
+        return answer.clone();
+    }
+    let answer = first_working_encoder();
+    if answer.as_ref().map_or_else(|e| e.code == Some(ErrorCode::MissingTool), |_| true) {
+        *found = Some(answer.clone());
+    }
+    answer
+}
+
+/// Arguments that encode H.264 with this computer's ffmpeg.
+pub(crate) fn h264_args(want: &Encode) -> Result<Args> {
+    Ok(encoder_args(h264_encoder()?, want))
+}
+
+/// The error a step that encodes would end in, if this computer cannot.
+pub(super) fn missing_encoder() -> Result<Option<NanoodleError>> {
+    match h264_encoder() {
+        Ok(_) => Ok(None),
+        Err(e) if e.code == Some(ErrorCode::MissingTool) => Ok(Some(e)),
+        // No answer in time: let the step find out. Unless the run is over.
+        Err(_) => stop::current().check().map(|()| None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn messages_name_the_file_and_not_the_temporary_folder() {
+        for (said, want) in [
+            ("[in#0 @ 0x1] Error opening /tmp/nanoodle-media-12-34-5/clip2.mp4: bad", "[in#0 @ 0x1] Error opening clip2.mp4: bad"),
+            ("'/tmp/a/nanoodle-media-1/x.png' and \"C:\\t\\nanoodle-media-2\\y.png\"", "'x.png' and \"y.png\""),
+            ("the nanoodle-media- prefix alone", "the nanoodle-media- prefix alone"),
+            ("nothing here", "nothing here"),
+        ] {
+            assert_eq!(without_temp_paths(said), want);
+        }
+    }
+
+    #[test]
+    fn the_bytes_name_the_file_before_the_link_does() {
+        let dir = TempDir::new().unwrap();
+        for (bytes, url, want) in [
+            (&b"\x89PNG\r\n\x1a\n"[..], "https://a.test/x.mp4", "in.png"),
+            (b"unknown", "https://a.test/clip.MKV?sig=a.b", "in.mkv"),
+            (b"unknown", "https://a.test/clip", "in.bin"),
+            (b"unknown", "data:video/x-matroska;base64,x.mkv", "in.bin"),
+        ] {
+            assert_eq!(dir.write("in", bytes, url).unwrap().file_name().unwrap(), want);
+        }
+        #[cfg(unix)]
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&dir.path("").metadata().unwrap().permissions()) & 0o777, 0o700);
+        let folder = dir.path("");
+        drop(dir);
+        assert!(!folder.exists());
+    }
+
+    #[test]
+    fn encoders_without_a_quality_setting_get_a_rate_that_suits_the_picture() {
+        let args = |encoder, size, fps| {
+            let want = Encode { crf: 20, preset: None, size, fps };
+            encoder_args(encoder, &want).0.into_iter().map(|a| a.into_string().unwrap()).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(args(("libx264", Mode::Quality), (64, 64), 24.0), "-c:v libx264 -crf 20");
+        assert_eq!(args(("libopenh264", Mode::Fixed), (64, 64), 24.0), "-c:v libopenh264 -rc_mode off");
+        assert_eq!(args(("h264_mf", Mode::BitRate), (64, 64), 24.0), "-c:v h264_mf -b:v 1000000");
+        assert_eq!(args(("h264_mf", Mode::BitRate), (1920, 1080), 60.0), "-c:v h264_mf -b:v 62208000");
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_program_is_killed_when_its_time_is_up() {
+        let start = Instant::now();
+        // The shell's child keeps the pipes open after the shell is gone.
+        let error = run_program("sh", Args::new("-c").arg("sleep 5 & wait"), Duration::from_millis(60)).unwrap_err();
+        assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::Timeout), "sh timed out after 60ms"));
+        assert!(start.elapsed() < Duration::from_secs(4));
+    }
+}

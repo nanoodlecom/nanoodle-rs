@@ -1,4 +1,14 @@
+use super::combine;
+use super::ffmpeg::missing;
+use super::mp4::{be_u32, join_mp4, parse_mp4};
 use super::*;
+use crate::media::{bytes_to_data_url, data_url_bytes};
+use serde_json::json;
+use std::process::Command;
+
+fn has_ffmpeg() -> bool {
+    missing("ffmpeg").or(missing("ffprobe")).is_none()
+}
 
 // Vary frame shape, audio clock and presence of a soundtrack independently.
 // No network or sample download is needed.
@@ -24,7 +34,7 @@ fn clip(source: &str, rate: Option<u32>) -> Vec<u8> {
 
 fn join(clips: &[&[u8]], dedup: bool, width: u32, height: u32, count: usize) -> Vec<u8> {
     let urls: Vec<_> = clips.iter().map(|b| bytes_to_data_url(b, Some("video/mp4"))).collect();
-    let url = concat_videos(&urls, dedup).unwrap();
+    let url = combine::join(&urls.iter().map(String::as_str).collect::<Vec<_>>(), dedup).unwrap();
     let bytes = data_url_bytes(&url).unwrap().0;
     let tracks = parse_mp4(&bytes).unwrap();
     let v = tracks.iter().find(|t| t.kind == "video").unwrap();
@@ -73,7 +83,7 @@ fn matching_clips_respect_seam_trimming_and_phone_rotation() {
         return;
     }
     let mut a = clip("color=c=red:s=160x120:r=25:d=1", None);
-    assert!(mp4_params_match(&[a.clone(), a.clone()]));
+    assert!(join_mp4(&[a.clone(), a.clone()]).is_some());
     join(&[&a, &a], false, 160, 120, 50);
     join(&[&a, &a], true, 160, 120, 49);
 
@@ -83,7 +93,7 @@ fn matching_clips_respect_seam_trimming_and_phone_rotation() {
     for (i, value) in turn.into_iter().enumerate() {
         a[matrix + 4 * i..matrix + 4 * i + 4].copy_from_slice(&value.to_be_bytes());
     }
-    assert!(!mp4_params_match(&[a.clone(), a.clone()]));
+    assert!(join_mp4(&[a.clone(), a.clone()]).is_none());
     join(&[&a, &a], false, 120, 160, 50);
 }
 
@@ -180,4 +190,46 @@ fn readme_edits_keep_both_shots_and_all_four_stills() {
         assert!(jpeg.starts_with("data:image/jpeg;base64,"));
         assert!(seen.insert(jpeg));
     }
+}
+
+/// How far the first sound is behind the picture that goes with it, in each
+/// of `count` clips of `seconds` each. A white flash and a beep start halfway.
+fn delays(file: &std::path::Path, count: usize, seconds: f64) -> Vec<f64> {
+    let output = |args: &[&str]| {
+        let done = Command::new("ffmpeg").args(["-v", "error", "-i"]).arg(file).args(args).arg("-").output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        done.stdout
+    };
+    let light = output(&["-vf", "fps=100,scale=1:1,format=gray", "-f", "rawvideo"]);
+    let sound: Vec<_> = output(&["-ac", "1", "-ar", "8000", "-f", "s16le"]).chunks_exact(2).map(|s| i16::from_le_bytes([s[0], s[1]]).unsigned_abs()).collect();
+    (0..count).map(|clip| {
+        let first = |rate: f64, on: &dyn Fn(usize) -> bool| {
+            let from = ((clip as f64 + 0.2) * seconds * rate) as usize;
+            (from..).find(|at| on(*at)).unwrap() as f64 / rate
+        };
+        first(8000.0, &|at| sound[at] > 2000) - first(100.0, &|at| light[at] > 128)
+    }).collect()
+}
+
+#[test]
+fn copied_clips_with_b_frames_keep_sound_and_picture_together() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let dir = TempDir::new().unwrap();
+    let file = dir.path("clip.mp4");
+    let made = Command::new("ffmpeg").args(["-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x64:r=25:d=1,drawbox=c=white:t=fill:enable='gte(t,0.5)'"])
+        .args(["-f", "lavfi", "-i", "aevalsrc='if(gte(t,0.5),0.5*sin(2000*PI*t),0)':s=44100:d=1"])
+        .args(["-c:v", "libx264", "-bf", "3", "-pix_fmt", "yuv420p", "-c:a", "aac"]).arg(&file).output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let before = delays(&file, 1, 1.0)[0];
+    let clip = std::fs::read(&file).unwrap();
+    let joined = join_mp4(&vec![clip; 6]).expect("matching clips are copied");
+    std::fs::write(&file, joined).unwrap();
+    let found = ffmpeg::ffprobe("-select_streams V:0 -show_entries stream=nb_frames,start_time", &file).unwrap();
+    assert_eq!(found["streams"][0], json!({"nb_frames": "150", "start_time": "0.000000"}));
+    // Sound can only be cut between its packets, so half of one may remain.
+    let packet = 1024.0 / 44100.0;
+    let delays = delays(&file, 6, 1.0);
+    assert!(delays.iter().all(|delay| (delay - before).abs() < packet / 2.0 + 0.002), "{before} became {delays:?}");
 }

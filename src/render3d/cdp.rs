@@ -1,12 +1,13 @@
 //! Drive one local Chromium process through its loopback DevTools endpoint.
 
 use super::{err, TIMEOUT_MESSAGE};
+use crate::local_media::ffmpeg::{command, kill};
 use crate::{NanoodleError, Result};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 
@@ -172,7 +173,7 @@ impl Chromium {
         };
         let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
         profile_arg.push(profile);
-        let child = Command::new(exe)
+        let child = command(exe)
             .args([
                 "--headless=new",
                 "--remote-debugging-port=0",
@@ -188,7 +189,6 @@ impl Chromium {
             ])
             .arg(profile_arg)
             .arg("about:blank")
-            .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
@@ -396,8 +396,7 @@ impl Drop for Chromium {
                 }
             }
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        kill(&mut self.child);
     }
 }
 

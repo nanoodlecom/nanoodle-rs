@@ -1,6 +1,7 @@
 //! AVC Baseline for pixel-art turntables. I_PCM stores changed 16×16 blocks;
 //! P_Skip repeats blocks that already match their reference picture exactly.
-use super::super::{bx_box, bx_fullbox, bx_u16, bx_u32, movie_box, MergedSample, MergedTrack};
+use crate::local_media::mp4::{bx_box, bx_fullbox, file_type, movie_box, OutSample, OutTrack};
+use crate::stop;
 use super::{err, PngImage, Result};
 
 const GOP: u32 = 60;
@@ -144,35 +145,35 @@ fn avc_sample_description(width: u32, height: u32, level: u8) -> Vec<u8> {
     let mut picture = vec![];
     write_nal(&mut picture, 0x68, &pps.finish());
     let avcc = bx_box(
-        "avcC",
+        b"avcC",
         &[
             &[1, 66, 0xc0, level, 0xff, 0xe1],
-            &bx_u16(sequence.len() as u16),
+            &(sequence.len() as u16).to_be_bytes(),
             &sequence,
             &[1],
-            &bx_u16(picture.len() as u16),
+            &(picture.len() as u16).to_be_bytes(),
             &picture,
         ],
     );
     let avc1 = bx_box(
-        "avc1",
+        b"avc1",
         &[
             &[0; 6],
-            &bx_u16(1),
+            &1u16.to_be_bytes(),
             &[0; 16],
-            &bx_u16(width as u16),
-            &bx_u16(height as u16),
-            &bx_u32(0x00480000),
-            &bx_u32(0x00480000),
-            &bx_u32(0),
-            &bx_u16(1),
+            &(width as u16).to_be_bytes(),
+            &(height as u16).to_be_bytes(),
+            &0x00480000u32.to_be_bytes(),
+            &0x00480000u32.to_be_bytes(),
+            &0u32.to_be_bytes(),
+            &1u16.to_be_bytes(),
             &[0; 32],
-            &bx_u16(24),
-            &bx_u16(0xffff),
+            &24u16.to_be_bytes(),
+            &0xffffu16.to_be_bytes(),
             &avcc,
         ],
     );
-    bx_fullbox("stsd", 0, 0, &[&bx_u32(1), &avc1])
+    bx_fullbox(b"stsd", 0, 0, &[&1u32.to_be_bytes(), &avc1])
 }
 
 fn pack_blocks(frame: &PngImage, cols: usize, blocks: &mut [u8]) {
@@ -306,14 +307,16 @@ pub(in crate::local_media) fn encode_turntable(
     let block_bytes = cols as usize * rows as usize * BLOCK;
     let mut current = vec![0; block_bytes];
     let mut previous = vec![0; block_bytes];
-    let ftyp = bx_box("ftyp", &[b"isom", &bx_u32(0x200), b"isomiso2avc1mp41"]);
+    let ftyp = file_type();
     let mdat_start = ftyp.len();
     let mut output = ftyp;
     output.extend_from_slice(b"\0\0\0\0mdat");
     let mut samples = Vec::new();
     let ticks = ticks as u64;
     let time = |index: u32| (u64::from(index) * ticks + u64::from(count) / 2) / u64::from(count);
+    let stop = stop::current();
     for index in 0..count {
+        stop.check()?;
         let img = frame(index)?;
         if img.width != width
             || img.height != height
@@ -336,28 +339,27 @@ pub(in crate::local_media) fn encode_turntable(
         let idr = index % GOP == 0;
         write_nal(&mut output, if idr { 0x65 } else { 0x41 }, &rbsp);
         let size = output.len() - offset;
-        output[offset..offset + 4].copy_from_slice(&bx_u32((size - 4) as u32));
-        samples.push(MergedSample {
-            buf_idx: 0,
-            offset: 0,
+        output[offset..offset + 4].copy_from_slice(&((size - 4) as u32).to_be_bytes());
+        samples.push(OutSample {
+            offset,
             size,
             dur: (time(index + 1) - time(index)) as i64,
             cts: 0,
             sync: idr,
-            new_offset: offset,
         });
         std::mem::swap(&mut current, &mut previous);
     }
     let mdat_size = output.len() - mdat_start;
-    output[mdat_start..mdat_start + 4].copy_from_slice(&bx_u32(mdat_size as u32));
+    output[mdat_start..mdat_start + 4].copy_from_slice(&(mdat_size as u32).to_be_bytes());
     let level = level(
         cols,
         rows,
         rate,
         (mdat_size - 8) as f64 * 8.0 / duration / 1000.0,
     )?;
-    let track = MergedTrack {
-        kind: "video".into(),
+    let track = OutTrack {
+        is_video: true,
+        start: 0,
         timescale: 90000,
         width,
         height,
@@ -368,7 +370,7 @@ pub(in crate::local_media) fn encode_turntable(
     // Place the index first for progressive playback. The offsets are fixed-width.
     let header_size = movie_box(&tracks).len();
     for s in &mut tracks[0].samples {
-        s.new_offset += header_size;
+        s.offset += header_size;
     }
     let moov = movie_box(&tracks);
     output

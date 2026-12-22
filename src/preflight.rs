@@ -7,10 +7,10 @@ use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
 use crate::media::MEDIA_INLINE_MAX;
 use crate::requirements::{check_requirements, normal_field, Given};
-use crate::spec::{Kind, Runs};
+use crate::spec::{port_number, Kind, Runs};
 use crate::values::{is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
-use crate::{local_media, render3d, Ctx, ErrorCode, Graph, NanoodleError, Node, Result};
+use crate::{local_media, Ctx, ErrorCode, Graph, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -295,16 +295,6 @@ fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
     Ok(())
 }
 
-/// The programs that a step cannot do without.
-fn programs(node: &Node) -> &'static [&'static str] {
-    match node.ty.as_str() {
-        "vframes" => &["ffmpeg", "ffprobe"],
-        "soundtrack" | "extractaudio" => &["ffmpeg"],
-        "combine" if local_media::trims_seams(node) => &["ffmpeg", "ffprobe"],
-        _ => &[],
-    }
-}
-
 /// A step that is sure to run and whose failure is sure to fail the run
 /// often fails only after earlier steps have billed. Find it first. A step
 /// that a Decide can switch off, or that skips its own failure, is checked
@@ -328,15 +318,11 @@ fn check_certain_steps(
     }
     let mut found = HashSet::new();
     for (index, node) in certain() {
-        // A wire can still turn off what needs the program.
-        let needed: &[&str] = if pending[index].contains(&"dedup") { &[] } else { programs(node) };
-        for program in needed {
-            if found.insert(*program) {
-                local_media::missing_program(program).map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
+        let has_picture = wiring.inbound[index].iter().any(|&link| port_number(&graph.links[link].to_port, "img").is_some());
+        for tool in local_media::needed_tools(node, |field| !pending[index].contains(&field), has_picture) {
+            if found.insert(*tool) {
+                local_media::missing_tool(*tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
             }
-        }
-        if node.ty == "render3d" && found.insert("chromium") {
-            render3d::missing_chromium().map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
         }
     }
     Ok(())

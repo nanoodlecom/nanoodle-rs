@@ -327,6 +327,28 @@ requests with local responses and needs no NanoGPT account.
   step with `onError: "skip"` and a step behind a Decide route are checked
   when they run.
 
+### How local steps work
+
+Resize, Composite, Trim audio, Extract audio, Video → frames, Combine,
+Soundtrack, Depth shift, Render 3D and the sprite steps run on your computer.
+
+- PNG pictures, common WAV files and matching MP4 clips (with **Trim
+  duplicate seam frame** off) need no other program. Everything else uses
+  `ffmpeg` and `ffprobe` on `PATH`. Render 3D also needs Chromium; point
+  `NANOODLE_CHROME` at one if it isn't found.
+- A program that a step is sure to need is looked for before the run sends
+  anything. Steps that encode video try out which H.264 encoder works on this
+  computer: `libx264` first, then `libopenh264`, then the ones built into
+  graphics cards and operating systems. The other encoders give a slightly
+  different picture and file size.
+- Camera orientation counts, as it does in a browser. A resized PNG stays a
+  PNG, and any other picture becomes a JPEG. A resized or combined picture can
+  be up to 8192 pixels on each side.
+- A step's `timeoutMs`, the run's time limit and a `CancelToken` stop the
+  programs a step started and remove its temporary files.
+- Numbers are read as JavaScript reads them. A blank or unreadable one, such
+  as `"5s"`, counts as not set.
+
 ### How the runner sends settings
 
 A setting that is blank, `false` or zero (`0`, `"0"`, `" 0 "`, `"00"`) is

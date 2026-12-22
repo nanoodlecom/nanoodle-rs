@@ -1,0 +1,168 @@
+//! Steps that need ffmpeg, run by the CLI with stand-in programs on PATH.
+#![cfg(unix)]
+
+mod common;
+
+use common::{chat, graph, node, Provider, Reply};
+use serde_json::{json, Value};
+use std::ffi::OsString;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+/// A folder with programs, a graph and room for temporary files.
+struct Bench(PathBuf);
+
+impl Bench {
+    fn new(name: &str) -> Bench {
+        let folder = std::env::temp_dir().join(format!("nanoodle-bench-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        for part in ["bin", "tmp"] {
+            std::fs::create_dir_all(folder.join(part)).unwrap();
+        }
+        Bench(folder)
+    }
+
+    fn program(&self, name: &str, script: &str) -> &Self {
+        let file = self.0.join("bin").join(name);
+        std::fs::write(&file, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        self
+    }
+
+    fn command(&self, provider: &Provider, graph: &Value, path: OsString) -> Command {
+        let file = self.0.join("graph.json");
+        std::fs::write(&file, graph.to_string()).unwrap();
+        let mut command = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"));
+        command.arg("run").arg(file).args(["--api-key", "test-key", "--base-url", &provider.url])
+            .env("PATH", path).env("TMPDIR", self.0.join("tmp")).stdout(Stdio::piped()).stderr(Stdio::piped());
+        command
+    }
+
+    /// Only the programs of this bench.
+    fn only(&self) -> OsString {
+        self.0.join("bin").into()
+    }
+
+    fn left_behind(&self) -> usize {
+        std::fs::read_dir(self.0.join("tmp")).unwrap().count()
+    }
+}
+
+impl Drop for Bench {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn report(output: &Output) -> Value {
+    serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("no report: {}", String::from_utf8_lossy(&output.stderr)))
+}
+
+fn on_path(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(name)).find(|file| file.is_file())
+}
+
+/// A paid step, then a local one that a video reaches.
+fn paid_then(step: Value) -> Value {
+    let id = step["id"].as_str().unwrap().to_owned();
+    let nodes = [
+        node("paid", "llm", json!({ "model": "m", "prompt": "p" })),
+        node("a", "vupload", json!({ "video": "data:video/mp4;base64,AAAA" })),
+        node("b", "vupload", json!({ "video": "data:video/mp4;base64,AAAA" })),
+        step,
+    ];
+    let wires: &[&str] = match nodes[3]["type"].as_str().unwrap() {
+        "combine" => &["a.video > ID.clip1", "b.video > ID.clip2"],
+        _ => &["a.video > ID.video"],
+    };
+    let wires: Vec<_> = wires.iter().map(|wire| wire.replace("ID", &id)).collect();
+    graph(&nodes, &wires.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+#[test]
+fn a_missing_program_or_encoder_stops_the_run_before_it_bills() {
+    let provider = Provider::echo();
+    let bench = Bench::new("missing");
+    let run = |step: Value| {
+        let output = bench.command(&provider, &paid_then(step), bench.only()).output().unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        report(&output)["runError"].as_str().unwrap().to_owned()
+    };
+    let frames = || node("frames", "vframes", json!({}));
+    let join = || node("join", "combine", json!({}));
+    assert!(run(frames()).contains("not found: ffmpeg"));
+    // A file that cannot be run is not a program.
+    bench.program("ffmpeg", "exit 1");
+    std::fs::write(bench.0.join("bin/ffprobe"), "").unwrap();
+    assert!(run(frames()).contains("not found: ffprobe"));
+
+    // Every encoder is tried once, for all the steps that need one.
+    let log = bench.0.join("log");
+    bench.program("ffprobe", "exit 1").program("ffmpeg", &format!("echo \"$*\" >> '{}'; exit 1", log.display()));
+    let message = run(join());
+    assert_eq!(message, "this ffmpeg has no working H.264 encoder (tried libx264, libopenh264, h264_videotoolbox, h264_mf, \
+        h264_nvenc, h264_qsv, h264_amf). Install an ffmpeg build with libx264. (node join)");
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 8);
+    assert_eq!(provider.routes(), [""; 0], "nothing was sent");
+    assert_eq!(bench.left_behind(), 0);
+}
+
+#[test]
+fn clips_are_joined_by_an_ffmpeg_without_libx264() {
+    let (Some(ffmpeg), Some(_)) = (on_path("ffmpeg"), on_path("ffprobe")) else { return };
+    let bench = Bench::new("encoder");
+    let clip = |name: &str, size: &str| {
+        let file = bench.0.join(name);
+        let made = Command::new(&ffmpeg).args(["-v", "error", "-f", "lavfi", "-i", &format!("color=c=red:s={size}:r=10:d=1"), "-c:v", "mpeg4"])
+            .arg(&file).status().unwrap();
+        assert!(made.success());
+        Value::from(nanoodle::media_from_file(&file).unwrap())
+    };
+    let nodes = [
+        node("a", "vupload", json!({ "video": clip("a.mp4", "64x48") })), node("b", "vupload", json!({ "video": clip("b.mp4", "32x48") })),
+        node("join", "combine", json!({})),
+    ];
+    // mpeg4 stands in for the encoder a computer has instead.
+    let log = bench.0.join("log");
+    bench.program("ffmpeg", &format!(
+        "echo \"$*\" >> '{}'\ncase \"$*\" in *libx264*|*openh264*) echo 'Unknown encoder' >&2; exit 8;; esac\n\
+         for arg; do shift; [ \"$arg\" = h264_videotoolbox ] && arg=mpeg4; set -- \"$@\" \"$arg\"; done\nexec '{}' \"$@\"",
+        log.display(), ffmpeg.display()
+    ));
+    let path = std::env::join_paths([bench.0.join("bin")].into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap();
+    let output = bench.command(&Provider::echo(), &graph(&nodes, &["a.video > join.clip1", "b.video > join.clip2"]), path).output().unwrap();
+    let report = report(&output);
+    assert_eq!(output.status.code(), Some(0), "{report}");
+    assert!(report["outputs"]["join"].as_str().unwrap().starts_with("data:video/mp4;base64,"));
+    let runs = std::fs::read_to_string(log).unwrap();
+    assert_eq!(runs.lines().count(), 5, "four tries and the join:\n{runs}");
+    // 64 × 48 × 10 × 0.5 bits is far below the least that still looks good.
+    assert!(runs.lines().last().unwrap().contains("-c:v h264_videotoolbox -b:v 1000000 -threads 4"), "{runs}");
+}
+
+fn hanging_step(bench: &Bench, fields: Value) -> Value {
+    // It also leaves a child behind that holds its pipes open.
+    bench.program("ffprobe", "exit 1")
+        .program("ffmpeg", &format!("echo $$ > '{}'; sleep 30 & sleep 30", bench.0.join("pid").display()));
+    paid_then(node("sound", "extractaudio", fields))
+}
+
+fn is_running(pid: &str) -> bool {
+    // A process that has ended but was not collected yet has no command line.
+    std::fs::read(Path::new("/proc").join(pid).join("cmdline")).is_ok_and(|line| !line.is_empty())
+}
+
+#[test]
+fn a_step_limit_ends_the_program_and_removes_its_files() {
+    let bench = Bench::new("limit");
+    let graph = hanging_step(&bench, json!({ "timeoutMs": 400 }));
+    let start = Instant::now();
+    let path = std::env::join_paths([bench.0.join("bin"), "/bin".into(), "/usr/bin".into()]).unwrap();
+    let output = bench.command(&Provider::echo(), &graph, path).output().unwrap();
+    assert!(start.elapsed() < Duration::from_secs(15));
+    assert_eq!(report(&output)["nodes"]["sound"]["error"], "node timed out after 400ms");
+    assert!(!is_running(std::fs::read_to_string(bench.0.join("pid")).unwrap().trim()));
+    assert_eq!(bench.left_behind(), 0);
+}

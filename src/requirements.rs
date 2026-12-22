@@ -27,6 +27,7 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "trim" | "transcribe" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
+        "depthshift" => &[("image", IMAGE), ("depth", "no depth input — wire a depth map (e.g. model3d's depth port from MoGe)")],
         "slice-3d" => &[("model", "Wire a 3D model into Slice 3D.")],
         "sprite-stack-render" => &[("sheet", "Wire the Slice 3D sheet into Sprite stack render.")],
         _ => &[],
@@ -93,6 +94,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     }
     match ty {
         "combine" if check.count("clip") + check.count("vid") < 2 => return Err(missing("wire at least two clips to combine")),
+        "composite" if check.count("image") < 2 => return Err(missing("composite: wire at least two images")),
         "inpaint" if !check.has_port_or_field("image") => return Err(missing("no image — supply the image to repaint")),
         "inpaint" if !check.has_port_or_field("mask") => return Err(missing("no mask — supply a B/W mask (white = repaint)")),
         "choice" if check.known("options") && choice_options(node.fields.get("options")).is_empty() => {
@@ -117,8 +119,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     check.limits()?;
     // What a wire sets, and anything it could affect, is checked by the step.
     if given.pending.iter().all(|field| *field == "prompt") {
-        check.settings()?;
+        check.request_settings()?;
     }
+    local_media::check_settings(node, |field| check.known(field))?;
     let no_prompt = match ty {
         "llm" | "image" | "tvideo" => "no prompt",
         "inpaint" => "no prompt — say what to paint into the masked area",
@@ -207,13 +210,13 @@ impl Check<'_> {
         Ok(())
     }
 
-    /// Values that no input can make right.
-    fn settings(&self) -> Result<()> {
+    /// Settings of a request that no input can make right.
+    fn request_settings(&self) -> Result<()> {
         match self.node.ty.as_str() {
             "tts" | "music" | "remix" => audio::extra_json(self.node).map(drop),
             "tvideo" | "ivideo" | "vedit" => lora_params(self.node).map(drop),
             "image" | "edit" | "inpaint" => lora_params(self.node).and_then(|_| air_params(self.node)).map(drop),
-            _ => local_media::check_settings(self.node),
+            _ => Ok(()),
         }
     }
 

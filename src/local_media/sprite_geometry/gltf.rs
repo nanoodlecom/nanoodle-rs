@@ -4,7 +4,7 @@ mod animation;
 mod scene;
 
 use super::{bad_setting, err, AlphaMode, Mesh, PngImage, Texture};
-use crate::local_media::{data_url_bytes, sniff_mime};
+use crate::media::{data_url_bytes, sniff_mime};
 use crate::Result;
 pub(super) use scene::Scene;
 use serde_json::Value;
