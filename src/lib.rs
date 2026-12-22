@@ -36,6 +36,16 @@
 //!   with `default-features = false`.
 //! - The library prints nothing. [`Event::NodeRunId`] tells the id of a paid
 //!   job as soon as it is known, and [`NodeRecord::run_id`] keeps it.
+//!
+//! # More to read
+//!
+//! These files are also in the crate, in the folder `docs`.
+//!
+//! - [All options in tables, a whole program, and how a run works inside](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/DESIGN.md)
+//! - [The workflow file and every type of step](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md)
+//! - [How inputs and settings are named and read](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-io.md)
+//! - [Order, failures, cost and requests](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md)
+//! - [Command line, report and error codes](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-report.md)
 
 #![warn(missing_docs)]
 

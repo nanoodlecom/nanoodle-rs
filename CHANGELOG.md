@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-22)
 
 This lists what changed since 0.3.0 on crates.io, including work that was on `main` under the same number.
 
@@ -45,6 +45,7 @@ This lists what changed since 0.3.0 on crates.io, including work that was on `ma
 - `Ctx::post_bytes`, `model_of` and `mdl` are gone.
 - `?` turns a `RunFailure` into a `NanoodleError`, without the partial result.
 - The library prints nothing. Job ids arrive as `Event::NodeRunId`, and the command line prints them.
+- The package no longer contains the tests and their files.
 - New dependencies are `flate2`, `libc`, `serde` and, for the command only, `signal-hook`. The default feature `cli` can be turned off. Building still needs a C compiler.
 
 ### Added
@@ -57,6 +58,8 @@ This lists what changed since 0.3.0 on crates.io, including work that was on `ma
 - Errors and warnings have codes with the same spelling in all three languages.
 - The steps Render 3D, Composite and Depth shift.
 - All public items are documented.
+- Documentation in the crate, under `docs/`: the specs that the three languages share, a JSON Schema of the report, and `DESIGN.md` with all library options, a whole program and how the crate works inside. `AGENTS.md` is for people and agents who change it. The last line of `--help` names the folder.
+- The examples `greeting` and `embed`.
 
 ### Fixed
 - Answers and media over 10 MB no longer get lost after they were paid for.
