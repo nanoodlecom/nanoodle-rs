@@ -89,8 +89,8 @@ pub struct NodeRecord {
     /// Links to results that were paid for but could not be fetched. The
     /// links to NanoGPT itself open only with the API key.
     pub unfetched: Vec<String>,
-    /// Pictures that arrived although the step failed, because the chosen
-    /// one of their batch did not. As `data:` URLs.
+    /// Pictures that were there when the run was stopped while others of
+    /// their batch were still being fetched. As `data:` URLs.
     pub salvaged: Vec<String>,
     pub(crate) main_port: Option<String>,
     pub(crate) prompt_trims: Vec<PromptTrim>,

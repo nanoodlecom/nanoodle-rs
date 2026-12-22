@@ -16,54 +16,83 @@ use url::Url;
 
 /// Fetch what a finished step made when only the provider's key opens it.
 ///
-/// The answer was paid for, so a link that cannot be fetched stays in the
-/// step's record. A missing picture of a batch is left out with a warning,
-/// unless it is the chosen one: without that, or any other file, the step
-/// fails, and the pictures that came inline are kept in its record.
+/// All of it was paid for, so what can be fetched is kept. A picture of a
+/// batch or a file beside the result that cannot is left out with a warning,
+/// and the first picture that is there stands in for a chosen one that is
+/// not. Only without its main result does the step fail. The links stay in
+/// its record, and so do pictures that were there when the run was stopped.
 pub(super) fn resolve_outputs(step: &Step, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
     let Some(spec) = node_spec(ty).filter(|spec| spec.runs == Runs::Network) else { return Ok(()) };
     if ty == "decide" {
         return Ok(()); // it hands on pictures it was given
     }
-    let mut cache = HashMap::new();
-    let ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
-    let links: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
+    let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
+    let main = spec.outputs[0].name.as_str();
+    ports.sort_by_key(|port| port != main);
+    let texts: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
         Value::Array(items) => items.iter().collect(),
         item => vec![item],
-    }).filter_map(|item| absolute(step, item.as_str()?.trim())).collect();
+    }).filter_map(|item| Some(item.as_str()?.trim().to_owned())).collect();
 
-    for port in &ports {
-        let Some(Value::String(raw)) = out.get_mut(port) else { continue };
-        if let Err(error) = resolve_file(step, raw, &mut cache) {
-            for link in absolute(step, raw.trim()).into_iter().chain(links) {
-                step.note_unfetched(link);
-            }
-            let pictures = out.get("images").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str);
-            step.salvage(pictures.filter(|picture| has_prefix(picture, "data:")).map(str::to_owned).collect());
-            return Err(naming_job(step, error));
-        }
+    let result = keep_what_arrives(step, main, &ports, out);
+    if result.is_err() {
+        texts.iter().filter_map(|text| absolute(step, text)).for_each(|link| step.note_unfetched(link));
+        let mut pictures = texts;
+        pictures.retain(|text| ports.iter().any(|port| port == "images") && has_prefix(text, "data:"));
+        pictures.dedup();
+        step.salvage(pictures);
     }
-    // The chosen picture is there. The others are extras.
-    let Some(Value::Array(pictures)) = out.get_mut("images") else { return Ok(()) };
-    let total = pictures.len();
-    let mut missing = Vec::new();
-    for (index, picture) in pictures.iter_mut().enumerate() {
-        let Value::String(raw) = picture else { continue };
-        let Err(error) = resolve_file(step, raw, &mut cache) else { continue };
+    result.map_err(|error| naming_job(step, error))
+}
+
+fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<String, Value>) -> Result<()> {
+    let mut cache = HashMap::new();
+    // The outer error is that the step has to stop.
+    let mut fetch = |value: &mut Value| -> Result<std::result::Result<(), NanoodleError>> {
+        let Value::String(raw) = value else { return Ok(Ok(())) };
+        let Err(error) = resolve_file(step, raw, &mut cache) else { return Ok(Ok(())) };
+        stop::current().check()?;
         if let Some(link) = absolute(step, raw.trim()) {
             step.note_unfetched(link);
         }
-        stop::current().check()?;
-        let message = format!("picture {} of {total} is missing — {}", index + 1, error.message);
-        step.warn(error.code.unwrap_or(ErrorCode::Download), message);
-        missing.push(index);
-    }
-    // `layers` describes the pictures one by one.
-    for port in ["images", "layers"] {
-        if let Some(Value::Array(items)) = out.get_mut(port) {
-            let mut index = 0..;
-            items.retain(|_| index.next().is_some_and(|index| !missing.contains(&index)));
+        Ok(Err(error))
+    };
+    if let Some(Value::Array(pictures)) = out.get_mut("images") {
+        let mut arrived = Vec::new();
+        let mut lost = None;
+        for picture in pictures.iter_mut() {
+            let outcome = fetch(picture)?;
+            arrived.push(outcome.is_ok());
+            lost = lost.or(outcome.err());
         }
+        if let Some(error) = lost {
+            let (total, missing) = (arrived.len(), arrived.iter().filter(|arrived| !**arrived).count());
+            if missing == total {
+                return Err(error);
+            }
+            // `layers` describes the pictures one by one.
+            for port in ["images", "layers"] {
+                if let Some(Value::Array(items)) = out.get_mut(port) {
+                    let mut arrived = arrived.iter();
+                    items.retain(|_| arrived.next() == Some(&true));
+                }
+            }
+            if fetch(&mut out["image"])?.is_err() {
+                out["image"] = out["images"][0].clone();
+            }
+            let verb = if missing == 1 { "is" } else { "are" };
+            step.warn(ErrorCode::Download, format!(
+                "{missing} of {total} pictures could not be collected and {verb} left out ({})", error.message
+            ));
+        }
+    }
+    for port in ports {
+        let Err(error) = fetch(&mut out[port])? else { continue };
+        if port == main {
+            return Err(error);
+        }
+        out.remove(port);
+        step.warn(ErrorCode::Download, format!("the {port} file could not be collected and is left out ({})", error.message));
     }
     Ok(())
 }
@@ -247,8 +276,10 @@ mod tests {
                 let ctx = Ctx::new("http://127.0.0.1:9", "k");
                 let step = Step::detached(&ctx);
                 let mut out = Map::from_iter([(port.clone(), Value::from("/api/v1/not-a-file"))]);
-                let error = resolve_outputs(&step, ty, &mut out).unwrap_err();
-                assert_eq!(error.code, Some(ErrorCode::Download), "{ty}.{port}");
+                match resolve_outputs(&step, ty, &mut out) {
+                    Err(error) => assert_eq!((error.code, port), (Some(ErrorCode::Download), &spec.outputs[0].name), "{ty}"),
+                    Ok(()) => assert!(out.is_empty() && step.take_warnings().len() == 1, "{ty}.{port}"),
+                }
                 assert_eq!(step.take_unfetched().links[0], "http://127.0.0.1:9/api/v1/not-a-file");
                 checked += 1;
             }

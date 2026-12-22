@@ -337,30 +337,65 @@ fn pictures(urls: &'static [&'static str]) -> Provider {
 
 #[test]
 fn a_paid_picture_that_cannot_be_fetched_can_still_be_found() {
-    let provider = pictures(&["/v1/media/content?rid=PAID", PNG_URL]);
-    let files = Files::new(&graph(&[node("i", "image", json!({ "model": "m", "prompt": "p", "variations": 2 }))], &[]));
+    let provider = pictures(&["/v1/media/content?rid=PAID"]);
+    let files = Files::new(&graph(&[node("i", "image", json!({ "model": "m", "prompt": "p" }))], &[]));
     let link = format!("{}/v1/media/content?rid=PAID", provider.url);
     let output = files.run(&provider.url, &["--json"]).output().unwrap();
     let report = report(&output);
     assert_eq!((&report["errors"][0]["code"], &report["errors"][0]["url"]), (&json!("download"), &json!(link)), "{report}");
     assert_eq!(report["nodes"]["i"]["unfetched"], json!([link]));
-    assert_eq!((&report["costUsd"], &report["outputs"]["Image"]), (&json!(0.3), &Value::Null));
+    assert_eq!(report["costUsd"], 0.3);
     assert!(!format!("{}{}", report["errors"][0]["message"], String::from_utf8_lossy(&output.stderr)).contains("PAID"));
-    let kept = report["stepFiles"]["i"]["image1"].as_str().unwrap();
+}
+
+#[test]
+fn a_batch_goes_on_with_the_pictures_that_arrived() {
+    for (urls, place) in [(&[PNG_URL, "/v1/media/content?rid=PAID"], 2), (&["/v1/media/content?rid=PAID", PNG_URL], 1)] {
+        let provider = pictures(urls);
+        let step = node("i", "image", json!({ "model": "m", "prompt": "p", "variations": 2 }));
+        let result = provider.workflow(graph(&[step], &[])).run(RunOptions::new()).unwrap();
+        let record = &result.nodes["i"];
+        assert_eq!((&record.out["image"], &record.out["images"]), (&json!(PNG_URL), &json!([PNG_URL])), "{place}");
+        assert_eq!(record.unfetched, [format!("{}/v1/media/content?rid=PAID", provider.url)]);
+        let [warning] = &result.warnings[..] else { panic!("{:?}", result.warnings) };
+        assert_eq!((warning.code, warning.node_id.as_deref()), (Some(ErrorCode::Download), Some("i")));
+        assert!(warning.message.starts_with("1 of 2 pictures could not be collected and is left out"), "{}", warning.message);
+        assert!(!warning.message.contains("PAID"));
+    }
+}
+
+#[test]
+#[cfg(unix)]
+fn a_stop_while_a_picture_is_fetched_keeps_the_others() {
+    let provider = Provider::start(|request| match &*request.method {
+        "POST" => json!({ "data": [{ "url": "/v1/media/content?rid=PAID" }, { "url": PNG_URL }], "cost": 0.3 }).into(),
+        _ => Reply { delay: Duration::from_secs(8), ..Reply::status(404) },
+    });
+    let files = Files::new(&graph(&[node("i", "image", json!({ "model": "m", "prompt": "p", "variations": 2 }))], &[]));
+    let child = files.run(&provider.url, &["--json"]).spawn().unwrap();
+    wait_until("the download", || provider.requests().len() == 2);
+    signal(&child, "INT");
+    let report = report(&finish(child, Duration::from_secs(5)));
+    assert_eq!((&report["runError"]["code"], &report["costUsd"]), (&json!("cancelled"), &json!(0.3)), "{report}");
+    assert_eq!(report["nodes"]["i"]["unfetched"], json!([format!("{}/v1/media/content?rid=PAID", provider.url)]));
+    let kept = report["stepFiles"]["i"]["image1"].as_str().unwrap_or_else(|| panic!("{report}"));
     assert_eq!(std::fs::read(kept).unwrap(), b"\x89PNG\r\n\x1a\n");
 }
 
 #[test]
-fn a_batch_goes_on_without_a_picture_that_was_not_the_chosen_one() {
-    let provider = pictures(&[PNG_URL, "/v1/media/content?rid=PAID"]);
-    let step = node("i", "image", json!({ "model": "m", "prompt": "p", "variations": 2 }));
-    let result = provider.workflow(graph(&[step], &[])).run(RunOptions::new()).unwrap();
-    let record = &result.nodes["i"];
-    assert_eq!((&record.out["image"], &record.out["images"]), (&json!(PNG_URL), &json!([PNG_URL])));
-    assert_eq!(record.unfetched, [format!("{}/v1/media/content?rid=PAID", provider.url)]);
-    let [warning] = &result.warnings[..] else { panic!("{:?}", result.warnings) };
-    assert_eq!((warning.code, warning.node_id.as_deref()), (Some(ErrorCode::Download), Some("i")));
-    assert!(warning.message.starts_with("picture 2 of 2 is missing") && !warning.message.contains("PAID"), "{}", warning.message);
+fn a_price_in_the_headers_counts_when_the_body_never_ends() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]);
+        let _ = stream.write_all(b"HTTP/1.1 200 OK\r\nx-cost: 0.3\r\nContent-Length: 1000\r\n\r\n{");
+        std::thread::sleep(Duration::from_secs(10));
+    });
+    let step = node("a", "llm", json!({ "model": "m", "prompt": "p" }));
+    let workflow = Workflow::from_json(&graph(&[step], &[]).to_string()).unwrap().with_ctx(nanoodle::Ctx::new(&url, "k"));
+    let result = workflow.run(RunOptions::new().timeout(Duration::from_millis(700))).unwrap_err().result.unwrap();
+    assert_eq!((result.cost_usd, result.cost_exact), (0.3, true));
 }
 
 #[test]

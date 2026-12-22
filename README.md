@@ -127,7 +127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   failure into a `NanoodleError`, which has no room for that result.
 - `Workflow::from_file(path)` takes any `Path`.
 - `NodeRecord::unfetched` lists links to paid results that could not be
-  downloaded, and `salvaged` the pictures that did arrive. The JSON report
+  downloaded, and `salvaged` the pictures a stopped run already had. The JSON report
   has the links as `unfetched` of the step and `url` of the error.
 - `MediaRef::read_until(&token, limit)` stops a download. Any download ends
   when nothing arrives for five minutes; three tries are made.
@@ -318,9 +318,9 @@ redirects to a file, the next step receives its URL. If the provider sends
 the file directly, the runner keeps it as a data URL of any size. A download
 that fails for a passing reason, such as a busy server, is tried up to three
 times. If it still fails, the job has already been charged. The error names
-the file and the job ID, so the result isn't lost. When a picture of a batch
-can't be downloaded, the step goes on with the others and a warning, unless
-it is the chosen one.
+the file and the job ID, so the result isn't lost. When only a picture of a
+batch or a file beside a 3D model can't be downloaded, the step goes on with
+the rest and a warning.
 
 A request to NanoGPT holds up to about 4.4 MiB (4,610,334 bytes) including
 the encoding. The runner makes a larger picture smaller so that it fits, and

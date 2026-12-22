@@ -216,28 +216,44 @@ pub(crate) struct Request {
 /// Whether a request can have reached its server. Shared by the thread that
 /// sends it and the step that waits for it.
 #[derive(Default)]
-pub(crate) struct Delivery(Mutex<(bool, bool)>);
+pub(crate) struct Delivery(Mutex<DeliveryState>);
+
+#[derive(Default)]
+struct DeliveryState {
+    sent: bool,
+    abandoned: bool,
+    /// The headers name a price before the body is there.
+    price: Option<f64>,
+}
 
 impl Delivery {
     /// The body is about to leave. Refused when nobody waits any more: the
     /// answer would be paid for and thrown away.
     fn begin(&self) -> io::Result<()> {
-        let mut state = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let (sent, abandoned) = &mut *state;
-        if *abandoned {
+        let mut state = self.state();
+        if state.abandoned {
             return Err(io::Error::other("the step stopped before the request was sent"));
         }
-        *sent = true;
+        state.sent = true;
         Ok(())
+    }
+
+    fn state(&self) -> MutexGuard<'_, DeliveryState> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Nobody waits any more. What was not sent by now never is.
     fn abandon(&self) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).1 = true;
+        self.state().abandoned = true;
     }
 
     pub fn was_sent(&self) -> bool {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).0
+        self.state().sent
+    }
+
+    /// The price of an answer whose body did not arrive in time.
+    pub fn price(&self) -> Option<f64> {
+        self.state().price
     }
 }
 
@@ -344,6 +360,7 @@ impl Request {
             run!(request.header("Content-Length", self.body.len()).body(ureq::SendBody::from_reader(&mut upload))?)
         };
         let (parts, mut body) = sent?.into_parts();
+        delivery.state().price = header_cost(&parts.headers);
         let body = body.with_config().limit(self.max_bytes).read_to_vec();
         Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
     }

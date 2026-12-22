@@ -24,7 +24,7 @@ This lists what changed since 0.3.0 on crates.io, including work that was on `ma
 - **A step that ran out of time or was cancelled sends nothing any more.** It could still send its paid request after a slow connection or a redirect.
 - `costExact` stays true when nothing was sent, because the host was not found or not reached, or because TLS or a proxy refused.
 - A download ends when nothing arrives for five minutes.
-- When a picture of a batch cannot be downloaded, the step goes on with the others and a warning, unless it is the chosen one. The links of paid results that could not be downloaded are in the JSON report, as `unfetched` of the step and `url` of the error.
+- When a picture of a batch or a file beside the main result cannot be downloaded, the step goes on with the rest and a warning. The first picture that is there stands in for a chosen one that is not. The links of paid results that could not be downloaded are in the JSON report, as `unfetched` of the step and `url` of the error.
 - **`fields.timeoutMs` limits a step.** It was ignored.
 - **A model that cannot see or hear is refused before it is paid** to look at a picture or listen to a recording, when a catalog is given.
 - **Links from a custom endpoint stay with that endpoint** and are never read with your NanoGPT key. What an endpoint charges is not part of the cost.

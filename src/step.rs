@@ -174,8 +174,12 @@ impl<'a> Step<'a> {
         self.refusal.set(None);
         let delivery = Arc::<Delivery>::default();
         let answer = request.send_tracked(&self.agents, &delivery);
-        if !matches!(answer, Ok(Ok(_))) && !delivery.was_sent() {
-            self.settled();
+        if !matches!(answer, Ok(Ok(_))) {
+            match delivery.price() {
+                Some(usd) => self.paid(usd),
+                None if !delivery.was_sent() => self.settled(),
+                None => {}
+            }
         }
         let response = answer?.map_err(|error| error.billable(self.request_timeout))?;
         let (mime, headers) = (response.mime(), &response.headers);
