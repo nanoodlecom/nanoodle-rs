@@ -1,5 +1,7 @@
 use crate::client::{cost_of, reported_usd_text, Job};
-use crate::nodes::run_node;
+use crate::inputs::Inputs;
+use crate::requirements::{check_requirements, Given};
+use crate::step::Step;
 use crate::{materialize, poll_loop, run, Ctx, PollStep, Polling, RunResult};
 use serde_json::{json, Value};
 use std::{
@@ -10,6 +12,25 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+struct NodeFailure {
+    message: String,
+    cost: Option<f64>,
+}
+
+/// Run one node with these port values, as the engine would. Ports that are
+/// fields replace the stored value.
+fn run_node(node: &crate::Node, values: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<crate::nodes::NodeOutcome, NodeFailure> {
+    let step = Step::detached(ctx);
+    let spec = node.spec().unwrap();
+    let (data, fields): (HashMap<_, _>, HashMap<_, _>) = values.clone().into_iter().partition(|(port, _)| spec.is_input_port(port));
+    let changes = fields.into_iter().map(|(field, value)| (field, Some(value))).collect();
+    let node = crate::preflight::with_changes(node, changes);
+    let inputs = Inputs::from(data);
+    check_requirements(&node, &Given { ports: &inputs.ports(), pending: &[], catalog: ctx.catalog.as_ref() })
+        .and_then(|()| crate::nodes::run_node(&node, &inputs, &step))
+        .map_err(|e| NodeFailure { message: e.message, cost: step.cost() })
+}
 
 struct Reply {
     status: u16,
@@ -378,7 +399,8 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
             let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = catalog;
             let failure = run(&audio_only, &configured).unwrap_err();
-            assert_eq!(failure.result.unwrap().nodes["avatar"].error.as_deref(), Some("no image input"));
+            assert_eq!(failure.message, "no image input (node avatar)");
+            assert!(failure.result.is_none());
         });
         assert!(requests.is_empty(), "{requests:?}");
     }
@@ -568,7 +590,7 @@ fn poll_limit_clamps_sleep_and_rejects_a_late_success() {
         || panic!("the initial wait consumes the poll budget"),
     )
     .unwrap_err();
-    assert_eq!(err.0, "timeout");
+    assert_eq!(err.message, "timeout");
     assert!(start.elapsed() < Duration::from_secs(1));
 
     let mut ran_step = false;
@@ -584,7 +606,7 @@ fn poll_limit_clamps_sleep_and_rejects_a_late_success() {
     )
     .unwrap_err();
     assert!(ran_step);
-    assert_eq!(err.0, "timeout");
+    assert_eq!(err.message, "timeout");
 }
 
 #[test]
@@ -605,7 +627,7 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
                 |_| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
-        assert!(err.0.starts_with("video timed out"), "{}", err.0);
+        assert!(err.message.starts_with("video timed out"), "{}", err.message);
         assert!(start.elapsed() < Duration::from_secs(1));
     });
     assert_eq!(requests, ["GET /status"]);
@@ -1360,7 +1382,8 @@ fn an_empty_llm_token_cap_sends_none() {
         (json!("0x200000000000011"), 144_115_188_075_855_904_i64)];
     let cases: Vec<_> = caps.iter().map(|(v, _)| (with_field(llm, "maxTokens", Some(v)), HashMap::new())).collect();
     for ((v, want), body) in caps.iter().zip(refused_bodies(&catalog, &cases)) {
-        assert_eq!(body.unwrap()["max_tokens"], *want, "maxTokens {v}");
+        // The digits are JavaScript's, so compare the number they stand for.
+        assert_eq!(body.unwrap()["max_tokens"].as_f64(), Some(*want as f64), "maxTokens {v}");
     }
 }
 

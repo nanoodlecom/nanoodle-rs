@@ -4,16 +4,18 @@
 //!                                  [--catalog <file.json>]
 //!                                  → run report (JSON)
 //!   nanoodle-rs --help | --version
-//! Without --api-key, run reads NANOGPT_API_KEY, like the JavaScript CLI.
+//! Without --api-key, run reads NANOGPT_API_KEY, and without --base-url
+//! NANOGPT_BASE_URL, like the JavaScript CLI.
 //! Output shapes match the conformance suite's runner protocol.
 
-use nanoodle::{materialize, run, Ctx, Graph};
-use serde_json::{json, Map, Value};
-use std::collections::HashSet;
+use nanoodle::{Ctx, ErrorCode, NodeRecord, Outputs, RunOptions, RunResult, Workflow, DEFAULT_BASE_URL};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::{BTreeMap, HashSet};
 use std::process::ExitCode;
 
 const USAGE: &str = "usage: nanoodle-rs load <graph.json>\n       nanoodle-rs run <graph.json> [--base-url <url>] [--api-key <key>] [--catalog <file.json>]";
-const KEY_HELP: &str = "Without --api-key, run uses the NANOGPT_API_KEY environment variable.";
+const KEY_HELP: &str = "Without --api-key, run uses the NANOGPT_API_KEY environment variable.\nWithout --base-url, it uses NANOGPT_BASE_URL.";
 
 fn usage_error(message: &str) -> ExitCode {
     eprintln!("{message}\n{USAGE}");
@@ -71,21 +73,90 @@ fn run_context(options: &[String]) -> Result<Ctx, String> {
         *target = Some(value);
     }
     let catalog = catalog_path.map(read_catalog).transpose()?;
-    let env_key = std::env::var("NANOGPT_API_KEY").ok();
-    let env_key = env_key.as_deref().map(str::trim).filter(|key| !key.is_empty());
-    let mut ctx = Ctx::new(
-        base_url.unwrap_or("https://nano-gpt.com"),
-        api_key.or(env_key).unwrap_or(""),
-    );
+    let from_env = |name: &str| std::env::var(name).ok().map(|value| value.trim().to_owned()).filter(|value| !value.is_empty());
+    let base_url = base_url.map(str::to_owned).or_else(|| from_env("NANOGPT_BASE_URL"));
+    let api_key = api_key.map(str::to_owned).or_else(|| from_env("NANOGPT_API_KEY"));
+    let mut ctx = Ctx::new(base_url.as_deref().unwrap_or(DEFAULT_BASE_URL), &api_key.unwrap_or_default());
     ctx.catalog = catalog;
     Ok(ctx)
 }
 
-fn load_graph(path: &str) -> Result<(Value, Graph), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("cannot read {}: {}", path, e))?;
-    let data: Value = serde_json::from_str(&text).map_err(|e| format!("invalid JSON: {}", e))?;
-    let g = materialize(&data).map_err(|e| e.0)?;
-    Ok((data, g))
+// The reports. Their keys are in alphabetical order.
+
+#[derive(Serialize)]
+struct LoadError {
+    #[serde(rename = "loadError")]
+    load_error: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoadReport<'a> {
+    load_only: LoadOnly<'a>,
+    load_warnings: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LoadOnly<'a> {
+    n_warnings: usize,
+    node_count: usize,
+    types: Vec<&'a str>,
+}
+
+#[derive(Serialize)]
+struct NodeReport<'a> {
+    error: Option<&'a str>,
+    status: &'a str,
+}
+
+/// Media can be large, so the report borrows it.
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RunReport<'a> {
+    cost: Option<f64>,
+    errors: Vec<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    extra_outputs: BTreeMap<&'a str, BTreeMap<&'a str, &'a Value>>,
+    load_warnings: Vec<String>,
+    nodes: BTreeMap<&'a str, NodeReport<'a>>,
+    outputs: Outputs,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    run_error: Option<String>,
+}
+
+fn print(report: &impl Serialize) {
+    println!("{}", serde_json::to_string(report).expect("a report has only text keys"));
+}
+
+/// Media a step makes besides its primary output.
+fn extra_outputs<'a>(node_type: &str, record: &'a NodeRecord) -> BTreeMap<&'a str, &'a Value> {
+    let listed = |port: &str| match node_type {
+        "sprite-stack-render" => port == "video",
+        "vframes" => port != "frame1",
+        _ => false,
+    };
+    record.out.iter().filter(|(port, _)| listed(port)).map(|(port, value)| (port.as_str(), value)).collect()
+}
+
+fn run_report<'a>(workflow: &'a Workflow, result: &'a RunResult) -> RunReport<'a> {
+    let graph = workflow.graph();
+    // Output keys include display names. A final step could be named after an
+    // intermediate step's ID, so also check the wires.
+    let connected: HashSet<_> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
+    let mut report = RunReport { cost: Some(result.cost_usd), outputs: result.outputs.clone(), ..RunReport::default() };
+    report.errors = result.errors.iter().map(ToString::to_string).collect();
+    for node in &graph.nodes {
+        let record = &result.nodes[&node.id];
+        report.nodes.insert(&node.id, NodeReport { error: record.error.as_deref(), status: record.status.as_str() });
+        if !connected.contains(node.id.as_str()) && result.outputs.contains_key(&node.id) {
+            let extra = extra_outputs(&node.ty, record);
+            if !extra.is_empty() {
+                report.extra_outputs.insert(&node.id, extra);
+            }
+        }
+    }
+    report
 }
 
 fn main() -> ExitCode {
@@ -116,89 +187,34 @@ fn main() -> ExitCode {
         },
         _ => return usage_error("expected the load or run command"),
     };
-    let (_data, graph) = match load_graph(path) {
-        Ok(v) => v,
-        Err(msg) => {
-            println!("{}", json!({ "loadError": msg }).to_string());
+    let workflow = match Workflow::load(path) {
+        Ok(workflow) => workflow,
+        Err(e) => {
+            // This report names the problem only: the caller knows the file.
+            let load_error = match e.message.split_once(" is not valid JSON — ") {
+                Some((_, why)) if e.code == Some(ErrorCode::InvalidJson) => format!("invalid JSON: {why}"),
+                _ => e.message,
+            };
+            print(&LoadError { load_error });
             return ExitCode::FAILURE;
         }
     };
-    let warnings: Vec<Value> = graph.warnings.iter().map(|w| json!(w)).collect();
+    let load_warnings: Vec<String> = workflow.warnings().iter().map(ToString::to_string).collect();
     let Some(ctx) = ctx else {
-        let mut types: Vec<&str> = graph.nodes.iter().map(|n| n.ty.as_str()).collect();
-        types.sort();
-        println!(
-            "{}",
-            json!({
-                "loadWarnings": warnings,
-                "loadOnly": {
-                    "nodeCount": graph.nodes.len(),
-                    "types": types,
-                    "nWarnings": graph.warnings.len(),
-                }
-            })
-            .to_string()
-        );
+        let nodes = &workflow.graph().nodes;
+        let mut types: Vec<&str> = nodes.iter().map(|node| node.ty.as_str()).collect();
+        types.sort_unstable();
+        print(&LoadReport { load_only: LoadOnly { n_warnings: load_warnings.len(), node_count: nodes.len(), types }, load_warnings });
         return ExitCode::SUCCESS;
     };
+    let workflow = workflow.with_ctx(ctx);
     // A failed run can include completed sinks. Report them the same way as
     // a successful run, including all frames and sprite animations.
-    let (exit, result, failure) = match run(&graph, &ctx) {
+    let (exit, result, run_error) = match workflow.run(RunOptions::new()) {
         Ok(result) => (ExitCode::SUCCESS, Some(result), None),
-        Err(f) => (ExitCode::FAILURE, f.result, Some(f.message)),
+        Err(failure) => (ExitCode::FAILURE, failure.result, Some(failure.message)),
     };
-    let mut report = json!({
-        "loadWarnings": warnings,
-        "outputs": {},
-        "nodes": {},
-        "cost": null,
-        "errors": [],
-    });
-    if let Some(mut result) = result {
-        let mut nodes = Map::new();
-        let mut extras = Map::new();
-        // Output keys include display names. A final step could be named
-        // after an intermediate step's ID, so also check the wires.
-        let connected: HashSet<_> = graph.links.iter().map(|l| l.from_node.as_str()).collect();
-        for n in &graph.nodes {
-            if let Some(rec) = result.nodes.get_mut(&n.id) {
-                nodes.insert(
-                    n.id.clone(),
-                    json!({ "status": rec.status, "error": rec.error }),
-                );
-                if connected.contains(n.id.as_str()) || !result.outputs.contains_key(&n.id) {
-                    continue;
-                }
-                // Keep the original primary output and move the remaining
-                // media ports into the report without copying their bytes.
-                match n.ty.as_str() {
-                    "sprite-stack-render" => {
-                        if let Some(video) = rec.out.remove("video") {
-                            extras.insert(n.id.clone(), json!({ "video": video }));
-                        }
-                    }
-                    "vframes" => {
-                        rec.out.remove("frame1");
-                        if !rec.out.is_empty() {
-                            extras
-                                .insert(n.id.clone(), Value::Object(std::mem::take(&mut rec.out)));
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-        if !extras.is_empty() {
-            report["extraOutputs"] = Value::Object(extras);
-        }
-        report["outputs"] = Value::Object(result.outputs);
-        report["nodes"] = Value::Object(nodes);
-        report["cost"] = json!(result.cost_usd);
-        report["errors"] = json!(result.errors);
-    }
-    if let Some(message) = failure {
-        report["runError"] = json!(message);
-    }
-    println!("{report}");
+    let report = result.as_ref().map(|result| run_report(&workflow, result)).unwrap_or_default();
+    print(&RunReport { load_warnings, run_error, ..report });
     exit
 }

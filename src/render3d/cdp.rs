@@ -16,7 +16,7 @@ const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {
     let time = deadline.saturating_duration_since(Instant::now());
-    if time.is_zero() {
+    if time.is_zero() || crate::stop::current().check().is_err() {
         return Err(io::Error::from(io::ErrorKind::TimedOut));
     }
     Ok(time)
@@ -38,10 +38,11 @@ struct DeadlineSocket {
 // A process signal can interrupt a socket operation before it transfers
 // any bytes. Retry that operation only, with the original command deadline.
 // Resending the entire DevTools command could duplicate a completed write.
+// Waiting in short turns lets a cancelled run end while Chrome is silent.
 fn socket_io<T>(deadline: Instant, mut operation: impl FnMut(Duration) -> io::Result<T>) -> io::Result<T> {
     loop {
-        match operation(remaining(deadline)?) {
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+        match operation(remaining(deadline)?.min(Duration::from_millis(100))) {
+            Err(e) if matches!(e.kind(), io::ErrorKind::Interrupted | io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => continue,
             result => return result,
         }
     }
@@ -352,7 +353,7 @@ impl Chromium {
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    let text = error.0.to_ascii_lowercase();
+                    let text = error.message.to_ascii_lowercase();
                     if !text.contains("execution context was destroyed")
                         && !text.contains("cannot find context")
                         && !text.contains("cannot find default execution context")
@@ -461,7 +462,7 @@ mod tests {
                 startup_limited,
             };
             let error = cdp.send(method, json!({}), None).unwrap_err();
-            assert_eq!(error.0, expected);
+            assert_eq!(error.message, expected);
         }
     }
 }

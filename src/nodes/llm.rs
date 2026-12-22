@@ -1,154 +1,91 @@
 //! Chat steps: LLM and Vision.
 
-use crate::errors::{NodeError, NodeResult};
-use crate::nodes::decide::collect_img_ports;
-use crate::unset::{self, is_unset};
-use crate::*;
-use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use crate::inputs::Inputs;
+use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
+use crate::step::Step;
+use crate::unset::is_unset;
+use crate::values::{is_true, json_number, number, object};
+use crate::{audio, NanoodleError, Node, Result};
+use serde_json::{json, Value};
 
-/// POST /api/v1/chat/completions — mirrors JS client.chat.
-pub(crate) fn chat(
-    ctx: &Ctx,
-    messages: Value,
-    model: &str,
+/// The knobs of a chat request.
+#[derive(Default)]
+struct ChatOptions {
     temperature: Option<f64>,
-    response_format: bool,
-    reasoning_effort: Option<&str>,
+    json: bool,
+    reasoning_effort: Option<String>,
     show_thinking: bool,
-    max_tokens: Option<i64>,
-) -> NodeResult<(String, Option<f64>)> {
+    /// Sent only when the graph sets it.
+    max_tokens: Option<f64>,
+}
+
+fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) -> Result<String> {
     let mut body = json!({ "model": model, "messages": messages });
-    // max_tokens only when the caller explicitly opted in (D1 ruling:
-    // default-off, honored exactly when set — mirrors JS llmOpts / Py _run_llm).
-    if let Some(mt) = max_tokens {
-        body["max_tokens"] = json!(mt);
+    if let Some(tokens) = options.max_tokens {
+        body["max_tokens"] = json_number(tokens);
     }
-    if model != "google/gemini-4-carbon" {
-        body["temperature"] = json!(temperature.unwrap_or(0.8));
+    // This model refuses both.
+    let tunable = model != "google/gemini-4-carbon";
+    if tunable {
+        body["temperature"] = json_number(options.temperature.unwrap_or(0.8));
     }
-    if response_format {
+    if options.json {
         body["response_format"] = json!({ "type": "json_object" });
     }
-    if model != "google/gemini-4-carbon" {
-        if let Some(e) = reasoning_effort {
-            body["reasoning_effort"] = json!(e);
-        }
+    if let Some(effort) = options.reasoning_effort.filter(|_| tunable) {
+        body["reasoning_effort"] = json!(effort);
     }
-    let (j, cost) = ctx.post_billed_json("/api/v1/chat/completions", &body)?;
-    let msg = j
-        .get("choices")
-        .and_then(|c| c.get(0))
-        .and_then(|c| c.get("message"))
-        .cloned()
-        .unwrap_or(Value::Null);
-    let content = msg.get("content").cloned().unwrap_or(Value::Null);
-    let mut out = match &content {
-        Value::String(s) => s.clone(),
-        Value::Array(parts) => parts
-            .iter()
-            .map(|p| p.get("text").and_then(|t| t.as_str()).unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join(""),
-        _ => return Err(NodeError { message: "no text in response".into(), cost }),
+    let answer = step.post_json("/api/v1/chat/completions", &body)?;
+    let message = &answer["choices"][0]["message"];
+    let text = match &message["content"] {
+        Value::String(text) => text.clone(),
+        Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect(),
+        _ => return Err(NanoodleError::new("no text in response")),
     };
-    if show_thinking {
-        if let Some(r) = msg.get("reasoning").and_then(|r| r.as_str()) {
-            out = format!("```thinking\n{}\n```\n\n{}", r, out);
-        }
-    }
-    Ok((out, cost))
+    Ok(match message["reasoning"].as_str() {
+        Some(reasoning) if options.show_thinking => format!("```thinking\n{reasoning}\n```\n\n{text}"),
+        _ => text,
+    })
 }
 
-pub(crate) fn run_llm(
-    node: &Node,
-    inputs: &HashMap<String, Value>,
-    ctx: &Ctx,
-) -> NodeResult<NodeOutcome> {
-    let prompt = prompt_of(node, inputs)
-        .ok_or_else(|| NanoodleError("no prompt".into()))?;
-    let model = mdl(node)?;
-    let audio = match inputs.get("audio").and_then(Value::as_str) {
-        Some(source) => {
-            audio::check_chat_model(ctx, &model)?;
-            Some(audio::chat_part(ctx, source)?)
-        }
-        None if inputs.contains_key("audio") =>
-            return Err(NanoodleError("connect a recording to the audio input".into()).into()),
-        None => None,
-    };
-    let imgs = collect_img_ports(inputs);
-    // IO def backfill: an empty system field means the documented default.
-    let system = node.field_str("system").unwrap_or_default();
-    let system = if system.trim().is_empty() {
-        "You are a helpful, concise assistant.".to_string()
-    } else {
-        system.trim().to_string()
-    };
-    let mut messages = vec![json!({ "role": "system", "content": system })];
-    if imgs.is_empty() && audio.is_none() {
-        messages.push(json!({ "role": "user", "content": prompt }));
-    } else {
-        let mut content = vec![json!({ "type": "text", "text": prompt })];
-        for u in &imgs {
-            content.push(json!({ "type": "image_url", "image_url": { "url": u } }));
-        }
-        content.extend(audio);
-        messages.push(json!({ "role": "user", "content": content }));
+pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let prompt = prompt_of(node);
+    let audio = inputs.text("audio").map(|source| audio::chat_part(step, source)).transpose()?;
+    let images = inputs.numbered("img");
+    let mut messages = Vec::new();
+    // Blank means none. The editor's default was filled in with the inputs.
+    let system = trimmed(node, "system");
+    if !system.is_empty() {
+        messages.push(json!({ "role": "system", "content": system }));
     }
-    let temperature = node.field_str("temperature").and_then(|s| s.parse::<f64>().ok());
-    let response_format = node.field_str("format").as_deref() == Some("JSON");
-    let effort = node.field_str("reasoningEffort");
-    let effort = effort.as_deref().filter(|e| !e.is_empty() && *e != "default");
-    let show_thinking = matches!(node.fields.get("showThinking"), Some(Value::Bool(true)))
-        || node.field_str("showThinking").as_deref() == Some("true");
-    // D1 ruling (2026-11-18): maxTokens opt-in — a set, finite field →
-    // max_tokens = trunc(+v); absent/non-numeric → nothing sent. A blank or
-    // zero cap (" ", "0") or a list is no cap either (is_unset).
-    let max_tokens = match node.fields.get("maxTokens") {
-        v if is_unset(v) => None,
-        Some(Value::String(s)) => Some(unset::js_number(s)),
-        Some(Value::Number(n)) => n.as_f64(),
-        _ => None,
-    }
-    .filter(|v| v.is_finite())
-    .map(|v| v.trunc() as i64);
-    let (text, cost) = chat(
-        ctx,
-        Value::Array(messages),
-        &model,
-        temperature,
-        response_format,
-        effort,
-        show_thinking,
-        max_tokens,
-    )?;
-    let mut out = Map::new();
-    out.insert("text".into(), json!(text));
-    Ok(NodeOutcome::Done(out, cost))
+    let content = if images.is_empty() && audio.is_none() {
+        json!(prompt)
+    } else {
+        let images = images.into_iter().map(|url| json!({ "type": "image_url", "image_url": { "url": url } }));
+        std::iter::once(json!({ "type": "text", "text": prompt })).chain(images).chain(audio).collect()
+    };
+    messages.push(json!({ "role": "user", "content": content }));
+    let field = |name: &str| node.fields.get(name);
+    let options = ChatOptions {
+        temperature: field("temperature").and_then(number),
+        json: node.field_str("format").as_deref() == Some("JSON"),
+        reasoning_effort: node.field_str("reasoningEffort").filter(|effort| !effort.is_empty() && effort != "default"),
+        show_thinking: is_true(field("showThinking")),
+        max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
+    };
+    let text = chat(step, &model_of(node), messages, options)?;
+    Ok(NodeOutcome::Done(object("text", text)))
 }
 
-pub(crate) fn run_vision(
-    node: &Node,
-    inputs: &HashMap<String, Value>,
-    ctx: &Ctx,
-) -> NodeResult<NodeOutcome> {
-    let img = input_text(inputs, "image")
-        .ok_or_else(|| NanoodleError("no image input".into()))?;
-    let q = node.field_str("q").unwrap_or_default();
-    let q = if q.trim().is_empty() { "Describe this image." } else { q.trim() };
-    let messages = json!([{
+pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let question = Some(trimmed(node, "q")).filter(|q| !q.is_empty()).unwrap_or_else(|| "Describe this image.".into());
+    let messages = vec![json!({
         "role": "user",
         "content": [
-            { "type": "text", "text": q },
-            { "type": "image_url", "image_url": { "url": img } }
+            { "type": "text", "text": question },
+            { "type": "image_url", "image_url": { "url": inputs.text("image") } }
         ]
-    }]);
-    let (text, cost) = chat(ctx, messages, &mdl(node)?, None, false, None, false, None)?;
-    let mut out = Map::new();
-    out.insert("text".into(), json!(text));
-    Ok(NodeOutcome::Done(out, cost))
+    })];
+    let text = chat(step, &model_of(node), messages, ChatOptions::default())?;
+    Ok(NodeOutcome::Done(object("text", text)))
 }
-
-// ---- decide (mirrors JS decide.mjs; image fitting is identity in this slice —
-// the conformance corpus uses small data: URLs that JS also passes unchanged)

@@ -1,0 +1,177 @@
+//! How a stored, wired or supplied value is read and spelled. The rules are
+//! JavaScript's, because the editor that writes the graphs uses them.
+
+use crate::unset::{js_number, js_trim};
+use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
+use serde_json::{Map, Value};
+use std::io;
+
+/// A value as the text a prompt or a text output holds: numbers and booleans
+/// in JavaScript spelling, null as nothing, a list or object as compact JSON.
+pub fn value_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Null => String::new(),
+        Value::Number(n) => n.as_f64().map_or_else(|| n.to_string(), number_text),
+        other => compact_json(other),
+    }
+}
+
+/// JavaScript's String(number): the shortest digits that read back as the
+/// same number, without an exponent between 1e-6 and 1e21.
+pub(crate) fn number_text(x: f64) -> String {
+    if x == 0.0 {
+        return "0".into();
+    }
+    if !x.is_finite() {
+        return if x.is_nan() { "NaN" } else if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
+    }
+    let shortest = format!("{x:e}");
+    let (mantissa, exponent) = shortest.split_once('e').expect("Rust writes an exponent");
+    let exponent: i32 = exponent.parse().expect("Rust writes a whole exponent");
+    if (-6..21).contains(&exponent) {
+        return format!("{x}");
+    }
+    format!("{mantissa}e{}{}", if exponent < 0 { "-" } else { "+" }, exponent.abs())
+}
+
+/// Writes numbers as JSON.stringify does: 5.0 is 5.
+struct JsNumbers<F>(F);
+
+macro_rules! delegate {
+    ($($name:ident($($arg:ident: $ty:ty),*);)*) => {
+        $(fn $name<W: ?Sized + io::Write>(&mut self, w: &mut W, $($arg: $ty),*) -> io::Result<()> {
+            self.0.$name(w, $($arg),*)
+        })*
+    };
+}
+
+impl<F: Formatter> Formatter for JsNumbers<F> {
+    fn write_f64<W: ?Sized + io::Write>(&mut self, w: &mut W, value: f64) -> io::Result<()> {
+        w.write_all(number_text(value).as_bytes())
+    }
+
+    delegate! {
+        begin_array(); end_array(); begin_array_value(first: bool); end_array_value();
+        begin_object(); end_object(); begin_object_key(first: bool); end_object_key();
+        begin_object_value(); end_object_value();
+    }
+}
+
+fn write_json<F: Formatter>(v: &Value, format: F) -> Vec<u8> {
+    let mut out = Vec::with_capacity(128);
+    let mut serializer = serde_json::Serializer::with_formatter(&mut out, JsNumbers(format));
+    serde::Serialize::serialize(v, &mut serializer).expect("writing JSON to memory");
+    out
+}
+
+/// The bytes of a JSON request body.
+pub(crate) fn json_bytes(v: &Value) -> Vec<u8> {
+    write_json(v, CompactFormatter)
+}
+
+pub(crate) fn compact_json(v: &Value) -> String {
+    String::from_utf8(json_bytes(v)).expect("JSON is UTF-8")
+}
+
+/// JSON.stringify(v, null, 2).
+pub(crate) fn pretty_json(v: &Value) -> String {
+    String::from_utf8(write_json(v, PrettyFormatter::new())).expect("JSON is UTF-8")
+}
+
+/// A number in JavaScript syntax, trimmed and finite. Blank text is not zero.
+pub(crate) fn number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::String(s) if !js_trim(s).is_empty() => Some(js_number(s)),
+        _ => None,
+    }
+    .filter(|x| x.is_finite())
+}
+
+/// A stored count, or `fallback` when it is not a number.
+pub(crate) fn whole_number(v: Option<&Value>, fallback: i64) -> i64 {
+    v.and_then(number).map_or(fallback, |x| x.trunc() as i64)
+}
+
+/// A number as JSON holds it, whole numbers without a fraction.
+pub(crate) fn json_number(x: f64) -> Value {
+    if x.fract() == 0.0 && x.abs() < 9.0e15 { Value::from(x as i64) } else { Value::from(x) }
+}
+
+/// A flag the graph stores as true or "true".
+pub(crate) fn is_true(v: Option<&Value>) -> bool {
+    match v {
+        Some(Value::Bool(flag)) => *flag,
+        Some(Value::String(s)) => s == "true",
+        _ => false,
+    }
+}
+
+/// Nothing there: missing, null or blank text.
+pub(crate) fn is_blank(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => true,
+        Some(Value::String(s)) => js_trim(s).is_empty(),
+        Some(_) => false,
+    }
+}
+
+/// "an array" or "an object" for a value that has no single text, else None.
+pub(crate) fn not_scalar(v: &Value) -> Option<&'static str> {
+    match v {
+        Value::Array(_) => Some("an array"),
+        Value::Object(_) => Some("an object"),
+        _ => None,
+    }
+}
+
+/// Does the text start with `prefix`, ignoring ASCII case? Looks at no more
+/// than the prefix, so it is safe to ask of a large data: URL.
+pub(crate) fn has_prefix(text: &str, prefix: &str) -> bool {
+    text.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+}
+
+pub(crate) fn is_hosted(url: &str) -> bool {
+    has_prefix(url, "http:") || has_prefix(url, "https:")
+}
+
+/// The lines of a list field such as Choice's options, trimmed, blanks dropped.
+pub(crate) fn lines(text: &str) -> Vec<String> {
+    text.split('\n').map(js_trim).filter(|s| !s.is_empty()).map(str::to_owned).collect()
+}
+
+/// A JSON object with one entry.
+pub(crate) fn object(key: &str, value: impl Into<Value>) -> Map<String, Value> {
+    Map::from_iter([(key.to_owned(), value.into())])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn numbers_are_spelled_as_javascript_spells_them() {
+        for (value, text) in [
+            (json!(0), "0"), (json!(-0.0), "0"), (json!(1.0), "1"), (json!(-3.5), "-3.5"), (json!(0.1), "0.1"),
+            (json!(1e20), "100000000000000000000"), (json!(1e21), "1e+21"), (json!(1.5e300), "1.5e+300"),
+            (json!(1e-6), "0.000001"), (json!(1.5e-7), "1.5e-7"), (json!(9_007_199_254_740_993_u64), "9007199254740992"),
+            (json!(true), "true"), (json!(null), ""), (json!({"b": 5.0, "a": [1.5]}), r#"{"b":5,"a":[1.5]}"#),
+        ] {
+            assert_eq!(value_text(&value), text, "{value}");
+        }
+        assert_eq!(pretty_json(&json!({"b": [2.0]})), "{\n  \"b\": [\n    2\n  ]\n}");
+    }
+
+    #[test]
+    fn numbers_are_read_with_javascript_syntax_and_must_be_finite() {
+        for (value, want) in [
+            (json!(" 5 "), Some(5.0)), (json!("0x10"), Some(16.0)), (json!("1e3"), Some(1000.0)), (json!(2.5), Some(2.5)),
+            (json!(""), None), (json!("  "), None), (json!("5s"), None), (json!("inf"), None), (json!("Infinity"), None),
+            (json!(true), None), (json!([5]), None), (json!(null), None),
+        ] {
+            assert_eq!(number(&value), want, "{value}");
+        }
+    }
+}

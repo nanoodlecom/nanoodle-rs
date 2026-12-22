@@ -500,7 +500,8 @@ fn unsupported_llm_media_wires_are_inspectable_and_stop_before_a_provider_call()
         let file = GraphFile::new(port, &data.to_string());
         let (status, report) = file.invoke("load");
         assert_eq!(status, 0);
-        assert_eq!(report["loadWarnings"], json!([]));
+        let unsupported = "wire source.video → chat.video uses unsupported LLM input \"video\" in the Rust executor";
+        assert_eq!(report["loadWarnings"], if port == "video" { json!([unsupported]) } else { json!([]) });
 
         let request = with_chat_provider(|base_url| {
             let output = file.command("run").args(["--base-url", base_url, "--api-key", "fixture", "--catalog"])
@@ -510,9 +511,7 @@ fn unsupported_llm_media_wires_are_inspectable_and_stop_before_a_provider_call()
             if port == "audio" {
                 assert!(report["runError"].as_str().unwrap().contains("fixture cannot hear audio"));
             } else {
-                assert_eq!(report["runError"], format!(
-                    "wire source.{port} → chat.{port} uses unsupported LLM input {port:?} in the Rust executor"
-                ));
+                assert_eq!(report["runError"], unsupported);
             }
             assert_eq!(report["nodes"], json!({}));
             assert_eq!(report["cost"], Value::Null);
@@ -615,10 +614,11 @@ fn failed_run_exits_with_failure_and_keeps_partial_results() {
         "failed-resize",
         r#"{
             "nodes": [
-                {"id": "resize", "type": "resize", "name": "Resize"},
+                {"id": "photo", "type": "text", "fields": {"text": "photo.png"}},
+                {"id": "resize", "type": "resize", "name": "Resize", "fields": {"width": 10}},
                 {"id": "message", "type": "text", "name": "Result", "fields": {"text": "hello"}}
             ],
-            "links": []
+            "links": [{"from": {"node": "photo", "port": "text"}, "to": {"node": "resize", "port": "image"}}]
         }"#,
     );
     let (status, report) = file.invoke("run");
@@ -626,14 +626,15 @@ fn failed_run_exits_with_failure_and_keeps_partial_results() {
         report,
         json!({
             "loadWarnings": [],
-            "runError": "run failed — \"Resize\": no image input",
+            "runError": "run failed — \"Resize\": media must be a data: or http(s) URL",
             "outputs": {"message": "hello", "Result": "hello"},
             "nodes": {
-                "resize": {"status": "error", "error": "no image input"},
+                "photo": {"status": "done", "error": null},
+                "resize": {"status": "error", "error": "media must be a data: or http(s) URL"},
                 "message": {"status": "done", "error": null},
             },
             "cost": 0.0,
-            "errors": ["node resize: no image input"],
+            "errors": ["node resize: media must be a data: or http(s) URL"],
         })
     );
     assert_eq!(status, 1);

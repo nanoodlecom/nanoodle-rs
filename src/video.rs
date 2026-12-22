@@ -1,42 +1,14 @@
-//! Video family: tvideo / ivideo / vedit / model3d.
-//! Mirrors nanoodle-js client.video (submit POST /api/generate-video, poll
-//! GET /api/video/status?requestId=…) + the nodes.mjs runners, including the
-//! catalog-gated videoDims (no catalog → resolution omitted, aspect →
-//! aspect_ratio, duration → duration; vedit never soft-sends dims).
-//!
-//! Deliberate simplifications vs JS (documented in the workstream report):
-//! - fitImage is identity here: JS only rewrites data: URLs over the ~4 MB
-//!   inline budget (local-media territory); smaller media passes unchanged.
-//! - Poll cadence and deadlines come from `Ctx::polling`: every 5 s, as in
-//!   JS, up to 1 h for video (JS sets no deadline) and 25 min for 3D.
+//! Video family: tvideo, ivideo, vedit, lipsync and model3d. Each submits a
+//! job to POST /api/generate-video and polls GET /api/video/status.
 
-use crate::client::Job;
+use crate::inputs::Inputs;
+use crate::local_media::{self, MEDIA_INLINE_MAX};
+use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::step::{job_id, Step};
 use crate::unset::is_unset;
-use crate::{cat_item, input_text, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
+use crate::values::{is_hosted, json_number, number, value_text};
+use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, PollStep, Result};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
-
-// ---------------------------------------------------------------- helpers
-
-/// JS mdl(): the node's model, verbatim; empty is an error before any request.
-fn mdl(node: &Node) -> Result<String> {
-    let m = node.field_str("model").unwrap_or_default();
-    let m = m.trim().to_string();
-    if m.is_empty() {
-        return Err(NanoodleError(format!("pick a model first (node {})", node.id)));
-    }
-    Ok(m)
-}
-
-/// JS promptOf(n, inp) without an error message: wired prompt wins over the
-/// field, result trimmed ("" when neither is set).
-fn prompt_raw(node: &Node, inputs: &HashMap<String, Value>) -> String {
-    let raw = match inputs.get("prompt") {
-        Some(v) => value_text(v),
-        None => node.field_str("prompt").unwrap_or_default(),
-    };
-    raw.trim().to_string()
-}
 
 fn model_opts(node: &Node) -> Map<String, Value> {
     match node.fields.get("modelOpts") {
@@ -102,24 +74,6 @@ pub(crate) fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
         }
     }
     out
-}
-
-/// Ports matching ^ref\d*$ in port order (JS collectPorts: trailing-number
-/// index, default 1), values non-empty.
-fn collect_ref_ports(inputs: &HashMap<String, Value>) -> Vec<String> {
-    let mut ports: Vec<(u32, String)> = Vec::new();
-    for (k, v) in inputs.iter() {
-        if let Some(rest) = k.strip_prefix("ref") {
-            if rest.is_empty() || rest.bytes().all(|b| b.is_ascii_digit()) {
-                let s = value_text(v);
-                if !s.is_empty() {
-                    ports.push((rest.parse().unwrap_or(1), s));
-                }
-            }
-        }
-    }
-    ports.sort_by_key(|(n, _)| *n);
-    ports.into_iter().map(|(_, s)| s).collect()
 }
 
 /// JS refMaxFor(model, pricing=None): family caps, default 4.
@@ -197,9 +151,7 @@ fn normalize_lora_url(raw: &str) -> Result<String> {
     }
     let low = u.to_ascii_lowercase();
     if low.contains("civitai.com") || low.contains("civitai.red") || low.contains("civit.ai") {
-        return Err(NanoodleError(
-            "CivitAI links can't be fetched directly — download the .safetensors and re-host it (e.g. on HuggingFace), then paste that URL.".into(),
-        ));
+        return Err(NanoodleError::new("CivitAI links can't be fetched directly — download the .safetensors and re-host it (e.g. on HuggingFace), then paste that URL."));
     }
     if low.contains("huggingface.co/") {
         u = u.replace("/blob/", "/resolve/");
@@ -217,9 +169,7 @@ fn normalize_lora_url(raw: &str) -> Result<String> {
             None => false,
         };
         if !ok {
-            return Err(NanoodleError(
-                "Link the .safetensors file on HuggingFace: open it and use Copy download link (…/resolve/main/your-lora.safetensors).".into(),
-            ));
+            return Err(NanoodleError::new("Link the .safetensors file on HuggingFace: open it and use Copy download link (…/resolve/main/your-lora.safetensors)."));
         }
         return Ok(u);
     }
@@ -231,24 +181,12 @@ fn normalize_lora_url(raw: &str) -> Result<String> {
                 .all(|p| !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '_' || c == '-'))
     };
     if bare_repo {
-        return Err(NanoodleError(
-            "That looks like a HuggingFace repo id — open the .safetensors file and copy its download link (…/resolve/main/your-lora.safetensors).".into(),
-        ));
+        return Err(NanoodleError::new("That looks like a HuggingFace repo id — open the .safetensors file and copy its download link (…/resolve/main/your-lora.safetensors)."));
     }
     if !(low.starts_with("https://") || low.starts_with("http://")) {
-        return Err(NanoodleError(
-            "LoRA must be a direct https URL to a .safetensors file (HuggingFace or any host).".into(),
-        ));
+        return Err(NanoodleError::new("LoRA must be a direct https URL to a .safetensors file (HuggingFace or any host)."));
     }
     Ok(u)
-}
-
-fn num_json(f: f64) -> Value {
-    if f.is_finite() && f == f.trunc() && f.abs() < 9.0e15 {
-        json!(f as i64)
-    } else {
-        json!(f)
-    }
 }
 
 /// JS loraParams(n) for a video node: {} unless the model takes LoRAs and at
@@ -307,23 +245,23 @@ fn lora_params(node: &Node, model: &str) -> Result<Map<String, Value>> {
     match family {
         "pimage" => {
             out.insert("lora_weights".into(), json!(items[0].0));
-            out.insert("lora_scale".into(), num_json(items[0].1));
+            out.insert("lora_scale".into(), json_number(items[0].1));
         }
         "flux2dev" | "flux2klein" | "zimage" | "ltx" | "krea" | "h3" | "anima" | "qwen21"
         | "ph3" => {
             for (i, (u, s)) in items.iter().enumerate() {
                 out.insert(format!("lora_url_{}", i + 1), json!(u));
-                out.insert(format!("lora_scale_{}", i + 1), num_json(*s));
+                out.insert(format!("lora_scale_{}", i + 1), json_number(*s));
             }
         }
         _ => {
             if items.len() == 1 {
                 out.insert("lora_url".into(), json!(items[0].0));
-                out.insert("lora_strength".into(), num_json(items[0].1));
+                out.insert("lora_strength".into(), json_number(items[0].1));
             } else {
                 let arr: Vec<Value> = items
                     .iter()
-                    .map(|(u, s)| json!({ "path": u, "scale": num_json(*s) }))
+                    .map(|(u, s)| json!({ "path": u, "scale": json_number(*s) }))
                     .collect();
                 out.insert("loras".into(), Value::Array(arr));
             }
@@ -334,18 +272,20 @@ fn lora_params(node: &Node, model: &str) -> Result<Map<String, Value>> {
 
 // ---------------------------------------------------------------- submit + poll
 
-struct VideoJob {
-    /// The node's display name, for the line that names the submitted job.
-    node: String,
+/// The parts of a video request that differ between steps.
+#[derive(Default)]
+struct VideoJob<'a> {
     model: String,
     prompt: String,
     dims: Map<String, Value>,
     lora: Map<String, Value>,
     extra: Map<String, Value>,
-    image_data_url: Option<String>,
-    last_image: Option<String>,
-    sources: Map<String, Value>,
-    refs: Vec<String>,
+    image: Option<&'a str>,
+    /// The end frame.
+    last_image: Option<&'a str>,
+    /// The source clip or sound: `videoUrl`, `videoDataUrl` and so on.
+    source: Option<(&'static str, &'a str)>,
+    refs: Vec<&'a str>,
     keyframes: Option<Value>,
     is3d: bool,
 }
@@ -426,10 +366,10 @@ fn model3d_status_url(s: &Value, model: &str) -> String {
 }
 
 /// S1: one labeled companion asset from a completed job's payload.
-pub struct StatusAsset {
-    pub label: String,
-    pub url: String,
-    pub kind: String,
+struct StatusAsset {
+    label: String,
+    url: String,
+    kind: String,
 }
 
 fn asset_kind(content_type: &str, url: &str) -> String {
@@ -459,7 +399,7 @@ fn asset_kind(content_type: &str, url: &str) -> String {
 
 /// JS parseStatusAssets: normalize output.model3d_assets[] +
 /// output.processing_assets[] to [{label, url, kind}].
-pub fn parse_status_assets(s: &Value) -> Vec<StatusAsset> {
+fn parse_status_assets(s: &Value) -> Vec<StatusAsset> {
     let out = status_output(s);
     let mut assets = Vec::new();
     for key in ["model3d_assets", "processing_assets"] {
@@ -501,7 +441,7 @@ fn assets_json(assets: &[StatusAsset]) -> String {
 /// JS assetOutputs: role ports for companion assets. The `assets` port
 /// always carries the full list as JSON; canonical roles surface as URLs.
 /// First match wins per role; the primary never reappears as model2..N.
-pub fn asset_outputs(assets: &[StatusAsset], primary_url: &str, is3d: bool) -> Map<String, Value> {
+fn asset_outputs(assets: &[StatusAsset], primary_url: &str, is3d: bool) -> Map<String, Value> {
     let mut out = Map::new();
     if assets.is_empty() {
         return out;
@@ -565,173 +505,89 @@ fn video_status_url(out: &Value) -> Option<String> {
     None
 }
 
-/// Submit + poll, mirroring JS client.video. Cost: JS fires onCost once, on
-/// the submit response — status responses never add cost.
-fn gen_video(ctx: &Ctx, job: VideoJob) -> std::result::Result<(String, Option<f64>, Map<String, Value>), NodeError> {
-    let mut body = Map::new();
-    body.insert("model".into(), json!(job.model));
+/// Submit a job and wait for it. Returns its URL and the companion assets.
+fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)> {
+    let mut body = Map::from_iter([("model".to_owned(), json!(job.model))]);
     // 3D omits an empty prompt; video always sends it, blank included.
-    if !(job.is3d && job.prompt.trim().is_empty()) {
+    if !(job.is3d && job.prompt.is_empty()) {
         body.insert("prompt".into(), json!(job.prompt));
     }
-    for (k, v) in &job.dims {
-        body.insert(k.clone(), v.clone());
+    for (key, url) in [("imageDataUrl", job.image), ("last_image", job.last_image)].into_iter()
+        .filter_map(|(key, url)| Some((key, url?))).chain(job.source)
+    {
+        body.insert(key.into(), json!(url));
     }
-    if let Some(u) = &job.image_data_url {
-        body.insert("imageDataUrl".into(), json!(u));
-    }
-    if let Some(u) = &job.last_image {
-        body.insert("last_image".into(), json!(u));
-    }
-    for k in ["videoUrl", "videoDataUrl", "audioUrl", "audioDataUrl"] {
-        if let Some(v) = job.sources.get(k) {
-            body.insert(k.into(), v.clone());
-        }
-    }
-    for (k, v) in &job.lora {
-        body.insert(k.clone(), v.clone());
-    }
-    for (k, v) in &job.extra {
-        body.insert(k.clone(), v.clone());
-    }
-    // node-owned dims win over stale modelOpts copies
-    for (k, v) in &job.dims {
-        body.insert(k.clone(), v.clone());
-    }
+    body.extend(job.lora);
+    body.extend(job.extra);
+    // The step's own size and length win over stale copies in modelOpts.
+    body.extend(job.dims);
     if !job.refs.is_empty() {
-        // catalog-free modelRefSpec: most-common spelling, family cap
-        let cap = ref_max_for(&job.model);
-        let refs: Vec<Value> = job
-            .refs
-            .iter()
-            .take(cap)
-            .map(|u| json!(u))
-            .collect();
-        body.insert("reference_images".into(), Value::Array(refs));
+        // Without a catalog: the most common spelling, and the family's cap.
+        body.insert("reference_images".into(), json!(&job.refs[..job.refs.len().min(ref_max_for(&job.model))]));
     }
-    if let Some(kf) = &job.keyframes {
-        // wired keyframes win last (over any stored modelOpts copy)
-        body.insert("keyframes".into(), kf.clone());
+    if let Some(keyframes) = job.keyframes {
+        body.insert("keyframes".into(), keyframes);
     }
+    let submitted = step.post_json("/api/generate-video", &Value::Object(body))?;
+    let id = job_id(&submitted).ok_or_else(|| NanoodleError::new("no runId returned"))?;
 
-    let (j, cost) = ctx.post_billed_json("/api/generate-video", &Value::Object(body))?;
-    let run_id = js_str(j.get("runId"))
-        .or_else(|| js_str(j.get("id")))
-        .or_else(|| {
-            // JS: j.runId || j.id, then String() in the query — numbers ride too
-            for k in ["runId", "id"] {
-                if let Some(Value::Number(n)) = j.get(k) {
-                    return Some(n.to_string());
-                }
-            }
-            None
-        })
-        .ok_or_else(|| NodeError { message: "no runId returned".into(), cost })?;
-
-    let label = if job.is3d { "3D" } else { "video" };
-    let path = format!("/api/video/status?requestId={}", url_encode(&run_id));
-    let cap = if job.is3d { Some(ctx.polling.model3d_timeout) } else { ctx.polling.video_timeout };
-    let submitted = Job { node: &job.node, label, id: &run_id };
-    let (url, extras) = ctx.poll_json(&path, ctx.polling.video_interval, cap, &submitted, |s| {
-        let data = s.get("data");
-        let st = data
-            .and_then(|d| d.get("status"))
-            .map(value_text)
-            .filter(|x| !x.is_empty())
-            .or_else(|| s.get("status").map(value_text))
-            .unwrap_or_default()
-            .to_ascii_uppercase();
-        if st == "COMPLETED" || st == "SUCCEEDED" {
-            let extras = |url: &str| asset_outputs(&parse_status_assets(&s), url, job.is3d);
-            if job.is3d {
-                let url = model3d_status_url(&s, &job.model);
-                if url.is_empty() {
-                    return PollStep::Failed("completed but no model url".into());
-                }
-                let ex = extras(&url);
-                return PollStep::Done((url, ex));
-            }
-            let out = status_output(&s);
-            return match video_status_url(&out) {
-                Some(url) => {
-                    let ex = extras(&url);
-                    PollStep::Done((url, ex))
-                }
-                None => PollStep::Failed("completed but no video url".into()),
+    let (label, cap) = if job.is3d { ("3D", Some(step.polling.model3d_timeout)) } else { ("video", step.polling.video_timeout) };
+    let path = format!("/api/video/status?requestId={}", url_encode(&id));
+    let status_of = |answer: &Value| {
+        let status = |place: &str| answer.pointer(place).map(value_text).filter(|status| !status.is_empty());
+        status("/data/status").or_else(|| status("/status")).unwrap_or_default().to_uppercase()
+    };
+    step.poll_job(label, &id, &path, (step.polling.video_interval, cap), status_of, |status, answer| match status {
+        "COMPLETED" | "SUCCEEDED" => {
+            let url = if job.is3d {
+                Some(model3d_status_url(&answer, &job.model)).filter(|url| !url.is_empty())
+            } else {
+                video_status_url(&status_output(&answer))
             };
+            match url {
+                Some(url) => {
+                    let assets = asset_outputs(&parse_status_assets(&answer), &url, job.is3d);
+                    PollStep::Done((url, assets))
+                }
+                None => PollStep::Failed(format!("completed but no {} url", if job.is3d { "model" } else { "video" })),
+            }
         }
-        if ["FAILED", "ERROR", "CANCELED", "CANCELLED", "CONTENT_POLICY_VIOLATION"]
-            .contains(&st.as_str())
-        {
-            let why = data
-                .and_then(|d| d.get("error"))
-                .map(value_text)
-                .filter(|x| !x.is_empty())
-                .unwrap_or_else(|| st.clone());
-            return PollStep::Failed(format!("{} failed: {}", label, why));
+        "FAILED" | "ERROR" | "CANCELED" | "CANCELLED" | "CONTENT_POLICY_VIOLATION" => {
+            let why = ["/data/error", "/error"].iter().filter_map(|place| answer.pointer(place)).map(value_text).find(|why| !why.is_empty());
+            PollStep::Failed(format!("{label} failed: {}", why.as_deref().unwrap_or(status)))
         }
-        PollStep::Pending
+        _ => PollStep::Pending,
     })
-    .map_err(|e| NodeError { message: e.0, cost })?;
-    Ok((url, cost, extras))
 }
 
-fn done(key: &str, url: String, extras: Map<String, Value>, cost: Option<f64>) -> NodeOutcome {
-    let mut out = extras;
-    out.insert(key.into(), json!(url));
-    NodeOutcome::Done(out, cost)
+fn run_job(port: &str, step: &Step, job: VideoJob) -> Result<NodeOutcome> {
+    let (url, mut out) = gen_video(step, job)?;
+    out.insert(port.into(), json!(url));
+    Ok(NodeOutcome::Done(out))
+}
+
+/// The fields every video step reads.
+fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
+    let model = model_of(node);
+    Ok(VideoJob {
+        dims: video_dims(step, node),
+        lora: lora_params(node, &model)?,
+        extra: model_opts(node),
+        prompt: prompt_of(node),
+        model,
+        ..VideoJob::default()
+    })
 }
 
 // ---------------------------------------------------------------- runners
 
-pub fn run_tvideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
-    let prompt = prompt_raw(node, inputs);
-    if prompt.is_empty() {
-        return Err(NanoodleError("no prompt".into()).into());
-    }
-    let model = mdl(node)?;
-    let (url, cost, extras) = gen_video(
-        ctx,
-        VideoJob {
-            node: node.display_name(),
-            dims: video_dims(ctx, node),
-            lora: lora_params(node, &model)?,
-            extra: model_opts(node),
-            image_data_url: None,
-            last_image: None,
-            sources: Map::new(),
-            refs: collect_ref_ports(inputs),
-            keyframes: None,
-            model,
-            prompt,
-            is3d: false,
-        },
-    )?;
-    Ok(done("video", url, extras, cost))
+pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    run_job("video", step, VideoJob { refs: inputs.numbered("ref"), ..video_job(node, step)? })
 }
 
-pub fn run_ivideo(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
-    let image = input_text(inputs, "image")
-        .ok_or_else(|| NanoodleError("no image input".into()))?;
-    let model = mdl(node)?;
-    let (url, cost, extras) = gen_video(
-        ctx,
-        VideoJob {
-            node: node.display_name(),
-            dims: video_dims(ctx, node),
-            lora: lora_params(node, &model)?,
-            extra: model_opts(node),
-            image_data_url: Some(image),
-            last_image: input_text(inputs, "endframe"),
-            sources: Map::new(),
-            refs: collect_ref_ports(inputs),
-            keyframes: None,
-            model,
-            prompt: prompt_raw(node, inputs),
-            is3d: false,
-        },
-    )?;
-    Ok(done("video", url, extras, cost))
+pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let job = VideoJob { image: inputs.text("image"), last_image: inputs.text("endframe"), ..video_job(node, step)? };
+    run_job("video", step, job)
 }
 
 /// JS vEditTakesKeyframes: true when the catalog entry declares a
@@ -750,40 +606,19 @@ fn vedit_takes_keyframes(ctx: &Ctx, model: &str) -> bool {
 
 /// The node's keyframe timestamp in seconds (fields.keyframeTime; default 0).
 fn keyframe_time(node: &Node) -> Value {
-    let t = node
-        .fields
-        .get("keyframeTime")
-        .and_then(Value::as_f64)
-        .unwrap_or(0.0);
-    if t.is_finite() && t > 0.0 {
-        if t.fract() == 0.0 {
-            json!(t as i64)
-        } else {
-            json!(t)
-        }
-    } else {
-        json!(0)
-    }
+    json_number(node.fields.get("keyframeTime").and_then(number).unwrap_or(0.0).max(0.0))
 }
 
-pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
-    let video = input_text(inputs, "video")
-        .ok_or_else(|| NanoodleError("no video input".into()))?;
-    let model = mdl(node)?;
-    // JS videoSourceOpts: https → videoUrl, anything else → videoDataUrl.
-    let low = video.to_ascii_lowercase();
-    let mut sources = Map::new();
-    if low.starts_with("https:") || low.starts_with("http:") {
-        sources.insert("videoUrl".into(), json!(video));
-    } else {
-        sources.insert("videoDataUrl".into(), json!(video));
-    }
+pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let ctx: &Ctx = step;
+    let model = model_of(node);
+    let video = inputs.text("video").unwrap_or_default();
     // Keyframe still (models whose catalog declares a `keyframes` array param —
     // LTX-2.5 Shot Edit REQUIRES one): the wired still + fields.keyframeTime
     // ride as keyframes=[{time, image_url}], applied after modelOpts in
     // gen_video so the wire wins over any stored copy. Catalog-gated like the
     // JS twin: a stale wire on a model without the param is never sent.
-    let keyframes = match input_text(inputs, "keyframe") {
+    let keyframes = match inputs.text("keyframe") {
         Some(url) if vedit_takes_keyframes(ctx, &model) => Some(json!([{
             "time": keyframe_time(node),
             "image_url": url,
@@ -796,7 +631,7 @@ pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std
     let mut extra = model_opts(node);
     let item = ctx.catalog.as_ref().and_then(|c| cat_item(c, "video", &model));
     if item.is_some() && !vedit_takes_keyframes(ctx, &model) {
-        extra.remove("keyframes");
+        extra.shift_remove("keyframes");
     }
     // A wired background takes precedence over saved model options. A known
     // model that lacks this input must receive neither value after a switch.
@@ -806,123 +641,236 @@ pub fn run_vedit(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std
             .is_some_and(|v| !v.is_null() && v != false)
     });
     if !accepts_background {
-        extra.remove("background_image");
-    } else if let Some(url) = input_text(inputs, "background") {
+        extra.shift_remove("background_image");
+    } else if let Some(url) = inputs.text("background") {
         if !matches!(extra.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
-            return Err(NanoodleError("Choose MP4 to use a background image.".into()).into());
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose MP4 to use a background image."));
         }
         if !url.split_once("://").is_some_and(|(scheme, rest)| {
             scheme.eq_ignore_ascii_case("https") && !rest.is_empty() && !rest.contains(char::is_whitespace)
         }) {
-            return Err(NanoodleError("Use the sample background or connect an image with a public HTTPS URL.".into()).into());
+            return Err(NanoodleError::with_code(
+                ErrorCode::InvalidInput, "Use the sample background or connect an image with a public HTTPS URL.",
+            ));
         }
         extra.insert("background_image".into(), json!(url));
     }
-    let (url, cost, extras) = gen_video(
-        ctx,
-        VideoJob {
-            node: node.display_name(),
-            dims: video_dims(ctx, node),
-            lora: lora_params(node, &model)?,
-            extra,
-            // character still (Wan Animate family): catalog miss → send the wire
-            image_data_url: input_text(inputs, "image"),
-            last_image: None,
-            sources,
-            refs: collect_ref_ports(inputs),
-            keyframes,
-            model,
-            prompt: prompt_raw(node, inputs),
-            is3d: false,
-        },
-    )?;
-    Ok(done("video", url, extras, cost))
+    run_job("video", step, VideoJob {
+        // A character still (Wan Animate family).
+        image: inputs.text("image"),
+        source: Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video)),
+        refs: inputs.numbered("ref"),
+        keyframes,
+        extra,
+        ..video_job(node, step)?
+    })
 }
 
-/// JS model3dInputMods without a catalog: the two known defaults, everything
-/// else (incl. catalog miss) accepts image + text.
-/// JS model3dInputMods: (image, text, mesh) from the catalog entry's
-/// modalities (or architecture.input_modalities); "3d" means the model
-/// processes an existing mesh. Catalog miss → the two hardcoded defaults,
-/// then permissive image+text.
-fn model3d_input_mods(catalog: Option<&Value>, model: &str) -> (bool, bool, bool) {
-    if let Some(it) = catalog.and_then(|c| cat_item(c, "model3d", model)) {
-        let raw = it
-            .get("modalities")
-            .and_then(|v| v.as_array())
-            .or_else(|| {
-                it.get("architecture")
-                    .and_then(|a| a.get("input_modalities"))
-                    .and_then(|v| v.as_array())
-            });
-        if let Some(mods) = raw {
-            let has = |k: &str| mods.iter().any(|x| x.as_str() == Some(k));
-            let (im, tx, me) = (has("image"), has("text"), has("3d"));
-            if im || tx || me {
-                return (im, tx, me);
-            }
+/// The model a 3D step uses. A blank field means the default, as in the
+/// editor.
+pub(crate) fn model3d_model(node: &Node) -> String {
+    Some(model_of(node)).filter(|model| !model.is_empty()).unwrap_or_else(|| "tripo3d/v2.5".into())
+}
+
+/// What a 3D model reads: a picture, text, or a mesh to work on. Without a
+/// catalog, the models that take no text or that need a mesh are known by
+/// name.
+pub(crate) fn model3d_input_mods(catalog: Option<&Value>, model: &str) -> (bool, bool, bool) {
+    if let Some(item) = catalog.and_then(|catalog| cat_item(catalog, "model3d", model)) {
+        let listed = ["/modalities", "/architecture/input_modalities"].iter().find_map(|place| item.pointer(place)?.as_array());
+        let has = |kind: &str| listed.is_some_and(|listed| listed.iter().any(|entry| entry == kind));
+        let kinds = (has("image"), has("text"), has("3d"));
+        if kinds != (false, false, false) {
+            return kinds;
         }
     }
     match model {
         "tripo3d/v2.5" => (true, false, false),
+        "hyper3d/rigging" => (true, false, true),
+        "hyper3d/lowpoly" => (true, true, true),
+        "tripo3d/segment" => (false, false, true),
         _ => (true, true, false),
     }
 }
 
-pub fn run_model3d(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
-    let model_field = node.field_str("model").unwrap_or_default();
-    let model = if model_field.trim().is_empty() {
-        "tripo3d/v2.5".to_string()
-    } else {
-        model_field.trim().to_string()
-    };
-    let (takes_image, takes_text, takes_mesh) =
-        model3d_input_mods(ctx.catalog.as_ref().map(|v| v), &model);
-    let prompt = prompt_raw(node, inputs);
-    let image = if takes_image {
-        input_text(inputs, "image").unwrap_or_default()
-    } else {
-        String::new()
-    };
-    let mesh = if takes_mesh {
-        input_text(inputs, "model").unwrap_or_default()
-    } else {
-        String::new()
-    };
-    if takes_mesh && mesh.is_empty() {
-        return Err(NanoodleError("Connect a model first.".into()).into());
-    }
-    if !takes_mesh && takes_image && !takes_text && image.is_empty() {
-        return Err(NanoodleError("Connect an image first.".into()).into());
-    }
-    if !takes_mesh && takes_text && !takes_image && prompt.is_empty() {
-        return Err(NanoodleError("Add a prompt first.".into()).into());
-    }
-    if !takes_mesh && takes_image && takes_text && image.is_empty() && prompt.is_empty() {
-        return Err(NanoodleError("Add a prompt or connect an image first.".into()).into());
+/// How a model takes several views of one object: the parameter, and how
+/// many it takes. Only a catalog can tell, so nothing is guessed without.
+struct ViewSpec {
+    key: &'static str,
+    min: usize,
+    max: usize,
+}
+
+fn view_spec(ctx: &Ctx, model: &str) -> Option<ViewSpec> {
+    let supported = ctx.cat_item("model3d", model)?.get("supported_parameters")?;
+    let parameters = supported.get("parameters").unwrap_or(supported);
+    let key = ["images", "image_urls"].into_iter().find(|key| parameters[*key]["type"] == "array")?;
+    let count = |name: &str| parameters[key][name].as_u64().map(|count| count as usize);
+    let spec = ViewSpec { key, min: count("minItems").map_or(2, |min| min.max(1)), max: count("maxItems").unwrap_or(4) };
+    (spec.max >= spec.min.max(2)).then_some(spec)
+}
+
+fn note(step: &Step, message: impl Into<String>) {
+    step.report(Event::NodeProgress { message: message.into() });
+}
+
+pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let model = model3d_model(node);
+    let (takes_image, takes_text, takes_mesh) = model3d_input_mods(step.catalog.as_ref(), &model);
+    let prompt = prompt_of(node);
+    for (ignored, message) in [
+        (!takes_image && inputs.contains_key("image"), "This model takes text only — the image wire stays, but this run ignores it."),
+        (!takes_mesh && inputs.contains_key("model"), "This model generates from scratch — the model wire stays, but this run ignores it."),
+        (!takes_text && !prompt.is_empty(), "This model takes an image only — the prompt stays, but this run ignores it."),
+    ] {
+        if ignored {
+            note(step, message);
+        }
     }
     let mut extra = model_opts(node);
-    if !mesh.is_empty() {
+    let mesh = inputs.text("model").filter(|_| takes_mesh);
+    if let Some(mesh) = mesh {
         extra.insert("model_url".into(), json!(mesh)); // the wire wins over a static modelOpts copy
     }
-    let (url, cost, extras) = gen_video(
-        ctx,
-        VideoJob {
-            node: node.display_name(),
-            dims: Map::new(),
-            lora: Map::new(),
-            extra,
-            image_data_url: if image.is_empty() { None } else { Some(image) },
-            last_image: None,
-            sources: Map::new(),
-            refs: Vec::new(),
-            keyframes: None,
-            model,
-            prompt: if takes_text { prompt } else { String::new() },
-            is3d: true,
-        },
-    )?;
-    Ok(done("model", url, extras, cost))
+    let stored = node.field_str("image").unwrap_or_default();
+    let mut image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !url.is_empty()) }
+        .filter(|_| takes_image);
+    // image2, image3, … are further views of the same object, in order.
+    // Models that take several get them in place of the single picture.
+    let views = inputs.numbered("image");
+    if mesh.is_none() && takes_image && views.len() > 1 {
+        match view_spec(step, &model) {
+            Some(spec) if views.len() >= spec.min => {
+                let sent = &views[..views.len().min(spec.max)];
+                if sent.iter().map(|url| url.len()).sum::<usize>() > MEDIA_INLINE_MAX {
+                    return Err(NanoodleError::with_code(
+                        ErrorCode::BodyTooLarge, "reference images too large (~4 MB combined limit) — use fewer or smaller images",
+                    ));
+                }
+                // Do not mix these with a picture saved under another model.
+                for key in ["images", "image_urls", "imageDataUrl", "image_url"] {
+                    extra.shift_remove(key);
+                }
+                extra.insert(spec.key.into(), json!(sent));
+                image = None;
+                if views.len() > spec.max {
+                    note(step, format!("dropped {} view image(s) over this model's limit of {}", views.len() - spec.max, spec.max));
+                }
+            }
+            Some(spec) => note(step, format!("this model needs at least {} views for multi-view — using the first image only", spec.min)),
+            None => note(step, "extra view image(s) ignored — this model takes a single image"),
+        }
+    }
+    let prompt = if takes_text { prompt } else { String::new() };
+    run_job("model", step, VideoJob { model, prompt, extra, image, is3d: true, ..VideoJob::default() })
+}
+
+// ---------------------------------------------------------------- lipsync
+
+/// Animate a portrait, or a preset avatar, to a recording.
+///
+/// Models cap the length of the sound, and the catalog does not always say
+/// where. So the sound goes out as it is, and when the model refuses it, a
+/// trimmed copy goes out once. A refused request started no job. Once a job
+/// was accepted, its failure is final: another submit would bill twice.
+pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let portrait = crate::requirements::needs_portrait(step.catalog.as_ref(), &model_of(node));
+    let image = inputs.text("image").filter(|_| portrait).map(local_media::fit_image_inline).transpose()?;
+    let audio = inputs.text("audio").unwrap_or_default();
+    let submit = |audio: &str| -> Result<NodeOutcome> {
+        let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
+        let job = VideoJob { image: image.as_deref(), source, lora: Map::new(), ..video_job(node, step)? };
+        let (url, _) = gen_video(step, job)?;
+        Ok(NodeOutcome::Done(crate::values::object("video", url)))
+    };
+    let refusal = match submit(audio) {
+        Err(e) if step.ledger().run_id.is_none() && e.code == Some(ErrorCode::Http) => e,
+        done => return done,
+    };
+    let said = refusal.message.to_lowercase();
+    let seconds = if let Some(cap) = parse_duration_cap(&said) {
+        (cap - 0.1).clamp(1.0, 60.0)
+    } else if ["large", "media_inline", "~4 mb", "inline"].iter().any(|word| said.contains(word)) {
+        15.0
+    } else if has_left_right_audio(&said) {
+        return Err(NanoodleError::with_code(
+            ErrorCode::UnsupportedModelInput,
+            "this clip has different voices on the left and right channels — the model can't tell who's speaking. Use a mono or single-speaker clip.",
+        ));
+    } else {
+        return Err(refusal);
+    };
+    note(step, format!("trimming audio to {}s…", seconds.round()));
+    let trimmed = local_media::trim_audio_to_wav(audio, 0.0, seconds, 24000, false).map_err(|e| {
+        if is_hosted(audio) {
+            NanoodleError::new("the audio is too long for this model and the trim fallback can't fetch remote audio in this runtime — host the audio as a data URL or pre-trim it to under a minute")
+        } else {
+            e
+        }
+    })?;
+    submit(&trimmed)
+}
+
+/// JS /up to\s+(\d+(?:\.\d+)?)\s*second/i AND /INVALID_AUDIO_DURATION|audio.{0,15}duration/i
+fn parse_duration_cap(msg: &str) -> Option<f64> {
+    let low = msg.to_lowercase();
+    let durationish = low.contains("invalid_audio_duration") || window_match(&low, "audio", "duration", 15);
+    if !durationish {
+        return None;
+    }
+    let bytes = low.as_bytes();
+    let mut search = 0usize;
+    while let Some(pos) = low[search..].find("up to").map(|p| p + search) {
+        let mut i = pos + 5;
+        while i < bytes.len() && (bytes[i] as char).is_whitespace() {
+            i += 1;
+        }
+        let num_start = i;
+        let mut dot = false;
+        while i < bytes.len() && (bytes[i].is_ascii_digit() || (bytes[i] == b'.' && !dot)) {
+            if bytes[i] == b'.' {
+                dot = true;
+            }
+            i += 1;
+        }
+        if i > num_start {
+            let mut j = i;
+            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
+                j += 1;
+            }
+            if low[j..].starts_with("second") {
+                if let Ok(v) = low[num_start..i].parse::<f64>() {
+                    return Some(v);
+                }
+            }
+        }
+        search = pos + 5;
+    }
+    None
+}
+
+/// "a" followed within `gap` chars by "b" (the JS regex /a.{0,N}b/).
+fn window_match(hay: &str, a: &str, b: &str, gap: usize) -> bool {
+    let mut search = 0usize;
+    while let Some(pos) = hay[search..].find(a).map(|p| p + search) {
+        let after = pos + a.len();
+        let window_end = (after + gap + b.len()).min(hay.len());
+        if hay[after..window_end].contains(b) {
+            // ensure b starts within the gap
+            if let Some(bp) = hay[after..].find(b) {
+                if bp <= gap {
+                    return true;
+                }
+            }
+        }
+        search = pos + 1;
+    }
+    false
+}
+
+fn has_left_right_audio(msg: &str) -> bool {
+    let low = msg.to_lowercase();
+    low.contains("left and right") || window_match(&low, "left", "audio", 6) || window_match(&low, "right", "audio", 6)
 }
 
 #[cfg(test)]

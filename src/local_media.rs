@@ -1,43 +1,36 @@
 //! Local media ops: resize / vframes / combine / soundtrack / trim /
-//! extractaudio / inpaint / lipsync.
+//! extractaudio, and fitting pictures and masks for provider requests.
 //!
-//! Mirrors nanoodle-js `local-media.mjs` + the `nodes.mjs` runners (JS is the
-//! source of truth; Py is ffmpeg-only where JS is pure-first):
-//!   1. Pure path first — PNG resize/mask composite via a native PNG codec +
-//!      zlib inflate/deflate written here, PCM-WAV trim via a native WAV
-//!      codec, MP4CAT lossless remux for matching mp4s (ported from
-//!      mp4cat.mjs).
-//!   2. ffmpeg/ffprobe on PATH when the pure path can't handle the format —
-//!      same argument vectors as JS.
-//! Outputs are data: URLs. Local nodes cost Some(0.0); inpaint/lipsync bill
-//! through the API like their JS twins.
+//! Pure path first: PNG resize and mask composite with the PNG codec and zlib
+//! written here, PCM-WAV trim with a native WAV codec, and a lossless MP4
+//! remux for matching clips. Everything else drives ffmpeg and ffprobe from
+//! PATH, with the same arguments as the JavaScript executor. Outputs are
+//! data: URLs.
 
-use crate::{
-    cat_item, input_text, mdl, model_of, prompt_of, value_text, Ctx, NanoodleError,
-    Node, NodeError, NodeOutcome, PollStep, Result,
-};
-use crate::client::Job;
-use crate::errors::NodeResult;
-use crate::nodes::image::{image_size, img_extra, multi_image_out};
-use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use crate::inputs::Inputs;
+pub(crate) use crate::media::MEDIA_INLINE_MAX;
+use crate::media::{bytes_to_data_url, data_url_bytes, sniff_mime, url_bytes};
+use crate::nodes::NodeOutcome;
+use crate::spec::{port_number, MAX_FRAMES};
+use crate::stop;
+use crate::values::object;
+use crate::{ErrorCode, NanoodleError, Node, Result};
+use serde_json::{json, Value};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-const MAX_FRAMES: i64 = 48;
 const MAX_IMAGE_DIM: u32 = 8192;
 const MAX_WAV_SAMPLES: usize = 50_000_000;
-pub(crate) const MEDIA_INLINE_MAX: usize = 4_610_334; // JS 4.4 * 1024 * 1024, compared on data-URL length
 const INLINE_IMAGE_BUDGET: f64 = MEDIA_INLINE_MAX as f64 - 128.0 * 1024.0;
 const PROC_TIMEOUT: Duration = Duration::from_millis(120_000);
 const PROC_STDOUT_MAX: u64 = 32 * 1024 * 1024;
 const PROC_STDERR_MAX: usize = 64 * 1024;
 
 fn err(msg: impl Into<String>) -> NanoodleError {
-    NanoodleError(msg.into())
+    NanoodleError::new(msg)
 }
 
 /// JS Math.round: floor(x + 0.5).
@@ -54,186 +47,6 @@ fn js_num(x: f64) -> String {
     }
 }
 
-// ---------------------------------------------------------------- base64
-
-const B64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn b64_encode(data: &[u8]) -> String {
-    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
-    for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        out.push(B64_ALPHABET[(n >> 18) as usize & 63] as char);
-        out.push(B64_ALPHABET[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { B64_ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { B64_ALPHABET[n as usize & 63] as char } else { '=' });
-    }
-    out
-}
-
-fn b64_decode(s: &str) -> Result<Vec<u8>> {
-    let mut vals: Vec<u8> = Vec::with_capacity(s.len());
-    for c in s.bytes() {
-        let v = match c {
-            b'A'..=b'Z' => c - b'A',
-            b'a'..=b'z' => c - b'a' + 26,
-            b'0'..=b'9' => c - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            b'=' => break,
-            b' ' | b'\t' | b'\n' | b'\r' => continue,
-            _ => return Err(err("invalid base64 in data: URL")),
-        };
-        vals.push(v);
-    }
-    let mut out = Vec::with_capacity(vals.len() * 3 / 4);
-    for chunk in vals.chunks(4) {
-        if chunk.len() < 2 {
-            break;
-        }
-        let n = chunk.iter().fold(0u32, |acc, &v| (acc << 6) | v as u32) << (6 * (4 - chunk.len()));
-        out.push((n >> 16) as u8);
-        if chunk.len() > 2 {
-            out.push((n >> 8) as u8);
-        }
-        if chunk.len() > 3 {
-            out.push(n as u8);
-        }
-    }
-    Ok(out)
-}
-
-// ---------------------------------------------------------------- data URLs / mime
-
-// SVG is text. A mention of "<svg" inside a comment or a longer tag
-// name is not sufficient. Never parse external declarations.
-fn is_svg_prefix(bytes: &[u8]) -> bool {
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let mut s = bytes.trim_ascii_start();
-    if s.starts_with(b"<?xml") {
-        let Some(end) = s.windows(2).position(|w| w == b"?>") else { return false };
-        s = s[end + 2..].trim_ascii_start();
-    }
-    while s.starts_with(b"<!--") {
-        let Some(end) = s.windows(3).position(|w| w == b"-->") else { return false };
-        s = s[end + 3..].trim_ascii_start();
-    }
-    s.len() >= 5 && s[..4].eq_ignore_ascii_case(b"<svg")
-        && (s[4].is_ascii_whitespace() || s[4] == b'>' || s[4..].starts_with(b"/>"))
-}
-
-fn sniff_mime(b: &[u8]) -> &'static str {
-    let ascii = |off: usize, s: &str| -> bool {
-        b.len() >= off + s.len() && &b[off..off + s.len()] == s.as_bytes()
-    };
-    if b.len() >= 8 && b[0] == 0x89 && ascii(1, "PNG") {
-        return "image/png";
-    }
-    if b.len() >= 3 && b[0] == 0xff && b[1] == 0xd8 {
-        return "image/jpeg";
-    }
-    if ascii(0, "GIF8") {
-        return "image/gif";
-    }
-    if ascii(0, "RIFF") && b.len() >= 12 && ascii(8, "WEBP") {
-        return "image/webp";
-    }
-    if ascii(0, "RIFF") && b.len() >= 12 && ascii(8, "WAVE") {
-        return "audio/wav";
-    }
-    if ascii(0, "ID3") || (b.len() >= 2 && b[0] == 0xff && (b[1] & 0xe0) == 0xe0) {
-        return "audio/mpeg";
-    }
-    if ascii(0, "OggS") {
-        return "audio/ogg";
-    }
-    if ascii(0, "fLaC") {
-        return "audio/flac";
-    }
-    if b.len() >= 12 && ascii(4, "ftyp") {
-        return "video/mp4";
-    }
-    if b.len() >= 4 && b[0] == 0x1a && b[1] == 0x45 && b[2] == 0xdf && b[3] == 0xa3 {
-        return "video/webm";
-    }
-    if b.len() >= 4 && ascii(0, "glTF") {
-        return "model/gltf-binary";
-    }
-    if is_svg_prefix(&b[..b.len().min(3072)]) {
-        return "image/svg+xml";
-    }
-    "application/octet-stream"
-}
-
-pub(crate) fn bytes_to_data_url(bytes: &[u8], mime: Option<&str>) -> String {
-    format!("data:{};base64,{}", mime.unwrap_or_else(|| sniff_mime(bytes)), b64_encode(bytes))
-}
-
-/// JS dataUrlBytes: returns (bytes, mime). Non-base64 payloads are
-/// percent-decoded as UTF-8 (decodeURIComponent).
-fn data_url_bytes(url: &str) -> Result<(Vec<u8>, String)> {
-    let comma = url.find(',').ok_or_else(|| err("not a data: URL"))?;
-    if !url.starts_with("data:") {
-        return Err(err("not a data: URL"));
-    }
-    let head = &url[5..comma];
-    let mime = head.split(';').next().unwrap_or("");
-    let mime = if mime.is_empty() { "application/octet-stream" } else { mime };
-    let body = &url[comma + 1..];
-    let is_b64 = head.to_ascii_lowercase().ends_with(";base64")
-        || format!("{};", head).to_ascii_lowercase().contains(";base64;");
-    let bytes = if is_b64 {
-        b64_decode(body)?
-    } else {
-        percent_decode(body).into_bytes()
-    };
-    Ok((bytes, mime.to_string()))
-}
-
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            let hex = |c: u8| -> Option<u8> {
-                match c {
-                    b'0'..=b'9' => Some(c - b'0'),
-                    b'a'..=b'f' => Some(c - b'a' + 10),
-                    b'A'..=b'F' => Some(c - b'A' + 10),
-                    _ => None,
-                }
-            };
-            if let (Some(h), Some(l)) = (hex(b[i + 1]), hex(b[i + 2])) {
-                out.push(h * 16 + l);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// data:/https URL → bytes (JS urlBytes). http(s) downloads via ureq.
-fn url_bytes(url: &str) -> Result<Vec<u8>> {
-    if url.is_empty() {
-        return Err(err("no media input"));
-    }
-    if url.to_ascii_lowercase().starts_with("data:") {
-        return Ok(data_url_bytes(url)?.0);
-    }
-    if url.to_ascii_lowercase().starts_with("http:") || url.to_ascii_lowercase().starts_with("https:") {
-        let mut resp = ureq::get(url)
-            .call()
-            .map_err(|e| err(format!("can't download media: {}", e)))?;
-        return crate::client::read_body(resp.body_mut())
-            .map_err(|e| err(format!("can't download media: {}", e)));
-    }
-    Err(err("media must be a data: or http(s) URL"))
-}
-
 // ---------------------------------------------------------------- processes / temp files
 
 /// JS runProc: 120 s cap, ENOENT → the "need ffmpeg on PATH" message,
@@ -247,10 +60,7 @@ fn run_proc(bin: &str, args: &[String]) -> Result<String> {
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                err(format!(
-                    "local media nodes need ffmpeg on PATH (not found: {}). Install ffmpeg, or run this graph in the nanoodle browser app.",
-                    bin
-                ))
+                not_found(bin)
             } else {
                 err(format!("couldn't start {}: {}", bin, e))
             }
@@ -281,14 +91,19 @@ fn run_proc(bin: &str, args: &[String]) -> Result<String> {
         tail
     });
     let start = Instant::now();
+    let stop = stop::current();
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) => {
-                if start.elapsed() > PROC_TIMEOUT {
+                let timed_out = || match start.elapsed() > PROC_TIMEOUT {
+                    true => Err(err(format!("{} timed out after {}ms", bin, PROC_TIMEOUT.as_millis()))),
+                    false => Ok(()),
+                };
+                if let Err(e) = stop.check().and_then(|()| timed_out()) {
                     let _ = child.kill();
                     let _ = child.wait();
-                    return Err(err(format!("{} timed out after {}ms", bin, PROC_TIMEOUT.as_millis())));
+                    return Err(e);
                 }
                 std::thread::sleep(Duration::from_millis(5));
             }
@@ -316,8 +131,25 @@ fn run_proc(bin: &str, args: &[String]) -> Result<String> {
     }
 }
 
+fn not_found(bin: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::MissingTool, format!(
+        "local media nodes need ffmpeg on PATH (not found: {bin}). Install ffmpeg, or run this graph in the nanoodle browser app."
+    ))
+}
+
 fn is_missing_ffmpeg(e: &NanoodleError) -> bool {
-    e.0.contains("need ffmpeg on PATH")
+    e.code == Some(ErrorCode::MissingTool)
+}
+
+/// The error a step is certain to hit when one of these programs is not
+/// installed.
+pub(crate) fn missing_program(programs: &[&str]) -> Option<NanoodleError> {
+    let folders: Vec<PathBuf> = std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect()).unwrap_or_default();
+    let installed = |program: &str| {
+        let file = format!("{program}{}", std::env::consts::EXE_SUFFIX);
+        folders.iter().any(|folder| folder.join(&file).is_file())
+    };
+    programs.iter().find(|program| !installed(program)).map(|program| not_found(program))
 }
 
 mod combine;
@@ -332,7 +164,7 @@ mod sprite_orientation;
 mod sprite_stack;
 mod sprite_sequence;
 mod sprite_webp;
-pub use sprite_stack::run_sprite;
+pub(crate) use sprite_stack::run_sprite;
 
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -1215,7 +1047,7 @@ fn resize_crop_image(url: &str, mode: &str, tw_in: i64, th_in: i64) -> Result<St
                 return Ok(url_out);
             }
             Err(e) => {
-                let msg = e.0.clone();
+                let msg = e.message.clone();
                 if msg.contains("width or height") || msg.contains("inline limit") || msg.contains("too large") {
                     return Err(e);
                 }
@@ -1296,7 +1128,7 @@ fn mask_to_source_png_pure(src_bytes: &[u8], mask_bytes: &[u8]) -> Result<String
 
 /// maskToSource mirror: pure PNG composite when both sides are PNG, else the
 /// ffmpeg black-canvas + overlay composite.
-fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
+pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
     if mask_url.is_empty() {
         return Err(err("couldn't read the mask"));
     }
@@ -1309,9 +1141,9 @@ fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
         match mask_to_source_png_pure(&src_bytes, &mask_bytes) {
             Ok(u) => return Ok(u),
             Err(e) => {
-                if e.0.contains("couldn't read the mask")
-                    || e.0.contains("couldn't read the source")
-                    || e.0.contains("too large")
+                if e.message.contains("couldn't read the mask")
+                    || e.message.contains("couldn't read the source")
+                    || e.message.contains("too large")
                 {
                     return Err(e);
                 }
@@ -1349,7 +1181,7 @@ fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
 }
 
 /// fitImage mirror: shrink an oversized inline image through the fit ladder.
-fn fit_image_inline(url: &str) -> Result<String> {
+pub(crate) fn fit_image_inline(url: &str) -> Result<String> {
     if !url.to_ascii_lowercase().starts_with("data:") || (url.len() as f64) <= INLINE_IMAGE_BUDGET {
         return Ok(url.to_string());
     }
@@ -1361,12 +1193,12 @@ fn fit_image_inline(url: &str) -> Result<String> {
                 }
             }
             Err(e) => {
-                if e.0.contains("inline limit") {
+                if e.message.contains("inline limit") {
                     continue;
                 }
                 return Err(err(format!(
                     "image is too large to send inline (~4 MB max) and couldn't be resized down ({}) — use a smaller image",
-                    e.0
+                    e.message
                 )));
             }
         }
@@ -1616,7 +1448,7 @@ fn trim_audio_to_wav_ffmpeg(
     match run_proc("ffmpeg", &args) {
         Ok(_) => data_url_from_file(&out_path, Some("audio/wav")),
         Err(e) => {
-            let msg = e.0.to_lowercase();
+            let msg = e.message.to_lowercase();
             if msg.contains("does not contain any stream") || msg.contains("output file does not contain") || msg.contains("no audio") {
                 return Err(err("that input has no audio to extract — for a video, wire one that has sound"));
             }
@@ -1629,16 +1461,16 @@ fn trim_audio_to_wav_ffmpeg(
 }
 
 /// trimAudioToWav mirror: pure PCM-WAV path first for WAV sources.
-fn trim_audio_to_wav(url: &str, start: f64, length: f64, target_rate: u32, whole_if_blank: bool) -> Result<String> {
+pub(crate) fn trim_audio_to_wav(url: &str, start: f64, length: f64, target_rate: u32, whole_if_blank: bool) -> Result<String> {
     let bytes = url_bytes(url)?;
     if sniff_mime(&bytes) == "audio/wav" {
         match trim_pcm_wav_pure(&bytes, start, length, target_rate, whole_if_blank) {
             Ok(out) => return Ok(bytes_to_data_url(&out, Some("audio/wav"))),
             Err(e) => {
-                if e.0.contains("past the end") || e.0.contains("too long") {
+                if e.message.contains("past the end") || e.message.contains("too long") {
                     return Err(e);
                 }
-                if !e.0.contains("unsupported format") {
+                if !e.message.contains("unsupported format") {
                     return Err(e);
                 }
                 // fall through to ffmpeg
@@ -1650,16 +1482,7 @@ fn trim_audio_to_wav(url: &str, start: f64, length: f64, target_rate: u32, whole
 
 // ---------------------------------------------------------------- vframes
 
-pub(crate) fn frame_output_index(port: &str) -> Option<i64> {
-    let digits = port.strip_prefix("frame")?;
-    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let index = digits.parse().ok()?;
-    (1..=MAX_FRAMES).contains(&index).then_some(index)
-}
-
-pub(crate) fn vframes_count(node: &Node) -> i64 {
+fn vframes_count(node: &Node) -> i64 {
     js_parse_int(field(node, "frames")).unwrap_or(1).clamp(1, MAX_FRAMES)
 }
 
@@ -2600,307 +2423,13 @@ fn movie_box(out_tracks: &[MergedTrack]) -> Vec<u8> {
     bx_box("moov", &moov_parts)
 }
 
-// ---------------------------------------------------------------- API legs (inpaint / lipsync)
-
-pub(crate) fn b64_image_mime(b64: &str) -> &'static str {
-    // A prefix is enough, even for an SVG with an XML declaration.
-    let head: String = b64.chars().take(4096).collect();
-    let bytes = b64_decode(&head).unwrap_or_default();
-    let mime = sniff_mime(&bytes);
-    if mime.starts_with("image/") { mime } else { "image/png" }
-}
-
-#[test]
-fn vector_outputs_retain_their_mime_without_matching_arbitrary_text() {
-    for text in [
-        "<svg/>", "<svg viewBox='0 0 10 10'>", "\u{feff}  <?xml version='1.0'?>\n<!-- drawing -->\n<svg>",
-    ] {
-        assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/svg+xml");
-    }
-    for text in [
-        "", "<svg", "<svg-other>", "<!-- <svg/> -->", "<html><svg>", "<?xml <svg/>", "<!-- <svg/>",
-    ] {
-        assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/png");
-    }
-    assert_eq!(b64_image_mime("R0lGODlh"), "image/gif");
-    assert_eq!(b64_image_mime("/9j/4A=="), "image/jpeg");
-    assert_eq!(b64_image_mime("UklGRgAAAABXRUJQ"), "image/webp");
-}
-
-fn model_opts(node: &Node) -> Map<String, Value> {
-    match node.fields.get("modelOpts") {
-        Some(Value::Object(m)) => m.clone(),
-        _ => Map::new(),
-    }
-}
-
-/// The inpaint image call: same body shape as lib.rs gen_image plus the mask.
-/// Also returns the per-item `layer` metadata aligned by index with the urls
-/// (None when no item carries any; the top-level url fallback has none).
-fn gen_image_local(
-    ctx: &Ctx,
-    node: &Node,
-    prompt: &str,
-    image_data_url: Option<&str>,
-    mask_data_url: Option<&str>,
-) -> NodeResult<(Vec<String>, Option<Vec<Value>>, Option<f64>)> {
-    let model = mdl(node)?;
-    let mut body = Map::new();
-    body.insert("model".into(), json!(model));
-    body.insert("size".into(), image_size(node));
-    body.insert("n".into(), json!(1));
-    body.insert("response_format".into(), json!("b64_json"));
-    if !prompt.is_empty() {
-        body.insert("prompt".into(), json!(prompt));
-    }
-    if let Some(u) = image_data_url {
-        body.insert("imageDataUrl".into(), json!(u));
-    }
-    if let Some(u) = mask_data_url {
-        body.insert("maskDataUrl".into(), json!(u));
-    }
-    body.extend(img_extra(node));
-    let (j, cost) = ctx.post_billed_json("/v1/images/generations", &Value::Object(body))?;
-    let mut urls: Vec<String> = Vec::new();
-    let mut layers: Vec<Value> = Vec::new();
-    if let Some(data) = j.get("data").and_then(|d| d.as_array()) {
-        for item in data {
-            let mut pushed = false;
-            if let Some(b64) = item.get("b64_json").and_then(|v| v.as_str()) {
-                if !b64.is_empty() {
-                    urls.push(format!("data:{};base64,{}", b64_image_mime(b64), b64));
-                    pushed = true;
-                }
-            }
-            if !pushed {
-                if let Some(u) = item.get("url").and_then(|v| v.as_str()) {
-                    if !u.is_empty() {
-                        urls.push(u.to_string());
-                        pushed = true;
-                    }
-                }
-            }
-            if pushed {
-                layers.push(item.get("layer").cloned().unwrap_or(Value::Null));
-            }
-        }
-    }
-    if urls.is_empty() {
-        for key in ["url", "image_url"] {
-            if let Some(u) = j.get(key).and_then(|v| v.as_str()) {
-                if !u.is_empty() {
-                    urls.push(u.to_string());
-                    break;
-                }
-            }
-        }
-    }
-    if urls.is_empty() {
-        return Err(NodeError { message: "no image in response".into(), cost });
-    }
-    let layers = if layers.iter().any(|l| !l.is_null()) { Some(layers) } else { None };
-    Ok((urls, layers, cost))
-}
-
-enum AudioPart {
-    Url(String),
-    DataUrl(String),
-}
-
-fn url_encode_component(s: &str) -> String {
-    let mut out = String::new();
-    for &b in s.as_bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{:02X}", b));
-        }
-    }
-    out
-}
-
-/// client.video mirror: submit + poll /api/video/status until terminal.
-fn gen_video_local(
-    ctx: &Ctx,
-    node: &Node,
-    model: &str,
-    prompt: &str,
-    image_data_url: Option<&str>,
-    audio: &AudioPart,
-    extra: &Map<String, Value>,
-) -> std::result::Result<(String, Option<f64>), NodeError> {
-    let mut body = Map::new();
-    body.insert("model".into(), json!(model));
-    body.insert("prompt".into(), json!(prompt));
-    if let Some(u) = image_data_url {
-        body.insert("imageDataUrl".into(), json!(u));
-    }
-    match audio {
-        AudioPart::Url(u) => {
-            body.insert("audioUrl".into(), json!(u));
-        }
-        AudioPart::DataUrl(u) => {
-            body.insert("audioDataUrl".into(), json!(u));
-        }
-    }
-    for (k, v) in extra {
-        body.insert(k.clone(), v.clone());
-    }
-    let (j, cost) = ctx.post_billed_json("/api/generate-video", &Value::Object(body))?;
-    // Everything after the submit carries its cost (JS bills at submit).
-    let billed = |msg: String| NodeError { message: msg, cost };
-    let run_id = match j.get("runId").or_else(|| j.get("id")) {
-        Some(v) => value_text(v),
-        None => return Err(billed("no runId returned".into())),
-    };
-    if run_id.is_empty() {
-        return Err(billed("no runId returned".into()));
-    }
-    let path = format!("/api/video/status?requestId={}", url_encode_component(&run_id));
-    let cap = ctx.polling.video_timeout;
-    let url = ctx.poll_json(
-        &path,
-        ctx.polling.video_interval,
-        cap,
-        &Job { node: &node.display_name(), label: "video", id: &run_id },
-        |sj| {
-            let data = sj.get("data").filter(|d| d.is_object()).unwrap_or(&sj);
-            let st = data
-                .get("status")
-                .or_else(|| sj.get("status"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_ascii_uppercase();
-            match st.as_str() {
-                "COMPLETED" | "SUCCEEDED" => {
-                    let out = data.get("output").or_else(|| sj.get("output")).unwrap_or(&Value::Null);
-                    match extract_video_url(out) {
-                        Some(u) => PollStep::Done(u),
-                        None => PollStep::Failed("completed but no video url".into()),
-                    }
-                }
-                "FAILED" | "ERROR" | "CANCELED" | "CANCELLED" | "CONTENT_POLICY_VIOLATION" => {
-                    let detail = data
-                        .get("error")
-                        .map(value_text)
-                        .filter(|s| !s.is_empty())
-                        .unwrap_or(st);
-                    PollStep::Failed(format!("video failed: {}", detail))
-                }
-                _ => PollStep::Pending,
-            }
-        },
-    ).map_err(|e| billed(e.0))?;
-    Ok((url, cost))
-}
-
-fn extract_video_url(out: &Value) -> Option<String> {
-    match out {
-        Value::Object(_) => {
-            if let Some(v) = out.get("video") {
-                if let Some(u) = v.get("url").and_then(|x| x.as_str()) {
-                    if !u.is_empty() {
-                        return Some(u.to_string());
-                    }
-                }
-            }
-            if let Some(u) = out.get("url").and_then(|x| x.as_str()) {
-                if !u.is_empty() {
-                    return Some(u.to_string());
-                }
-            }
-            if let Some(arr) = out.get("video").and_then(|v| v.as_array()) {
-                if let Some(u) = arr.first().and_then(|v| v.get("url")).and_then(|x| x.as_str()) {
-                    if !u.is_empty() {
-                        return Some(u.to_string());
-                    }
-                }
-            }
-            None
-        }
-        _ => None,
-    }
-}
-
-/// JS /up to\s+(\d+(?:\.\d+)?)\s*second/i AND /INVALID_AUDIO_DURATION|audio.{0,15}duration/i
-fn parse_duration_cap(msg: &str) -> Option<f64> {
-    let low = msg.to_lowercase();
-    let durationish = low.contains("invalid_audio_duration") || window_match(&low, "audio", "duration", 15);
-    if !durationish {
-        return None;
-    }
-    let bytes = low.as_bytes();
-    let mut search = 0usize;
-    while let Some(pos) = low[search..].find("up to").map(|p| p + search) {
-        let mut i = pos + 5;
-        while i < bytes.len() && (bytes[i] as char).is_whitespace() {
-            i += 1;
-        }
-        let num_start = i;
-        let mut dot = false;
-        while i < bytes.len() && (bytes[i].is_ascii_digit() || (bytes[i] == b'.' && !dot)) {
-            if bytes[i] == b'.' {
-                dot = true;
-            }
-            i += 1;
-        }
-        if i > num_start {
-            let mut j = i;
-            while j < bytes.len() && (bytes[j] as char).is_whitespace() {
-                j += 1;
-            }
-            if low[j..].starts_with("second") {
-                if let Ok(v) = low[num_start..i].parse::<f64>() {
-                    return Some(v);
-                }
-            }
-        }
-        search = pos + 5;
-    }
-    None
-}
-
-/// "a" followed within `gap` chars by "b" (the JS regex /a.{0,N}b/).
-fn window_match(hay: &str, a: &str, b: &str, gap: usize) -> bool {
-    let mut search = 0usize;
-    while let Some(pos) = hay[search..].find(a).map(|p| p + search) {
-        let after = pos + a.len();
-        let window_end = (after + gap + b.len()).min(hay.len());
-        if hay[after..window_end].contains(b) {
-            // ensure b starts within the gap
-            if let Some(bp) = hay[after..].find(b) {
-                if bp <= gap {
-                    return true;
-                }
-            }
-        }
-        search = pos + 1;
-    }
-    false
-}
-
-fn has_left_right_audio(msg: &str) -> bool {
-    let low = msg.to_lowercase();
-    low.contains("left and right") || window_match(&low, "left", "audio", 6) || window_match(&low, "right", "audio", 6)
-}
-
 // ---------------------------------------------------------------- node runners
-
-fn done(map: Map<String, Value>, cost: Option<f64>) -> NodeOutcome {
-    NodeOutcome::Done(map, cost)
-}
-
-fn single(key: &str, value: String, cost: Option<f64>) -> NodeOutcome {
-    let mut m = Map::new();
-    m.insert(key.into(), json!(value));
-    done(m, cost)
-}
 
 /// JS/Py fitImageJpeg (Decide image shrink): composite onto white at
 /// <= max_dim on the long edge, stepping mjpeg quality (3, 5, 8, 12) then
 /// scale (x0.75, 6 rounds) until the data: URL fits `budget` chars.
 /// Deterministic against the same ffmpeg the JS/Py twins drive.
-pub fn fit_image_jpeg(url: &str, max_dim: i64, budget: usize) -> Result<String> {
+pub(crate) fn fit_image_jpeg(url: &str, max_dim: i64, budget: usize) -> Result<String> {
     let dir = TempDir::new()?;
     let in_path = write_input(&dir, "in", url)?;
     let in_s = in_path.to_string_lossy().to_string();
@@ -2957,24 +2486,22 @@ pub fn fit_image_jpeg(url: &str, max_dim: i64, budget: usize) -> Result<String> 
     Err(err("couldn't shrink an image small enough for the decision model"))
 }
 
-pub fn run_resize(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let src = match input_text(inputs, "image") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no image input")),
-    };
+fn media<'a>(inputs: &'a Inputs, port: &str) -> &'a str {
+    inputs.text(port).unwrap_or_default()
+}
+
+fn done(port: &str, url: String) -> Result<NodeOutcome> {
+    Ok(NodeOutcome::Done(object(port, url)))
+}
+
+pub(crate) fn run_resize(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let mode = node.field_str("mode").filter(|s| !s.is_empty()).unwrap_or_else(|| "fit".to_string());
     let w = js_parse_int(field(node, "width")).unwrap_or(0);
     let h = js_parse_int(field(node, "height")).unwrap_or(0);
-    let out = resize_crop_image(&src, &mode, w, h)?;
-    Ok(single("image", out, Some(0.0)))
+    done("image", resize_crop_image(media(inputs, "image"), &mode, w, h)?)
 }
 
-pub fn run_vframes(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let src = match input_text(inputs, "video") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no video input")),
-    };
-    let frames_n = vframes_count(node);
+pub(crate) fn run_vframes(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let range = FrameRange::from_node(node)?;
     let gap = match field(node, "gap") {
         Some(Value::Null) if range.is_some() => Some(0.0),
@@ -2982,12 +2509,9 @@ pub fn run_vframes(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> 
     };
     let dir = node.field_str("dir").filter(|s| !s.is_empty());
     let from_end = dir.as_deref().unwrap_or("end") == "end";
-    let frames = extract_video_frames(&src, frames_n, gap, from_end, range)?;
-    let mut m = Map::new();
-    for (i, f) in frames.into_iter().enumerate() {
-        m.insert(format!("frame{}", i + 1), json!(f));
-    }
-    Ok(done(m, Some(0.0)))
+    let frames = extract_video_frames(media(inputs, "video"), vframes_count(node), gap, from_end, range)?;
+    let named = frames.into_iter().enumerate().map(|(i, frame)| (format!("frame{}", i + 1), frame.into()));
+    Ok(NodeOutcome::Done(named.collect()))
 }
 
 #[cfg(test)]
@@ -3000,7 +2524,7 @@ fn has_ffmpeg() -> bool {
 #[cfg(test)]
 mod vframes_tests {
     use super::*;
-    use crate::{materialize, run};
+    use crate::{materialize, run, Ctx};
 
     #[test]
     fn video_frames_supply_high_numbered_saved_wires() {
@@ -3097,8 +2621,8 @@ mod vframes_tests {
             id: "frames".into(), ty: "vframes".into(), name: None,
             fields: fields.as_object().unwrap().clone(), unknown: false,
         };
-        let inputs = HashMap::from([("video".into(), json!(video))]);
-        let NodeOutcome::Done(out, _) = run_vframes(&node, &inputs, &Ctx::new("", ""))? else {
+        let inputs = std::collections::HashMap::from([("video".into(), json!(video))]).into();
+        let NodeOutcome::Done(out) = run_vframes(&node, &inputs)? else {
             panic!("video frames returned a gated outcome");
         };
         (1..=out.len()).map(|i| {
@@ -3161,7 +2685,7 @@ mod vframes_tests {
             assert_eq!(indexed_colors(video, fields.clone()).unwrap(), expected, "{fields}");
         }
         assert_eq!(
-            indexed_colors(&cfr, json!({"startSec": 0.02, "endSec": 0.03})).unwrap_err().0,
+            indexed_colors(&cfr, json!({"startSec": 0.02, "endSec": 0.03})).unwrap_err().message,
             "no video frames in the requested time range",
         );
     }
@@ -3176,43 +2700,21 @@ mod vframes_tests {
             (json!({"endSec": "NaN"}), "endSec must be a non-negative time in seconds"),
             (json!({"startSec": 0.8, "endSec": 0.2}), "endSec must be at or after startSec"),
         ] {
-            assert_eq!(indexed_colors("bad-video", fields).unwrap_err().0, expected);
+            assert_eq!(indexed_colors("bad-video", fields).unwrap_err().message, expected);
         }
     }
 }
 
-/// clipN / vidN port index (JS CLIP_PORT_RE / VID_PORT_RE).
-fn clip_port_idx(port: &str) -> Option<(i64, bool)> {
-    for (prefix, is_clip) in [("clip", true), ("vid", false)] {
-        if let Some(rest) = port.strip_prefix(prefix) {
-            if rest.is_empty() {
-                return Some((1, is_clip));
-            }
-            if rest.bytes().all(|b| b.is_ascii_digit()) {
-                return rest.parse::<i64>().ok().map(|n| (n, is_clip));
-            }
-        }
-    }
-    None
-}
-
-pub fn run_combine(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let mut wired: Vec<(i64, String, String)> = Vec::new();
-    for (port, v) in inputs.iter() {
-        if let Some((idx, _)) = clip_port_idx(port) {
-            let t = value_text(v);
-            if !t.is_empty() {
-                wired.push((idx, port.clone(), t));
-            }
-        }
-    }
-    wired.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
-    // A repeated take on a later port is an edit. The dedup setting trims
-    // one seam frame and must never discard a whole clip.
-    let urls: Vec<_> = wired.into_iter().map(|(_, _, url)| url).collect();
-    if urls.len() < 2 {
-        return Err(err("wire at least two clips to combine"));
-    }
+pub(crate) fn run_combine(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
+    // Older graphs call the ports vid1, vid2, … A repeated take on a later
+    // port is an edit. The dedup setting trims one seam frame and must never
+    // discard a whole clip.
+    let mut clips: Vec<_> = inputs.ports().into_iter().filter_map(|(port, _)| {
+        let number = port_number(port, "clip").or_else(|| port_number(port, "vid"))?;
+        Some((number, port, inputs.text(port)?))
+    }).collect();
+    clips.sort_by_key(|(number, port, _)| (*number, *port));
+    let urls: Vec<String> = clips.into_iter().map(|(_, _, url)| url.to_owned()).collect();
     let dedup = match node.fields.get("dedup") {
         None | Some(Value::Null) => true,
         Some(Value::Bool(b)) => *b,
@@ -3220,33 +2722,23 @@ pub fn run_combine(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> 
         Some(Value::Number(n)) => n.as_f64() == Some(1.0),
         _ => false,
     };
-    let out = concat_videos(&urls, dedup)?;
-    Ok(single("video", out, Some(0.0)))
+    done("video", concat_videos(&urls, dedup)?)
 }
 
-pub fn run_soundtrack(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let video = match input_text(inputs, "video") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no video input")),
-    };
-    let audio = match input_text(inputs, "audio") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no audio input")),
-    };
+pub(crate) fn run_soundtrack(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let loop_audio = match node.fields.get("loop") {
         Some(Value::Bool(b)) => *b,
         Some(Value::Number(n)) => n.as_f64() == Some(1.0),
         Some(Value::String(s)) => s == "true" || s == "1",
         _ => false,
     };
-    let out = mux_soundtrack(&video, &audio, loop_audio)?;
-    Ok(single("video", out, Some(0.0)))
+    done("video", mux_soundtrack(media(inputs, "video"), media(inputs, "audio"), loop_audio)?)
 }
 
 #[cfg(test)]
 mod soundtrack_tests {
     use super::*;
-    use crate::{materialize, run};
+    use crate::{materialize, run, Ctx};
 
     #[test]
     fn soundtrack_preserves_frames_and_the_mp3_sample_clock() {
@@ -3337,37 +2829,27 @@ mod soundtrack_tests {
     }
 }
 
-pub fn run_trim(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let audio = match input_text(inputs, "audio") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no audio input")),
-    };
+pub(crate) fn run_trim(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let start = field_start(node);
     let length = match js_parse_float(field(node, "length")) {
         Some(v) if v.is_finite() => v,
         _ => 30.0,
     };
-    let out = trim_audio_to_wav(&audio, start, length, 16000, false)?;
-    Ok(single("audio", out, Some(0.0)))
+    done("audio", trim_audio_to_wav(media(inputs, "audio"), start, length, 16000, false)?)
 }
 
-pub fn run_extractaudio(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let video = match input_text(inputs, "video") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no video input")),
-    };
+pub(crate) fn run_extractaudio(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let length = match js_parse_float(field(node, "length")) {
         Some(v) if v.is_finite() && v > 0.0 => v,
         _ => 0.0,
     };
-    let out = trim_audio_to_wav(&video, field_start(node).max(0.0), length, 16000, true)?;
-    Ok(single("audio", out, Some(0.0)))
+    done("audio", trim_audio_to_wav(media(inputs, "video"), field_start(node).max(0.0), length, 16000, true)?)
 }
 
 #[cfg(test)]
 mod audio_trim_tests {
     use super::*;
-    use crate::{materialize, run};
+    use crate::{materialize, run, Ctx};
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
 
@@ -3557,123 +3039,4 @@ mod audio_trim_tests {
         let failure = run(&materialize(&data).unwrap(), &ctx).unwrap_err();
         assert!(failure.message.contains("past the end"), "{}", failure.message);
     }
-}
-
-/// JS inpaint input resolution: wired value wins over the field unless null.
-fn wired_or_field(node: &Node, inputs: &HashMap<String, Value>, key: &str) -> String {
-    match inputs.get(key) {
-        Some(v) if !v.is_null() => value_text(v),
-        _ => node.field_str(key).unwrap_or_default(),
-    }
-}
-
-pub fn run_inpaint(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> Result<NodeOutcome> {
-    run_billed_inpaint(node, inputs, ctx).map_err(|e| NanoodleError(e.message))
-}
-
-pub(crate) fn run_billed_inpaint(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> NodeResult<NodeOutcome> {
-    let source = wired_or_field(node, inputs, "image");
-    if source.is_empty() {
-        return Err(err("no image — supply the image to repaint").into());
-    }
-    let mask = wired_or_field(node, inputs, "mask");
-    if mask.is_empty() {
-        return Err(err("no mask — supply a B/W mask (white = repaint)").into());
-    }
-    let prompt = prompt_of(node, inputs)
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| err("no prompt — say what to paint into the masked area"))?;
-    let mask_url = mask_to_source(&mask, &source)?;
-    let (urls, layers, cost) = gen_image_local(ctx, node, &prompt, Some(&source), Some(&mask_url))?;
-    Ok(NodeOutcome::Done(multi_image_out(urls, layers), cost))
-}
-
-fn add_costs(a: Option<f64>, b: Option<f64>) -> Option<f64> {
-    match (a, b) {
-        (Some(x), Some(y)) => Some(x + y),
-        (Some(x), None) => Some(x),
-        (None, y) => y,
-    }
-}
-
-pub fn run_lipsync(node: &Node, inputs: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<NodeOutcome, NodeError> {
-    // Cataloged preset avatars take only audio. An unknown model retains the portrait requirement.
-    let requires_portrait = ctx.catalog.as_ref()
-        .and_then(|catalog| cat_item(catalog, "video", model_of(node).trim()))
-        .is_none_or(|model| {
-            model.pointer("/capabilities/image_to_video").and_then(Value::as_bool) == Some(true)
-                || model.get("i2v").and_then(Value::as_bool) == Some(true)
-        });
-    let image = if requires_portrait {
-        Some(input_text(inputs, "image").ok_or_else(|| err("no image input"))?)
-    } else {
-        None
-    };
-    let audio = match input_text(inputs, "audio") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("no audio input").into()),
-    };
-    let prompt = prompt_of(node, inputs).map(|s| s.trim().to_string()).unwrap_or_default();
-    let model = mdl(node)?;
-    let img = image.as_deref().map(fit_image_inline).transpose()?;
-    let mut extra = model_opts(node);
-    // A music-video model can accept an aspect ratio and resolution even
-    // without a portrait. Keep the same dimensions if the audio needs a retry.
-    extra.extend(crate::video::video_dims(ctx, node));
-    let mut trim_sec: Option<f64> = None;
-    // Every submit bills, including a failed attempt's (JS onCost per submit).
-    let mut spent: Option<f64> = None;
-    for attempt in 0..2 {
-        let audio_part = if let Some(ts) = trim_sec {
-            match trim_audio_to_wav(&audio, 0.0, ts, 24000, false) {
-                Ok(t) => AudioPart::DataUrl(t),
-                Err(e) => {
-                    let low = audio.to_ascii_lowercase();
-                    if low.starts_with("http:") || low.starts_with("https:") {
-                        return Err(NodeError {
-                            message: "the audio is too long for this model and the trim fallback can't fetch remote audio in this runtime — host the audio as a data URL or pre-trim it to under a minute".into(),
-                            cost: spent,
-                        });
-                    }
-                    return Err(NodeError { message: e.0, cost: spent });
-                }
-            }
-        } else if audio.to_ascii_lowercase().starts_with("http:") || audio.to_ascii_lowercase().starts_with("https:") {
-            AudioPart::Url(audio.clone())
-        } else {
-            AudioPart::DataUrl(audio.clone())
-        };
-        match gen_video_local(ctx, node, &model, &prompt, img.as_deref(), &audio_part, &extra) {
-            Ok((url, cost)) => return Ok(single("video", url, add_costs(spent, cost))),
-            Err(e) => {
-                spent = add_costs(spent, e.cost);
-                let e = NodeError { cost: spent, ..e };
-                if attempt > 0 {
-                    return Err(e);
-                }
-                let msg = e.message.clone();
-                if msg.starts_with("video failed:") {
-                    return Err(e);
-                }
-                if let Some(cap) = parse_duration_cap(&msg) {
-                    trim_sec = Some((cap - 0.1).clamp(1.0, 60.0));
-                    continue;
-                }
-                let low = msg.to_lowercase();
-                if low.contains("large") || low.contains("media_inline") || low.contains("~4 mb") || low.contains("inline") {
-                    trim_sec = Some(15.0);
-                    continue;
-                }
-                if has_left_right_audio(&msg) {
-                    return Err(NodeError {
-                        message: "this clip has different voices on the left and right channels — the model can't tell who's speaking. Use a mono or single-speaker clip.".into(),
-                        cost: spent,
-                    });
-                }
-                return Err(e);
-            }
-        }
-    }
-    Err(NodeError { message: "lipsync failed".into(), cost: spent })
 }

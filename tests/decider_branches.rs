@@ -163,7 +163,7 @@ fn shared_branch_fixture_and_legacy_round_trip() {
                     assert!(result
                         .errors
                         .iter()
-                        .any(|e| e.contains("valid yes/no answer")));
+                        .any(|e| e.message.contains("valid yes/no answer")));
                     result
                 }
             };

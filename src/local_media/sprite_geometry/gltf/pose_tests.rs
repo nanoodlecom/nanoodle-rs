@@ -128,7 +128,7 @@ fn rejects_missing_clip_nonincreasing_time_and_unpaired_joint_set() {
         parse_poses(&serde_json::to_vec(v).unwrap(), &unused_image, clip, n)
             .err()
             .expect("expected validation error")
-            .0
+            .message
     };
     assert!(failure(&scene, "not an animation", 2).contains("Animation 1"));
     let mut bad = scene.clone();

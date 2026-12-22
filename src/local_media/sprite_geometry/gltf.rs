@@ -437,7 +437,7 @@ mod webp_tests {
         let unsupported=json!({"asset":{"version":"2.0"},"extensionsRequired":["EXT_texture_webp","EXT_meshopt_compression"]}).to_string();
         let error = Document::open(unsupported.as_bytes()).err().unwrap();
         assert_eq!(
-            error.0,
+            error.message,
             "Unsupported required glTF extensions: EXT_meshopt_compression"
         );
     }
@@ -459,7 +459,7 @@ mod webp_tests {
             .texture(&info, &mut cache, &identify)
             .err()
             .unwrap()
-            .0
+            .message
             .contains("must contain a WebP"));
         for bad in [
             Value::Null,
@@ -474,7 +474,7 @@ mod webp_tests {
                 .texture(&info, &mut cache, &identify)
                 .err()
                 .unwrap()
-                .0
+                .message
                 .contains("image source"));
         }
     }
@@ -496,7 +496,7 @@ mod webp_tests {
             .texture(&info, &mut cache, &identify)
             .err()
             .unwrap()
-            .0
+            .message
             .contains("requires image/webp"));
         doc.json["images"][0]["mimeType"] = json!("image/webp");
         assert_eq!(
@@ -512,7 +512,7 @@ mod webp_tests {
             .texture(&info, &mut cache, &identify)
             .err()
             .unwrap()
-            .0
+            .message
             .contains("must contain a WebP"));
     }
 }

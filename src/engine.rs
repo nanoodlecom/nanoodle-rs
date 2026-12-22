@@ -1,531 +1,337 @@
-//! Runs a graph: preflight, scheduling, and the result.
+//! Runs a prepared graph. A step starts when every step wired into it has
+//! settled, so each reads only finished results, and the outcome does not
+//! depend on which of them was faster.
 
-use crate::branches::*;
-use crate::graph::*;
-use crate::io::*;
-use crate::nodes::decide::branch_decider;
-use crate::nodes::*;
-use crate::*;
-use serde_json::{json, Map, Value};
-use std::collections::{HashMap, HashSet};
+use crate::graph::is_field_wire;
+use crate::inputs::{Inputs, Ports};
+use crate::nodes::{run_node, NodeOutcome};
+use crate::preflight::{skips_failure, step_limit, with_changes, Changes, Plan};
+use crate::requirements::{check_requirements, wired_field, Given};
+use crate::result::{Gate, NodeRecord, PromptTrim, Status};
+use crate::step::{Ledger, Step};
+use crate::stop::{self, Deadline, Stop};
+use crate::values::{json_number, whole_number};
+use crate::wires::competing_wires;
+use crate::{Ctx, ErrorCode, Event, NanoodleError, Node, Progress, Result, SkipReason};
+use serde_json::Value;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread::Scope;
+use std::time::Instant;
 
-#[derive(Debug, Default)]
-pub struct NodeRecord {
-    pub status: String, // done | error | gated | skipped
-    pub out: Map<String, Value>,
-    pub error: Option<String>,
-    pub cost: Option<f64>,
+/// Steps in flight at once unless the caller says otherwise. The same in
+/// every nanoodle executor.
+pub const DEFAULT_MAX_CONCURRENCY: usize = 32;
+
+/// Receives events. Calls never overlap.
+pub(crate) type Listener<'a> = Box<dyn FnMut(&Progress) + Send + 'a>;
+
+/// What happened to each step, by position in the graph.
+pub(crate) struct Outcome {
+    pub records: Vec<NodeRecord>,
+    pub cost_exact: bool,
+    pub balance: Option<f64>,
 }
 
-#[derive(Debug, Default)]
-pub struct RunResult {
-    pub outputs: Map<String, Value>,
-    pub nodes: HashMap<String, NodeRecord>,
-    pub errors: Vec<String>,
-    pub cost_usd: f64,
+struct State {
+    /// None until the step has settled.
+    records: Vec<Option<NodeRecord>>,
+    /// Wires into each step whose source has not settled yet.
+    waiting: Vec<usize>,
+    ready: VecDeque<usize>,
+    workers: usize,
+    cost_exact: bool,
+    balance: Option<f64>,
 }
 
-/// What a node's step needs, gathered from the run state under a brief lock:
-/// the scheduler hands this to a worker, which executes it lock-free.
-pub(crate) enum Gathered {
-    /// comment nodes never run.
-    Comment,
-    /// An upstream failure or competing active wires prevent execution.
-    InputError(String),
-    /// An upstream gated shut (or was gate-skipped): skipped, unbilled.
-    Blocked,
-    /// Inputs + the effective node (field overrides applied).
-    Ready { node: Node, inputs: HashMap<String, Value> },
+struct Run<'a, 'g> {
+    plan: &'a Plan<'g>,
+    ctx: &'a Ctx,
+    stop: &'a Stop,
+    max_workers: usize,
+    listener: Option<Mutex<Listener<'a>>>,
+    state: Mutex<State>,
 }
 
-/// Gather a node's inputs + field overrides from links (JS: every wired
-/// value is visible in `inp`; non-input ports additionally override the
-/// field). Only the single wired Value is cloned per link.
-pub(crate) fn gather_step<'a>(
-    node: &Node,
-    graph: &Graph,
-    outputs_by_node: &HashMap<String, Map<String, Value>>,
-    records: &HashMap<String, NodeRecord>,
-    links: impl Iterator<Item = &'a Link> + Clone,
-    frame_floor: Option<i64>,
-) -> Gathered {
-    if node.ty == "comment" {
-        return Gathered::Comment;
-    }
-    let mut inputs: HashMap<String, Value> = HashMap::new();
-    let mut effective: Option<Node> = None;
-    let mut failed: Option<String> = None;
-    let mut skipped_err: Vec<String> = Vec::new();
-    let mut skipped_in = 0usize;
-    let mut gate_blocked = false;
-    let mut inbound = 0usize;
-    let mut repeated_input = false;
-    let emitted_value = |link: &Link| outputs_by_node
-        .get(&link.from_node)
-        .and_then(|out| out.get(&link.from_port))
-        .filter(|value| !value.is_null());
-    for l in links.clone() {
-        inbound += 1;
-        if let Some(rec) = records.get(&l.from_node) {
-            // display name only matters for failure bookkeeping — stay lazy
-            // on the hot path (every link of every node passes through here)
-            let src_name = || {
-                graph
-                    .nodes
-                    .iter()
-                    .find(|n| n.id == l.from_node)
-                    .map(|n| n.display_name())
-                    .unwrap_or_else(|| l.from_node.clone())
-            };
-            match rec.status.as_str() {
-                // a real failure upstream wins over a gate (JS workflow.mjs)
-                "error" => {
-                    if failed.is_none() {
-                        failed = Some(src_name());
-                    }
-                }
-                // onError:"skip" records carry their error under "skipped"
-                "skipped" if rec.error.is_some() => {
-                    skipped_in += 1;
-                    let name = src_name();
-                    if !skipped_err.contains(&name) {
-                        skipped_err.push(name);
-                    }
-                }
-                "skipped" | "gated" => gate_blocked = true,
-                _ => {}
-            }
-        }
-        let Some(v) = emitted_value(l).cloned() else { continue; };
-        repeated_input |= inputs.insert(l.to_port.clone(), v.clone()).is_some();
-        // The endpoint resolver needs the authored base URL and mode even
-        // when a wire supplies a relative path or leaves its mode blank.
-        let endpoint_route = node.ty == "endpoint" && matches!(l.to_port.as_str(), "url" | "mode");
-        if !is_input_port(node, &l.to_port)
-            && !endpoint_route
-            && !(node.ty == "decide" && l.to_port == "branch")
-        {
-            effective
-                .get_or_insert_with(|| node.clone())
-                .fields
-                .insert(l.to_port.clone(), v);
-        }
-    }
-    if let Some(name) = failed {
-        return Gathered::InputError(format!("upstream failed: {name}"));
-    }
-    if inbound > 0 && skipped_in == inbound {
-        return Gathered::InputError(format!("all inputs were skipped after failing: {}", skipped_err.join(", ")));
-    }
-    if gate_blocked {
-        return Gathered::Blocked;
-    }
-    if repeated_input {
-        let emitted = links.filter(|link| emitted_value(link).is_some());
-        if let Some(issue) = competing_input_issues(emitted).into_iter().next() {
-            return Gathered::InputError(issue);
-        }
-    }
-    let mut effective = effective.unwrap_or_else(|| node.clone());
-    // Outgoing frame wires set a minimum on the resolved count, including a wired count.
-    if let Some(floor) = frame_floor.filter(|&floor| floor > local_media::vframes_count(&effective)) {
-        effective.fields.insert("frames".into(), json!(floor));
-    }
-    Gathered::Ready { node: effective, inputs }
+/// Run every step of the plan and return what happened. A failed step is part
+/// of the outcome; the caller decides what it means.
+pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, listener: Option<Listener>) -> Outcome {
+    let waiting: Vec<usize> = plan.wiring.inbound.iter().map(Vec::len).collect();
+    let ready = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
+    let records = waiting.iter().map(|_| None).collect();
+    let state = State { records, waiting, ready, workers: 1, cost_exact: true, balance: None };
+    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), state: Mutex::new(state) };
+    std::thread::scope(|scope| run.work(scope));
+    let state = run.state.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let records = state.records.into_iter().map(|record| record.expect("every step of an acyclic graph settles")).collect();
+    Outcome { records, cost_exact: state.cost_exact, balance: state.balance }
 }
 
-/// Execute a gathered step: returns (record, out, blocks_downstream, error).
-pub(crate) fn execute_step(g: Gathered, ctx: &Ctx) -> (NodeRecord, Map<String, Value>, bool, Option<String>) {
-    match g {
-        Gathered::Comment => (
-            NodeRecord { status: "skipped".into(), out: Map::new(), error: None, cost: None },
-            Map::new(),
-            false,
-            None,
-        ),
-        Gathered::Blocked => (
-            NodeRecord { status: "skipped".into(), out: Map::new(), error: None, cost: None },
-            Map::new(),
-            true,
-            None,
-        ),
-        Gathered::InputError(msg) => {
-            (
-                NodeRecord { status: "error".into(), out: Map::new(), error: Some(msg.clone()), cost: None },
-                Map::new(),
-                true,
-                Some(msg),
-            )
-        }
-        Gathered::Ready { node, inputs } => match run_node(&node, &inputs, ctx) {
-            Ok(NodeOutcome::Done(out, cost)) => (
-                NodeRecord { status: "done".into(), out: out.clone(), error: None, cost },
-                out,
-                false,
-                None,
-            ),
-            Ok(NodeOutcome::Gated(out, cost)) => (
-                NodeRecord { status: "gated".into(), out: out.clone(), error: None, cost },
-                out,
-                true,
-                None,
-            ),
-            Err(e) => {
-                // fields.onError:"skip" — the failure is recorded (and counted
-                // in errors) but the node lands as skipped; dependents see
-                // empty ports and run on whatever else they have (JS).
-                if node.field_str("onError").as_deref() == Some("skip") && !branch_decider(&node) {
-                    (
-                        NodeRecord { status: "skipped".into(), out: Map::new(), error: Some(e.message.clone()), cost: e.cost },
-                        Map::new(),
-                        false,
-                        Some(e.message),
-                    )
-                } else {
-                    (
-                        NodeRecord { status: "error".into(), out: Map::new(), error: Some(e.message.clone()), cost: e.cost },
-                        Map::new(),
-                        true,
-                        Some(e.message),
-                    )
-                }
-            }
-        },
-    }
+/// How a step's wires leave it.
+enum Gathered<'n> {
+    Ready(Cow<'n, Node>, Inputs),
+    Skipped(SkipReason, Option<usize>),
 }
 
-/// Shared scheduler state: workers gather a ready node's inputs under the
-/// lock, execute lock-free, then record and release dependents.
-pub(crate) struct SchedState {
-    pub(crate) outputs_by_node: HashMap<String, Map<String, Value>>,
-    pub(crate) records: HashMap<String, NodeRecord>,
-    pub(crate) errors: Vec<String>,
-    pub(crate) cost: f64,
-    pub(crate) pending: HashMap<String, usize>,
-    pub(crate) ready: std::collections::VecDeque<String>,
-    pub(crate) recorded: usize,
-    pub(crate) branch_skipped: HashSet<String>,
-}
+/// A finished step, and the event that announces it.
+type Settled = (NodeRecord, Option<Event>, Ledger);
 
-/// Run a materialized graph; unknown types fail fast exactly like JS run().
-/// Scheduler: a persistent worker pool (≤32, main thread included). A node
-/// becomes ready when every node wired into it has a record, and it starts
-/// the moment a worker frees — finer-grained than wave barriers, same
-/// observable semantics (the JS engine's allSettled shape): a node only ever
-/// reads its own upstreams' final outputs, so statuses, gating and cost are
-/// identical to a sequential topo walk; only the wall clock changes.
-/// JS io.mjs keyAllocator: the first of base, "base 2", "base 3", … that is
-pub fn run(graph: &Graph, ctx: &Ctx) -> std::result::Result<RunResult, RunFailure> {
-    if let Some(n) = graph.nodes.iter().find(|n| n.unknown) {
-        return Err(NanoodleError(format!(
-            "node {}: unknown node type '{}' — this graph needs a newer nanoodle library",
-            n.id, n.ty
-        ))
-        .into());
-    }
-    let by_id: HashMap<&str, &Node> = graph.nodes.iter().map(|n| (n.id.as_str(), n)).collect();
-    // Validate the current links, including graphs built or edited through the Rust API.
-    for link in &graph.links {
-        if let Some(message) = wire_issue(&by_id, link) {
-            return Err(NanoodleError(message).into());
-        }
-    }
-    // Validate static model choices before an upstream song can incur a
-    // charge. A wired model is checked against its actual value in run_llm.
-    for link in graph.links.iter().filter(|link| {
-        matches!(link.to_port.as_str(), "audio" | "video")
-            && by_id.get(link.to_node.as_str()).is_some_and(|node| node.ty == "llm")
-    }) {
-        if link.to_port == "video" {
-            return Err(NanoodleError(format!(
-                "{link} uses unsupported LLM input {:?} in the Rust executor", link.to_port
-            )).into());
-        }
-        if !graph.links.iter().any(|wire| wire.to_node == link.to_node && wire.to_port == "model") {
-            audio::check_chat_model(ctx, &mdl(by_id[link.to_node.as_str()])?)?;
-        }
-    }
-    let order = topo_sort(graph)?; // cycle check (names the cyclic nodes)
-    let branches = BranchPlan::new(graph, &order, &by_id)?;
-    if has_repeated_input(&graph.links) {
-        if let Some(issue) = preflight_competing_inputs(graph, &order, &by_id, &branches).into_iter().next() {
-            return Err(NanoodleError(issue).into());
-        }
-    }
-    let total = graph.nodes.len();
-
-    // A step with no model fails as soon as it starts, often after earlier
-    // steps have billed. Find it first. A model on a wire, a step that skips
-    // its own failure and a step a Decide can switch off are still checked
-    // when they run.
-    let wired_model: HashSet<&str> = graph.links.iter()
-        .filter(|link| link.to_port == "model")
-        .map(|link| link.to_node.as_str())
-        .collect();
-    let conditional = conditional_nodes(graph, &order, &branches);
-    if let Some(node) = graph.nodes.iter().find(|node| {
-        MODEL_STEPS.contains(&node.ty.as_str())
-            && model_of(node).trim().is_empty()
-            && !wired_model.contains(node.id.as_str())
-            && node.field_str("onError").as_deref() != Some("skip")
-            && !conditional.contains(node.id.as_str())
-    }) {
-        return Err(NanoodleError(format!("pick a model first (node {})", node.id)).into());
+impl<'g> Run<'_, 'g> {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // Steps run outside the lock, so a panic never leaves it half done.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    // Required-input validation (JS workflow.run): a derived input whose
-    // field is empty and has no default fails the run before anything runs.
-    // (No caller inputs in this entry point — explicit set is empty, and
-    // field/default backfill is already mirrored inside the node runners.)
-    for e in derive_inputs(graph) {
-        if e.optional {
-            continue;
-        }
-        let v = by_id[e.node_id.as_str()].fields.get(&e.field);
-        let empty = match v {
-            None | Some(Value::Null) => true,
-            Some(Value::String(s)) => s.trim().is_empty(),
-            Some(_) => false,
-        };
-        if !empty {
-            continue;
-        }
-        let def_fills = matches!(&e.def, Some(Value::String(s)) if !s.is_empty())
-            || matches!(&e.def, Some(x) if !matches!(x, Value::Null));
-        if !def_fills {
-            return Err(NanoodleError(format!(
-                "missing required input \"{}\" ({}.{})",
-                e.key, e.node_id, e.field
-            ))
-            .into());
-        }
-    }
-
-    // Readiness bookkeeping: count each node's distinct upstream nodes once;
-    // a node becomes ready when that count drains to zero. (The first cut
-    // rescanned nodes × links on every wave — O(waves · nodes · links), which
-    // made a 500-node local chain cost ~200 ms of pure scheduling.)
-    let mut pending: HashMap<String, usize> =
-        graph.nodes.iter().map(|n| (n.id.clone(), 0)).collect();
-    let mut dependents: HashMap<String, Vec<String>> = HashMap::new();
-    let mut frame_floors: HashMap<&str, i64> = HashMap::new();
-    {
-        let mut seen: HashSet<(&str, &str)> = HashSet::new();
-        for l in &graph.links {
-            let source = l.from_node.as_str();
-            if by_id.get(source).is_some_and(|n| n.ty == "vframes") {
-                if let Some(floor) = local_media::frame_output_index(&l.from_port) {
-                    let count = frame_floors.entry(source).or_insert(1);
-                    *count = (*count).max(floor);
-                }
-            }
-            if seen.insert((source, l.to_node.as_str())) {
-                if let Some(p) = pending.get_mut(&l.to_node) {
-                    *p += 1;
-                }
-                dependents
-                    .entry(l.from_node.clone())
-                    .or_default()
-                    .push(l.to_node.clone());
-            }
-        }
-    }
-    let ready: std::collections::VecDeque<String> = graph
-        .nodes
-        .iter()
-        .filter(|n| pending[&n.id] == 0)
-        .map(|n| n.id.clone())
-        .collect();
-
-    let state = std::sync::Mutex::new(SchedState {
-        outputs_by_node: HashMap::new(),
-        records: HashMap::new(),
-        errors: Vec::new(),
-        cost: 0.0,
-        pending,
-        ready,
-        recorded: 0,
-        branch_skipped: HashSet::new(),
-    });
-    let cvar = std::sync::Condvar::new();
-    let dependents_ref = &dependents;
-    let by_id_ref = &by_id;
-    let frame_floors_ref = &frame_floors;
-    let branches_ref = &branches;
-    let state_ref = &state;
-    let cvar_ref = &cvar;
-    let worker = move || loop {
-        let (id, gathered) = {
-            let mut st = state_ref.lock().unwrap();
-            loop {
-                if st.recorded == total {
+    /// Take ready steps until there are none. Whoever settles the last step
+    /// that another one waits for makes that one ready, so nobody has to
+    /// wait, and starts more workers when there is more than it can do.
+    fn work<'s>(&'s self, scope: &'s Scope<'s, '_>) {
+        loop {
+            let (node, start_another) = {
+                let mut state = self.lock();
+                let Some(node) = state.ready.pop_front() else {
+                    state.workers -= 1;
                     return;
-                }
-                if let Some(id) = st.ready.pop_front() {
-                    let inactive = branches_ref.selectors.get(id.as_str()).is_some_and(|controls| {
-                        controls.iter().all(|idx| branches_ref.closed(*idx, &graph.links[*idx], &st))
-                    });
-                    let g = if inactive {
-                        st.branch_skipped.insert(id.clone());
-                        Gathered::Blocked
-                    } else {
-                        let links = graph.links.iter().enumerate()
-                            .filter(|(idx, link)| link.to_node == id && !branches_ref.closed(*idx, link, &st))
-                            .map(|(_, link)| link);
-                        gather_step(
-                            by_id_ref[id.as_str()], graph, &st.outputs_by_node, &st.records, links,
-                            frame_floors_ref.get(id.as_str()).copied(),
-                        )
-                    };
-                    break (id, g);
-                }
-                st = cvar_ref.wait(st).unwrap();
-            }
-        };
-        let (rec, out, is_blocked, err) = execute_step(gathered, ctx);
-        let (released, finished) = {
-            let mut st = state_ref.lock().unwrap();
-            // Each figure was checked where it was read (reported_usd), so a
-            // node's cost is money spent, even when its calls add up past the
-            // largest number and the sum is infinite.
-            if let Some(c) = rec.cost {
-                st.cost += c;
-            }
-            if let Some(e) = err {
-                st.errors.push(format!("node {}: {}", id, e));
-            }
-            let _ = is_blocked; // downstream semantics now derive from records in gather_step
-            st.outputs_by_node.insert(id.clone(), out);
-            st.records.insert(id.clone(), rec);
-            st.recorded += 1;
-            let mut released = 0usize;
-            if let Some(deps) = dependents_ref.get(&id) {
-                for d in deps {
-                    if let Some(p) = st.pending.get_mut(d) {
-                        *p -= 1;
-                        if *p == 0 {
-                            st.ready.push_back(d.clone());
-                            released += 1;
-                        }
-                    }
+                };
+                let start_another = !state.ready.is_empty() && state.workers < self.max_workers;
+                state.workers += usize::from(start_another);
+                (node, start_another)
+            };
+            if start_another {
+                let started = std::thread::Builder::new().name("nanoodle-step".into()).spawn_scoped(scope, || self.work(scope));
+                if started.is_err() {
+                    // The system is out of threads. The running ones do the work.
+                    self.lock().workers -= 1;
                 }
             }
-            (released, st.recorded == total)
-        };
-        // Wake one waiter per newly-ready node (notify_all on every record
-        // made chains pay a 32-thread thundering herd per step); the final
-        // record wakes everyone so they can exit.
-        if finished {
-            cvar_ref.notify_all();
-        } else {
-            for _ in 0..released {
-                cvar_ref.notify_one();
+            let (record, event, ledger) = self.settle(node);
+            if let Some(event) = event {
+                self.emit(node, event);
+            }
+            let mut state = self.lock();
+            state.cost_exact &= ledger.unpriced == 0;
+            state.balance = ledger.balance.or(state.balance);
+            state.records[node] = Some(record);
+            for &link in &self.plan.wiring.outbound[node] {
+                let target = self.plan.wiring.target(&self.plan.graph.links[link]);
+                state.waiting[target] -= 1;
+                if state.waiting[target] == 0 {
+                    state.ready.push_back(target);
+                }
             }
         }
-    };
+    }
 
-    const MAX_PARALLEL: usize = 32;
-    let workers = MAX_PARALLEL.min(total).max(1);
-    if workers <= 1 {
-        worker();
-    } else {
-        std::thread::scope(|s| {
-            for _ in 1..workers {
-                s.spawn(worker);
+    fn emit(&self, node: usize, event: Event) {
+        let Some(listener) = &self.listener else { return };
+        let node = &self.plan.graph.nodes[node];
+        let progress = Progress { node_id: node.id.clone(), name: node.display_name(), event };
+        let mut listener = listener.lock().unwrap_or_else(PoisonError::into_inner);
+        // A listener that fails never disturbs a run that may have been paid for.
+        let _ = catch_unwind(AssertUnwindSafe(|| listener(&progress)));
+    }
+
+    /// Bring one step to its end, whatever happens in it.
+    fn settle(&self, index: usize) -> Settled {
+        let node = &*self.plan.nodes[index];
+        let id = |index: usize| self.plan.graph.nodes[index].id.clone();
+        if node.ty == "comment" {
+            return (NodeRecord::new(Status::Skipped), None, Ledger::default());
+        }
+        let gathered = match self.stop.run_reason() {
+            Some(reason) => Err(reason),
+            None => self.gather(index),
+        };
+        match gathered {
+            Ok(Gathered::Ready(node, inputs)) => self.execute(index, &node, &inputs),
+            Ok(Gathered::Skipped(reason, gate)) => {
+                let gated_by = gate.map(id);
+                let record = NodeRecord { skip_reason: Some(reason), gated_by: gated_by.clone(), ..NodeRecord::new(Status::Skipped) };
+                (record, Some(Event::NodeSkipped { reason, gated_by, error: None, code: None }), Ledger::default())
             }
-            worker();
+            Err(e) => self.failed(node, e, NodeRecord::new(Status::Error), Ledger::default()),
+        }
+    }
+
+    /// What the step's wires bring: its inputs and changed fields, or why it
+    /// does not run.
+    fn gather(&self, index: usize) -> Result<Gathered<'_>> {
+        let Plan { graph, wiring, branches, .. } = self.plan;
+        let node = &*self.plan.nodes[index];
+        let inbound = &wiring.inbound[index];
+        // Only the shared results are taken under the lock.
+        let sources: Vec<Source> = {
+            let state = self.lock();
+            inbound.iter().map(|&link| {
+                let record = state.records[wiring.source(&graph.links[link])].as_ref().expect("sources settle first");
+                Source::new(record)
+            }).collect()
+        };
+        let is_closed = |(&index, source): (&usize, &Source)| {
+            source.skip_reason == Some(SkipReason::Branch) || branches.answer_closes(index, &graph.links[index], source.branch())
+        };
+        let closed: Vec<bool> = inbound.iter().zip(&sources).map(is_closed).collect();
+        let place = |link: usize| inbound.binary_search(&link).expect("a control is an inbound wire");
+        if branches.is_closed(index, |link| closed[place(link)]) {
+            return Ok(Gathered::Skipped(SkipReason::Branch, None));
+        }
+        let active: Vec<_> = inbound.iter().zip(&sources).zip(&closed).filter(|(_, closed)| !**closed)
+            .map(|((&link, source), _)| (&graph.links[link], source)).collect();
+
+        let name = |source: usize| graph.nodes[source].display_name();
+        let named = |link| name(wiring.source(link));
+        // A real failure upstream wins over a gate: that is an error.
+        if let Some((link, _)) = active.iter().find(|(_, source)| source.status == Status::Error) {
+            return Err(NanoodleError::with_code(ErrorCode::UpstreamFailed, format!("upstream failed: {}", named(link))));
+        }
+        // A step that skips its failure leaves its ports empty. Without any
+        // other wire there is nothing left to work with.
+        let skipped = |source: &Source| source.skip_reason == Some(SkipReason::Error);
+        if !active.is_empty() && active.iter().all(|(_, source)| skipped(source)) {
+            let mut names: Vec<String> = Vec::new();
+            for (link, _) in &active {
+                let name = named(link);
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            return Err(NanoodleError::with_code(
+                ErrorCode::InputsSkipped, format!("all inputs were skipped after failing: {}", names.join(", ")),
+            ));
+        }
+        let gate = active.iter().find_map(|(link, source)| match source.status {
+            Status::Gated => Some(wiring.source(link)),
+            _ => source.gated_by.as_ref().map(|gate| wiring.by_id[gate.as_str()]),
         });
-    }
-
-    let st = state.into_inner().unwrap();
-    let mut result = RunResult::default();
-    result.nodes = st.records;
-    result.errors = st.errors;
-    result.cost_usd = st.cost;
-
-    let has_outgoing: HashSet<&str> = graph.links.iter().map(|l| l.from_node.as_str()).collect();
-
-    // outputs: sink nodes (no outgoing links, type has outputs) keyed by
-    // display name AND node id, primary output port only. Keys are assigned
-    // for ALL sinks in topo order (JS deriveOutputs) — a sink that errored
-    // still consumes its key, so a surviving same-named sink keeps its
-    // suffixed key — and only sinks that produced the port emit a value.
-    let sinks: Vec<&Node> = order
-        .iter()
-        .map(|id| by_id[id.as_str()])
-        .filter(|n| {
-            !has_outgoing.contains(n.id.as_str())
-                && !node_type(&n.ty).map(|t| t.2.is_empty()).unwrap_or(true)
-        })
-        .collect();
-    // Every sink's id addresses it, so no other sink may take that id as its
-    // key. Two ids that differ only in case reserve it for neither.
-    let mut id_owners: HashMap<String, usize> = HashMap::new();
-    for n in &sinks {
-        *id_owners.entry(n.id.to_lowercase()).or_default() += 1;
-    }
-    let sink_ids: HashSet<String> = id_owners.keys().cloned().collect();
-    let mut used: HashSet<String> = HashSet::new();
-    let mut key_hints: HashMap<String, usize> = HashMap::new();
-    let mut error_skips = Vec::new();
-    for n in &sinks {
-        let own_id = n.id.to_lowercase();
-        let owned = (id_owners[&own_id] == 1).then_some(own_id.as_str());
-        let key = unique_key(&n.display_name(), &mut used, &sink_ids, owned, &mut key_hints);
-        let rec = match result.nodes.get(&n.id) {
-            Some(r) if r.status == "done" || (r.status == "gated" && !r.out.is_empty()) => r,
-            Some(r) if r.status == "skipped" => {
-                if let Some(error) = &r.error {
-                    error_skips.push((key, error));
-                }
-                continue;
-            }
-            _ => continue,
-        };
-        let (_, _, ports) = node_type(&n.ty).unwrap_or(("", &[], &[]));
-        let value = if matches!(n.ty.as_str(), "endpoint" | "render3d") {
-            // These runners emit the port for the resolved mode. The endpoint's
-            // mode can also come from a wire or route prefix.
-            ports.iter().find_map(|port| rec.out.get(*port))
-        } else {
-            rec.out.get(ports[0])
-        };
-        if let Some(v) = value {
-            result.outputs.insert(key, v.clone());
-            result.outputs.insert(n.id.clone(), v.clone());
+        if gate.is_some() {
+            return Ok(Gathered::Skipped(SkipReason::Gated, gate));
         }
-    }
 
-    // JS run() throws RunError when any sink (output) node errored — the
-    // error CARRIES the result (records, outputs, cost), like JS/Py.
-    // Non-sink errors are collected in result.errors and never throw.
-    for n in &graph.nodes {
-        if has_outgoing.contains(n.id.as_str()) || n.ty == "comment" {
-            continue;
+        let supplied: Vec<_> = active.into_iter()
+            .filter(|(link, source)| source.out.get(&link.from_port).is_some_and(|value| !value.is_null())).collect();
+        if let Some(conflict) = competing_wires(supplied.iter().map(|(link, _)| *link)).into_iter().next() {
+            return Err(conflict);
         }
-        if let Some(rec) = result.nodes.get(&n.id) {
-            if rec.status == "error" {
-                return Err(RunFailure {
-                    message: format!(
-                        "run failed — \"{}\": {}",
-                        n.display_name(),
-                        rec.error.clone().unwrap_or_default()
-                    ),
-                    result: Some(result),
-                });
+        let mut inputs = Inputs::default();
+        let mut changes = Changes::new();
+        for (link, source) in supplied {
+            let port = link.to_port.as_str();
+            // A Choice can name just the path of a custom endpoint, which the
+            // step joins onto the stored address.
+            let route = node.ty == "endpoint" && matches!(port, "url" | "mode");
+            if route || !is_field_wire(node, link) {
+                inputs.connect(port, &source.out, &link.from_port);
+            } else {
+                changes.insert(port.to_owned(), wired_field(node, port, &source.out[link.from_port.as_str()])?);
             }
         }
+        if node.ty == "vframes" {
+            // Applies to the final count, which a wire can set.
+            let floor = wiring.frame_floor(graph, index);
+            let frames = changes.get("frames").map_or(node.fields.get("frames"), Option::as_ref);
+            if floor > whole_number(frames, 1) {
+                changes.insert("frames".into(), Some(json_number(floor as f64)));
+            }
+        }
+        Ok(Gathered::Ready(with_changes(node, changes), inputs))
     }
-    if !sinks.is_empty() && error_skips.len() == sinks.len() {
-        let detail = error_skips
-            .into_iter()
-            .map(|(key, error)| format!("\"{key}\": {error}"))
-            .collect::<Vec<_>>()
-            .join("; ");
-        return Err(RunFailure {
-            message: format!("run failed — every output was skipped after failing: {detail}"),
-            result: Some(result),
+
+    fn execute(&self, index: usize, node: &Node, inputs: &Inputs) -> Settled {
+        let name = node.display_name();
+        let trims = RefCell::new(Vec::new());
+        let report = |event: Event| {
+            if let Event::PromptTrimmed { from, to, cap } = event {
+                trims.borrow_mut().push(PromptTrim { node_id: node.id.clone(), name: name.clone(), from, to, cap });
+            }
+            self.emit(index, event);
+        };
+        let step = Step::new(self.ctx, &name, &report);
+        let start = Instant::now();
+        // A wire can change the limit that the preflight checked.
+        let limit = step_limit(node);
+        let deadline = limit.as_ref().ok().copied().flatten().and_then(|limit| Deadline::after(limit, "node"));
+        let stop = self.stop.with_step_limit(deadline);
+        let result = limit.and_then(|_| {
+            let _current = stop::enter(stop.clone());
+            step.report(Event::NodeStart);
+            stop.check()?;
+            check_requirements(node, &Given { ports: &inputs.ports(), pending: &[], catalog: self.ctx.catalog.as_ref() })?;
+            let outcome = catch_unwind(AssertUnwindSafe(|| run_node(node, inputs, &step)))
+                .unwrap_or_else(|panic| Err(NanoodleError::new(format!("the step stopped unexpectedly: {}", panic_text(&*panic)))))?;
+            // Local work can overrun its limit unnoticed. A result that was
+            // paid for is kept even when it came late.
+            let ledger = step.ledger();
+            if ledger.usd.is_none() && ledger.unpriced == 0 {
+                stop.check()?;
+            }
+            Ok(outcome)
         });
+        let ledger = step.ledger();
+        let ms = start.elapsed().as_millis() as u64;
+        let record = NodeRecord {
+            cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), ..NodeRecord::new(Status::Done)
+        };
+        match result {
+            Ok(NodeOutcome::Done(out)) => {
+                let event = Event::NodeDone { ms, cost_usd: record.cost };
+                (NodeRecord { out: out.into(), ..record }, Some(event), ledger)
+            }
+            Ok(NodeOutcome::Gated(out)) => {
+                let yes = out.get("decision").and_then(|decision| decision.get("yes")).and_then(Value::as_f64);
+                let percent = (yes.unwrap_or_default() * 100.0).round();
+                let message = format!("gate closed — the answer was no (yes {percent}%), so nothing downstream ran");
+                let event = Event::NodeGated { message: message.clone(), yes, cost_usd: record.cost };
+                (NodeRecord { status: Status::Gated, out: out.into(), gate: Some(Gate { yes, message }), ..record }, Some(event), ledger)
+            }
+            Err(e) => {
+                // Whatever broke while the step had to stop, the stop is why.
+                // An error that says so itself may also name a job.
+                let e = stop.check().err().filter(|reason| reason.code != e.code).unwrap_or(e);
+                self.failed(node, e, record, ledger)
+            }
+        }
     }
-    Ok(result)
+
+    fn failed(&self, node: &Node, e: NanoodleError, record: NodeRecord, ledger: Ledger) -> Settled {
+        let NanoodleError { message: error, code } = e;
+        // A stopped run is never skipped, and neither is a Decide that others
+        // wait for to choose their branch.
+        let skip = skips_failure(node) && !node.is_branch_decider() && self.stop.run_reason().is_none();
+        let record = NodeRecord { error: Some(error.clone()), code, ..record };
+        if skip {
+            let reason = SkipReason::Error;
+            let event = Event::NodeSkipped { reason, gated_by: None, error: Some(error), code };
+            (NodeRecord { status: Status::Skipped, skip_reason: Some(reason), ..record }, Some(event), ledger)
+        } else {
+            (NodeRecord { status: Status::Error, ..record }, Some(Event::NodeError { error, code }), ledger)
+        }
+    }
+}
+
+/// What a dependent needs from a settled step.
+struct Source {
+    status: Status,
+    skip_reason: Option<SkipReason>,
+    gated_by: Option<String>,
+    out: Ports,
+}
+
+impl Source {
+    fn new(record: &NodeRecord) -> Self {
+        Source { status: record.status, skip_reason: record.skip_reason, gated_by: record.gated_by.clone(), out: record.out.clone() }
+    }
+
+    /// The branch a Decide chose.
+    fn branch(&self) -> Option<&str> {
+        self.out.get("decision")?.get("branch")?.as_str()
+    }
+}
+
+fn panic_text(panic: &(dyn std::any::Any + Send)) -> String {
+    panic.downcast_ref::<&str>().map(|text| (*text).to_owned())
+        .or_else(|| panic.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "panic".into())
 }

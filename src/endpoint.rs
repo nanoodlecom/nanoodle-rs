@@ -4,14 +4,16 @@
 //! straight to that URL: never the NanoGPT client, never the API key (custom
 //! auth is only fields.auth). http is allowed for loopback and LAN hosts; a
 //! public host must be https.
-//!
-//! The crate has no `url` crate, so URL parsing/validation below is a small
-//! hand-rolled equivalent of the pieces endpoint.mjs uses (scheme, userinfo,
-//! hostname, pathname/search replacement for path joining).
 
-use crate::{value_text, Ctx, NanoodleError, Node, NodeOutcome, Result};
+use crate::client::{media_agent, read_error, Request};
+use crate::inputs::Inputs;
+use crate::media::{b64_image_mime, bytes_to_data_url};
+use crate::nodes::NodeOutcome;
+use crate::spec::{Kind, Port};
+use crate::step::Step;
+use crate::values::{json_bytes, pretty_json, value_text};
+use crate::{NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
 
 const ENDPOINT_DEF_URL: &str = "http://127.0.0.1:8787/v1/chat/completions";
 const ENDPOINT_MODES: [&str; 5] = ["chat", "image", "video", "audio", "json"];
@@ -23,8 +25,6 @@ struct ParsedUrl {
     authority: String, // verbatim (userinfo@host:port)
     host: String,      // hostname, lowercased, brackets kept for IPv6
     has_userinfo: bool,
-    path: String,      // may be ""
-    query: Option<String>,
 }
 
 fn parse_url(raw: &str) -> Option<ParsedUrl> {
@@ -47,18 +47,6 @@ fn parse_url(raw: &str) -> Option<ParsedUrl> {
     if authority.is_empty() {
         return None;
     }
-    let tail = &rest[auth_end..];
-    let (path, query) = match tail.find('?') {
-        Some(q) => {
-            let after = &tail[q + 1..];
-            let qend = after.find('#').unwrap_or(after.len());
-            (tail[..q].to_string(), Some(after[..qend].to_string()))
-        }
-        None => {
-            let pend = tail.find('#').unwrap_or(tail.len());
-            (tail[..pend].to_string(), None)
-        }
-    };
     let (has_userinfo, hostport) = match authority.rfind('@') {
         Some(at) => (true, &authority[at + 1..]),
         None => (false, authority),
@@ -79,8 +67,6 @@ fn parse_url(raw: &str) -> Option<ParsedUrl> {
         authority: authority.to_string(),
         host: host.to_ascii_lowercase(),
         has_userinfo,
-        path,
-        query,
     })
 }
 
@@ -116,27 +102,19 @@ fn host_is_local(host: &str) -> bool {
 fn endpoint_url_ok(url: &str) -> Result<()> {
     let s = url.trim();
     if s.is_empty() {
-        return Err(NanoodleError("URL required — set the custom endpoint URL".into()));
+        return Err(NanoodleError::new("URL required — set the custom endpoint URL"));
     }
     let u = match parse_url(s) {
         Some(u) => u,
         None => {
-            return Err(NanoodleError(
-                "that URL isn’t allowed — use http://localhost, 127.0.0.1, a LAN host, or https"
-                    .into(),
-            ))
+            return Err(NanoodleError::new("that URL isn’t allowed — use http://localhost, 127.0.0.1, a LAN host, or https"))
         }
     };
     if u.scheme != "http" && u.scheme != "https" {
-        return Err(NanoodleError(
-            "that URL isn’t allowed — use http://localhost, 127.0.0.1, a LAN host, or https".into(),
-        ));
+        return Err(NanoodleError::new("that URL isn’t allowed — use http://localhost, 127.0.0.1, a LAN host, or https"));
     }
     if u.has_userinfo {
-        return Err(NanoodleError(
-            "that URL isn’t allowed — don’t put credentials in the URL; use the Authorization field"
-                .into(),
-        ));
+        return Err(NanoodleError::new("that URL isn’t allowed — don’t put credentials in the URL; use the Authorization field"));
     }
     if u.scheme == "https" {
         return Ok(());
@@ -144,10 +122,7 @@ fn endpoint_url_ok(url: &str) -> Result<()> {
     if host_is_local(&u.host) {
         return Ok(());
     }
-    Err(NanoodleError(
-        "that URL isn’t allowed — http is only for localhost, 127.0.0.1, or a LAN host; use https for a public host"
-            .into(),
-    ))
+    Err(NanoodleError::new("that URL isn’t allowed — http is only for localhost, 127.0.0.1, or a LAN host; use https for a public host"))
 }
 
 // ------------------------------------------------------------- route parsing
@@ -291,7 +266,7 @@ fn value_as_string(v: Option<&Value>) -> String {
 
 /// endpointResolveTarget: wired url/mode beat fields; a bare path joins onto
 /// the field URL; the default URL applies only when the graph has no url key.
-fn resolve_target(n: &Node, inp: &HashMap<String, Value>) -> (String, String) {
+fn resolve_target(n: &Node, inp: &Inputs) -> (String, String) {
     let has_field_url = n.fields.contains_key("url");
     let field_url = if has_field_url {
         value_as_string(n.fields.get("url"))
@@ -372,7 +347,7 @@ fn endpoint_model(n: &Node) -> String {
     }
 }
 
-fn endpoint_prompt(n: &Node, inp: &HashMap<String, Value>) -> String {
+fn endpoint_prompt(n: &Node, inp: &Inputs) -> String {
     let v = match inp.get("prompt") {
         Some(v) if !v.is_null() => Some(value_text(v)),
         _ => match inp.get("text") {
@@ -386,7 +361,7 @@ fn endpoint_prompt(n: &Node, inp: &HashMap<String, Value>) -> String {
     v.unwrap_or_default().trim().to_string()
 }
 
-fn request_body(mode: &str, n: &Node, inp: &HashMap<String, Value>) -> Value {
+fn request_body(mode: &str, n: &Node, inp: &Inputs) -> Value {
     let model = endpoint_model(n);
     match mode {
         "chat" => {
@@ -597,7 +572,7 @@ fn endpoint_http_error(status: u16, body: &str) -> NanoodleError {
         _ => "",
     };
     if let Some(m) = extracted {
-        return NanoodleError(if hint.is_empty() {
+        return NanoodleError::new(if hint.is_empty() {
             m
         } else {
             format!("{} — {}", m, hint)
@@ -605,28 +580,28 @@ fn endpoint_http_error(status: u16, body: &str) -> NanoodleError {
     }
     let low = body.to_ascii_lowercase();
     if low.contains("<html") || low.contains("<body") || low.contains("<!doctype") {
-        return NanoodleError(format!(
+        return NanoodleError::new(format!(
             "{} — the URL returned a web page, not JSON; check the custom endpoint URL",
             status
         ));
     }
     if !hint.is_empty() {
-        return NanoodleError(format!("{} — {}", status, hint));
+        return NanoodleError::new(format!("{} — {}", status, hint));
     }
     if collapse_ws(body).is_empty() {
-        return NanoodleError(format!(
+        return NanoodleError::new(format!(
             "{} — the endpoint returned an error with no body; check the URL and mode",
             status
         ));
     }
     let t = body.trim_start();
     if t.starts_with('{') || t.starts_with('[') {
-        return NanoodleError(format!(
+        return NanoodleError::new(format!(
             "{} — the endpoint rejected the request (check URL, mode, and the posted JSON)",
             status
         ));
     }
-    NanoodleError(format!(
+    NanoodleError::new(format!(
         "{}: {}",
         status,
         collapse_ws(body).chars().take(160).collect::<String>()
@@ -639,12 +614,12 @@ fn endpoint_not_json_error(mode: &str, ct: &str, raw: &str) -> NanoodleError {
     if low.contains("<html") || low.contains("<body") || low.contains("<!doctype")
         || ct.to_ascii_lowercase().contains("text/html")
     {
-        return NanoodleError(format!(
+        return NanoodleError::new(format!(
             "the endpoint returned a web page, not JSON — check the URL (it must POST {})",
             shape_hint(mode)
         ));
     }
-    NanoodleError(format!(
+    NanoodleError::new(format!(
         "response is not JSON — return {}{}",
         shape_hint(mode),
         if sample.is_empty() {
@@ -655,22 +630,6 @@ fn endpoint_not_json_error(mode: &str, ct: &str, raw: &str) -> NanoodleError {
     ))
 }
 
-/// media.mjs b64ImageMime: base64 prefix sniff.
-const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn b64_encode(bytes: &[u8]) -> String {
-    let mut s = String::with_capacity((bytes.len() + 2) / 3 * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        s.push(B64[(n >> 18) as usize & 63] as char);
-        s.push(B64[(n >> 12) as usize & 63] as char);
-        s.push(if chunk.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        s.push(if chunk.len() > 2 { B64[n as usize & 63] as char } else { '=' });
-    }
-    s
-}
-
 fn parse_chat(j: &Value) -> Result<Map<String, Value>> {
     let msg = j
         .pointer("/choices/0/message")
@@ -679,7 +638,7 @@ fn parse_chat(j: &Value) -> Result<Map<String, Value>> {
     let txt = msg.get("content").cloned().unwrap_or(Value::Null);
     let text = match &txt {
         Value::Null => {
-            return Err(NanoodleError(format!(
+            return Err(NanoodleError::new(format!(
                 "no text in response — return {}",
                 shape_hint("chat")
             )))
@@ -702,14 +661,14 @@ fn parse_image(j: &Value) -> Result<Map<String, Value>> {
     if let Some(data) = j.get("data").and_then(|d| d.as_array()) {
         for d in data {
             if let Some(b) = d.get("b64_json").and_then(|v| v.as_str()) {
-                urls.push(format!("data:{};base64,{}", crate::local_media::b64_image_mime(b), b));
+                urls.push(format!("data:{};base64,{}", b64_image_mime(b), b));
             } else if let Some(u) = d.get("url").and_then(|v| v.as_str()) {
                 urls.push(u.to_string());
             }
         }
     }
     if urls.is_empty() {
-        return Err(NanoodleError(format!(
+        return Err(NanoodleError::new(format!(
             "no image in response — return {}",
             shape_hint("image")
         )));
@@ -768,10 +727,7 @@ fn parse_video(j: &Value) -> Result<Map<String, Value>> {
             out.insert("video".into(), json!(u));
             Ok(out)
         }
-        None => Err(NanoodleError(
-            "no video url in response — return { \"url\" } or NanoGPT { output: { video: { url } } }"
-                .into(),
-        )),
+        None => Err(NanoodleError::new("no video url in response — return { \"url\" } or NanoGPT { output: { video: { url } } }")),
     }
 }
 
@@ -790,9 +746,7 @@ fn parse_audio_json(j: &Value) -> Result<Map<String, Value>> {
             out.insert("audio".into(), json!(u));
             Ok(out)
         }
-        None => Err(NanoodleError(
-            "no audio url in response — return { \"url\" } or a binary audio body".into(),
-        )),
+        None => Err(NanoodleError::new("no audio url in response — return { \"url\" } or a binary audio body")),
     }
 }
 
@@ -843,7 +797,7 @@ fn json_mode_text(v: &Value) -> String {
                     return value_text(t);
                 }
             }
-            serde_json::to_string_pretty(v).unwrap_or_else(|_| value_text(v))
+            pretty_json(v)
         }
         Value::Null => String::new(),
         other => value_text(other),
@@ -863,10 +817,7 @@ fn parse_json_mode(j: &Value) -> Result<Map<String, Value>> {
     } else if j.as_object().map(|o| o.contains_key("data")).unwrap_or(false) {
         json_mode_text(j.get("data").unwrap())
     } else {
-        return Err(NanoodleError(
-            "json mode expected { \"text\" } or { \"data\": ... } — not a chat/completions wrapper"
-                .into(),
-        ));
+        return Err(NanoodleError::new("json mode expected { \"text\" } or { \"data\": ... } — not a chat/completions wrapper"));
     };
     let mut out = Map::new();
     out.insert("text".into(), json!(text));
@@ -882,15 +833,13 @@ fn parse_response(mode: &str, ct: &str, bytes: &[u8]) -> Result<Map<String, Valu
         let mut out = Map::new();
         out.insert(
             "audio".into(),
-            json!(format!("data:{};base64,{}", mime, b64_encode(bytes))),
+            json!(bytes_to_data_url(bytes, Some(&mime))),
         );
         return Ok(out);
     }
     let raw = String::from_utf8_lossy(bytes).to_string();
     if raw.trim().is_empty() {
-        return Err(NanoodleError(
-            "empty response — the endpoint returned no body; check the URL and mode".into(),
-        ));
+        return Err(NanoodleError::new("empty response — the endpoint returned no body; check the URL and mode"));
     }
     let j: Value = match serde_json::from_str(&raw) {
         Ok(j) => j,
@@ -907,58 +856,50 @@ fn parse_response(mode: &str, ct: &str, bytes: &[u8]) -> Result<Map<String, Valu
 
 // ------------------------------------------------------------------- runner
 
-pub fn run_endpoint(n: &Node, i: &HashMap<String, Value>, _c: &Ctx) -> Result<NodeOutcome> {
-    let (url, mode) = resolve_target(n, i);
+/// The port a step's stored settings lead to. A wire can still change it.
+pub(crate) fn stored_output_port(node: &Node) -> Port {
+    match resolve_target(node, &Inputs::default()).1.as_str() {
+        "image" => Port { name: "image".into(), kind: Kind::Image },
+        "video" => Port { name: "video".into(), kind: Kind::Video },
+        "audio" => Port { name: "audio".into(), kind: Kind::Audio },
+        _ => Port { name: "text".into(), kind: Kind::Text },
+    }
+}
+
+pub(crate) fn run_endpoint(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let (url, mode) = resolve_target(node, inputs);
     endpoint_url_ok(&url)?;
-    let body = request_body(&mode, n, i);
+    let mut request = Request::post(url.clone(), "application/json", json_bytes(&request_body(&mode, node, inputs)));
     // Custom auth is only fields.auth; the NanoGPT key never goes to this URL.
-    let mut auth: Option<String> = None;
-    let a = n.field_str("auth").unwrap_or_default();
-    let a = a.trim();
-    if !a.is_empty() {
-        auth = Some(if a.chars().any(|c| c.is_whitespace()) {
-            a.to_string()
-        } else {
-            format!("Bearer {}", a)
-        });
+    let auth = node.field_str("auth").unwrap_or_default();
+    let auth = auth.trim();
+    if !auth.is_empty() {
+        let scheme = if auth.contains(char::is_whitespace) { "" } else { "Bearer " };
+        request = request.header("Authorization", format!("{scheme}{auth}"));
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut req = agent
-        .post(&url)
-        .header("Content-Type", "application/json");
-    if let Some(a) = &auth {
-        req = req.header("Authorization", a);
-    }
-    let mut resp = match req.send_json(&body) {
-        Ok(r) => r,
-        Err(e) => {
-            // JS fetch failures land here as opaque network errors.
-            let local = parse_url(&url).map(|u| host_is_local(&u.host)).unwrap_or(false);
-            return Err(NanoodleError(if local {
-                "blocked — CORS (Access-Control-Allow-Origin + OPTIONS) or Chrome local-network permission"
-                    .to_string()
-            } else {
-                format!("blocked by CORS — your server needs Access-Control-Allow-Origin ({})", e)
-            }));
+    request.timeout = Some(step.request_timeout);
+    // The host's prices are its own business, so a usable answer costs
+    // nothing here. When there is none, what the host did is unknown.
+    step.sending();
+    let response = request.send(media_agent())?.map_err(|error| {
+        if !crate::client::was_sent(&error) {
+            step.settled();
         }
-    };
-    let status = resp.status().as_u16();
-    let ct = resp
-        .headers()
-        .get("content-type")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-    let bytes = crate::client::read_body(resp.body_mut())
-        .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
-    if !(200..300).contains(&status) {
-        let text = String::from_utf8_lossy(&bytes).to_string();
-        let truncated: String = text.chars().take(800).collect();
-        return Err(endpoint_http_error(status, &truncated));
+        let local = parse_url(&url).is_some_and(|url| host_is_local(&url.host));
+        NanoodleError::new(if local {
+            "blocked — CORS (Access-Control-Allow-Origin + OPTIONS) or Chrome local-network permission".to_owned()
+        } else {
+            format!("blocked by CORS — your server needs Access-Control-Allow-Origin ({error})")
+        })
+    })?;
+    let content_type = response.header("content-type").unwrap_or_default().to_owned();
+    let (ok, status) = (response.ok(), response.status);
+    let bytes = response.body.map_err(|error| read_error(&error))?;
+    if !ok {
+        let start: String = String::from_utf8_lossy(&bytes).chars().take(800).collect();
+        return Err(endpoint_http_error(status, &start));
     }
-    let out = parse_response(&mode, &ct, &bytes)?;
-    Ok(NodeOutcome::Done(out, None))
+    let out = parse_response(&mode, &content_type, &bytes)?;
+    step.settled();
+    Ok(NodeOutcome::Done(out))
 }

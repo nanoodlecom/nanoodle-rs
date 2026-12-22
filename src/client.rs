@@ -1,17 +1,17 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
-use crate::errors::{NodeError, NodeResult};
-use crate::{unset, NanoodleError, Result};
+use crate::stop;
+use crate::{unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::time::{Duration, Instant};
+use ureq::http::HeaderMap;
 
 /// One classification of an async job's status response. Every NanoGPT
 /// long-running job (video, 3D, audio, lipsync) is the same implicit state
-/// machine — submit → poll → (Pending)* → Done | Failed — with transient poll
-/// errors (network, 5xx, 408, 429) staying in Pending and terminal 4xx
-/// failing fast. The families used to hand-roll this loop three times; now
-/// each classifier handles a single successful response and the shared loop
-/// owns the cadence and deadline.
+/// machine: submit → poll → (Pending)* → Done | Failed. Transient poll errors
+/// (network, 5xx, 408, 429) stay in Pending and terminal 4xx fail fast. Each
+/// kind of job classifies a single successful response; the shared loop owns
+/// the cadence and the deadline.
 pub enum PollStep<T> {
     Pending,
     Done(T),
@@ -30,11 +30,11 @@ pub fn poll_loop<T>(
 
 /// How long one status request may take. Without a deadline for the job,
 /// a stalled request would otherwise hold the run forever.
-pub(crate) const POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+const POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A `cap` of None waits until the job ends, like the JavaScript runner's
 /// default for video.
-pub(crate) fn poll_with_remaining<T>(
+fn poll_with_remaining<T>(
     interval: Duration,
     cap: Option<Duration>,
     timeout: String,
@@ -42,26 +42,29 @@ pub(crate) fn poll_with_remaining<T>(
 ) -> Result<T> {
     let start = Instant::now();
     let left = || cap.map_or(Duration::MAX, |cap| cap.saturating_sub(start.elapsed()));
+    let timed_out = || Err(NanoodleError::with_code(ErrorCode::PollTimeout, timeout.as_str()));
+    let stop = stop::current();
     loop {
-        std::thread::sleep(interval.min(left()));
+        stop.sleep(interval.min(left()))?;
         let remaining = left();
         if remaining.is_zero() {
-            return Err(NanoodleError(timeout));
+            return timed_out();
         }
         let update = step(remaining.min(POLL_REQUEST_TIMEOUT));
+        stop.check()?;
         if left().is_zero() {
-            return Err(NanoodleError(timeout));
+            return timed_out();
         }
         match update? {
             PollStep::Pending => continue,
             PollStep::Done(v) => return Ok(v),
-            PollStep::Failed(m) => return Err(NanoodleError(m)),
+            PollStep::Failed(m) => return Err(NanoodleError::with_code(ErrorCode::JobFailed, m)),
         }
     }
 }
 
-/// Look up a model in an opt-in catalog (JS catalog.mjs catItem): the raw
-/// arrays the NanoGPT catalog endpoints return, keyed chat/image/video/audio.
+/// Look up a model in an opt-in catalog: the raw arrays the NanoGPT catalog
+/// endpoints return, keyed chat/image/video/audio.
 /// Permissive: no catalog, or a model absent from it, changes nothing.
 pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
     catalog
@@ -71,15 +74,19 @@ pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Valu
         .find(|m| m.get("id").and_then(|v| v.as_str()) == Some(id))
 }
 
-/// Execution context holding the NanoGPT URL, key and pooled HTTP agent.
+/// Where and how to reach NanoGPT: URL, key and pooled HTTP agent. One can
+/// serve any number of runs.
 pub struct Ctx {
     pub base_url: String,
     pub api_key: String,
     /// Opt-in model catalog ({chat, image, video, audio} raw arrays), never
-    /// fetched by the library — the caller supplies it, like the JS SDK.
+    /// fetched by the library: the caller supplies it, like the JS SDK.
     pub catalog: Option<Value>,
     /// How often to ask about provider jobs and how long to wait for them.
     pub polling: Polling,
+    /// How long to wait for the answer to a request that generates something.
+    /// Generous, because an answer that arrives after it is lost but billed.
+    pub request_timeout: Duration,
     pub(crate) agent: ureq::Agent,
 }
 
@@ -125,77 +132,185 @@ pub(crate) struct Job<'a> {
 }
 
 /// The message for a job the runner stopped waiting for.
-pub(crate) fn job_timeout_message(label: &str, cap: Option<Duration>, run_id: &str) -> String {
+fn job_timeout_message(label: &str, cap: Option<Duration>, run_id: &str) -> String {
     let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
     format!("{label} timed out{waited} — the job may still be running on NanoGPT's side (request ID {run_id})")
 }
 
+/// The most a provider answer or a downloaded media file may hold. ureq
+/// stops at 10 MB unless told otherwise, but a paid image batch in base64
+/// or a generated clip is often larger. The JavaScript runner reads both
+/// whole, so allow far more than any of them needs.
+pub(crate) const MAX_RESPONSE_BYTES: u64 = 1 << 30;
+
+/// Where NanoGPT is.
+pub const DEFAULT_BASE_URL: &str = "https://nano-gpt.com";
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// One HTTP request, ready to be sent from any thread.
+pub(crate) struct Request {
+    pub method: &'static str,
+    pub url: String,
+    pub headers: Vec<(&'static str, String)>,
+    pub body: Vec<u8>,
+    pub timeout: Option<Duration>,
+    /// None uses the agent's setting.
+    pub max_redirects: Option<u32>,
+    pub max_bytes: u64,
+}
+
+impl Request {
+    pub fn get(url: impl Into<String>) -> Self {
+        Request {
+            method: "GET",
+            url: url.into(),
+            headers: Vec::new(),
+            body: Vec::new(),
+            timeout: None,
+            max_redirects: None,
+            max_bytes: MAX_RESPONSE_BYTES,
+        }
+    }
+
+    pub fn post(url: impl Into<String>, content_type: &str, body: Vec<u8>) -> Self {
+        Request { method: "POST", headers: vec![("Content-Type", content_type.to_owned())], body, ..Request::get(url) }
+    }
+
+    pub fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
+        self.headers.push((name, value.into()));
+        self
+    }
+
+    /// Send it and read the whole answer. Stops waiting when the current
+    /// step has to stop; the outer error says why.
+    pub fn send(self, agent: &ureq::Agent) -> Result<std::result::Result<Response, ureq::Error>> {
+        let agent = agent.clone();
+        stop::current().wait_for(move || self.send_now(&agent))
+    }
+
+    fn send_now(self, agent: &ureq::Agent) -> std::result::Result<Response, ureq::Error> {
+        let mut request = ureq::http::Request::builder().method(self.method).uri(&self.url);
+        for (name, value) in self.headers {
+            request = request.header(name, value);
+        }
+        // Without a body, the request must not announce an empty one.
+        let sent = if self.method == "GET" {
+            let mut config = agent.configure_request(request.body(())?).timeout_global(self.timeout);
+            if let Some(max) = self.max_redirects {
+                config = config.max_redirects(max);
+            }
+            agent.run(config.build())
+        } else {
+            let mut config = agent.configure_request(request.body(self.body)?).timeout_global(self.timeout);
+            if let Some(max) = self.max_redirects {
+                config = config.max_redirects(max);
+            }
+            agent.run(config.build())
+        };
+        let (parts, mut body) = sent?.into_parts();
+        let body = body.with_config().limit(self.max_bytes).read_to_vec();
+        Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
+    }
+}
+
+/// An answer whose body may have failed on the way. Its headers can still
+/// say what it cost.
+pub(crate) struct Response {
+    pub status: u16,
+    pub headers: HeaderMap,
+    pub body: std::result::Result<Vec<u8>, ureq::Error>,
+}
+
+impl Response {
+    pub fn ok(&self) -> bool {
+        (200..300).contains(&self.status)
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers.get(name)?.to_str().ok()
+    }
+
+    /// The media type, lowercase and without parameters. Empty when not given.
+    pub fn mime(&self) -> String {
+        let value = self.header("content-type").unwrap_or("");
+        value.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
+    }
+}
+
+/// Could the server have received the request? When it could not, nothing
+/// was billed.
+pub(crate) fn was_sent(error: &ureq::Error) -> bool {
+    use ureq::{Error, Timeout};
+    match error {
+        Error::Http(_) | Error::BadUri(_) | Error::HostNotFound | Error::ConnectionFailed | Error::Tls(_) | Error::Rustls(_) => false,
+        Error::Timeout(Timeout::Resolve | Timeout::Connect) => false,
+        Error::Io(e) => !matches!(e.kind(), std::io::ErrorKind::ConnectionRefused),
+        _ => true,
+    }
+}
+
+pub(crate) fn request_error(error: &ureq::Error) -> NanoodleError {
+    let code = if matches!(error, ureq::Error::Timeout(_)) { ErrorCode::Timeout } else { ErrorCode::Network };
+    NanoodleError::with_code(code, format!("request failed: {error}"))
+}
+
+/// An agent for hosts other than NanoGPT, which never see its key.
+pub(crate) fn media_agent() -> &'static ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT.get_or_init(new_agent)
+}
+
+fn new_agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_connect(Some(CONNECT_TIMEOUT))
+        // As many as run at once by default, so that each keeps its connection.
+        .max_idle_connections_per_host(crate::DEFAULT_MAX_CONCURRENCY)
+        .max_idle_connections(2 * crate::DEFAULT_MAX_CONCURRENCY)
+        .build()
+        .into()
+}
+
 impl Ctx {
     pub fn new(base_url: &str, api_key: &str) -> Ctx {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .http_status_as_error(false)
-            .build()
-            .into();
         Ctx {
             base_url: base_url.trim_end_matches('/').to_string(),
             api_key: api_key.to_string(),
             catalog: None,
             polling: Polling::default(),
-            agent,
+            request_timeout: Duration::from_secs(1800),
+            agent: new_agent(),
         }
     }
 
-    pub(crate) fn post_response(&self, path: &str, body: &Value) -> Result<ureq::http::Response<ureq::Body>> {
-        let url = format!("{}{}", self.base_url, path);
-        self.agent
-            .post(&url)
-            .header("Authorization", &format!("Bearer {}", self.api_key))
-            .header("Content-Type", "application/json")
-            .send_json(body)
-            .map_err(|e| NanoodleError(format!("request failed: {}", e)))
+    pub(crate) fn authorized(&self, request: Request) -> Request {
+        request.header("Authorization", format!("Bearer {}", self.api_key))
     }
 
-    pub(crate) fn get_response(
-        &self,
-        path: &str,
-        timeout: Option<Duration>,
-    ) -> Result<ureq::http::Response<ureq::Body>> {
-        let url = format!("{}{}", self.base_url, path);
-        self.agent
-            .get(&url)
-            .header("Authorization", &format!("Bearer {}", self.api_key))
-            .config()
-            .timeout_global(timeout)
-            .build()
-            .call()
-            .map_err(|e| NanoodleError(format!("request failed: {}", e)))
+    /// Look the model up in the catalog, when there is one.
+    pub(crate) fn cat_item(&self, kind: &str, id: &str) -> Option<&Value> {
+        cat_item(self.catalog.as_ref()?, kind, id)
     }
 
-    /// POST JSON, mirroring JS client.httpError + costWithHeaders behavior.
-    /// Returns (parsed body, cost USD if known).
+    /// POST JSON to a NanoGPT path. Returns the parsed answer and its cost in
+    /// USD when it says so. Never sends the request twice.
     pub fn post_json(&self, path: &str, body: &Value) -> Result<(Value, Option<f64>)> {
-        self.post_billed_json(path, body).map_err(|e| NanoodleError(e.message))
+        let step = crate::step::Step::detached(self);
+        let answer = step.post_json(path, body)?;
+        Ok((answer, step.cost()))
     }
 
-    pub(crate) fn post_billed_json(&self, path: &str, body: &Value) -> NodeResult<(Value, Option<f64>)> {
-        read_billed_json(self.post_response(path, body)?)
-    }
-
-    /// GET JSON. Returns (parsed body, cost if known).
-    pub fn get_json(&self, path: &str) -> Result<(Value, Option<f64>)> {
-        let mut resp = self.get_response(path, None)?;
-        let status = resp.status().as_u16();
-        let text = resp
-            .body_mut()
-            .read_to_string()
-            .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
-        if !(200..300).contains(&status) {
-            return Err(http_error(status, &text));
+    /// GET JSON from a NanoGPT path.
+    pub fn get_json(&self, path: &str) -> Result<Value> {
+        let request = Request { timeout: Some(POLL_REQUEST_TIMEOUT), ..Request::get(format!("{}{path}", self.base_url)) };
+        let response = self.authorized(request).send(&self.agent)?.map_err(|e| request_error(&e))?;
+        let ok = response.ok();
+        let bytes = response.body.map_err(|e| read_error(&e))?;
+        if !ok {
+            return Err(http_error(response.status, &String::from_utf8_lossy(&bytes)));
         }
-        let j: Value = serde_json::from_str(&text)
-            .map_err(|e| NanoodleError(format!("invalid JSON response: {}", e)))?;
-        let cost = cost_of(&j, None);
-        Ok((j, cost))
+        parse_json(&bytes)
     }
 
     /// Poll a submitted provider job. The job's request ID goes to stderr
@@ -218,7 +333,7 @@ impl Ctx {
         let fail = |failed: &mut u32, what: String| -> Result<PollStep<T>> {
             *failed += 1;
             if *failed >= max {
-                return Err(NanoodleError(format!(
+                return Err(NanoodleError::with_code(ErrorCode::PollTimeout, format!(
                     "{} status checks failed {} times in a row (last: {what}) — the job may still be running on NanoGPT's side (request ID {})",
                     job.label, *failed, job.id
                 )));
@@ -226,71 +341,39 @@ impl Ctx {
             Ok(PollStep::Pending)
         };
         poll_with_remaining(interval, cap, timeout, |remaining| {
-            let mut response = match self.get_response(path, Some(remaining)) {
+            let request = Request { timeout: Some(remaining), ..Request::get(format!("{}{path}", self.base_url)) };
+            let response = match self.authorized(request).send(&self.agent)? {
                 Ok(response) => response,
-                Err(error) => return fail(&mut failed, error.0),
+                Err(error) => return fail(&mut failed, request_error(&error).message),
             };
-            let status = response.status().as_u16();
-            if (200..300).contains(&status) {
-                failed = 0;
-            }
-            match status {
-                200..=299 => Ok(response
-                    .body_mut()
-                    .read_json::<Value>()
-                    .map(&mut classify)
-                    .unwrap_or(PollStep::Pending)),
-                // The HTTP status alone explains these failures, even if the
-                // server leaves the error body incomplete.
-                401 | 402 | 403 => Err(http_error(status, "")),
-                400..=499 if !matches!(status, 408 | 429) => {
-                    let text = response.body_mut().read_to_string().unwrap_or_default();
-                    Err(http_error(status, &text))
+            match response.status {
+                200..=299 => {
+                    failed = 0;
+                    let answer = response.body.ok().and_then(|bytes| serde_json::from_slice(&bytes).ok());
+                    Ok(answer.map_or(PollStep::Pending, &mut classify))
                 }
-                _ => fail(&mut failed, format!("HTTP {status}")),
+                status @ 400..=499 if !matches!(status, 408 | 429) => {
+                    // The status alone explains most of these, even if the
+                    // server leaves the error body incomplete.
+                    Err(http_error(status, &String::from_utf8_lossy(&response.body.unwrap_or_default())))
+                }
+                status => fail(&mut failed, format!("HTTP {status}")),
             }
         })
     }
-
-    /// POST raw bytes with an explicit content type (TTS/music return audio
-    /// bytes; callers that need them use this). Returns (status, content-type,
-    /// bytes, cost). Binary responses report price in the headers.
-    pub fn post_bytes(&self, path: &str, body: &Value) -> Result<(u16, String, Vec<u8>, Option<f64>)> {
-        self.post_billed_bytes(path, body).map_err(|e| NanoodleError(e.message))
-    }
-
-    pub(crate) fn post_billed_bytes(
-        &self,
-        path: &str,
-        body: &Value,
-    ) -> NodeResult<(u16, String, Vec<u8>, Option<f64>)> {
-        read_provider_body(self.post_response(path, body)?)
-    }
 }
 
-/// The most a provider answer or a downloaded media file may hold. ureq
-/// stops at 10 MB unless told otherwise, but a paid image batch in base64
-/// or a generated clip is often larger. The JavaScript runner reads both
-/// whole, so allow far more than any of them needs.
-pub(crate) const MAX_RESPONSE_BYTES: u64 = 1 << 30;
-
-/// Read a whole response body up to MAX_RESPONSE_BYTES.
-pub(crate) fn read_body(body: &mut ureq::Body) -> std::result::Result<Vec<u8>, ureq::Error> {
-    body.with_config().limit(MAX_RESPONSE_BYTES).read_to_vec()
+pub(crate) fn read_error(error: &ureq::Error) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::Network, format!("response read failed: {error}"))
 }
 
-/// Read price headers before consuming a body that might fail mid-stream.
-pub(crate) fn read_provider_body(
-    mut response: ureq::http::Response<ureq::Body>,
-) -> NodeResult<(u16, String, Vec<u8>, Option<f64>)> {
-    let status = response.status().as_u16();
-    let headers = response.headers();
-    let content_type = headers
-        .get("content-type")
-        .and_then(|value| value.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-    let header_cost = headers
+pub(crate) fn parse_json(bytes: &[u8]) -> Result<Value> {
+    serde_json::from_slice(bytes).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
+}
+
+/// What the headers of an answer say it cost.
+pub(crate) fn header_cost(headers: &HeaderMap) -> Option<f64> {
+    headers
         .get("x-nanogpt-pricing")
         .and_then(|value| serde_json::from_slice(value.as_bytes()).ok())
         .and_then(|pricing| pricing_cost(&pricing))
@@ -303,50 +386,39 @@ pub(crate) fn read_provider_body(
                 let lines = headers.get_all(*key).iter().map(|value| value.to_str().ok());
                 reported_usd_text(&lines.collect::<Option<Vec<_>>>()?.join(", "))
             })
-        });
-    let bytes = read_body(response.body_mut()).map_err(|error| NodeError {
-        message: format!("response read failed: {error}"),
-        cost: if (200..300).contains(&status) { header_cost } else { None },
-    })?;
-    Ok((status, content_type, bytes, header_cost))
+        })
 }
 
-pub(crate) fn read_billed_json(response: ureq::http::Response<ureq::Body>) -> NodeResult<(Value, Option<f64>)> {
-    let (status, _, bytes, header_cost) = read_provider_body(response)?;
-    if !(200..300).contains(&status) {
-        return Err(http_error(status, &String::from_utf8_lossy(&bytes)).into());
-    }
-    decode_billed_json(&bytes, header_cost)
-}
-
-pub(crate) fn decode_billed_json(bytes: &[u8], header_cost: Option<f64>) -> NodeResult<(Value, Option<f64>)> {
-    let json = serde_json::from_slice(bytes).map_err(|error| NodeError {
-        message: format!("invalid JSON response: {error}"),
-        cost: header_cost,
-    })?;
-    let cost = cost_of(&json, header_cost);
-    Ok((json, cost))
+/// What is left on the account, from the headers or the body.
+pub(crate) fn remaining_balance(headers: &HeaderMap, answer: Option<&Value>) -> Option<f64> {
+    let header = headers.get("x-remaining-balance").and_then(|value| value.to_str().ok()?.trim().parse().ok());
+    let body = || {
+        let answer = answer?;
+        [Some(answer), answer.get("x_nanogpt_pricing")].into_iter().flatten()
+            .find_map(|at| at.get("remainingBalance")?.as_f64())
+    };
+    header.or_else(body).filter(|balance: &f64| balance.is_finite())
 }
 
 pub(crate) fn http_error(status: u16, body: &str) -> NanoodleError {
+    let low = body.to_ascii_lowercase();
+    if status == 403 && low.contains("<title>") && low.contains("vercel security checkpoint") {
+        return NanoodleError::with_code(ErrorCode::Blocked, "NanoGPT's automated traffic protection challenged this request (HTTP 403).");
+    }
     if status == 401 || status == 403 {
-        return NanoodleError(format!(
-            "API key rejected (HTTP {}) — check your NanoGPT key / NANOGPT_API_KEY",
-            status
+        return NanoodleError::with_code(ErrorCode::Auth, format!(
+            "API key rejected (HTTP {status}) — check your NanoGPT key / NANOGPT_API_KEY"
         ));
     }
-    let low = body.to_ascii_lowercase();
     if status == 402
-        || ["insufficient", "balance", "funds", "not enough", "payment required"]
-            .iter()
-            .any(|k| low.contains(k))
+        || ["insufficient", "balance", "funds", "not enough", "payment required"].iter().any(|k| low.contains(k))
     {
-        return NanoodleError(
-            "out of balance — this run needs more credit. Top up at nano-gpt.com, then run again."
-                .into(),
+        return NanoodleError::with_code(
+            ErrorCode::Funds,
+            "out of balance — this run needs more credit. Top up at nano-gpt.com, then run again.",
         );
     }
-    NanoodleError(format!("{}: {}", status, body.chars().take(160).collect::<String>()))
+    NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", body.chars().take(160).collect::<String>()))
 }
 
 /// A reported cost as money, or None when it is not one. A run can only

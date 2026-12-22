@@ -2,8 +2,9 @@
 //! Keep signed file links intact. Only a content route at the configured
 //! provider can receive credentials, including after any redirect.
 
-use crate::local_media::{bytes_to_data_url, MEDIA_INLINE_MAX};
-use crate::{Ctx, NanoodleError, Result};
+use crate::client::{media_agent, Request};
+use crate::media::{bytes_to_data_url, MEDIA_INLINE_MAX};
+use crate::{Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::time::Duration;
@@ -87,9 +88,7 @@ fn check_file_url(url: &Url) -> Result<()> {
         || !url.username().is_empty()
         || url.password().is_some()
     {
-        return Err(NanoodleError(
-            "provider media needs an HTTP or HTTPS file URL".into(),
-        ));
+        return Err(NanoodleError::new("provider media needs an HTTP or HTTPS file URL"));
     }
     Ok(())
 }
@@ -108,15 +107,15 @@ fn is_content(base: &Url, url: &Url) -> Result<bool> {
 }
 
 fn not_content() -> NanoodleError {
-    NanoodleError("that URL is not a provider content file, so it was not fetched".into())
+    NanoodleError::new("that URL is not a provider content file, so it was not fetched")
 }
 
 fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
     let base =
-        Url::parse(&ctx.base_url).map_err(|_| NanoodleError("invalid provider base URL".into()))?;
+        Url::parse(&ctx.base_url).map_err(|_| NanoodleError::new("invalid provider base URL"))?;
     let current = base
         .join(raw)
-        .map_err(|_| NanoodleError("invalid provider media URL".into()))?;
+        .map_err(|_| NanoodleError::new("invalid provider media URL"))?;
     if !is_content(&base, &current)? {
         return Ok(if raw.starts_with('/') {
             current.into()
@@ -131,34 +130,32 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
 /// provider credentials, even if the file redirects onto the API origin.
 pub(super) fn download_recording(ctx: &Ctx, raw: &str) -> Result<String> {
     let url = Url::parse(raw)
-        .map_err(|_| NanoodleError("expected a hosted recording or an audio data URL".into()))?;
+        .map_err(|_| NanoodleError::new("expected a hosted recording or an audio data URL"))?;
     check_file_url(&url)?;
     fetch(ctx, url, None)
 }
 
 fn fetch(ctx: &Ctx, mut current: Url, content_base: Option<&Url>) -> Result<String> {
     for _ in 0..5 {
-        let mut request = ctx.agent.get(current.as_str());
-        if content_base.is_some() && !ctx.api_key.is_empty() {
-            request = request.header("Authorization", format!("Bearer {}", ctx.api_key));
-        }
-        let mut response = request
-            .config()
-            .max_redirects(0)
-            .timeout_global(Some(Duration::from_secs(30)))
-            .build()
-            .call()
-            .map_err(|_| NanoodleError("couldn't fetch provider media".into()))?;
-        let status = response.status();
-        if status.is_redirection() {
+        // Base64 uses four characters per three bytes, plus the data URL header.
+        let max_bytes = (MEDIA_INLINE_MAX / 4 * 3) as u64;
+        let mut request = Request::get(current.as_str());
+        request.max_redirects = Some(0);
+        request.timeout = Some(Duration::from_secs(30));
+        request.max_bytes = max_bytes;
+        let (request, agent) = match content_base {
+            Some(_) if !ctx.api_key.is_empty() => (ctx.authorized(request), &ctx.agent),
+            _ => (request, media_agent()),
+        };
+        let response = request.send(agent)?.map_err(|_| failed("couldn't fetch provider media"))?;
+        let status = response.status;
+        if (300..400).contains(&status) {
             current = response
-                .headers()
-                .get("location")
-                .and_then(|s| s.to_str().ok())
+                .header("location")
                 .filter(|s| !s.trim().is_empty())
                 .and_then(|s| current.join(s).ok())
                 .ok_or_else(|| {
-                    NanoodleError("provider media redirect had no usable location".into())
+                    NanoodleError::new("provider media redirect had no usable location")
                 })?;
             if let Some(base) = content_base {
                 if !is_content(base, &current)? {
@@ -170,63 +167,31 @@ fn fetch(ctx: &Ctx, mut current: Url, content_base: Option<&Url>) -> Result<Stri
             }
             continue;
         }
-        if !status.is_success() || status.as_u16() == 206 {
-            return Err(NanoodleError(format!(
+        if !response.ok() || status == 206 {
+            return Err(NanoodleError::new(format!(
                 "couldn't fetch provider media (HTTP {})",
-                status.as_u16()
+                status
             )));
         }
-        let mime = response
-            .headers()
-            .get("content-type")
-            .and_then(|s| s.to_str().ok())
-            .map(|s| {
-                s.split(';')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_ascii_lowercase()
-            })
-            .filter(|s| {
-                !matches!(
-                    s.as_str(),
-                    "" | "application/octet-stream" | "binary/octet-stream"
-                ) && s
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b))
-            });
-        // Base64 uses four characters per three bytes, plus the data URL header.
-        let max_bytes = MEDIA_INLINE_MAX / 4 * 3;
-        if response
-            .headers()
-            .get("content-length")
-            .and_then(|s| s.to_str().ok())
-            .and_then(|s| s.parse::<u64>().ok())
-            .is_some_and(|n| n > max_bytes as u64)
-        {
+        let mime = Some(response.mime()).filter(|s| {
+            !matches!(s.as_str(), "" | "application/octet-stream" | "binary/octet-stream")
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b))
+        });
+        if response.header("content-length").and_then(|s| s.parse::<u64>().ok()).is_some_and(|n| n > max_bytes) {
             return Err(too_large());
         }
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(max_bytes as u64)
-            .read_to_vec()
-            .map_err(|e| match e {
-                ureq::Error::BodyExceedsLimit(_) => too_large(),
-                _ => NanoodleError("couldn't read provider media".into()),
-            })?;
+        let bytes = response.body.map_err(|e| match e {
+            ureq::Error::BodyExceedsLimit(_) => too_large(),
+            _ => failed("couldn't read provider media"),
+        })?;
         if bytes.is_empty() {
-            return Err(NanoodleError(
-                "the provider returned an empty media file".into(),
-            ));
+            return Err(NanoodleError::new("the provider returned an empty media file"));
         }
         if matches!(
             mime.as_deref(),
             Some("text/html" | "application/json" | "application/problem+json")
         ) {
-            return Err(NanoodleError(
-                "the provider returned a page or message instead of a media file".into(),
-            ));
+            return Err(NanoodleError::new("the provider returned a page or message instead of a media file"));
         }
         let url = bytes_to_data_url(&bytes, mime.as_deref());
         if url.len() > MEDIA_INLINE_MAX {
@@ -234,14 +199,14 @@ fn fetch(ctx: &Ctx, mut current: Url, content_base: Option<&Url>) -> Result<Stri
         }
         return Ok(url);
     }
-    Err(NanoodleError(
-        "provider media redirect did not resolve to a file".into(),
-    ))
+    Err(NanoodleError::new("provider media redirect did not resolve to a file"))
+}
+
+fn failed(message: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::Download, message)
 }
 
 fn too_large() -> NanoodleError {
-    NanoodleError(
-        "provider media is too large to send inline (about 4 MB maximum). Use a hosted file URL."
-            .into(),
-    )
+    NanoodleError::with_code(
+        ErrorCode::BodyTooLarge,"provider media is too large to send inline (about 4 MB maximum). Use a hosted file URL.")
 }

@@ -1,71 +1,30 @@
 //! Steps that only pass on or join stored values.
 
-use crate::{value_text, NanoodleError, Node};
-use serde_json::{json, Map, Value};
-use std::collections::HashMap;
+use crate::inputs::Inputs;
+use crate::io::choice_options;
+use crate::nodes::NodeOutcome;
+use crate::values::{object, value_text};
+use crate::{Node, Result};
 
-pub(crate) fn run_local_node(
-    node: &Node,
-    inputs: &HashMap<String, Value>,
-) -> std::result::Result<Map<String, Value>, NanoodleError> {
-    let mut out = Map::new();
-    match node.ty.as_str() {
-        "text" => {
-            out.insert("text".into(), json!(node.field_str("text").unwrap_or_default()));
-        }
-        "upload" | "aupload" | "vupload" | "mupload" => {
-            let (key, label) = match node.ty.as_str() {
-                "upload" => ("image", "no image — this Image input has no image"),
-                "aupload" => ("audio", "no audio — this Audio input has no clip"),
-                "vupload" => ("video", "no video — this Video input has no clip"),
-                _ => ("model", "no 3D file — drop a .glb first"),
-            };
-            let v = node.field_str(key).unwrap_or_default();
-            if v.is_empty() {
-                if node.optional() {
-                    out.insert(key.into(), json!(""));
-                } else {
-                    return Err(NanoodleError(label.into()));
-                }
-            } else {
-                out.insert(key.into(), json!(v));
-            }
-        }
+pub(crate) fn run(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
+    let (port, value) = match node.ty.as_str() {
+        "upload" => ("image", node.field_str("image").unwrap_or_default()),
+        "aupload" => ("audio", node.field_str("audio").unwrap_or_default()),
+        "vupload" => ("video", node.field_str("video").unwrap_or_default()),
+        "mupload" => ("model", node.field_str("model").unwrap_or_default()),
         "choice" => {
-            let opts: Vec<String> = node
-                .field_str("options")
-                .unwrap_or_default()
-                .split('\n')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            let sel = node.field_str("selected");
-            let val = match &sel {
-                Some(s) if opts.iter().any(|o| o == s) => s.clone(),
-                _ => opts.first().cloned().unwrap_or_default(),
-            };
-            if val.is_empty() {
-                return Err(NanoodleError("no options — this Choice has no options to pick from".into()));
-            }
-            out.insert("text".into(), json!(val));
+            let options = choice_options(node.fields.get("options"));
+            let selected = node.field_str("selected").filter(|selected| options.contains(selected));
+            ("text", selected.or_else(|| options.into_iter().next()).unwrap_or_default())
         }
         "join" => {
-            let sep_raw = node.field_str("sep").unwrap_or_else(|| " ".to_string());
-            let sep = sep_raw.replace("\\n", "\n");
-            let parts: Vec<String> = ["a", "b"]
-                .iter()
-                .filter_map(|p| inputs.get(*p))
-                .map(value_text)
-                .filter(|s| !s.is_empty())
-                .collect();
-            out.insert("text".into(), json!(parts.join(&sep)));
+            // Written in a one-line field, so a line break arrives as "\n".
+            let separator = node.field_str("sep").unwrap_or_else(|| " ".into()).replace("\\n", "\n");
+            let parts: Vec<String> = ["a", "b"].iter().filter_map(|port| inputs.get(port)).map(value_text)
+                .filter(|part| !part.is_empty()).collect();
+            ("text", parts.join(&separator))
         }
-        other => {
-            return Err(NanoodleError(format!(
-                "node type '{}' is not implemented in nanoodle-rs slice 1",
-                other
-            )));
-        }
-    }
-    Ok(out)
+        _ => ("text", node.field_str("text").unwrap_or_default()),
+    };
+    Ok(NodeOutcome::Done(object(port, value)))
 }

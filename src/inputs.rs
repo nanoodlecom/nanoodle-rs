@@ -1,0 +1,88 @@
+//! The values a step's wires delivered.
+
+use crate::spec::port_number;
+use crate::values::value_text;
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
+
+/// What one step made: port → value. Shared, so that a large picture is kept
+/// once however many steps use it.
+pub(crate) type Ports = Arc<Map<String, Value>>;
+
+#[derive(Clone, Debug)]
+enum Supplied {
+    /// The value of a port of the step at the other end of the wire.
+    Wire(Ports, String),
+    Own(Value),
+}
+
+/// The data inputs of a step, by port.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Inputs(BTreeMap<String, Supplied>);
+
+/// Ports that carry media, whatever shape it has. All others carry text.
+fn is_media_port(port: &str) -> bool {
+    matches!(
+        port,
+        "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "model" | "sheet" | "paletteImage"
+    ) || ["img", "image", "vid", "clip", "ref", "frame"].iter().any(|family| port_number(port, family).is_some())
+}
+
+impl Inputs {
+    /// Take the value of `from`'s `from_port`, which must be there.
+    pub fn connect(&mut self, port: &str, from: &Ports, from_port: &str) {
+        let value = &from[from_port];
+        // A text port carries text: an object such as a Decide's `decision`
+        // arrives as compact JSON.
+        let supplied = if value.is_string() || is_media_port(port) {
+            Supplied::Wire(from.clone(), from_port.to_owned())
+        } else {
+            Supplied::Own(value_text(value).into())
+        };
+        self.0.insert(port.to_owned(), supplied);
+    }
+
+    pub fn get(&self, port: &str) -> Option<&Value> {
+        self.0.get(port).map(Supplied::value)
+    }
+
+    pub fn contains_key(&self, port: &str) -> bool {
+        self.0.contains_key(port)
+    }
+
+    /// Port → does it carry something usable?
+    pub fn ports(&self) -> Vec<(&str, bool)> {
+        self.0.iter().map(|(port, supplied)| (port.as_str(), !crate::values::is_blank(Some(supplied.value())))).collect()
+    }
+
+    /// The port's text or media URL, unless it is empty.
+    pub fn text(&self, port: &str) -> Option<&str> {
+        self.get(port)?.as_str().filter(|text| !text.is_empty())
+    }
+
+    /// The media on the ports `prefix`, `prefix2`, `prefix3`, … by number.
+    /// Empty ones are left out.
+    pub fn numbered(&self, prefix: &str) -> Vec<&str> {
+        let mut found: Vec<_> = self.0.iter()
+            .filter_map(|(port, supplied)| Some((port_number(port, prefix)?, supplied.value().as_str()?)))
+            .filter(|(_, value)| !value.is_empty()).collect();
+        found.sort_by_key(|(number, _)| *number);
+        found.into_iter().map(|(_, value)| value).collect()
+    }
+}
+
+impl Supplied {
+    fn value(&self) -> &Value {
+        match self {
+            Supplied::Wire(ports, port) => &ports[port.as_str()],
+            Supplied::Own(value) => value,
+        }
+    }
+}
+
+impl From<HashMap<String, Value>> for Inputs {
+    fn from(values: HashMap<String, Value>) -> Self {
+        Inputs(values.into_iter().map(|(port, value)| (port, Supplied::Own(value))).collect())
+    }
+}

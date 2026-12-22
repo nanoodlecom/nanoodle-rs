@@ -108,7 +108,7 @@ fn exercise(file: &str, videos: &[(&str, &str, &[u8])]) -> crate::RunResult {
         node.fields
             .insert("video".into(), json!(bytes_to_data_url(data, Some("video/mp4"))));
     }
-    let result = crate::run(&graph, &Ctx::new("", "")).unwrap_or_else(|e| panic!("{}", e.message));
+    let result = crate::run(&graph, &crate::Ctx::new("", "")).unwrap_or_else(|e| panic!("{}", e.message));
     assert_eq!(result.cost_usd, 0.0);
     assert!(result.errors.is_empty());
     result

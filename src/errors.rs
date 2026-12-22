@@ -1,46 +1,212 @@
-//! Errors a graph or a run can end in.
+//! Errors, with the codes the JavaScript, Python and Rust executors share.
 
 use crate::RunResult;
 use std::fmt;
 
-#[derive(Debug)]
-pub struct NanoodleError(pub String);
+/// One list: the variant, its shared spelling, and what it means.
+macro_rules! error_codes {
+    ($($(#[$doc:meta])* $variant:ident = $text:literal,)*) => {
+        /// What went wrong, in a form a program can match on. The spellings
+        /// ([`ErrorCode::as_str`]) are the same in every nanoodle executor.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[non_exhaustive]
+        pub enum ErrorCode { $($(#[$doc])* $variant,)* }
 
-/// A failed run, mirroring JS RunError: the message plus the partial
-/// result (records, outputs, cost, errors) produced before the throw.
-/// Pre-run validation failures carry no result.
-pub struct RunFailure {
-    pub message: String,
-    pub result: Option<RunResult>,
+        impl ErrorCode {
+            /// Every code, in the order they are documented.
+            pub const ALL: &'static [ErrorCode] = &[$(ErrorCode::$variant,)*];
+
+            /// The shared spelling, such as `"missing-input"`.
+            pub fn as_str(self) -> &'static str {
+                match self { $(ErrorCode::$variant => $text,)* }
+            }
+        }
+    };
 }
 
-impl From<NanoodleError> for RunFailure {
-    fn from(e: NanoodleError) -> Self {
-        RunFailure { message: e.0, result: None }
+error_codes! {
+    /// The graph calls NanoGPT and there is no API key.
+    NoKey = "no-key",
+    /// The provider rejected the API key.
+    Auth = "auth",
+    /// The account is out of balance.
+    Funds = "funds",
+    /// A firewall in front of the provider refused the request.
+    Blocked = "blocked",
+    /// The provider answered with another error status.
+    Http = "http",
+    /// The request got no answer.
+    Network = "network",
+    /// A media file could not be fetched.
+    Download = "download",
+    /// The request was redirected somewhere it must not go.
+    Redirect = "redirect",
+    /// A run, step or request ran out of time.
+    Timeout = "timeout",
+    /// The caller stopped the run.
+    Cancelled = "cancelled",
+    /// The provider's job ended in failure.
+    JobFailed = "job-failed",
+    /// The provider's job was still going, or could not be asked, when waiting ended.
+    PollTimeout = "poll-timeout",
+    /// The step needs a model and none is chosen.
+    NoModel = "no-model",
+    /// Something the step or the run needs was not given.
+    MissingInput = "missing-input",
+    /// No input goes by that name.
+    UnknownInput = "unknown-input",
+    /// No setting goes by that name.
+    UnknownSetting = "unknown-setting",
+    /// The name fits several inputs or settings.
+    AmbiguousName = "ambiguous-name",
+    /// An input's value cannot be used.
+    InvalidInput = "invalid-input",
+    /// A setting's value cannot be used.
+    InvalidSetting = "invalid-setting",
+    /// A step's `timeoutMs` or the run's timeout is out of range.
+    InvalidTimeout = "invalid-timeout",
+    /// The setting belongs to a step its author locked.
+    Locked = "locked",
+    /// The input or setting is decided by a wire.
+    Wired = "wired",
+    /// The graph uses a step this version does not know.
+    UnknownNodeType = "unknown-node-type",
+    /// The wires form a loop.
+    Cycle = "cycle",
+    /// The file is not JSON.
+    InvalidJson = "invalid-json",
+    /// The JSON is not a nanoodle graph.
+    InvalidGraph = "invalid-graph",
+    /// One of the graph's nodes is malformed.
+    InvalidNodeRecord = "invalid-node-record",
+    /// A wire's end names a node that is not there.
+    MissingWireNode = "missing-wire-node",
+    /// A wire leaves a port its node does not have.
+    InvalidSourcePort = "invalid-source-port",
+    /// A wire arrives at a port its node does not have.
+    InvalidTargetPort = "invalid-target-port",
+    /// A wire arrives at a port this executor cannot use.
+    UnsupportedTargetPort = "unsupported-target-port",
+    /// Several wires supply one input.
+    CompetingInputWires = "competing-input-wires",
+    /// A step this one depends on failed.
+    UpstreamFailed = "upstream-failed",
+    /// Every step this one depends on was skipped after failing.
+    InputsSkipped = "inputs-skipped",
+    /// A closed Decide gate kept the output from being made.
+    Gated = "gated",
+    /// Yes/No wires need a Decide set to branch, and a usable answer.
+    DecideBranch = "decide-branch",
+    /// The chosen model cannot take what is wired to it.
+    UnsupportedModelInput = "unsupported-model-input",
+    /// Media is too large to send inline.
+    BodyTooLarge = "body-too-large",
+    /// ffmpeg or Chromium is needed and not installed.
+    MissingTool = "missing-tool",
+    /// A local media step could not process its input.
+    MediaFailed = "media-failed",
+    /// An output could not be written.
+    OutputSaveFailed = "output-save-failed",
+    /// The share link must be resolved over the network first.
+    ShortLink = "short-link",
+}
+
+impl fmt::Display for ErrorCode {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
-/// A node failure that may already have billed: JS fires onCost at submit
-/// time, so a job that fails while polling still counts its submit cost
-/// (and a decide "pick" whose second send fails keeps the first's cost).
-/// Plain NanoodleErrors convert with no cost attached.
-pub struct NodeError {
-    pub message: String,
-    pub cost: Option<f64>,
+/// Lets a code be compared with its spelling.
+impl PartialEq<&str> for ErrorCode {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
 }
 
-impl From<NanoodleError> for NodeError {
-    fn from(e: NanoodleError) -> Self {
-        NodeError { message: e.0, cost: None }
+/// An error with a message for people and, when the kind of failure is known,
+/// a code for programs.
+///
+/// ```
+/// use nanoodle::{ErrorCode, Workflow};
+///
+/// let error = Workflow::from_json(r#"{"nodes":{}}"#).unwrap_err();
+/// assert_eq!(error.code, Some(ErrorCode::InvalidGraph));
+/// println!("{error}");
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+pub struct NanoodleError {
+    pub message: String,
+    pub code: Option<ErrorCode>,
+}
+
+pub type Result<T> = std::result::Result<T, NanoodleError>;
+
+impl NanoodleError {
+    /// An error without a code.
+    pub fn new(message: impl Into<String>) -> Self {
+        NanoodleError { message: message.into(), code: None }
+    }
+
+    pub fn with_code(code: ErrorCode, message: impl Into<String>) -> Self {
+        NanoodleError { message: message.into(), code: Some(code) }
+    }
+
+    /// The same failure, saying which step it belongs to.
+    pub(crate) fn at_node(mut self, id: &str) -> Self {
+        let place = format!("(node {id})");
+        if !self.message.contains(&place) {
+            self.message = format!("{} {place}", self.message);
+        }
+        self
     }
 }
 
 impl fmt::Display for NanoodleError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.0)
+        f.write_str(&self.message)
     }
 }
+
 impl std::error::Error for NanoodleError {}
 
-pub type Result<T> = std::result::Result<T, NanoodleError>;
-pub(crate) type NodeResult<T> = std::result::Result<T, NodeError>;
+/// A run that could not start, or that ended without an output it should have
+/// made. `result` holds everything that did happen: finished outputs, each
+/// step's record, and the money spent. It is `None` when the run was refused
+/// before any step started, so nothing was sent and nothing was billed.
+#[derive(Debug)]
+pub struct RunFailure {
+    pub message: String,
+    /// Why the run stopped, or the code of the first step that failed by itself.
+    pub code: Option<ErrorCode>,
+    pub result: Option<RunResult>,
+}
+
+impl From<NanoodleError> for RunFailure {
+    fn from(e: NanoodleError) -> Self {
+        RunFailure { message: e.message, code: e.code, result: None }
+    }
+}
+
+impl fmt::Display for RunFailure {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for RunFailure {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_are_unique_kebab_case_words() {
+        let mut seen = std::collections::HashSet::new();
+        for code in ErrorCode::ALL {
+            let text = code.as_str();
+            assert!(seen.insert(text), "{text} is listed twice");
+            assert!(text.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'), "{text}");
+        }
+    }
+}

@@ -1,205 +1,591 @@
-//! The inputs a graph asks its user for, and the names of its inputs and outputs.
+//! The inputs, settings and outputs a graph offers, and the names they go by.
 
-use crate::{Graph, Node};
+use crate::endpoint;
+use crate::graph::{Node, Wiring};
+use crate::spec::{Kind, MAX_FRAMES};
+use crate::values::{lines, value_text, whole_number};
+use crate::video::model3d_input_mods;
+use crate::{ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
-/// not used yet and not reserved for another owner, compared
-/// case-insensitively. `reserved` holds every lowercase key set aside (for
-/// outputs: the sinks' node ids, so a display name can never shadow an id
-/// key) and `owned` the one among them the current entry may take (its own
-/// id, unless another sink's id differs from it only in case).
-/// `hints` caches, per lowercase base, the first suffix that is neither used
-/// nor reserved at all: keys are only ever added to `used` and `reserved` is
-/// fixed during a derivation, so every suffix below the hint stays blocked.
-/// Keying it by the lowercase base matters: names that differ only in case
-/// share one key sequence, and probing each from the start made thousands
-/// of them quadratic. A key reserved for this entry may lie below the hint,
-/// so it is checked separately.
-pub(crate) fn unique_key(
-    base: &str,
-    used: &mut HashSet<String>,
-    reserved: &HashSet<String>,
-    owned: Option<&str>,
-    hints: &mut HashMap<String, usize>,
-) -> String {
-    let lower = base.to_lowercase();
-    let candidate = |suffix: usize| if suffix == 1 { base.to_string() } else { format!("{base} {suffix}") };
-    let mut suffix = hints.get(&lower).copied().unwrap_or(1);
-    loop {
-        let key = candidate(suffix).to_lowercase();
-        if !used.contains(&key) && !reserved.contains(&key) {
-            break;
+pub use crate::spec::Port;
+
+/// Something the workflow asks its user for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Input {
+    /// The name to supply it by. `nodeId.field` works too.
+    pub key: String,
+    pub node_id: String,
+    pub field: String,
+    pub kind: Kind,
+    pub label: String,
+    /// The run goes ahead without it.
+    pub optional: bool,
+    /// Used when the caller supplies nothing.
+    pub default: Option<Value>,
+    /// The choices, for [`Kind::Choice`].
+    pub options: Vec<String>,
+    /// The name of the step it belongs to.
+    pub title: String,
+}
+
+/// A value the workflow makes: a step nothing else uses.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Output {
+    /// Its name in [`RunResult::outputs`](crate::RunResult::outputs). The node id works too.
+    pub key: String,
+    pub node_id: String,
+    pub node_type: String,
+    /// The first port is the one the output shows.
+    pub ports: Vec<Port>,
+}
+
+/// A stored choice of a step, such as its model, that a run can override.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Setting {
+    /// `nodeId.field`
+    pub key: String,
+    pub node_id: String,
+    pub field: String,
+    pub kind: Kind,
+    pub label: String,
+    pub default: Option<Value>,
+    pub options: Vec<String>,
+    /// Values outside `options` are allowed too.
+    pub open: bool,
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    /// The name of the step it belongs to.
+    pub title: String,
+    /// The author locked the step: listed for reading, but a run refuses to override it.
+    pub locked: bool,
+}
+
+/// Hands out unique names: the first of "Name", "Name 2", "Name 3", … that
+/// is not used yet and not reserved for another owner, ignoring case.
+///
+/// `hints` remembers, per lowercase name, the first suffix that is neither
+/// used nor reserved at all. Names are only ever added, so every suffix below
+/// it stays taken, and thousands of equal names stay linear. A name reserved
+/// for this very owner can lie below the hint, so it is looked at separately.
+struct KeyAllocator {
+    used: HashSet<String>,
+    /// Lowercase address → its owner, or None when several claim it.
+    reserved: HashMap<String, Option<usize>>,
+    owned: HashMap<usize, Vec<String>>,
+    hints: HashMap<String, usize>,
+}
+
+impl KeyAllocator {
+    fn new(claims: impl IntoIterator<Item = (String, Option<usize>)>) -> Self {
+        let mut reserved: HashMap<String, Option<usize>> = HashMap::new();
+        for (address, owner) in claims {
+            reserved.entry(address).and_modify(|held| if *held != owner { *held = None }).or_insert(owner);
         }
-        suffix += 1;
+        let mut owned: HashMap<usize, Vec<String>> = HashMap::new();
+        for (address, owner) in &reserved {
+            if let Some(owner) = owner {
+                owned.entry(*owner).or_default().push(address.clone());
+            }
+        }
+        KeyAllocator { used: HashSet::new(), reserved, owned, hints: HashMap::new() }
     }
-    hints.insert(lower.clone(), suffix);
-    if let Some(own) = owned.filter(|own| !used.contains(*own)) {
-        let own_suffix = if own == lower {
-            Some(1)
-        } else {
-            own.strip_prefix(lower.as_str())
-                .and_then(|tail| tail.strip_prefix(' '))
-                .filter(|tail| !tail.starts_with('0') && tail.bytes().all(|b| b.is_ascii_digit()))
-                .and_then(|tail| tail.parse::<usize>().ok())
-                .filter(|s| *s >= 2)
+
+    fn allocate(&mut self, base: &str, owner: usize) -> String {
+        let lower = base.to_lowercase();
+        let candidate = |suffix: usize| if suffix == 1 { base.to_owned() } else { format!("{base} {suffix}") };
+        let mut suffix = self.hints.get(&lower).copied().unwrap_or(1);
+        loop {
+            let key = candidate(suffix).to_lowercase();
+            if !self.used.contains(&key) && !self.reserved.contains_key(&key) {
+                break;
+            }
+            suffix += 1;
+        }
+        self.hints.insert(lower.clone(), suffix);
+        for own in self.owned.get(&owner).into_iter().flatten().filter(|own| !self.used.contains(*own)) {
+            let own_suffix = if *own == lower {
+                Some(1)
+            } else {
+                own.strip_prefix(lower.as_str())
+                    .and_then(|tail| tail.strip_prefix(' '))
+                    .filter(|tail| !tail.starts_with('0') && tail.bytes().all(|b| b.is_ascii_digit()))
+                    .and_then(|tail| tail.parse::<usize>().ok())
+                    .filter(|&n| n >= 2)
+            };
+            if let Some(n) = own_suffix.filter(|&n| n < suffix && candidate(n).to_lowercase() == *own) {
+                suffix = n;
+            }
+        }
+        let key = candidate(suffix);
+        self.used.insert(key.to_lowercase());
+        key
+    }
+}
+
+/// An input while a run is being prepared. It borrows its default, which can
+/// be a large picture.
+pub(crate) struct InputEntry<'g> {
+    pub node: usize,
+    pub field: &'static str,
+    pub key: String,
+    pub label: &'static str,
+    pub kind: Kind,
+    pub optional: bool,
+    pub default: Option<Cow<'g, Value>>,
+    pub options: Vec<String>,
+}
+
+pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
+    let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
+    let mut entries: Vec<InputEntry> = Vec::new();
+    for (index, node) in graph.nodes.iter().enumerate() {
+        let Some(spec) = node.spec().filter(|_| !node.locked()) else { continue };
+        let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
+        let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
+            let stored = node.fields.get(field).filter(|v| !v.is_null() && *v != "");
+            entries.push(InputEntry {
+                node: index,
+                field,
+                key: String::new(),
+                label,
+                kind,
+                optional: optional || node.optional(),
+                default: match stored {
+                    Some(v @ (Value::Number(_) | Value::Bool(_))) => Some(Cow::Owned(value_text(v).into())),
+                    Some(v) => Some(Cow::Borrowed(v)),
+                    None => fallback.map(Cow::Borrowed),
+                },
+                options: Vec::new(),
+            });
         };
-        if let Some(s) = own_suffix.filter(|s| *s < suffix && candidate(*s).to_lowercase() == own) {
-            suffix = s;
-        }
-    }
-    let key = candidate(suffix);
-    used.insert(key.to_lowercase());
-    key
-}
-
-/// One derived user input (JS io.mjs deriveInputs).
-pub(crate) struct InputEntry {
-    pub(crate) key: String,
-    pub(crate) node_id: String,
-    pub(crate) field: String,
-    pub(crate) optional: bool,
-    pub(crate) def: Option<Value>,
-}
-
-/// (field, label, optional, spec default) per type — JS INPUT_SPECS.
-pub(crate) fn input_specs(ty: &str) -> &'static [(&'static str, &'static str, bool, Option<&'static str>)] {
-    match ty {
-        "text" => &[("text", "Text", false, None)],
-        "upload" => &[("image", "Image", false, None)],
-        "aupload" => &[("audio", "Audio", false, None)],
-        "vupload" => &[("video", "Video", false, None)],
-        "mupload" => &[("model", "3D file", false, None)],
-        "llm" => &[
-            ("prompt", "Prompt", false, None),
-            ("system", "System prompt", true, Some("You are a helpful, concise assistant.")),
-        ],
-        "image" => &[("prompt", "Image prompt", false, None)],
-        "tvideo" => &[("prompt", "Video prompt", false, None)],
-        "music" => &[("prompt", "Style / prompt", false, None)],
-        "remix" => &[("prompt", "Style / direction", false, None)],
-        "tts" => &[("prompt", "Text to speak", false, None)],
-        "model3d" => &[("prompt", "3D prompt", true, None)],
-        "endpoint" => &[("prompt", "Prompt", false, None)],
-        _ => &[],
-    }
-}
-
-pub(crate) fn flag_is_true(v: Option<&Value>) -> bool {
-    match v {
-        Some(Value::Bool(true)) => true,
-        Some(Value::String(s)) => s == "true",
-        _ => false,
-    }
-}
-
-/// JS io.mjs deriveInputs: INPUT_SPECS fields not fed by a wire, plus the
-/// inpaint / choice special cases, each with a unique friendly key.
-pub(crate) fn derive_inputs(graph: &Graph) -> Vec<InputEntry> {
-    // One pass over the wires, so per-node questions do not rescan every link.
-    let wired: HashSet<(&str, &str)> =
-        graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
-    let fed = |id: &str, port: &str| wired.contains(&(id, port));
-    struct Raw {
-        node_id: String,
-        field: String,
-        label: String,
-        optional: bool,
-        def: Option<Value>,
-    }
-    let mut raw: Vec<Raw> = Vec::new();
-    let mk = |raw: &mut Vec<Raw>, n: &Node, field: &str, label: &str, optional: bool, spec_def: Option<&str>| {
-        let cur = n.fields.get(field);
-        let def = match cur {
-            Some(v) if !matches!(v, Value::Null) && !(matches!(v, Value::String(s) if s.is_empty())) => Some(v.clone()),
-            _ => spec_def.map(|s| Value::String(s.to_string())),
-        };
-        raw.push(Raw {
-            node_id: n.id.clone(),
-            field: field.to_string(),
-            label: label.to_string(),
-            optional: optional || flag_is_true(n.fields.get("optional")),
-            def,
-        });
-    };
-    for n in &graph.nodes {
-        if n.unknown || flag_is_true(n.fields.get("locked")) {
-            continue;
-        }
-        if n.ty == "inpaint" {
-            if !fed(&n.id, "prompt") {
-                mk(&mut raw, n, "prompt", "What to paint in", false, None);
+        match node.ty.as_str() {
+            "model3d" => {
+                let (image, text, mesh) = model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default());
+                // A text-or-image model lists its picture only when there is a reason to expect one.
+                let expected = mesh || !text || catalog.is_some() || node.fields.get("image").is_some_and(|v| !v.is_null() && v != "");
+                if image && expected && !fed("image") {
+                    offer("image", "Image", Kind::Image, text || mesh, None);
+                }
+                if text && !fed("prompt") {
+                    offer("prompt", "Prompt", Kind::Textarea, image, None);
+                }
             }
-            let img_fed = fed(&n.id, "image");
-            let mask_fed = fed(&n.id, "mask");
-            if !img_fed {
-                mk(&mut raw, n, "image", if mask_fed { "Image" } else { "Image — the picture to repaint" }, false, None);
+            "choice" => {
+                offer("selected", "Choice", Kind::Choice, false, None);
+                let entry = entries.last_mut().expect("just offered");
+                entry.options = choice_options(node.fields.get("options"));
+                // A select always holds a value: an unset or stale one shows the first option.
+                if !entry.default.as_ref().is_some_and(|v| entry.options.iter().any(|option| v.as_str() == Some(option))) {
+                    entry.default = entry.options.first().map(|option| Cow::Owned(option.as_str().into()));
+                }
             }
-            if !mask_fed {
-                mk(&mut raw, n, "mask", "Mask (white = repaint)", false, None);
-            }
-            continue;
-        }
-        if n.ty == "choice" {
-            let options: Vec<String> = n
-                .field_str("options")
-                .unwrap_or_default()
-                .split('\n')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            let before = raw.len();
-            mk(&mut raw, n, "selected", "Choice", false, None);
-            let e = &mut raw[before];
-            let def_ok = matches!(&e.def, Some(Value::String(s)) if options.contains(s));
-            if !def_ok {
-                e.def = options.first().map(|s| Value::String(s.clone()));
-            }
-            continue;
-        }
-        for (field, label, optional, spec_def) in input_specs(&n.ty) {
-            let wired = fed(&n.id, field)
-                || (n.ty == "endpoint" && *field == "prompt" && fed(&n.id, "text"));
-            if !wired {
-                mk(&mut raw, n, field, label, *optional, *spec_def);
+            ty => {
+                for input in spec.inputs.iter().filter(|input| !fed(input.field)) {
+                    let label = if ty == "inpaint" && input.field == "image" && fed("mask") { "Image" } else { input.label };
+                    let optional = input.optional || (ty == "endpoint" && input.field == "prompt" && fed("text"));
+                    offer(input.field, label, input.kind, optional, input.default);
+                }
             }
         }
     }
-    // Friendly keys: the node's custom name labels its input when it
-    // contributes exactly one required input, or exactly one input at all.
-    // Aggregates are precomputed in one pass — a per-entry rescan of `raw`
-    // made this O(entries^2), which dominated wide graphs.
-    let mut counts: HashMap<&str, (usize, usize, Option<&str>)> = HashMap::new();
-    for e in &raw {
-        let c = counts.entry(e.node_id.as_str()).or_insert((0, 0, None));
-        c.0 += 1;
-        if !e.optional {
-            c.1 += 1;
-            c.2 = Some(e.field.as_str());
-        }
-    }
-    let names: HashMap<&str, &str> = graph
-        .nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.name.as_deref().unwrap_or("")))
-        .collect();
-    let mut used: HashSet<String> = HashSet::new();
-    let mut key_hints: HashMap<String, usize> = HashMap::new();
-    let mut entries = Vec::new();
-    for e in &raw {
-        let (total, req, req_field) = counts[e.node_id.as_str()];
-        let names_it = (req == 1 && req_field == Some(e.field.as_str()))
-            || (req == 0 && total == 1);
-        let custom = names.get(e.node_id.as_str()).copied().unwrap_or("");
-        let base = if !custom.trim().is_empty() && names_it { custom.trim().to_string() } else { e.label.clone() };
-        let key = unique_key(&base, &mut used, &HashSet::new(), None, &mut key_hints);
-        entries.push(InputEntry {
-            key,
-            node_id: e.node_id.clone(),
-            field: e.field.clone(),
-            optional: e.optional,
-            def: e.def.clone(),
-        });
-    }
+    name_inputs(graph, &mut entries);
     entries
 }
+
+/// A step's own name labels its input when it asks for exactly one required
+/// thing, or for exactly one thing at all. Otherwise the generic label does.
+fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
+    let mut asked: HashMap<usize, (usize, usize)> = HashMap::new();
+    for entry in entries.iter() {
+        let (all, required) = asked.entry(entry.node).or_default();
+        *all += 1;
+        *required += usize::from(!entry.optional);
+    }
+    let id = |entry: &InputEntry| graph.nodes[entry.node].id.as_str();
+    let claims = entries.iter().enumerate().flat_map(|(index, entry)| {
+        let alone = asked[&entry.node].0 == 1;
+        [Some(format!("{}.{}", id(entry), entry.field)), alone.then(|| id(entry).to_owned())]
+            .into_iter().flatten().map(move |address| (address, Some(index)))
+    });
+    let wires = graph.links.iter().map(|link| (format!("{}.{}", link.to_node, link.to_port), None));
+    let mut names = KeyAllocator::new(claims.chain(wires).map(|(address, owner)| (address.trim().to_lowercase(), owner)));
+    for (index, entry) in entries.iter_mut().enumerate() {
+        let (all, required) = asked[&entry.node];
+        let names_it = if required == 0 { all == 1 } else { required == 1 && !entry.optional };
+        let own_name = graph.nodes[entry.node].own_name().filter(|_| names_it);
+        entry.key = names.allocate(own_name.unwrap_or(entry.label), index);
+    }
+}
+
+pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
+    lines(&field.map(value_text).unwrap_or_default())
+}
+
+pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {
+    input_entries(graph, catalog).into_iter().map(|entry| {
+        let node = &graph.nodes[entry.node];
+        Input {
+            key: entry.key,
+            node_id: node.id.clone(),
+            field: entry.field.to_owned(),
+            kind: entry.kind,
+            label: entry.label.to_owned(),
+            optional: entry.optional,
+            default: entry.default.map(Cow::into_owned),
+            options: entry.options,
+            title: node.display_name(),
+        }
+    }).collect()
+}
+
+/// Outputs keyed by display name, in the order the steps can run.
+pub(crate) fn derive_outputs(graph: &Graph) -> Vec<Output> {
+    let wiring = Wiring::new(graph);
+    // A looped graph still gets names; running it says what is wrong.
+    let order = wiring.order(graph).unwrap_or_else(|_| (0..graph.nodes.len()).collect());
+    outputs_in_order(graph, &wiring, &order).into_iter().map(|(_, output)| output).collect()
+}
+
+pub(crate) fn outputs_in_order(graph: &Graph, wiring: &Wiring, order: &[usize]) -> Vec<(usize, Output)> {
+    let leaves: HashSet<&str> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
+    let sinks: Vec<_> = order.iter().copied()
+        .filter(|&node| !leaves.contains(graph.nodes[node].id.as_str()))
+        .filter_map(|node| Some((node, graph.nodes[node].spec().filter(|spec| !spec.outputs.is_empty())?)))
+        .collect();
+    // Every sink's id addresses it, so no other sink may take that id as its key.
+    let mut names = KeyAllocator::new(sinks.iter().map(|&(node, _)| (graph.nodes[node].id.to_lowercase(), Some(node))));
+    sinks.iter().map(|&(index, spec)| {
+        let node = &graph.nodes[index];
+        let port = |name: &str, kind| Port { name: name.to_owned(), kind };
+        let mut ports = spec.outputs.clone();
+        match node.ty.as_str() {
+            "vframes" => {
+                let stored = whole_number(node.fields.get("frames"), 1).clamp(1, MAX_FRAMES);
+                let count = stored.max(wiring.frame_floor(graph, index));
+                ports = (1..=count).map(|n| port(&format!("frame{n}"), Kind::Image)).collect();
+            }
+            // The stored route predicts the port; a wire or setting can still change it.
+            "endpoint" => ports = vec![endpoint::stored_output_port(node)],
+            "render3d" if node.fields.get("mode").and_then(Value::as_str) == Some("video") => ports.reverse(),
+            _ => {}
+        }
+        let output = Output { key: names.allocate(&node.display_name(), index), node_id: node.id.clone(), node_type: node.ty.clone(), ports };
+        (index, output)
+    }).collect()
+}
+
+pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
+    let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
+    let wiring = Wiring::new(graph);
+    let mut settings = Vec::new();
+    for (index, node) in graph.nodes.iter().enumerate() {
+        let Some(spec) = node.spec() else { continue };
+        let setting = |field: &str, kind, label: &str, default| Setting {
+            key: format!("{}.{field}", node.id),
+            node_id: node.id.clone(),
+            field: field.to_owned(),
+            kind,
+            label: label.to_owned(),
+            default,
+            options: Vec::new(),
+            open: false,
+            min: None,
+            max: None,
+            title: node.display_name(),
+            locked: node.locked(),
+        };
+        let stored = |field: &str| node.fields.get(field).filter(|v| !v.is_null() && *v != "").cloned();
+        let preset = node.fields.get("preset").and_then(Value::as_str);
+        for item in spec.settings.iter().filter(|item| !wired.contains(&(node.id.as_str(), item.field))) {
+            // The number of stills may not drop below the highest wired one.
+            let min = if node.ty == "vframes" && item.field == "frames" {
+                Some(item.min.unwrap_or(1.0).max(wiring.frame_floor(graph, index) as f64))
+            } else {
+                item.min
+            };
+            settings.push(Setting {
+                options: item.options.iter().map(|&option| option.to_owned()).collect(),
+                open: item.open,
+                min,
+                max: item.max,
+                ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset)))
+            });
+        }
+        if node.ty == "image" && node.fields.get("model").and_then(Value::as_str) == Some("custom-civitai") {
+            let default = stored("customCivitaiAir").unwrap_or_else(|| "".into());
+            settings.push(setting("customCivitaiAir", Kind::Text, "CivitAI model", Some(default)));
+        }
+    }
+    settings
+}
+
+// ---------------------------------------------------------------- looking names up
+
+fn clean(text: &str) -> String {
+    text.trim().to_lowercase()
+}
+
+/// Lowercase name → what goes by it. A name an item has twice counts once.
+fn group<K: Hash + Eq, T: Copy + PartialEq>(names: impl IntoIterator<Item = (K, T)>) -> HashMap<K, Vec<T>> {
+    let mut groups: HashMap<K, Vec<T>> = HashMap::new();
+    for (name, item) in names {
+        let group = groups.entry(name).or_default();
+        if group.last() != Some(&item) {
+            group.push(item);
+        }
+    }
+    groups
+}
+
+fn ambiguous(what: &str, given: &str, matches: Vec<String>, hint: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::AmbiguousName, format!("{what} \"{given}\" is ambiguous — matches {}{hint}", matches.join(", ")))
+}
+
+/// Pick the one address that fits, or the one written with the exact node id.
+fn addressed<'a, T: Copy>(found: &[(&'a str, Option<T>)], exact: &str) -> Vec<(&'a str, Option<T>)> {
+    // A wire reserves an address even when the list leaves it out, so it wins.
+    let mut by_node: Vec<(&str, Option<T>)> = Vec::new();
+    for &(id, item) in found {
+        match by_node.iter_mut().find(|(seen, _)| *seen == id) {
+            Some(seen) => seen.1 = item,
+            None => by_node.push((id, item)),
+        }
+    }
+    match by_node.iter().find(|(id, _)| *id == exact) {
+        Some(&found) => vec![found],
+        None => by_node,
+    }
+}
+
+/// Every way to name an input, gathered once so that many names cost one
+/// pass over the graph.
+pub(crate) struct InputNames<'a, 'g> {
+    graph: &'g Graph,
+    entries: &'a [InputEntry<'g>],
+    keys: HashMap<String, Vec<usize>>,
+    /// `nodeId.field` → the node id, and the entry unless a wire decides it.
+    addresses: HashMap<String, Vec<(&'g str, Option<usize>)>>,
+    nodes: HashMap<String, Vec<usize>>,
+    names: HashMap<String, Vec<usize>>,
+    labels: HashMap<String, Vec<usize>>,
+}
+
+impl<'a, 'g> InputNames<'a, 'g> {
+    pub fn new(graph: &'g Graph, entries: &'a [InputEntry<'g>]) -> Self {
+        let id = |entry: &InputEntry| graph.nodes[entry.node].id.as_str();
+        let each = |name: &dyn Fn(&InputEntry) -> String| group(entries.iter().enumerate().map(|(index, entry)| (name(entry), index)));
+        let fields = entries.iter().enumerate()
+            .map(|(index, entry)| (clean(&format!("{}.{}", id(entry), entry.field)), (id(entry), Some(index))));
+        let wires = graph.links.iter().filter(|link| !link.to_node.is_empty())
+            .map(|link| (clean(&format!("{}.{}", link.to_node, link.to_port)), (link.to_node.as_str(), None)));
+        InputNames {
+            graph,
+            entries,
+            keys: each(&|entry| entry.key.to_lowercase()),
+            addresses: group(fields.chain(wires)),
+            nodes: each(&|entry| clean(id(entry))),
+            names: each(&|entry| graph.nodes[entry.node].own_name().unwrap_or("").to_lowercase()),
+            labels: group(entries.iter().enumerate()
+                .flat_map(|(index, entry)| [(entry.label.to_lowercase(), index), (entry.field.to_lowercase(), index)])),
+        }
+    }
+
+    fn address(&self, index: usize) -> String {
+        format!("{}.{}", self.graph.nodes[self.entries[index].node].id, self.entries[index].field)
+    }
+
+    fn several(&self, given: &str, found: &[usize]) -> NanoodleError {
+        let matches = found.iter().map(|&index| format!("{} (\"{}\")", self.address(index), self.entries[index].key)).collect();
+        ambiguous("input", given, matches, "; use the nodeId.field form to disambiguate")
+    }
+
+    /// Order: listed key, `nodeId.field`, node id, the step's name, then a
+    /// label or field name that only one input has.
+    pub fn find(&self, given: &str) -> Result<usize> {
+        let spelling = given.trim();
+        let name = clean(given);
+        let found = |groups: &HashMap<String, Vec<usize>>| groups.get(&name).cloned().unwrap_or_default();
+        if let [index] = found(&self.keys)[..] {
+            return Ok(index);
+        }
+        if let Some((head, field)) = spelling.rsplit_once('.').filter(|(head, _)| !head.is_empty()) {
+            let here = self.addresses.get(&name).map(Vec::as_slice).unwrap_or_default();
+            match addressed(here, head)[..] {
+                [] => {}
+                [(_, Some(index))] => return Ok(index),
+                [(_, None)] => return Err(NanoodleError::with_code(ErrorCode::Wired, format!(
+                    "\"{given}\" is wired from another node in this workflow and can't be supplied as an input"
+                ))),
+                ref several => return Err(ambiguous("input", given, several.iter().map(|&(id, entry)| match entry {
+                    Some(index) => self.address(index),
+                    None => format!("{id}.{} (wired)", field.to_lowercase()),
+                }).collect(), "")),
+            }
+        }
+        let mut of_node = found(&self.nodes);
+        if let Some(&index) = of_node.iter().find(|&&index| self.graph.nodes[self.entries[index].node].id == spelling) {
+            let node = self.entries[index].node;
+            of_node.retain(|&index| self.entries[index].node == node);
+        }
+        let named = if name.is_empty() { Vec::new() } else { found(&self.names) };
+        for matches in [of_node, named, found(&self.labels)] {
+            match matches[..] {
+                [] => {}
+                [index] => return Ok(index),
+                _ => return Err(self.several(given, &matches)),
+            }
+        }
+        let listed: Vec<_> = self.entries.iter().map(|entry| format!("\"{}\"", entry.key)).collect();
+        let listed = if listed.is_empty() { "(none)".into() } else { listed.join(", ") };
+        Err(NanoodleError::with_code(ErrorCode::UnknownInput, format!("unknown input \"{given}\" — available inputs: {listed}")))
+    }
+
+    /// A photo for a text-or-image 3D step. It is not listed, so that the
+    /// step's one listed input keeps the step's name, but `nodeId.image`
+    /// reaches it.
+    pub fn unlisted_image(&self, given: &str, catalog: Option<&Value>) -> Option<usize> {
+        let name = clean(given);
+        if self.addresses.contains_key(&name) {
+            return None;
+        }
+        self.graph.nodes.iter().position(|node| {
+            node.ty == "model3d" && !node.locked() && clean(&format!("{}.image", node.id)) == name
+                && model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default()).0
+        })
+    }
+}
+
+/// Every way to name a setting, gathered once.
+pub(crate) struct SettingNames<'a> {
+    settings: &'a [Setting],
+    keys: HashMap<String, Vec<(&'a str, Option<usize>)>>,
+    titles: HashMap<String, Vec<usize>>,
+    fields: HashMap<String, Vec<usize>>,
+    wired_titles: HashSet<String>,
+}
+
+impl<'a> SettingNames<'a> {
+    pub fn new(graph: &'a Graph, wiring: &Wiring, settings: &'a [Setting]) -> Self {
+        let listed = settings.iter().enumerate().map(|(index, s)| (s.key.to_lowercase(), (s.node_id.as_str(), Some(index))));
+        let wires = graph.links.iter().map(|link| (format!("{}.{}", link.to_node, link.to_port).to_lowercase(), (link.to_node.as_str(), None)));
+        SettingNames {
+            settings,
+            keys: group(listed.chain(wires)),
+            titles: group(settings.iter().enumerate().map(|(index, s)| (format!("{}.{}", s.title, s.field).to_lowercase(), index))),
+            fields: group(settings.iter().enumerate().flat_map(|(index, s)| [(s.field.to_lowercase(), index), (s.label.to_lowercase(), index)])),
+            wired_titles: graph.links.iter().filter_map(|link| {
+                let target: &Node = &graph.nodes[*wiring.by_id.get(link.to_node.as_str())?];
+                Some(format!("{}.{}", target.display_name(), link.to_port).to_lowercase())
+            }).collect(),
+        }
+    }
+
+    /// Order: `nodeId.field`, then "Step name.field", then a field or label
+    /// that only one setting has.
+    pub fn find(&self, given: &str) -> Result<usize> {
+        let spelling = given.trim();
+        let name = clean(given);
+        let several = |keys: Vec<String>| ambiguous("setting", given, keys, "");
+        let key = |index: usize| self.settings[index].key.clone();
+        let mut groups = vec![&self.fields];
+        if let Some((head, field)) = spelling.rsplit_once('.') {
+            let wired = || NanoodleError::with_code(ErrorCode::Wired, format!(
+                "setting \"{given}\": that field is wired from another node and can't be overridden"
+            ));
+            let here = self.keys.get(&name).map(Vec::as_slice).unwrap_or_default();
+            match addressed(here, head)[..] {
+                [] => {}
+                [(_, Some(index))] => return Ok(index),
+                [(_, None)] => return Err(wired()),
+                ref found => return Err(several(found.iter()
+                    .map(|&(id, index)| index.map_or_else(|| format!("{id}.{} (wired)", field.to_lowercase()), key)).collect())),
+            }
+            if !self.titles.contains_key(&name) && self.wired_titles.contains(&name) {
+                return Err(wired());
+            }
+            groups.insert(0, &self.titles);
+        }
+        for found in groups.into_iter().filter_map(|names| names.get(&name)) {
+            return match found[..] {
+                [index] => Ok(index),
+                _ => Err(several(found.iter().map(|&index| key(index)).collect())),
+            };
+        }
+        let listed: Vec<_> = self.settings.iter().map(|s| s.key.as_str()).collect();
+        let listed = if listed.is_empty() { "(none)".into() } else { listed.join(", ") };
+        Err(NanoodleError::with_code(ErrorCode::UnknownSetting, format!("unknown setting \"{given}\" — available settings: {listed}")))
+    }
+}
+
+// ---------------------------------------------------------------- values the caller supplies
+
+fn boolean_word(text: &str) -> Option<&'static str> {
+    match text.trim().to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" | "on" => Some("true"),
+        "false" | "0" | "no" | "off" => Some("false"),
+        _ => None,
+    }
+}
+
+/// An override in the form the graph stores it, or why it cannot run. Only
+/// what is knowable offline is refused: model ids and lists that depend on
+/// the model are left to the provider. The stored value is always accepted.
+pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Value>) -> std::result::Result<Value, String> {
+    let key = &setting.key;
+    if let Some(shape) = crate::values::not_scalar(value) {
+        return Err(format!("setting \"{key}\" expects a scalar — got {shape}"));
+    }
+    if value.is_null() {
+        return Ok(Value::Null);
+    }
+    let text = value_text(value);
+    let trimmed = text.trim();
+    let is_stored = trimmed == stored.map(value_text).unwrap_or_default().trim();
+    if trimmed.is_empty() {
+        return Ok(text.into());
+    }
+    let refuse = |expected: String| if is_stored { Ok(text.clone().into()) } else { Err(format!("setting \"{key}\" expects {expected} — got {}", Value::from(text.as_str()))) };
+    match setting.kind {
+        Kind::Number if crate::values::number(value).is_none() => refuse("a number".into()),
+        Kind::Boolean => boolean_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
+        Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
+            .find(|option| option.to_lowercase() == trimmed.to_lowercase())
+            .map_or_else(|| refuse(format!("one of {}", setting.options.join(", "))), |option| Ok(option.as_str().into())),
+        _ => Ok(text.into()),
+    }
+}
+
+/// A supplied input in the form the graph stores it.
+pub(crate) fn input_value(entry: &InputEntry, value: Value) -> Result<Value> {
+    let key = &entry.key;
+    let invalid = |why: String| Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("input \"{key}\"{why}")));
+    if entry.kind.is_media() {
+        if entry.kind == Kind::Model3d && (value.is_null() || value == "") {
+            return Ok(value);
+        }
+        return match &value {
+            Value::String(url) if ["data:", "http:", "https:"].iter().any(|scheme| crate::values::has_prefix(url, scheme)) => Ok(value),
+            Value::String(text) => {
+                let start: String = text.chars().take(60).collect();
+                invalid(format!(": expected a data: URL, an http(s) URL or media_from_file(path) — got a plain string. For a local file use media_from_file(\"{start}\")."))
+            }
+            _ => invalid(": expected a data: URL, an http(s) URL or media_from_file(path)".into()),
+        };
+    }
+    if let Some(shape) = crate::values::not_scalar(&value) {
+        return invalid(format!(" expects text — got {shape}"));
+    }
+    let text = match value {
+        Value::String(_) | Value::Null => value,
+        scalar => value_text(&scalar).into(),
+    };
+    if entry.kind == Kind::Choice && !entry.options.iter().any(|option| text.as_str() == Some(option)) {
+        return invalid(format!(": \"{}\" is not one of the choices ({})", value_text(&text), entry.options.join(", ")));
+    }
+    Ok(text)
+}
+

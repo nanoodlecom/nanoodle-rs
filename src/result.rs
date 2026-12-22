@@ -1,0 +1,325 @@
+//! What a run returns.
+
+use crate::engine::Outcome;
+use crate::inputs::Ports;
+use crate::io::{outputs_in_order, Output};
+use crate::preflight::Plan;
+use crate::{ErrorCode, MediaRef, NanoodleError, Result, RunFailure, SkipReason};
+use serde::ser::{Serialize, SerializeMap, Serializer};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt;
+use std::ops::Index;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Status {
+    Done,
+    Error,
+    /// A Decide gate that answered no. It ran, and what waits behind it did not.
+    Gated,
+    /// Did not run, or failed with its author choosing to go on.
+    #[default]
+    Skipped,
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Status::Done => "done",
+            Status::Error => "error",
+            Status::Gated => "gated",
+            Status::Skipped => "skipped",
+        }
+    }
+}
+
+impl fmt::Display for Status {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Lets a status be compared with its name.
+impl PartialEq<&str> for Status {
+    fn eq(&self, other: &&str) -> bool {
+        self.as_str() == *other
+    }
+}
+
+/// The answer of a gate that closed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gate {
+    /// The probability of a yes.
+    pub yes: Option<f64>,
+    pub message: String,
+}
+
+/// What happened to one step.
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct NodeRecord {
+    pub status: Status,
+    /// Why a skipped step was skipped. A note has no reason.
+    pub skip_reason: Option<SkipReason>,
+    /// The id of the closed gate that kept the step from running.
+    pub gated_by: Option<String>,
+    /// Set on a gate that closed.
+    pub gate: Option<Gate>,
+    /// Everything the step made, by port.
+    pub out: Arc<Map<String, Value>>,
+    pub error: Option<String>,
+    pub code: Option<ErrorCode>,
+    /// What the step cost in USD, also when it failed. None when no price
+    /// was reported, as for local steps.
+    pub cost: Option<f64>,
+    /// How long it worked. None when it never started.
+    pub ms: Option<u64>,
+    /// The provider's id of the job it waited for.
+    pub run_id: Option<String>,
+    pub(crate) prompt_trims: Vec<PromptTrim>,
+}
+
+impl NodeRecord {
+    pub(crate) fn new(status: Status) -> Self {
+        NodeRecord { status, ..NodeRecord::default() }
+    }
+}
+
+/// A step that failed.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StepError {
+    pub node_id: String,
+    /// The step's name.
+    pub name: String,
+    pub code: Option<ErrorCode>,
+    pub message: String,
+}
+
+impl fmt::Display for StepError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "node {}: {}", self.node_id, self.message)
+    }
+}
+
+/// A Decide gate that answered no. Its author meant it to stop the steps
+/// behind it, so it does not make a run fail.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GatedStep {
+    pub node_id: String,
+    pub name: String,
+    /// The probability of a yes.
+    pub yes: Option<f64>,
+    pub message: String,
+    /// The ids of the steps that did not run.
+    pub skipped: Vec<String>,
+}
+
+/// A prompt that was shortened to the model's limit, in characters.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PromptTrim {
+    pub node_id: String,
+    pub name: String,
+    pub from: usize,
+    pub to: usize,
+    pub cap: usize,
+}
+
+/// The outputs of a run. Each goes by its key and by its node id, and
+/// iterating gives both. They are shared with the step records, not copied.
+#[derive(Clone, Debug, Default)]
+pub struct Outputs(BTreeMap<String, (Ports, String)>);
+
+impl Outputs {
+    /// The value under exactly this key or node id.
+    pub fn get(&self, name: &str) -> Option<&Value> {
+        self.0.get(name).map(|(ports, port)| &ports[port.as_str()])
+    }
+
+    pub fn contains_key(&self, name: &str) -> bool {
+        self.0.contains_key(name)
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &Value)> {
+        self.0.iter().map(|(name, (ports, port))| (name, &ports[port.as_str()]))
+    }
+
+    fn insert(&mut self, name: &str, ports: &Ports, port: &str) {
+        self.0.insert(name.to_owned(), (ports.clone(), port.to_owned()));
+    }
+}
+
+impl Index<&str> for Outputs {
+    type Output = Value;
+    fn index(&self, name: &str) -> &Value {
+        self.get(name).unwrap_or_else(|| panic!("no output {name:?}"))
+    }
+}
+
+impl Serialize for Outputs {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(self.len()))?;
+        for (name, value) in self.iter() {
+            map.serialize_entry(name, value)?;
+        }
+        map.end()
+    }
+}
+
+/// Everything a run made and spent.
+#[derive(Clone, Debug, Default)]
+#[non_exhaustive]
+pub struct RunResult {
+    /// The value of each output that was made.
+    pub outputs: Outputs,
+    /// Every step, by node id.
+    pub nodes: HashMap<String, NodeRecord>,
+    /// Every step that failed, in the order the steps depend on each other.
+    pub errors: Vec<StepError>,
+    /// The sum of all prices the provider reported, in USD.
+    pub cost_usd: f64,
+    /// False when a request that can bill was sent and no price came back,
+    /// so that `cost_usd` is the least the run cost.
+    pub cost_exact: bool,
+    /// What is left on the account, when the provider said so.
+    pub remaining_balance: Option<f64>,
+    /// Every Decide gate that closed.
+    pub gated: Vec<GatedStep>,
+    pub prompt_trims: Vec<PromptTrim>,
+    /// Outputs behind a closed gate: key, node id, the gate's name.
+    behind_gate: Vec<(String, String, String)>,
+}
+
+impl RunResult {
+    /// An output by its key or node id, ignoring case.
+    pub fn get(&self, name: &str) -> Result<&Value> {
+        if let Some(value) = self.outputs.get(name) {
+            return Ok(value);
+        }
+        let matches = |other: &str| other.to_lowercase() == name.trim().to_lowercase();
+        if let Some((_, value)) = self.outputs.iter().find(|(key, _)| matches(key)) {
+            return Ok(value);
+        }
+        if let Some((key, _, gate)) = self.behind_gate.iter().find(|(key, id, _)| matches(key) || matches(id)) {
+            return Err(NanoodleError::with_code(ErrorCode::Gated, format!(
+                "output \"{key}\" was skipped — the gate \"{gate}\" answered no, so it never ran (see result.gated)"
+            )));
+        }
+        let available: Vec<_> = self.outputs.iter().map(|(key, _)| format!("\"{key}\"")).collect();
+        let available = if available.is_empty() { "(none)".into() } else { available.join(", ") };
+        Err(NanoodleError::new(format!("no output \"{name}\" — available outputs: {available}")))
+    }
+
+    /// A text output.
+    pub fn text(&self, name: &str) -> Result<&str> {
+        self.get(name)?.as_str().ok_or_else(|| NanoodleError::new(format!("output \"{name}\" is not text")))
+    }
+
+    /// A picture, sound, video or 3D file.
+    pub fn media(&self, name: &str) -> Result<MediaRef<'_>> {
+        MediaRef::new(self.text(name)?).ok_or_else(|| NanoodleError::new(format!("output \"{name}\" is not media")))
+    }
+}
+
+/// Turn what the engine did into a result, or a failure that carries it.
+/// `stopped` says why the whole run had to stop, if it had to.
+pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleError>) -> std::result::Result<RunResult, RunFailure> {
+    let Plan { graph, wiring, order, .. } = plan;
+    let sinks = outputs_in_order(graph, wiring, order);
+    let mut records = outcome.records;
+    let mut result = RunResult { cost_exact: outcome.cost_exact, remaining_balance: outcome.balance, ..RunResult::default() };
+    let mut gates: HashMap<String, Vec<String>> = HashMap::new();
+    for &index in order {
+        let (node, record) = (&graph.nodes[index], &mut records[index]);
+        // Each figure is money spent, so the sum only grows.
+        result.cost_usd += record.cost.unwrap_or_default();
+        result.prompt_trims.append(&mut record.prompt_trims);
+        if let Some(message) = &record.error {
+            result.errors.push(StepError {
+                node_id: node.id.clone(), name: node.display_name(), code: record.code, message: message.clone(),
+            });
+        }
+        if let Some(Gate { yes, message }) = record.gate.clone() {
+            result.gated.push(GatedStep { node_id: node.id.clone(), name: node.display_name(), yes, message, skipped: Vec::new() });
+        }
+        if let Some(gate) = &record.gated_by {
+            gates.entry(gate.clone()).or_default().push(node.id.clone());
+        }
+    }
+    for gate in &mut result.gated {
+        gate.skipped = gates.remove(&gate.node_id).unwrap_or_default();
+    }
+    for (index, output) in &sinks {
+        let record = &records[*index];
+        if let Some(gate) = &record.gated_by {
+            let gate = graph.nodes[wiring.by_id[gate.as_str()]].display_name();
+            result.behind_gate.push((output.key.clone(), output.node_id.clone(), gate));
+        }
+        if let Some(port) = output_port(output, &record.out) {
+            result.outputs.insert(&output.key, &record.out, port);
+            result.outputs.insert(&output.node_id, &record.out, port);
+        }
+    }
+    let failure = match stopped {
+        Some(reason) => Some((reason.message, reason.code)),
+        None => failure(&sinks, &records, &result.errors),
+    };
+    result.nodes = graph.nodes.iter().map(|node| node.id.clone()).zip(records).collect();
+    match failure {
+        None => Ok(result),
+        Some((message, code)) => Err(RunFailure { message, code, result: Some(result) }),
+    }
+}
+
+/// The port that an output shows. Settings and wires can change the mode of
+/// a custom endpoint or a 3D render after its ports were predicted.
+fn output_port<'a>(output: &'a Output, out: &'a Map<String, Value>) -> Option<&'a str> {
+    let primary = output.ports[0].name.as_str();
+    if out.contains_key(primary) {
+        return Some(primary);
+    }
+    let by_mode: &[&str] = match output.node_type.as_str() {
+        "endpoint" => &["text", "image", "video", "audio"],
+        "render3d" => &["image", "video"],
+        _ => &[],
+    };
+    by_mode.iter().copied().find(|port| out.contains_key(*port))
+}
+
+/// Why a run failed: an output failed, or every output was skipped after
+/// failing. Other failed steps are listed in the errors of a run that
+/// succeeded.
+fn failure(sinks: &[(usize, Output)], records: &[NodeRecord], errors: &[StepError]) -> Option<(String, Option<ErrorCode>)> {
+    let of_status = |test: &dyn Fn(&NodeRecord) -> bool| -> Vec<&(usize, Output)> { sinks.iter().filter(|(index, _)| test(&records[*index])).collect() };
+    let listed = |outputs: &[&(usize, Output)]| -> String {
+        outputs.iter().map(|(index, output)| format!("\"{}\": {}", output.key, records[*index].error.as_deref().unwrap_or_default()))
+            .collect::<Vec<_>>().join("; ")
+    };
+    let follows = |code: Option<ErrorCode>| matches!(code, Some(ErrorCode::UpstreamFailed | ErrorCode::InputsSkipped));
+    let code = errors.iter().find(|e| !follows(e.code)).and_then(|e| e.code);
+
+    let failed = of_status(&|record| record.status == Status::Error);
+    if !failed.is_empty() {
+        // "upstream failed: X" names only the step before. Say what broke.
+        let ids: HashSet<&str> = failed.iter().map(|(_, output)| output.node_id.as_str()).collect();
+        let roots: Vec<_> = errors.iter()
+            .filter(|e| !ids.contains(e.node_id.as_str()) && e.code != Some(ErrorCode::UpstreamFailed))
+            .map(|e| format!("\"{}\": {}", e.name, e.message)).collect();
+        let cause = if roots.is_empty() { String::new() } else { format!(" (root cause — {})", roots.join("; ")) };
+        return Some((format!("run failed — {}{cause}", listed(&failed)), code));
+    }
+    let skipped = of_status(&|record| record.skip_reason == Some(SkipReason::Error));
+    if !sinks.is_empty() && skipped.len() == sinks.len() {
+        return Some((format!("run failed — every output was skipped after failing: {}", listed(&skipped)), code));
+    }
+    None
+}

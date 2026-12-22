@@ -3,11 +3,13 @@ use super::sprite_codecs::{decode_image, encode_turntable};
 use super::sprite_geometry::{slice_model, SliceSettings};
 use super::sprite_sequence::read_sequence;
 use super::{
-    bytes_to_data_url, done, encode_png_rgba, err, input_text, js_number, url_bytes, PngImage,
+    bytes_to_data_url, encode_png_rgba, err, js_number, url_bytes, PngImage,
 };
-use crate::{Node, NodeOutcome, Result};
+use crate::inputs::Inputs;
+use crate::nodes::NodeOutcome;
+use crate::values::compact_json;
+use crate::{Node, Result};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
 
 pub(super) fn number(
     fields: &Map<String, Value>,
@@ -33,7 +35,7 @@ pub(super) fn number(
 pub(super) fn flag(fields: &Map<String, Value>, key: &str, default: bool) -> bool {
     match fields.get(key) {
         None | Some(Value::Null) => default,
-        Some(v) => crate::io::flag_is_true(Some(v)),
+        Some(v) => crate::values::is_true(Some(v)),
     }
 }
 
@@ -199,24 +201,16 @@ fn image_output(img: &PngImage) -> Value {
     Value::String(bytes_to_data_url(&encode_png_rgba(img), Some("image/png")))
 }
 
-pub fn run_sprite(node: &Node, inputs: &HashMap<String, Value>) -> Result<NodeOutcome> {
-    let port = if node.ty == "slice-3d" {
-        "model"
-    } else {
-        "sheet"
-    };
-    let url = input_text(inputs, port)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| err(format!("Wire {port} into {}.", node.ty)))?;
-    let source = url_bytes(&url)?;
+pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
+    let port = if node.ty == "slice-3d" { "model" } else { "sheet" };
+    let source = url_bytes(inputs.text(port).unwrap_or_default())?;
     let fields = &node.fields;
     let mut ports = Map::new();
     if node.ty == "slice-3d" {
         let settings = SliceSettings::new(fields)?;
         let palette = if settings.colors != 0 {
-            input_text(inputs, "paletteImage")
-                .filter(|url| !url.is_empty())
-                .map(|url| decode_image(&url_bytes(&url)?))
+            inputs.text("paletteImage")
+                .map(|url| decode_image(&url_bytes(url)?))
                 .transpose()?
         } else {
             None
@@ -227,7 +221,7 @@ pub fn run_sprite(node: &Node, inputs: &HashMap<String, Value>) -> Result<NodeOu
             .unwrap_or_else(|| encode_png_rgba(&sliced.first));
         let view = View::new(sliced.first, &Map::new())?;
         ports.insert("image".into(), image_output(&view.frame(35.)));
-        ports.insert("layout".into(), Value::String(sliced.layout.to_string()));
+        ports.insert("layout".into(), compact_json(&sliced.layout).into());
         ports.insert(
             "sheet".into(),
             json!(bytes_to_data_url(&bytes, Some("image/png"))),
@@ -283,7 +277,7 @@ pub fn run_sprite(node: &Node, inputs: &HashMap<String, Value>) -> Result<NodeOu
             );
         }
     }
-    Ok(done(ports, Some(0.0)))
+    Ok(NodeOutcome::Done(ports))
 }
 
 #[cfg(test)]
@@ -298,8 +292,8 @@ mod tests {
             fields: fields.as_object().unwrap().clone(),
             unknown: false,
         };
-        match run_sprite(&node, &HashMap::from([(port.into(), input)])).unwrap() {
-            NodeOutcome::Done(ports, _) => ports,
+        match run_sprite(&node, &std::collections::HashMap::from([(port.into(), input)]).into()).unwrap() {
+            NodeOutcome::Done(ports) => ports,
             _ => unreachable!(),
         }
     }
@@ -319,7 +313,7 @@ mod tests {
         let layout: Value = serde_json::from_str(sliced["layout"].as_str().unwrap()).unwrap();
         assert_eq!(
             layout["animation"],
-            json!({"clip":"Walk","frames":4,"duration":1.0,"times":[0.0,0.25,0.5,0.75]})
+            json!({"clip":"Walk","frames":4,"duration":1,"times":[0,0.25,0.5,0.75]})
         );
         // The sword rises during Walk. The shared volume must fit its highest sampled tip.
         assert!((layout["bounds"]["max"][1].as_f64().unwrap() - 3.56).abs() < 1e-5);

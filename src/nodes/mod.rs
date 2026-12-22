@@ -1,122 +1,71 @@
-//! What each type of step does.
+//! What each type of step does. The engine has checked by then that a step
+//! has what it needs (see [`crate::requirements`]).
 
 pub(crate) mod basic;
 pub(crate) mod decide;
 pub(crate) mod image;
 pub(crate) mod llm;
 
-use basic::run_local_node;
-use decide::run_decide;
-use image::{run_edit, run_image};
-use llm::{run_llm, run_vision};
-
-use crate::errors::{NodeError, NodeResult};
-use crate::*;
+use crate::inputs::Inputs;
+use crate::step::Step;
+use crate::unset::js_trim;
+use crate::{audio, endpoint, local_media, provider_media, render3d, video, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
 
-pub fn value_text(v: &Value) -> String {
-    match v {
-        Value::String(s) => s.clone(),
-        Value::Null => String::new(),
-        other => other.to_string(),
-    }
+#[derive(Debug)]
+pub(crate) enum NodeOutcome {
+    Done(Map<String, Value>),
+    /// A Decide gate that answered no. The step ran and billed; its answer
+    /// is kept, and nothing downstream runs.
+    Gated(Map<String, Value>),
 }
 
-pub enum NodeOutcome {
-    Done(Map<String, Value>, Option<f64>),
-    /// Decide yes/no gate answered no: the node ran and billed, `out` holds its
-    /// answer, downstream is skipped (JS status "gated").
-    Gated(Map<String, Value>, Option<f64>),
-}
-
-pub(crate) fn run_node(
-    node: &Node,
-    inputs: &HashMap<String, Value>,
-    ctx: &Ctx,
-) -> std::result::Result<NodeOutcome, NodeError> {
-    let result: NodeResult<_> = match node.ty.as_str() {
-        "llm" => run_llm(node, inputs, ctx),
-        "vision" => run_vision(node, inputs, ctx),
-        "decide" => run_decide(node, inputs, ctx),
-        "image" => run_image(node, inputs, ctx),
-        "edit" => run_edit(node, inputs, ctx),
-        "tvideo" => video::run_tvideo(node, inputs, ctx),
-        "ivideo" => video::run_ivideo(node, inputs, ctx),
-        "vedit" => video::run_vedit(node, inputs, ctx),
-        "model3d" => video::run_model3d(node, inputs, ctx),
-        "music" => audio::run_music(node, inputs, ctx),
-        "tts" => audio::run_tts(node, inputs, ctx),
-        "remix" => audio::run_remix(node, inputs, ctx),
-        "transcribe" => audio::run_billed_transcribe(node, inputs, ctx),
-        "cleanvoice" => audio::run_cleanvoice(node, inputs, ctx),
-        "endpoint" => endpoint::run_endpoint(node, inputs, ctx).map_err(Into::into),
-        "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs).map_err(Into::into),
-        "resize" => local_media::run_resize(node, inputs, ctx).map_err(Into::into),
-        "vframes" => local_media::run_vframes(node, inputs, ctx).map_err(Into::into),
-        "render3d" => render3d::run_render3d(node, inputs, ctx).map_err(Into::into),
-        "combine" => local_media::run_combine(node, inputs, ctx).map_err(Into::into),
-        "soundtrack" => local_media::run_soundtrack(node, inputs, ctx).map_err(Into::into),
-        "trim" => local_media::run_trim(node, inputs, ctx).map_err(Into::into),
-        "extractaudio" => local_media::run_extractaudio(node, inputs, ctx).map_err(Into::into),
-        "inpaint" => local_media::run_billed_inpaint(node, inputs, ctx),
-        "lipsync" => local_media::run_lipsync(node, inputs, ctx),
-        _ => run_local_node(node, inputs)
-            .map(|out| NodeOutcome::Done(out, Some(0.0)))
-            .map_err(Into::into),
-    };
-    let mut outcome = result?;
-    if let NodeOutcome::Done(out, cost) = &mut outcome {
-        // A failed download must keep any cost already incurred by the job.
-        provider_media::resolve_outputs(ctx, &node.ty, out)
-            .map_err(|err| NodeError { message: err.0, cost: *cost })?;
+pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let mut outcome = match node.ty.as_str() {
+        "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs),
+        "llm" => llm::run_llm(node, inputs, step),
+        "vision" => llm::run_vision(node, inputs, step),
+        "decide" => decide::run_decide(node, inputs, step),
+        "image" => image::run_image(node, step),
+        "edit" => image::run_edit(node, inputs, step),
+        "tvideo" => video::run_tvideo(node, inputs, step),
+        "ivideo" => video::run_ivideo(node, inputs, step),
+        "vedit" => video::run_vedit(node, inputs, step),
+        "model3d" => video::run_model3d(node, inputs, step),
+        "music" | "tts" => audio::run_speech(node, step),
+        "remix" => audio::run_remix(node, inputs, step),
+        "transcribe" => audio::run_transcribe(node, inputs, step),
+        "cleanvoice" => audio::run_cleanvoice(node, inputs, step),
+        "endpoint" => endpoint::run_endpoint(node, inputs, step),
+        "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
+        "resize" => local_media::run_resize(node, inputs),
+        "vframes" => local_media::run_vframes(node, inputs),
+        "render3d" => render3d::run_render3d(node, inputs),
+        "combine" => local_media::run_combine(node, inputs),
+        "soundtrack" => local_media::run_soundtrack(node, inputs),
+        "trim" => local_media::run_trim(node, inputs),
+        "extractaudio" => local_media::run_extractaudio(node, inputs),
+        "inpaint" => image::run_inpaint(node, inputs, step),
+        "lipsync" => video::run_lipsync(node, inputs, step),
+        other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
+    }?;
+    if let NodeOutcome::Done(out) = &mut outcome {
+        provider_media::resolve_outputs(step, &node.ty, out)?;
     }
     Ok(outcome)
 }
 
-pub fn input_text(inputs: &HashMap<String, Value>, port: &str) -> Option<String> {
-    inputs.get(port).map(value_text).filter(|s| !s.is_empty())
+/// The node's model. The engine refuses to run a step whose model is blank
+/// unless its type has a default.
+pub(crate) fn model_of(node: &Node) -> String {
+    trimmed(node, "model")
 }
 
-/// Wired image ports (img1, img2, …) in numeric order — JS collectPorts(IMG_PORT_RE).
-/// Step types whose runner stops with "pick a model first" when the model
-/// is blank. model3d and cleanvoice have default models.
-pub(crate) const MODEL_STEPS: &[&str] = &[
-    "llm", "vision", "decide", "image", "edit", "inpaint", "tvideo", "ivideo", "vedit",
-    "music", "tts", "remix", "transcribe", "lipsync",
-];
-
-pub fn model_of(node: &Node) -> String {
-    node.field_str("model").unwrap_or_default()
+/// The prompt to send. A wired prompt has replaced the stored one by now.
+pub(crate) fn prompt_of(node: &Node) -> String {
+    trimmed(node, "prompt")
 }
 
-/// JS mdl(): the model field, verbatim; empty is a hard error before any
-/// request. Every model-driven runner except model3d (defaults to Tripo)
-/// and cleanvoice (has a default) goes through here.
-pub fn mdl(node: &Node) -> Result<String> {
-    let m = model_of(node).trim().to_string();
-    if m.is_empty() {
-        return Err(NanoodleError(format!("pick a model first (node {})", node.id)));
-    }
-    Ok(m)
+pub(crate) fn trimmed(node: &Node, field: &str) -> String {
+    js_trim(&node.field_str(field).unwrap_or_default()).to_owned()
 }
-
-/// JS promptOf: a wired prompt wins over the field EVEN when empty (no
-/// fallback), the result is trimmed, and empty-after-trim is "no prompt"
-/// (None here; throwing runners map it to their error).
-pub fn prompt_of(node: &Node, inputs: &HashMap<String, Value>) -> Option<String> {
-    let raw = match inputs.get("prompt") {
-        Some(v) if !v.is_null() => value_text(v),
-        _ => match node.fields.get("prompt") {
-            Some(v) if !v.is_null() => value_text(v),
-            _ => return None,
-        },
-    };
-    let p = raw.trim().to_string();
-    if p.is_empty() {
-        None
-    } else {
-        Some(p)
-    }
-}
-

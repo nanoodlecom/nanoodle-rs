@@ -10,10 +10,14 @@
 //! / CHROME_PATH, the Playwright browser cache, then PATH. Video mode
 //! assembles frames with ffmpeg, same as the other local nodes.
 
-use crate::{input_text, Ctx, NanoodleError, Node, NodeOutcome, Result};
+use crate::client::{media_agent, Request};
+use crate::inputs::Inputs;
 use crate::local_media::TempDir;
+use crate::media::{b64_decode, b64_encode, data_url_bytes};
+use crate::nodes::NodeOutcome;
+use crate::values::{has_prefix, is_hosted, object};
+use crate::{stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -36,21 +40,7 @@ const RENDER_TIMEOUT: Duration = Duration::from_secs(120);
 const TIMEOUT_MESSAGE: &str = "render3d exceeded the two-minute limit";
 
 fn err(msg: impl Into<String>) -> NanoodleError {
-    NanoodleError(msg.into())
-}
-
-fn b64_encode(bytes: &[u8]) -> String {
-    const T: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        out.push(T[(n >> 18) as usize & 63] as char);
-        out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { T[n as usize & 63] as char } else { '=' });
-    }
-    out
+    NanoodleError::new(msg)
 }
 
 fn field_f64(node: &Node, key: &str, def: f64) -> f64 {
@@ -102,7 +92,7 @@ pub fn scene_fields(node: &Node) -> Value {
     Value::Object(f)
 }
 
-pub fn find_chromium() -> Option<PathBuf> {
+pub(crate) fn find_chromium() -> Option<PathBuf> {
     for var in ["NANOODLE_CHROME", "CHROME_PATH"] {
         if let Ok(p) = std::env::var(var) {
             let pb = PathBuf::from(p);
@@ -140,7 +130,7 @@ pub fn find_chromium() -> Option<PathBuf> {
 }
 
 fn no_chromium_error() -> NanoodleError {
-    err("render3d needs a Chromium binary (not found). Set NANOODLE_CHROME to one, \
+    NanoodleError::with_code(ErrorCode::MissingTool, "render3d needs a Chromium binary (not found). Set NANOODLE_CHROME to one, \
          install Playwright's Chromium (npx playwright install chromium), or run this graph in the nanoodle browser app.")
 }
 
@@ -194,7 +184,7 @@ fn run_with_timeout(mut cmd: Command, deadline: Instant, program: &str) -> Resul
         match child.try_wait() {
             Ok(Some(status)) => return Ok(status),
             Ok(None) => {
-                if Instant::now() >= deadline {
+                if Instant::now() >= deadline || stop::current().check().is_err() {
                     let _ = child.kill();
                     let _ = child.wait();
                     return Err(err(TIMEOUT_MESSAGE));
@@ -214,7 +204,7 @@ fn canvas_png(browser: &mut Chromium, fields: &Value) -> Result<Vec<u8>> {
     let data = browser.frame(fields)?;
     let base64 = data.strip_prefix("data:image/png;base64,")
         .ok_or_else(|| err("render3d: scene did not produce a PNG frame"))?;
-    let png = decode_b64(base64)?;
+    let png = b64_decode(base64)?;
     let width = fields["width"].as_u64().unwrap_or_default() as u32;
     let height = fields["height"].as_u64().unwrap_or_default() as u32;
     if png.len() < 24 || !png.starts_with(b"\x89PNG\r\n\x1a\n") ||
@@ -225,66 +215,33 @@ fn canvas_png(browser: &mut Chromium, fields: &Value) -> Result<Vec<u8>> {
 }
 
 fn model_bytes(src: &str) -> Result<Vec<u8>> {
-    if let Some(rest) = src.strip_prefix("data:") {
-        let (meta, body) = rest.split_once(',').ok_or_else(|| err("render3d: malformed data: URL"))?;
-        if body.len() > MAX_MODEL_BYTES.div_ceil(3) * 4 {
-            return Err(err("render3d model exceeds 64 MiB"));
+    let too_large = || NanoodleError::with_code(ErrorCode::BodyTooLarge, "render3d model exceeds 64 MiB");
+    if has_prefix(src, "data:") {
+        let limit = if src.split_once(',').is_some_and(|(head, _)| head.contains(";base64")) { MAX_MODEL_BYTES.div_ceil(3) * 4 } else { MAX_MODEL_BYTES };
+        if src.split_once(',').is_some_and(|(_, body)| body.len() > limit) {
+            return Err(too_large());
         }
-        if meta.contains(";base64") {
-            let bytes = decode_b64(body)?;
-            if bytes.len() <= MAX_MODEL_BYTES { return Ok(bytes); }
-        } else if body.len() <= MAX_MODEL_BYTES {
-            return Ok(body.as_bytes().to_vec());
-        }
-        return Err(err("render3d model exceeds 64 MiB"));
+        let (bytes, _) = data_url_bytes(src)?;
+        return if bytes.len() <= MAX_MODEL_BYTES { Ok(bytes) } else { Err(too_large()) };
     }
-    if !src.starts_with("http://") && !src.starts_with("https://") {
+    if !is_hosted(src) {
         return Err(err("render3d model must be a data: or HTTP(S) URL"));
     }
-    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(RENDER_TIMEOUT)).build().into();
-    let mut resp = agent.get(src).call().map_err(|_| err("render3d: could not download the model"))?;
-    let bytes = resp.body_mut().with_config().limit(MAX_MODEL_BYTES as u64).read_to_vec()
-        .map_err(|_| err("render3d: could not read the model within the 64 MiB limit"))?;
-    Ok(bytes)
+    let mut request = Request::get(src);
+    request.timeout = Some(RENDER_TIMEOUT);
+    request.max_bytes = MAX_MODEL_BYTES as u64;
+    let failed = |message: &str| NanoodleError::with_code(ErrorCode::Download, message);
+    let response = request.send(media_agent())?.ok().filter(|response| response.ok())
+        .ok_or_else(|| failed("render3d: could not download the model"))?;
+    response.body.map_err(|_| failed("render3d: could not read the model within the 64 MiB limit"))
 }
 
-fn decode_b64(s: &str) -> Result<Vec<u8>> {
-    let mut table = [255u8; 256];
-    for (i, c) in b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".iter().enumerate() {
-        table[*c as usize] = i as u8;
-    }
-    let clean: Vec<u8> = s.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-    let mut out = Vec::with_capacity(clean.len() * 3 / 4);
-    for chunk in clean.chunks(4) {
-        let mut vals = [0u8; 4];
-        let mut pad = 0;
-        for (i, c) in chunk.iter().enumerate() {
-            if *c == b'=' {
-                pad += 1;
-            } else {
-                vals[i] = table[*c as usize];
-                if vals[i] == 255 {
-                    return Err(err("render3d: invalid base64 in data: URL"));
-                }
-            }
-        }
-        let n = ((vals[0] as u32) << 18) | ((vals[1] as u32) << 12) | ((vals[2] as u32) << 6) | vals[3] as u32;
-        out.push((n >> 16) as u8);
-        if pad < 2 {
-            out.push((n >> 8) as u8);
-        }
-        if pad < 1 {
-            out.push(n as u8);
-        }
-    }
-    Ok(out)
+/// The error a render is certain to hit without a browser.
+pub(crate) fn missing_chromium() -> Option<NanoodleError> {
+    find_chromium().is_none().then(no_chromium_error)
 }
 
-pub fn run_render3d(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) -> Result<NodeOutcome> {
-    let src = match input_text(inputs, "model") {
-        Some(s) if !s.is_empty() => s,
-        _ => return Err(err("render3d: connect a model first")),
-    };
+pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let base = scene_fields(node);
     let width = base["width"].as_u64().unwrap_or_default();
     let height = base["height"].as_u64().unwrap_or_default();
@@ -306,17 +263,15 @@ pub fn run_render3d(node: &Node, inputs: &HashMap<String, Value>, _ctx: &Ctx) ->
         Some((fps as u32, duration, frames))
     } else { None };
     let exe = find_chromium().ok_or_else(no_chromium_error)?;
-    let deadline = Instant::now() + RENDER_TIMEOUT;
-    let glb = model_bytes(&src)?;
+    let deadline = Instant::now() + RENDER_TIMEOUT.min(stop::current().time_left());
+    let glb = model_bytes(inputs.text("model").unwrap_or_default())?;
     let stop = Arc::new(AtomicBool::new(false));
     let (port, worker) = serve_scene(glb, stop.clone())?;
     let result = render_with(node, &exe, port, &base, video, deadline);
     stop.store(true, Ordering::Relaxed);
     let _ = worker.join();
     let (port_name, data_url) = result?;
-    let mut m = Map::new();
-    m.insert(port_name.to_string(), json!(data_url));
-    Ok(NodeOutcome::Done(m, Some(0.0)))
+    Ok(NodeOutcome::Done(object(port_name, data_url)))
 }
 
 fn render_with(node: &Node, exe: &PathBuf, port: u16, base: &Value, video: Option<(u32, f64, u64)>, deadline: Instant) -> Result<(&'static str, String)> {
@@ -391,18 +346,8 @@ mod tests {
     }
 
     #[test]
-    fn b64_roundtrip_edges() {
-        assert_eq!(b64_encode(b""), "");
-        assert_eq!(b64_encode(b"f"), "Zg==");
-        assert_eq!(b64_encode(b"fo"), "Zm8=");
-        assert_eq!(b64_encode(b"foo"), "Zm9v");
-        assert_eq!(decode_b64("Zm9v").unwrap(), b"foo");
-    }
-
-    #[test]
     fn render_budgets_are_checked_before_loading_the_model() {
-        let ctx = Ctx::new("https://example.invalid", "fixture");
-        let input = HashMap::from([("model".into(), json!("file:///unused-model.glb"))]);
+        let input = std::collections::HashMap::from([("model".into(), json!("file:///unused-model.glb"))]).into();
         for (value, expected) in [
             (json!({"width": 2049}), "dimensions"),
             (json!({"mode": "video", "fps": 60, "duration": 10}), "240 frames"),
@@ -410,9 +355,9 @@ mod tests {
             (json!({"mode": "video", "fps": 1, "duration": 0.1}), "at least one frame"),
         ] {
             let node = Node { id: "r".into(), ty: "render3d".into(), name: None, fields: value.as_object().unwrap().clone(), unknown: false };
-            let result = run_render3d(&node, &input, &ctx);
+            let result = run_render3d(&node, &input);
             match result {
-                Err(error) if error.0.contains(expected) => {},
+                Err(error) if error.message.contains(expected) => {},
                 Err(error) => panic!("expected {expected:?}, got {error}"),
                 Ok(_) => panic!("expected {expected:?}, unexpectedly rendered a frame"),
             }
@@ -422,11 +367,10 @@ mod tests {
     #[test]
     fn chromium_refuses_a_frame_without_a_completed_canvas() {
         if find_chromium().is_none() { return; }
-        let ctx = Ctx::new("https://example.invalid", "fixture");
         let node = Node { id: "r".into(), ty: "render3d".into(), name: None, fields: Map::new(), unknown: false };
-        let bad = HashMap::from([("model".into(), json!("data:model/gltf-binary;base64,YmFk"))]);
-        match run_render3d(&node, &bad, &ctx) {
-            Err(error) if error.0.contains("did not produce a frame") => {}
+        let bad = std::collections::HashMap::from([("model".into(), json!("data:model/gltf-binary;base64,YmFk"))]).into();
+        match run_render3d(&node, &bad) {
+            Err(error) if error.message.contains("did not produce a frame") => {}
             Err(error) => panic!("expected malformed model failure, got {error}"),
             Ok(_) => panic!("malformed model unexpectedly produced a frame"),
         }
@@ -437,8 +381,8 @@ mod tests {
         let mut gltf: Value = serde_json::from_slice(&glb[20..20 + len]).unwrap();
         gltf["buffers"][0]["uri"] = json!(format!("http://{}/model.bin", asset.local_addr().unwrap()));
         let model = format!("data:model/gltf+json;base64,{}", b64_encode(gltf.to_string().as_bytes()));
-        let external = HashMap::from([("model".into(), json!(model))]);
-        assert!(matches!(run_render3d(&node, &external, &ctx), Err(e) if e.0.contains("self-contained")));
+        let external = std::collections::HashMap::from([("model".into(), json!(model))]).into();
+        assert!(matches!(run_render3d(&node, &external), Err(e) if e.message.contains("self-contained")));
         assert!(matches!(asset.accept(), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock));
     }
 
@@ -526,14 +470,12 @@ mod tests {
             return None; // skip: no chromium discoverable
         }
         let glb_url = format!("data:model/gltf-binary;base64,{}", b64_encode(&two_cube_glb()));
-        let mut inputs = HashMap::new();
-        inputs.insert("model".to_string(), json!(glb_url));
+        let inputs = std::collections::HashMap::from([("model".to_string(), json!(glb_url))]).into();
         let node = Node { id: "r".into(), ty: "render3d".into(), name: None, fields, unknown: false };
-        let ctx = Ctx::new("https://nano-gpt.com/api", "fixture");
-        match run_render3d(&node, &inputs, &ctx).expect("render3d run") {
-            NodeOutcome::Done(m, _) => {
+        match run_render3d(&node, &inputs).expect("render3d run") {
+            NodeOutcome::Done(m) => {
                 let url = m.get(port).and_then(|v| v.as_str()).expect("render output port");
-                Some(decode_b64(url.split_once(',').unwrap().1).unwrap())
+                Some(b64_decode(url.split_once(',').unwrap().1).unwrap())
             }
             _ => panic!("unexpected gated outcome"),
         }
