@@ -145,6 +145,16 @@ fn figure(value: Option<&Value>) -> f64 {
     value.and_then(number).unwrap_or(0.0)
 }
 
+/// Does the answer hold what its mode reads? Without it a made-up verdict
+/// would go to the next step.
+fn is_usable(mode: Mode, answer: &Value) -> bool {
+    !is_blank(answer.get("type")) && match mode {
+        Mode::Pick | Mode::Choose => answer.get("choice").is_some_and(|choice| choice.is_number() || choice.is_string() && *choice != ""),
+        Mode::Score => answer.get("score").and_then(number).is_some(),
+        Mode::YesNo => answer.get("noul").and_then(number).is_some(),
+    }
+}
+
 pub(crate) fn run_decide(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let mode = Mode::of(node);
     let text = inputs.text("text").map(crate::unset::js_trim).unwrap_or_default();
@@ -181,7 +191,7 @@ pub(crate) fn run_decide(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
     if branching && !(answer["type"] == "noul" && is_probability(&answer["noul"])) {
         return Err(NanoodleError::with_code(ErrorCode::DecideBranch, "Decide needs a valid yes/no answer to select a branch"));
     }
-    if is_blank(answer.get("type")) {
+    if !is_usable(mode, &answer) {
         return Err(no_answer());
     }
     let (chosen, image, detail) = read_answer(mode, &answer, &question);
