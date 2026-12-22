@@ -509,7 +509,7 @@ impl<'a> SettingNames<'a> {
             }
             groups.insert(0, &self.titles);
         }
-        for found in groups.into_iter().filter_map(|names| names.get(&name)) {
+        if let Some(found) = groups.into_iter().find_map(|names| names.get(&name)) {
             return match found[..] {
                 [index] => Ok(index),
                 _ => Err(several(found.iter().map(|&index| key(index)).collect())),
