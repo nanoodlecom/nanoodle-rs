@@ -3,7 +3,7 @@
     "name": "stderr-closed",
     "note": "nobody reads the progress: the run goes on and its report is complete",
     "stdio": { "stderr": "closed" },
-    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
+    "argv": ["run", "{{graph}}", "--json", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
     "graph": {
       "nodes": [
         { "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } },
@@ -32,7 +32,7 @@
     "name": "stderr-full",
     "note": "the log cannot be written: the run goes on and its report is complete",
     "stdio": { "stderr": "full" },
-    "argv": ["run", "{{graph}}", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
+    "argv": ["run", "{{graph}}", "--json", "--base-url", "{{base}}", "--api-key", "test-key", "--out", "{{out}}", "--poll-interval-ms", "20"],
     "graph": {
       "nodes": [
         { "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } },

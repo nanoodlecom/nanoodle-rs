@@ -122,7 +122,7 @@ Other keys may be added. Ignore the ones you do not know.
 ### Files
 
 - Pictures, sound, video and 3D files are saved under `--out`. The report has the path as given, such as `renders/Poster.png`. Text outputs are in the report itself.
-- The name is the output key with every character outside `A-Z a-z 0-9 _ . -` replaced by `_`. Files from `--save-step` are called `step-ID`.
+- The name is the output key with every run of characters outside `A-Z a-z 0-9 _ . -` replaced by one `_`. Files from `--save-step` are called `step-ID`.
 - A name is cut to 100 characters and 180 bytes, never within a character. A name that Windows keeps for a device, such as `CON` or `nul.txt`, gets a leading `_` on every system and counts it. What tells files apart, such as `_2` or `_frame2`, is added after that.
 - A file is never replaced. If `Poster.png` exists, the new one is `Poster_2.png`. Use the path in the report.
 - The folder is made when there is something to save. One that cannot be written is reported before anything is paid for.

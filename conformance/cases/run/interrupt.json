@@ -70,7 +70,7 @@
       "exit": 130,
       "runError": "cancelled",
       "statuses": { "i": "done", "b": "error" },
-      "outputs": { "Pic": null },
+      "outputs": { "Pic": { "$oneOf": [{ "$none": true }, { "file": null }] } },
       "costUsd": 0.3,
       "costExact": false,
       "errors": [{ "nodeId": "b", "code": "cancelled" }, { "nodeId": "i", "code": "output-save-failed", "url": "{{other}}/pic.png?sig=s3cret" }],

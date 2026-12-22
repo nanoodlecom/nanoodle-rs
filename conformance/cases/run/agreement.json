@@ -1,0 +1,406 @@
+[
+  {
+    "name": "video-options-that-are-text",
+    "note": "modelOpts is an object; text in its place sends nothing, not one key per character",
+    "routes": [{"path": "^/api/generate-video$", "status": 400, "json": {"error": "no"}}],
+    "graph": {
+      "nodes": [{"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "v1", "prompt": "p", "modelOpts": "{\"a\":1}"}}],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "http",
+      "statuses": {"v": "error"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "body": {"prompt": "p", "0": {"$absent": true}, "1": {"$absent": true}, "a": {"$absent": true}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "reasoning-effort-that-is-a-number",
+    "note": "it goes out as text; blank and default leave it out",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "La", "fields": {"model": "m1", "prompt": "p", "reasoningEffort": 3}},
+        {"id": "b", "type": "llm", "name": "Lb", "fields": {"model": "m1", "prompt": "p", "reasoningEffort": ""}},
+        {"id": "c", "type": "llm", "name": "Lc", "fields": {"model": "m1", "prompt": "q", "reasoningEffort": "default"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "requests": [
+        {"method": "POST", "path": "/api/v1/chat/completions", "body": {"reasoning_effort": "3"}},
+        {"method": "POST", "path": "/api/v1/chat/completions", "times": 2, "body": {"reasoning_effort": {"$absent": true}}}
+      ]
+    }
+  },
+  {
+    "name": "a-long-number",
+    "note": "a number turns into the same text everywhere",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"T\",\"fields\":{\"text\":123456789012345680000}},{\"id\":\"u\",\"type\":\"text\",\"name\":\"U\",\"fields\":{\"text\":8.41e21}}],\"links\":[]}",
+    "expect": {"outputs": {"T": "123456789012345680000", "U": "8.41e+21"}}
+  },
+  {
+    "name": "get-after-a-303-has-no-content-type",
+    "note": "the request that follows a 303 is a GET without a body, so it names no type",
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "redirect": "{{base}}/again", "status": 303},
+      {"method": "GET", "path": "^/again$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}
+    ],
+    "graph": {"nodes": [{"id": "a", "type": "llm", "name": "La", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "expect": {
+      "outputs": {"La": "ok"},
+      "requests": [
+        {"method": "POST", "path": "/api/v1/chat/completions"},
+        {"method": "GET", "path": "/again", "headers": {"content-type": {"$absent": true}}}
+      ]
+    }
+  },
+  {
+    "name": "two-pictures-with-one-number",
+    "note": "image and image1 are both the first: the earlier wire goes first",
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}], "cost": 0.3}}],
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "e", "type": "edit", "name": "E", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "e", "port": "image1"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "requests": [{"method": "POST", "path": "/v1/images/generations", "body": {"imageDataUrl": ["{{data:blue}}", "{{data:red}}"]}}]
+    }
+  },
+  {
+    "name": "text-through-a-file-step",
+    "note": "text wired into an upload step is no picture for the step behind it either",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hello"}},
+        {"id": "u", "type": "upload", "fields": {}},
+        {"id": "v", "type": "vision", "name": "V", "fields": {"model": "m1", "q": "what?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "requestCount": 0}
+  },
+  {
+    "name": "text-on-a-media-port-of-an-endpoint",
+    "note": "an image port of a custom endpoint takes a link or a file, as every media port does",
+    "routes": [],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hello"}},
+        {"id": "e", "type": "endpoint", "name": "E", "fields": {"url": "{{other}}/api", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "errors": [{"nodeId": "e", "code": "invalid-input"}], "requestCount": 0}
+  },
+  {
+    "name": "base64-that-is-none",
+    "note": "b64_json with something else in it is no picture",
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "<html>"}], "cost": 0.3}}],
+    "graph": {"nodes": [{"id": "i", "type": "image", "name": "I", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "expect": {"exit": 1, "runError": "empty-result", "costUsd": 0.3, "files": []}
+  },
+  {
+    "name": "a-lost-picture-between-local-steps",
+    "note": "the link of a picture that could not be read is in the error",
+    "routes": [{"origin": "other", "path": "^/gone", "status": 404, "record": false}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{other}}/gone.png?sig=s3cret"}},
+        {"id": "r", "type": "resize", "name": "R", "fields": {"width": 4}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "download", "errors": [{"nodeId": "r", "code": "download", "url": "{{other}}/gone.png?sig=s3cret"}]}
+  },
+  {
+    "name": "oversized-picture-behind-a-wire",
+    "note": "the stored picture is too large to send, but the wired one is sent instead",
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}], "cost": 0.3}}],
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "big": {"bytes": 4000000, "mime": "image/png", "ext": "png"}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {
+          "id": "p",
+          "type": "inpaint",
+          "name": "P",
+          "fields": {"model": "m1", "prompt": "p", "image": "{{data:big}}", "mask": "{{data:red}}"}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "p", "port": "image"}}]
+    },
+    "expect": {
+      "statuses": {"p": "done"},
+      "requests": [{"method": "POST", "path": "/v1/images/generations", "body": {"imageDataUrl": "{{data:red}}"}}]
+    }
+  },
+  {
+    "name": "bad-extra-json-beside-a-wired-setting",
+    "note": "a wire into another setting does not hide it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "30"}},
+        {"id": "m", "type": "music", "name": "M", "fields": {"model": "m1", "prompt": "p", "extraJson": "[]"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "m", "port": "duration"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "m"}
+  },
+  {
+    "name": "nothing-to-judge",
+    "note": "a Decide step without text, picture or question",
+    "graph": {
+      "nodes": [{"id": "d", "type": "decide", "name": "D", "fields": {"model": "m1", "mode": "yesno", "question": " "}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "d"}
+  },
+  {
+    "name": "the-first-missing-input-is-blamed",
+    "note": "two steps miss something: the first in the file is named",
+    "graph": {
+      "nodes": [
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m1", "prompt": ""}},
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": ""}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "b"}
+  },
+  {
+    "name": "an-override-outside-its-limits",
+    "note": "refused before the run, also for a step that may fail",
+    "settings": {"s.slices": "0"},
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}],
+    "assets": {"glb": {"text": "glTF", "mime": "model/gltf-binary", "ext": "glb"}},
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "mupload", "fields": {"model": "{{data:glb}}"}},
+        {"id": "s", "type": "slice-3d", "name": "S", "fields": {"onError": "skip"}},
+        {"id": "a", "type": "llm", "name": "La", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "m", "port": "model"}, "to": {"node": "s", "port": "model"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": true}
+  },
+  {
+    "name": "a-frame-count-outside-its-limits",
+    "note": "a saved number of poses is checked before another step is paid",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}],
+    "assets": {"glb": {"text": "glTF", "mime": "model/gltf-binary", "ext": "glb"}},
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "mupload", "fields": {"model": "{{data:glb}}"}},
+        {"id": "s", "type": "slice-3d", "name": "S", "fields": {"frames": 2.7}},
+        {"id": "a", "type": "llm", "name": "La", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "m", "port": "model"}, "to": {"node": "s", "port": "model"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "s"}
+  },
+  {
+    "name": "an-unknown-background",
+    "note": "a composite background is one of the listed ones",
+    "settings": {"c.background": "blue"},
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "c", "type": "composite", "name": "C", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "c", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "c", "port": "image2"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": true}
+  },
+  {
+    "name": "a-background-that-is-an-object",
+    "note": "it counts as not set",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "c", "type": "composite", "name": "C", "fields": {"background": {}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "c", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "c", "port": "image2"}}
+      ]
+    },
+    "expect": {"files": [{"$media": "image/png", "width": 8, "height": 12}]}
+  },
+  {
+    "name": "two-problems-one-reason",
+    "note": "a branch wire that is not switched on comes before a question that is no text",
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "decide", "name": "D", "fields": {"model": "m1", "question": {"a": 1}}},
+        {"id": "a", "type": "llm", "name": "La", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "d", "port": "yes"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "expect": {"exit": 1, "runError": "decide-branch", "costUsd": 0, "requestCount": 0}
+  },
+  {
+    "name": "two-bad-wires",
+    "note": "a time limit is read after what the other wires bring",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "tea"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "r", "type": "resize", "name": "R", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "r", "port": "timeoutMs"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "r", "port": "width"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "errors": [{"nodeId": "r", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "spaces-for-a-required-text",
+    "note": "a blank value for a required input keeps the saved one",
+    "inputs": {"t.text": "  "},
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "tea"}}, {"id": "j", "type": "join", "name": "J", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"outputs": {"J": "tea"}}
+  },
+  {
+    "name": "a-name-with-underscores",
+    "note": "the name of the file keeps them",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "_t_", "fields": {"image": "{{data:red}}"}},
+        {"id": "r", "type": "resize", "name": "_t_", "fields": {"width": 4}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "expect": {"files": [{"$media": "image/png", "filename": {"$re": "/_t_\\.png$"}}]}
+  },
+  {
+    "name": "a-txt-file-for-a-picture",
+    "note": "what a picture input reads from a file is not called text, whatever its ending",
+    "inputs": {"U": "@{{file:pic}}"},
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}],
+    "assets": {"pic": {"text": "hello", "ext": "txt"}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "U", "fields": {}},
+        {"id": "v", "type": "vision", "name": "V", "fields": {"model": "m1", "q": "what?"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "expect": {
+      "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "data:application/octet-stream;base64,"}}]
+    }
+  },
+  {
+    "name": "a-text-output-that-is-a-link",
+    "note": "text is text: it is not downloaded",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "T", "fields": {"text": "{{other}}/a.png"}}], "links": []},
+    "expect": {"outputs": {"T": "{{other}}/a.png"}, "files": [], "requestCount": 0}
+  },
+  {
+    "name": "text-where-a-file-belongs",
+    "note": "an upload step that got text has nothing to save: the text is in the error",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hello"}}, {"id": "u", "type": "upload", "name": "U", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "output-save-failed",
+      "outputs": {"U": {"$oneOf": [{"$none": true}, {"file": null}]}},
+      "errors": [{"nodeId": "u", "code": "output-save-failed", "url": "hello"}]
+    }
+  },
+  {
+    "name": "a-choice-with-wired-options",
+    "note": "the saved options say nothing about a value when the options come by wire",
+    "inputs": {"c.selected": "zzz"},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x\nzzz"}},
+        {"id": "c", "type": "choice", "name": "C", "fields": {"options": "a\nb", "selected": "a"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "options"}}]
+    },
+    "expect": {"outputs": {"C": "zzz"}}
+  },
+  {
+    "name": "a-kept-step-without-its-file",
+    "note": "an optional file that was left out is an empty text, and text in its place an error",
+    "saveSteps": ["u", "w"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "U", "fields": {"optional": true}},
+        {"id": "t", "type": "text", "fields": {"text": "hello"}},
+        {"id": "w", "type": "upload", "fields": {}},
+        {"id": "r", "type": "resize", "name": "R", "fields": {"width": 4}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "image"}},
+        {"id": "2", "from": {"node": "w", "port": "image"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "files": [],
+      "report": {"stepFiles": {"u": {"image": ""}, "w": {"image": null}}},
+      "errors": [{"nodeId": "r", "code": "invalid-input"}, {"nodeId": "w", "code": "output-save-failed", "url": "hello"}]
+    }
+  },
+  {
+    "name": "lost-sound-for-a-transcript",
+    "note": "the link of a recording that could not be read is in the error",
+    "routes": [{"origin": "other", "path": "^/gone", "status": 404, "record": false}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{other}}/gone.wav?sig=s3cret"}},
+        {"id": "r", "type": "transcribe", "name": "R", "fields": {"model": "m1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "r", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "download", "errors": [{"nodeId": "r", "code": "download", "url": "{{other}}/gone.wav?sig=s3cret"}]}
+  },
+  {
+    "name": "a-bad-wire-closes-no-loop",
+    "note": "a wire from a port that does not exist is one warning, not a loop as well",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "a", "type": "join", "name": "A", "fields": {}}, {"id": "b", "type": "join", "name": "B", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "nope"}, "to": {"node": "b", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "a", "port": "a"}}
+      ]
+    },
+    "expect": {"exit": "any", "report": {"warnings": {"$not": {"$contains": {"code": "cycle"}}}}}
+  }
+]

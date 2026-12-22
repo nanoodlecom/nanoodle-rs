@@ -17,7 +17,7 @@ The originals live in nanoodle-js. The other repos hold byte-identical copies.
 
 ```sh
 node conformance/run.mjs --cmd "node -- bin/nanoodle.mjs"
-node conformance/run.mjs --cmd "PYTHONPATH=src python -m nanoodle"
+node conformance/run.mjs --cmd "PYTHONPATH=./src python -m nanoodle"
 node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate
 ```
 
@@ -29,7 +29,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 
 | Option | Meaning |
 | --- | --- |
-| `--cmd "..."` | Command to test, without `run` or `inspect`. Repeat to compare. Paths in it are made absolute, and leading `NAME=value` words set its environment. No shell is used. |
+| `--cmd "..."` | Command to test, without `run` or `inspect`. Repeat to compare. Paths in it that hold a `/` are made absolute, and leading `NAME=value` words set its environment. No shell is used. |
 | `--name NAME` | Short name for the `--cmd` before it. |
 | `--lacks a,b` | What the `--cmd` before it cannot do. Placed before any `--cmd`, it applies to all. Those cases are reported as skipped. |
 | `--filter TEXT` | Only cases whose id contains TEXT. Repeat for more. |
