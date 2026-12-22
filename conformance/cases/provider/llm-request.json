@@ -320,5 +320,28 @@
       "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
     },
     "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "decision-is-no-reasoning-effort",
+    "note": "a decision wired to the reasoning effort is no effort, so none is sent",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "judge"}},
+        {"id": "n", "type": "decide", "fields": {"model": "d", "mode": "yesno"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " ", "reasoningEffort": "high"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "n", "port": "decision"}, "to": {"node": "w", "port": "reasoningEffort"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.7}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/api/v1/decisions"}, {"path": "/api/v1/chat/completions", "body": {"model": "m", "reasoning_effort": {"$absent": true}}}]
+    }
   }
 ]

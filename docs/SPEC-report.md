@@ -479,6 +479,10 @@ This is the only list. Anything else that differs is a bug.
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
 | Pixels after a picture was decoded or resized | ffmpeg's | Pillow's. A few levels apart | its own. A few levels apart |
 | A video wired where a picture belongs, in a local step | its first picture is used | `media-failed` | its first picture is used |
+| Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
+| A Slice 3D step with a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
+| `competing-input-wires` warnings on a graph that is refused anyway | one | sometimes more than one | one |
+| A picture count that is far too large to be real, such as 1e300 | sent as it is | sent as it is | sent as the largest whole number it can hold |
 | Longest wait for a video job | none | none | 60 minutes |
 | Extra commands | `init` writes a starter workflow | none | `load` counts steps and lists problems |
 | Names in the library | `costUsd` | `cost_usd` | `cost_usd` |
