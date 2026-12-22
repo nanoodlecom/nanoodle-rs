@@ -119,8 +119,12 @@ fn with_provider_requests(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<
                 reader.take(length).read_to_end(&mut body).unwrap();
                 requests.push((route, body));
                 let mime = if reply.headers.starts_with("Content-Type:") { "" } else { "Content-Type: application/json\r\n" };
-                write!(stream, "HTTP/1.1 {} Fixture\r\n{mime}Content-Length: {}\r\nConnection: close\r\n{}\r\n{}",
-                    reply.status, reply.length.unwrap_or(reply.body.len()), reply.headers, reply.body).unwrap();
+                let sent = write!(stream, "HTTP/1.1 {} Fixture\r\n{mime}Content-Length: {}\r\nConnection: close\r\n{}\r\n{}",
+                    reply.status, reply.length.unwrap_or(reply.body.len()), reply.headers, reply.body);
+                // A run whose time is up may hang up before the answer.
+                if let Err(e) = sent {
+                    assert!(matches!(e.kind(), io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset), "{e}");
+                }
                 if reply.stall {
                     let _ = stop.recv_timeout(Duration::from_secs(2));
                 }
