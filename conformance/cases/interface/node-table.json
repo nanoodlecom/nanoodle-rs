@@ -1,0 +1,699 @@
+[
+  {
+    "name": "inputs",
+    "note": "the inputs of a blank step of every type are the ones in nodes.json (3D steps have their own cases)",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "x-aupload", "type": "aupload", "fields": {} },
+        { "id": "x-choice", "type": "choice", "fields": {"options": "a\nb"} },
+        { "id": "x-cleanvoice", "type": "cleanvoice", "fields": {} },
+        { "id": "x-combine", "type": "combine", "fields": {} },
+        { "id": "x-composite", "type": "composite", "fields": {} },
+        { "id": "x-decide", "type": "decide", "fields": {} },
+        { "id": "x-depthshift", "type": "depthshift", "fields": {} },
+        { "id": "x-edit", "type": "edit", "fields": {} },
+        { "id": "x-endpoint", "type": "endpoint", "fields": {} },
+        { "id": "x-extractaudio", "type": "extractaudio", "fields": {} },
+        { "id": "x-image", "type": "image", "fields": {} },
+        { "id": "x-inpaint", "type": "inpaint", "fields": {} },
+        { "id": "x-ivideo", "type": "ivideo", "fields": {} },
+        { "id": "x-join", "type": "join", "fields": {} },
+        { "id": "x-lipsync", "type": "lipsync", "fields": {} },
+        { "id": "x-llm", "type": "llm", "fields": {} },
+        { "id": "x-mupload", "type": "mupload", "fields": {} },
+        { "id": "x-music", "type": "music", "fields": {} },
+        { "id": "x-remix", "type": "remix", "fields": {} },
+        { "id": "x-render3d", "type": "render3d", "fields": {} },
+        { "id": "x-resize", "type": "resize", "fields": {} },
+        { "id": "x-slice-3d", "type": "slice-3d", "fields": {} },
+        { "id": "x-soundtrack", "type": "soundtrack", "fields": {} },
+        { "id": "x-sprite-stack-render", "type": "sprite-stack-render", "fields": {} },
+        { "id": "x-text", "type": "text", "fields": {} },
+        { "id": "x-transcribe", "type": "transcribe", "fields": {} },
+        { "id": "x-trim", "type": "trim", "fields": {} },
+        { "id": "x-tts", "type": "tts", "fields": {} },
+        { "id": "x-tvideo", "type": "tvideo", "fields": {} },
+        { "id": "x-upload", "type": "upload", "fields": {} },
+        { "id": "x-vedit", "type": "vedit", "fields": {} },
+        { "id": "x-vframes", "type": "vframes", "fields": {} },
+        { "id": "x-vision", "type": "vision", "fields": {} },
+        { "id": "x-vupload", "type": "vupload", "fields": {} }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          { "nodeId": "x-aupload", "field": "audio", "label": "Audio", "kind": "audio", "optional": false, "def": {"$none": true} },
+          {
+            "nodeId": "x-choice",
+            "field": "selected",
+            "label": "Choice",
+            "kind": "choice",
+            "optional": false,
+            "def": "a",
+            "options": ["a", "b"]
+          },
+          { "nodeId": "x-endpoint", "field": "prompt", "label": "Prompt", "kind": "textarea", "optional": false, "def": {"$none": true} },
+          { "nodeId": "x-image", "field": "prompt", "label": "Image prompt", "kind": "textarea", "optional": false, "def": {"$none": true} },
+          {
+            "nodeId": "x-inpaint",
+            "field": "prompt",
+            "label": "What to paint in",
+            "kind": "textarea",
+            "optional": false,
+            "def": { "$none": true }
+          },
+          {
+            "nodeId": "x-inpaint",
+            "field": "image",
+            "label": "Image — the picture to repaint",
+            "kind": "image",
+            "optional": false,
+            "def": { "$none": true }
+          },
+          {
+            "nodeId": "x-inpaint",
+            "field": "mask",
+            "label": "Mask (white = repaint)",
+            "kind": "image",
+            "optional": false,
+            "def": { "$none": true }
+          },
+          { "nodeId": "x-llm", "field": "prompt", "label": "Prompt", "kind": "textarea", "optional": false, "def": {"$none": true} },
+          {
+            "nodeId": "x-llm",
+            "field": "system",
+            "label": "System prompt",
+            "kind": "textarea",
+            "optional": true,
+            "def": "You are a helpful, concise assistant."
+          },
+          { "nodeId": "x-mupload", "field": "model", "label": "3D file", "kind": "model3d", "optional": false, "def": {"$none": true} },
+          {
+            "nodeId": "x-music",
+            "field": "prompt",
+            "label": "Style / prompt",
+            "kind": "textarea",
+            "optional": false,
+            "def": { "$none": true }
+          },
+          {
+            "nodeId": "x-remix",
+            "field": "prompt",
+            "label": "Style / direction",
+            "kind": "textarea",
+            "optional": false,
+            "def": { "$none": true }
+          },
+          { "nodeId": "x-text", "field": "text", "label": "Text", "kind": "textarea", "optional": false, "def": {"$none": true} },
+          { "nodeId": "x-tts", "field": "prompt", "label": "Text to speak", "kind": "textarea", "optional": false, "def": {"$none": true} },
+          {
+            "nodeId": "x-tvideo",
+            "field": "prompt",
+            "label": "Video prompt",
+            "kind": "textarea",
+            "optional": false,
+            "def": { "$none": true }
+          },
+          { "nodeId": "x-upload", "field": "image", "label": "Image", "kind": "image", "optional": false, "def": {"$none": true} },
+          { "nodeId": "x-vupload", "field": "video", "label": "Video", "kind": "video", "optional": false, "def": {"$none": true} }
+        ]
+      }
+    }
+  },
+  {
+    "name": "outputs",
+    "note": "the output ports of every type are the ones in nodes.json",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "x-aupload", "type": "aupload", "fields": {} },
+        { "id": "x-choice", "type": "choice", "fields": {"options": "a\nb"} },
+        { "id": "x-cleanvoice", "type": "cleanvoice", "fields": {} },
+        { "id": "x-combine", "type": "combine", "fields": {} },
+        { "id": "x-composite", "type": "composite", "fields": {} },
+        { "id": "x-decide", "type": "decide", "fields": {} },
+        { "id": "x-depthshift", "type": "depthshift", "fields": {} },
+        { "id": "x-edit", "type": "edit", "fields": {} },
+        { "id": "x-endpoint", "type": "endpoint", "fields": {} },
+        { "id": "x-extractaudio", "type": "extractaudio", "fields": {} },
+        { "id": "x-image", "type": "image", "fields": {} },
+        { "id": "x-inpaint", "type": "inpaint", "fields": {} },
+        { "id": "x-ivideo", "type": "ivideo", "fields": {} },
+        { "id": "x-join", "type": "join", "fields": {} },
+        { "id": "x-lipsync", "type": "lipsync", "fields": {} },
+        { "id": "x-llm", "type": "llm", "fields": {} },
+        { "id": "x-model3d", "type": "model3d", "fields": {} },
+        { "id": "x-mupload", "type": "mupload", "fields": {} },
+        { "id": "x-music", "type": "music", "fields": {} },
+        { "id": "x-remix", "type": "remix", "fields": {} },
+        { "id": "x-render3d", "type": "render3d", "fields": {} },
+        { "id": "x-resize", "type": "resize", "fields": {} },
+        { "id": "x-slice-3d", "type": "slice-3d", "fields": {} },
+        { "id": "x-soundtrack", "type": "soundtrack", "fields": {} },
+        { "id": "x-sprite-stack-render", "type": "sprite-stack-render", "fields": {} },
+        { "id": "x-text", "type": "text", "fields": {} },
+        { "id": "x-transcribe", "type": "transcribe", "fields": {} },
+        { "id": "x-trim", "type": "trim", "fields": {} },
+        { "id": "x-tts", "type": "tts", "fields": {} },
+        { "id": "x-tvideo", "type": "tvideo", "fields": {} },
+        { "id": "x-upload", "type": "upload", "fields": {} },
+        { "id": "x-vedit", "type": "vedit", "fields": {} },
+        { "id": "x-vframes", "type": "vframes", "fields": {} },
+        { "id": "x-vision", "type": "vision", "fields": {} },
+        { "id": "x-vupload", "type": "vupload", "fields": {} }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "outputs": [
+          { "nodeId": "x-aupload", "type": "aupload", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-choice", "type": "choice", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-cleanvoice", "type": "cleanvoice", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-combine", "type": "combine", "ports": [{"name": "video", "type": "video"}] },
+          { "nodeId": "x-composite", "type": "composite", "ports": [{"name": "image", "type": "image"}] },
+          { "nodeId": "x-decide", "type": "decide", "ports": [{"name": "text", "type": "text"}, {"name": "image", "type": "image"}] },
+          { "nodeId": "x-depthshift", "type": "depthshift", "ports": [{"name": "video", "type": "video"}] },
+          { "nodeId": "x-edit", "type": "edit", "ports": [{"name": "image", "type": "image"}] },
+          { "nodeId": "x-endpoint", "type": "endpoint", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-extractaudio", "type": "extractaudio", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-image", "type": "image", "ports": [{"name": "image", "type": "image"}] },
+          { "nodeId": "x-inpaint", "type": "inpaint", "ports": [{"name": "image", "type": "image"}] },
+          {
+            "nodeId": "x-ivideo",
+            "type": "ivideo",
+            "ports": [
+              { "name": "video", "type": "video" },
+              { "name": "matte", "type": "video" },
+              { "name": "cutout", "type": "video" },
+              { "name": "assets", "type": "text" }
+            ]
+          },
+          { "nodeId": "x-join", "type": "join", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-lipsync", "type": "lipsync", "ports": [{"name": "video", "type": "video"}] },
+          { "nodeId": "x-llm", "type": "llm", "ports": [{"name": "text", "type": "text"}] },
+          {
+            "nodeId": "x-model3d",
+            "type": "model3d",
+            "ports": [
+              { "name": "model", "type": "model3d" },
+              { "name": "depth", "type": "image" },
+              { "name": "normals", "type": "image" },
+              { "name": "mask", "type": "image" },
+              { "name": "points", "type": "model3d" },
+              { "name": "assets", "type": "text" }
+            ]
+          },
+          { "nodeId": "x-mupload", "type": "mupload", "ports": [{"name": "model", "type": "model3d"}] },
+          { "nodeId": "x-music", "type": "music", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-remix", "type": "remix", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-render3d", "type": "render3d", "ports": [{"name": "image", "type": "image"}, {"name": "video", "type": "video"}] },
+          { "nodeId": "x-resize", "type": "resize", "ports": [{"name": "image", "type": "image"}] },
+          {
+            "nodeId": "x-slice-3d",
+            "type": "slice-3d",
+            "ports": [{"name": "sheet", "type": "image"}, {"name": "layout", "type": "text"}, {"name": "image", "type": "image"}]
+          },
+          { "nodeId": "x-soundtrack", "type": "soundtrack", "ports": [{"name": "video", "type": "video"}] },
+          {
+            "nodeId": "x-sprite-stack-render",
+            "type": "sprite-stack-render",
+            "ports": [{"name": "image", "type": "image"}, {"name": "video", "type": "video"}]
+          },
+          { "nodeId": "x-text", "type": "text", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-transcribe", "type": "transcribe", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-trim", "type": "trim", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-tts", "type": "tts", "ports": [{"name": "audio", "type": "audio"}] },
+          {
+            "nodeId": "x-tvideo",
+            "type": "tvideo",
+            "ports": [
+              { "name": "video", "type": "video" },
+              { "name": "matte", "type": "video" },
+              { "name": "cutout", "type": "video" },
+              { "name": "assets", "type": "text" }
+            ]
+          },
+          { "nodeId": "x-upload", "type": "upload", "ports": [{"name": "image", "type": "image"}] },
+          {
+            "nodeId": "x-vedit",
+            "type": "vedit",
+            "ports": [
+              { "name": "video", "type": "video" },
+              { "name": "matte", "type": "video" },
+              { "name": "cutout", "type": "video" },
+              { "name": "assets", "type": "text" }
+            ]
+          },
+          { "nodeId": "x-vframes", "type": "vframes", "ports": [{"name": "frame1", "type": "image"}] },
+          { "nodeId": "x-vision", "type": "vision", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-vupload", "type": "vupload", "ports": [{"name": "video", "type": "video"}] }
+        ]
+      }
+    }
+  },
+  {
+    "name": "settings-local",
+    "note": "labels, options, limits and defaults of every local step",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "x-combine", "type": "combine", "fields": {} },
+        { "id": "x-composite", "type": "composite", "fields": {} },
+        { "id": "x-depthshift", "type": "depthshift", "fields": {} },
+        { "id": "x-extractaudio", "type": "extractaudio", "fields": {} },
+        { "id": "x-join", "type": "join", "fields": {} },
+        { "id": "x-render3d", "type": "render3d", "fields": {} },
+        { "id": "x-resize", "type": "resize", "fields": {} },
+        { "id": "x-slice-3d", "type": "slice-3d", "fields": {} },
+        { "id": "x-soundtrack", "type": "soundtrack", "fields": {} },
+        { "id": "x-sprite-stack-render", "type": "sprite-stack-render", "fields": {} },
+        { "id": "x-trim", "type": "trim", "fields": {} },
+        { "id": "x-vframes", "type": "vframes", "fields": {} }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": [
+          { "key": "x-combine.dedup", "field": "dedup", "label": "Trim duplicate seam frame", "kind": "boolean", "def": true },
+          {
+            "key": "x-composite.layout",
+            "field": "layout",
+            "label": "Layout",
+            "kind": "select",
+            "options": ["over", "row", "grid"],
+            "def": "over"
+          },
+          { "key": "x-composite.gap", "field": "gap", "label": "Gap (px)", "kind": "number", "def": "0" },
+          {
+            "key": "x-composite.background",
+            "field": "background",
+            "label": "Background",
+            "kind": "select",
+            "options": ["transparent", "dark", "light"],
+            "def": "transparent"
+          },
+          {
+            "key": "x-depthshift.shiftX",
+            "field": "shiftX",
+            "label": "Horizontal shift (px at nearest depth)",
+            "kind": "number",
+            "def": "24"
+          },
+          { "key": "x-depthshift.shiftY", "field": "shiftY", "label": "Vertical shift (px at nearest depth)", "kind": "number", "def": "0" },
+          { "key": "x-depthshift.frames", "field": "frames", "label": "Frames (one seamless loop)", "kind": "number", "def": "24" },
+          { "key": "x-depthshift.fps", "field": "fps", "label": "FPS", "kind": "number", "def": "24" },
+          { "key": "x-extractaudio.start", "field": "start", "label": "Start (s)", "kind": "number", "def": "0" },
+          { "key": "x-extractaudio.length", "field": "length", "label": "Length (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-join.sep", "field": "sep", "label": "Separator (use \\n for a line break)", "kind": "text", "def": " " },
+          { "key": "x-render3d.mode", "field": "mode", "label": "Output", "kind": "select", "options": ["image", "video"], "def": "image" },
+          { "key": "x-render3d.azimuth", "field": "azimuth", "label": "Azimuth (deg)", "kind": "number", "def": "35" },
+          { "key": "x-render3d.elevation", "field": "elevation", "label": "Elevation (deg)", "kind": "number", "def": "18" },
+          { "key": "x-render3d.distance", "field": "distance", "label": "Distance (× size)", "kind": "number", "def": "1.9" },
+          { "key": "x-render3d.width", "field": "width", "label": "Width", "kind": "number", "def": "800" },
+          { "key": "x-render3d.height", "field": "height", "label": "Height", "kind": "number", "def": "600" },
+          {
+            "key": "x-render3d.background",
+            "field": "background",
+            "label": "Background",
+            "kind": "select",
+            "options": ["dark", "light", "transparent"],
+            "def": "dark"
+          },
+          {
+            "key": "x-render3d.clipAxis",
+            "field": "clipAxis",
+            "label": "Slice axis",
+            "kind": "select",
+            "options": ["none", "x", "y", "z"],
+            "def": "none"
+          },
+          { "key": "x-render3d.clipPos", "field": "clipPos", "label": "Slice position (-1..1)", "kind": "number", "def": "0" },
+          {
+            "key": "x-render3d.clipSweep",
+            "field": "clipSweep",
+            "label": "Video: sweep the slice",
+            "kind": "boolean",
+            "def": { "$none": true }
+          },
+          { "key": "x-render3d.explode", "field": "explode", "label": "Explode parts (0..1)", "kind": "number", "def": "0" },
+          {
+            "key": "x-render3d.isolate",
+            "field": "isolate",
+            "label": "Isolate part (index, name, or largest)",
+            "kind": "text",
+            "def": { "$none": true }
+          },
+          {
+            "key": "x-render3d.animClip",
+            "field": "animClip",
+            "label": "Animation clip (name or index)",
+            "kind": "text",
+            "def": { "$none": true }
+          },
+          { "key": "x-render3d.animTime", "field": "animTime", "label": "Animation time (s)", "kind": "number", "def": "0" },
+          { "key": "x-render3d.turntable", "field": "turntable", "label": "Video: turntable (deg)", "kind": "number", "def": "360" },
+          { "key": "x-render3d.duration", "field": "duration", "label": "Video: duration (s)", "kind": "number", "def": "2" },
+          { "key": "x-render3d.fps", "field": "fps", "label": "Video: fps", "kind": "number", "def": "24" },
+          { "key": "x-resize.mode", "field": "mode", "label": "Mode", "kind": "select", "options": ["fit", "fill", "exact"], "def": "fit" },
+          { "key": "x-resize.width", "field": "width", "label": "Width", "kind": "number", "def": {"$none": true} },
+          { "key": "x-resize.height", "field": "height", "label": "Height", "kind": "number", "def": {"$none": true} },
+          {
+            "key": "x-slice-3d.preset",
+            "field": "preset",
+            "label": "Preset",
+            "kind": "select",
+            "options": ["default", "character"],
+            "def": "default"
+          },
+          { "key": "x-slice-3d.clip", "field": "clip", "label": "Animation clip", "kind": "text", "def": {"$oneOf": ["", {"$none": true}]} },
+          { "key": "x-slice-3d.frames", "field": "frames", "label": "Pose frames", "kind": "number", "min": 1, "max": 64, "def": "1" },
+          { "key": "x-slice-3d.slices", "field": "slices", "label": "Slices", "kind": "number", "min": 8, "max": 128, "def": "48" },
+          {
+            "key": "x-slice-3d.resolution",
+            "field": "resolution",
+            "label": "Tile resolution",
+            "kind": "number",
+            "min": 16,
+            "max": 128,
+            "def": "48"
+          },
+          { "key": "x-slice-3d.palette", "field": "palette", "label": "Palette colors", "kind": "number", "min": 0, "max": 64, "def": "16" },
+          { "key": "x-slice-3d.outline", "field": "outline", "label": "Outline", "kind": "boolean", "def": true },
+          {
+            "key": "x-slice-3d.upAxis",
+            "field": "upAxis",
+            "label": "Up axis",
+            "kind": "select",
+            "options": ["auto", "x", "y", "z"],
+            "def": "auto"
+          },
+          { "key": "x-soundtrack.loop", "field": "loop", "label": "Loop audio to fill video", "kind": "boolean", "def": false },
+          { "key": "x-sprite-stack-render.yaw", "field": "yaw", "label": "Yaw (degrees)", "kind": "number", "def": "35" },
+          {
+            "key": "x-sprite-stack-render.pitch",
+            "field": "pitch",
+            "label": "Pitch (degrees)",
+            "kind": "number",
+            "min": 0,
+            "max": 90,
+            "def": "30"
+          },
+          {
+            "key": "x-sprite-stack-render.spacing",
+            "field": "spacing",
+            "label": "Layer spacing",
+            "kind": "number",
+            "min": 0,
+            "max": 4,
+            "def": "1"
+          },
+          {
+            "key": "x-sprite-stack-render.scale",
+            "field": "scale",
+            "label": "Pixel scale",
+            "kind": "number",
+            "min": 1,
+            "max": 8,
+            "def": "3"
+          },
+          { "key": "x-sprite-stack-render.turntable", "field": "turntable", "label": "Record turntable", "kind": "boolean", "def": false },
+          {
+            "key": "x-sprite-stack-render.duration",
+            "field": "duration",
+            "label": "Duration (s)",
+            "kind": "number",
+            "min": 0.25,
+            "max": 30,
+            "def": "3"
+          },
+          {
+            "key": "x-sprite-stack-render.fps",
+            "field": "fps",
+            "label": "Frames per second",
+            "kind": "number",
+            "min": 1,
+            "max": 60,
+            "def": "24"
+          },
+          { "key": "x-sprite-stack-render.yawStart", "field": "yawStart", "label": "Start yaw", "kind": "number", "def": "0" },
+          { "key": "x-sprite-stack-render.yawEnd", "field": "yawEnd", "label": "End yaw", "kind": "number", "def": "360" },
+          { "key": "x-trim.start", "field": "start", "label": "Start (s)", "kind": "number", "def": "0" },
+          { "key": "x-trim.length", "field": "length", "label": "Length (s)", "kind": "number", "def": "30" },
+          { "key": "x-vframes.dir", "field": "dir", "label": "Start from", "kind": "select", "options": ["end", "start"], "def": "end" },
+          { "key": "x-vframes.frames", "field": "frames", "label": "Frames", "kind": "number", "min": 1, "max": 48, "def": "1" },
+          { "key": "x-vframes.gap", "field": "gap", "label": "Gap (s)", "kind": "number", "def": "0.5" },
+          {
+            "key": "x-vframes.stride",
+            "field": "stride",
+            "label": "Stride (every Nth frame)",
+            "kind": "number",
+            "min": 1,
+            "def": { "$none": true }
+          },
+          { "key": "x-vframes.startSec", "field": "startSec", "label": "Range start (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-vframes.endSec", "field": "endSec", "label": "Range end (s)", "kind": "number", "def": {"$none": true} }
+        ]
+      }
+    }
+  },
+  {
+    "name": "settings-paid",
+    "note": "labels, options and defaults of every step that calls a service",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "x-cleanvoice", "type": "cleanvoice", "fields": {} },
+        { "id": "x-decide", "type": "decide", "fields": {} },
+        { "id": "x-edit", "type": "edit", "fields": {} },
+        { "id": "x-endpoint", "type": "endpoint", "fields": {} },
+        { "id": "x-image", "type": "image", "fields": {} },
+        { "id": "x-inpaint", "type": "inpaint", "fields": {} },
+        { "id": "x-ivideo", "type": "ivideo", "fields": {} },
+        { "id": "x-lipsync", "type": "lipsync", "fields": {} },
+        { "id": "x-llm", "type": "llm", "fields": {} },
+        { "id": "x-model3d", "type": "model3d", "fields": {} },
+        { "id": "x-music", "type": "music", "fields": {} },
+        { "id": "x-remix", "type": "remix", "fields": {} },
+        { "id": "x-transcribe", "type": "transcribe", "fields": {} },
+        { "id": "x-tts", "type": "tts", "fields": {} },
+        { "id": "x-tvideo", "type": "tvideo", "fields": {} },
+        { "id": "x-vedit", "type": "vedit", "fields": {} },
+        { "id": "x-vision", "type": "vision", "fields": {} }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": [
+          { "key": "x-cleanvoice.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          {
+            "key": "x-cleanvoice.url",
+            "field": "url",
+            "label": "Public link (when nothing is wired)",
+            "kind": "text",
+            "def": { "$none": true }
+          },
+          { "key": "x-decide.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          {
+            "key": "x-decide.mode",
+            "field": "mode",
+            "label": "Decide",
+            "kind": "select",
+            "options": ["pick", "choose", "score", "yesno"],
+            "def": "pick"
+          },
+          { "key": "x-decide.question", "field": "question", "label": "Question", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-decide.options", "field": "options", "label": "Labels (one per line)", "kind": "textarea", "def": {"$none": true} },
+          {
+            "key": "x-decide.levels",
+            "field": "levels",
+            "label": "Scale (worst → best, one per line)",
+            "kind": "textarea",
+            "def": "poor\nokay\ngood\ngreat"
+          },
+          { "key": "x-decide.gate", "field": "gate", "label": "Gate: stop downstream on no", "kind": "boolean", "def": {"$none": true} },
+          { "key": "x-edit.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-edit.prompt", "field": "prompt", "label": "Edit instruction", "kind": "textarea", "def": {"$none": true} },
+          {
+            "key": "x-edit.size",
+            "field": "size",
+            "label": "Image size",
+            "kind": "select",
+            "options": ["1024x1024", "1024x1536", "1536x1024", "auto"],
+            "open": true,
+            "def": "1024x1024"
+          },
+          { "key": "x-edit.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
+          { "key": "x-endpoint.url", "field": "url", "label": "URL", "kind": "text", "def": "http://127.0.0.1:8787/v1/chat/completions" },
+          {
+            "key": "x-endpoint.mode",
+            "field": "mode",
+            "label": "Mode",
+            "kind": "select",
+            "options": ["chat", "image", "video", "audio", "json"],
+            "open": true,
+            "def": "chat"
+          },
+          { "key": "x-endpoint.model", "field": "model", "label": "Model", "kind": "text", "def": "local" },
+          {
+            "key": "x-endpoint.auth",
+            "field": "auth",
+            "label": "Authorization (optional)",
+            "kind": "text",
+            "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          { "key": "x-image.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          {
+            "key": "x-image.size",
+            "field": "size",
+            "label": "Image size",
+            "kind": "select",
+            "options": ["1024x1024", "1024x1536", "1536x1024", "auto"],
+            "open": true,
+            "def": "1024x1024"
+          },
+          { "key": "x-image.variations", "field": "variations", "label": "Variations", "kind": "number", "def": "1" },
+          { "key": "x-image.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
+          { "key": "x-inpaint.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          {
+            "key": "x-inpaint.size",
+            "field": "size",
+            "label": "Image size",
+            "kind": "select",
+            "options": ["1024x1024", "1024x1536", "1536x1024", "auto"],
+            "open": true,
+            "def": "1024x1024"
+          },
+          { "key": "x-inpaint.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
+          { "key": "x-ivideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-ivideo.prompt", "field": "prompt", "label": "Motion prompt", "kind": "textarea", "def": {"$none": true} },
+          {
+            "key": "x-ivideo.resolution",
+            "field": "resolution",
+            "label": "Resolution",
+            "kind": "select",
+            "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          {
+            "key": "x-ivideo.aspect",
+            "field": "aspect",
+            "label": "Aspect ratio",
+            "kind": "select",
+            "options": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            "open": true,
+            "def": "16:9"
+          },
+          {
+            "key": "x-ivideo.duration",
+            "field": "duration",
+            "label": "Duration",
+            "kind": "select",
+            "options": ["5", "10"],
+            "open": true,
+            "def": "5"
+          },
+          { "key": "x-lipsync.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-lipsync.prompt", "field": "prompt", "label": "Guidance prompt", "kind": "textarea", "def": {"$none": true} },
+          {
+            "key": "x-lipsync.resolution",
+            "field": "resolution",
+            "label": "Resolution",
+            "kind": "select",
+            "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          { "key": "x-llm.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-llm.temperature", "field": "temperature", "label": "Temperature", "kind": "number", "def": "0.8" },
+          { "key": "x-llm.maxTokens", "field": "maxTokens", "label": "Max tokens", "kind": "number", "def": {"$none": true} },
+          {
+            "key": "x-llm.format",
+            "field": "format",
+            "label": "Output format",
+            "kind": "select",
+            "options": ["Text", "JSON"],
+            "def": "Text"
+          },
+          {
+            "key": "x-llm.reasoningEffort",
+            "field": "reasoningEffort",
+            "label": "Reasoning effort",
+            "kind": "select",
+            "options": ["default", "low", "medium", "high"],
+            "open": true,
+            "def": "default"
+          },
+          { "key": "x-llm.showThinking", "field": "showThinking", "label": "Show thinking", "kind": "boolean", "def": {"$none": true} },
+          { "key": "x-model3d.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-music.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-music.lyrics", "field": "lyrics", "label": "Lyrics", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-music.instrumental", "field": "instrumental", "label": "Instrumental", "kind": "boolean", "def": {"$none": true} },
+          { "key": "x-music.duration", "field": "duration", "label": "Duration (s)", "kind": "number", "def": {"$none": true} },
+          {
+            "key": "x-music.negative_prompt",
+            "field": "negative_prompt",
+            "label": "Negative prompt",
+            "kind": "textarea",
+            "def": { "$none": true }
+          },
+          { "key": "x-music.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
+          { "key": "x-remix.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-remix.lyrics", "field": "lyrics", "label": "Lyrics", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-remix.duration", "field": "duration", "label": "Duration (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-transcribe.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-transcribe.language", "field": "language", "label": "Language", "kind": "text", "def": "auto" },
+          { "key": "x-tts.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-tts.voice", "field": "voice", "label": "Voice", "kind": "text", "def": {"$none": true} },
+          { "key": "x-tts.speed", "field": "speed", "label": "Speed", "kind": "number", "def": "1" },
+          {
+            "key": "x-tts.instructions",
+            "field": "instructions",
+            "label": "Voice instructions",
+            "kind": "textarea",
+            "def": { "$none": true }
+          },
+          { "key": "x-tvideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          {
+            "key": "x-tvideo.resolution",
+            "field": "resolution",
+            "label": "Resolution",
+            "kind": "select",
+            "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          {
+            "key": "x-tvideo.aspect",
+            "field": "aspect",
+            "label": "Aspect ratio",
+            "kind": "select",
+            "options": ["16:9", "9:16", "1:1", "4:3", "3:4"],
+            "open": true,
+            "def": "16:9"
+          },
+          {
+            "key": "x-tvideo.duration",
+            "field": "duration",
+            "label": "Duration",
+            "kind": "select",
+            "options": ["5", "10"],
+            "open": true,
+            "def": "5"
+          },
+          { "key": "x-vedit.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-vedit.prompt", "field": "prompt", "label": "Edit instruction", "kind": "textarea", "def": {"$none": true} },
+          {
+            "key": "x-vedit.resolution",
+            "field": "resolution",
+            "label": "Resolution",
+            "kind": "select",
+            "def": { "$oneOf": ["", {"$none": true}] }
+          },
+          { "key": "x-vision.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-vision.q", "field": "q", "label": "Question", "kind": "textarea", "def": "Describe this image." }
+        ]
+      }
+    }
+  }
+]

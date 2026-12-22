@@ -1,0 +1,450 @@
+[
+  {
+    "name": "matte-port",
+    "note": "the matte that comes with a video can be wired on",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "tvideo", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "e", "type": "vedit", "fields": { "model": "m2", "prompt": "q" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "v", "port": "matte" }, "to": { "node": "e", "port": "video" } }]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m1\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m2\"", "json": { "runId": "run-2", "cost": 0.25 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "video": { "url": "{{other}}/v.mp4" },
+              "processing_assets": [
+                { "label": "Alpha matte", "url": "{{other}}/matte.mp4", "contentType": "video/mp4" },
+                { "label": "ProRes cutout", "url": "{{other}}/cutout.mov" }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "e": "done" },
+      "costUsd": 0.75,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "m2", "prompt": "q", "videoUrl": "{{other}}/matte.mp4" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-2", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "cutout-port",
+    "note": "the cutout that comes with a video can be wired on",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "tvideo", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "e", "type": "vedit", "fields": { "model": "m2", "prompt": "q" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "v", "port": "cutout" }, "to": { "node": "e", "port": "video" } }]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m1\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m2\"", "json": { "runId": "run-2", "cost": 0.25 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "video": { "url": "{{other}}/v.mp4" },
+              "processing_assets": [
+                { "label": "Alpha matte", "url": "{{other}}/matte.mp4", "contentType": "video/mp4" },
+                { "label": "ProRes cutout", "url": "{{other}}/cutout.mov" }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "e": "done" },
+      "costUsd": 0.75,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "m2", "prompt": "q", "videoUrl": "{{other}}/cutout.mov" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-2", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "matte-content-link",
+    "note": "a matte given as a content link is resolved with the key before it is wired on",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "tvideo", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "e", "type": "vedit", "fields": { "model": "m2", "prompt": "q" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "v", "port": "matte" }, "to": { "node": "e", "port": "video" } }]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m1\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m2\"", "json": { "runId": "run-2", "cost": 0.25 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "video": { "url": "{{other}}/v.mp4" },
+              "processing_assets": [{ "label": "Alpha matte", "url": "/api/generate-video/content?id=2", "contentType": "video/mp4" }]
+            }
+          }
+        }
+      },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false },
+      { "path": "^/api/generate-video/content\\?id=2$", "redirect": "{{other}}/matte.mp4", "record": false }
+    ],
+    "expect": {
+      "statuses": { "e": "done" },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "m2", "prompt": "q", "videoUrl": "{{other}}/matte.mp4" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-2", "auth": true }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "model-ports",
+    "note": "depth, normals, mask, points and a second model each arrive on their own port",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "m0", "prompt": "p" } },
+        { "id": "xdepth", "type": "ivideo", "fields": { "model": "idepth", "prompt": "q" } },
+        { "id": "xnormals", "type": "ivideo", "fields": { "model": "inormals", "prompt": "q" } },
+        { "id": "xmask", "type": "ivideo", "fields": { "model": "imask", "prompt": "q" } },
+        { "id": "xpoints", "type": "model3d", "fields": { "model": "hyper3d/rigging" } },
+        { "id": "xmodel2", "type": "model3d", "fields": { "model": "hyper3d/rigging" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "v", "port": "depth" }, "to": { "node": "xdepth", "port": "image" } },
+        { "id": "l2", "from": { "node": "v", "port": "normals" }, "to": { "node": "xnormals", "port": "image" } },
+        { "id": "l3", "from": { "node": "v", "port": "mask" }, "to": { "node": "xmask", "port": "image" } },
+        { "id": "l4", "from": { "node": "v", "port": "points" }, "to": { "node": "xpoints", "port": "model" } },
+        { "id": "l5", "from": { "node": "v", "port": "model2" }, "to": { "node": "xmodel2", "port": "model" } }
+      ]
+    },
+    "assets": {
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m0\"", "json": { "runId": "run-0", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-0$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [
+                { "label": "Depth map", "url": "{{other}}/d.png", "contentType": "image/png" },
+                { "label": "Normal map", "url": "{{other}}/n.png" },
+                { "label": "Validity mask", "url": "{{other}}/k.png" },
+                { "label": "cloud", "url": "{{other}}/p.ply" },
+                { "label": "Rigged", "url": "{{other}}/m2.glb" },
+                { "label": "log", "url": "{{other}}/log.txt" }
+              ]
+            }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "rigging", "json": { "runId": "run-m", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-m$",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb" } } }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-i", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-i$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false },
+      { "origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": { "model": "m0", "prompt": "p" } },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "idepth", "prompt": "q", "imageDataUrl": "{{other}}/d.png" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "inormals", "prompt": "q", "imageDataUrl": "{{other}}/n.png" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "imask", "prompt": "q", "imageDataUrl": "{{other}}/k.png" }
+        },
+        { "method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": { "model": "hyper3d/rigging", "model_url": "{{other}}/p.ply" } },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "hyper3d/rigging", "model_url": "{{other}}/m2.glb" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-0", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-i", "auth": true, "times": 3 },
+        { "method": "GET", "path": "/api/video/status?requestId=run-m", "auth": true, "times": 2 }
+      ]
+    }
+  },
+  {
+    "name": "assets-list",
+    "note": "the assets port lists every companion file as JSON text with label, link and kind",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "m0", "prompt": "p" } },
+        { "id": "j", "type": "join", "name": "List", "fields": { "b": "" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "v", "port": "assets" }, "to": { "node": "j", "port": "a" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [
+                { "label": "Depth map", "url": "{{other}}/d.png", "contentType": "image/png" },
+                { "label": "Normal map", "url": "{{other}}/n.png" },
+                { "label": "Validity mask", "url": "{{other}}/k.png" },
+                { "label": "cloud", "url": "{{other}}/p.ply" },
+                { "label": "Rigged", "url": "{{other}}/m2.glb" },
+                { "label": "log", "url": "{{other}}/log.txt" }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "List": {
+          "$json": [
+            { "label": "Depth map", "url": "{{other}}/d.png", "kind": "image" },
+            { "label": "Normal map", "url": "{{other}}/n.png", "kind": "image" },
+            { "label": "Validity mask", "url": "{{other}}/k.png", "kind": "image" },
+            { "label": "cloud", "url": "{{other}}/p.ply", "kind": "model3d" },
+            { "label": "Rigged", "url": "{{other}}/m2.glb", "kind": "model3d" },
+            { "label": "log", "url": "{{other}}/log.txt", "kind": "file" }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "lost-companion",
+    "note": "a file beside the result that cannot be collected is left out with a warning; the paid model is kept",
+    "graph": {
+      "nodes": [
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Model",
+          "fields": {
+            "model": "m0",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": {
+      "model": {
+        "base64": "Z2xURgIAAAAMAAAA",
+        "mime": "model/gltf-binary",
+        "ext": "glb"
+      }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "json": {
+          "runId": "run-0",
+          "cost": 0.5
+        }
+      },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [
+                {
+                  "label": "Depth map",
+                  "url": "/v1/media/content?id=gone",
+                  "contentType": "image/png"
+                },
+                {
+                  "label": "Normal map",
+                  "url": "files/n.png"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "path": "^/v1/media/content",
+        "status": 404,
+        "json": {
+          "error": "gone"
+        },
+        "record": false
+      },
+      {
+        "origin": "other",
+        "path": "^/m\\.glb$",
+        "asset": "model",
+        "record": false
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "v": "done"
+      },
+      "outputs": {
+        "Model": {
+          "$media": "model/gltf-binary"
+        }
+      },
+      "costUsd": 0.5,
+      "costExact": true,
+      "warnings": [
+        "download",
+        "download"
+      ],
+      "errors": []
+    }
+  },
+  {
+    "name": "lost-main-result",
+    "note": "without the main file the step fails, whatever came beside it",
+    "graph": {
+      "nodes": [
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Model",
+          "fields": {
+            "model": "m0",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "json": {
+          "runId": "run-0",
+          "cost": 0.5
+        }
+      },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "/v1/media/content?id=gone",
+              "model3d_assets": [
+                {
+                  "label": "Depth map",
+                  "url": "{{other}}/d.png",
+                  "contentType": "image/png"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "path": "^/v1/media/content",
+        "status": 404,
+        "json": {
+          "error": "gone"
+        },
+        "record": false
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "nodes": {
+        "v": {
+          "status": "error",
+          "runId": "run-0"
+        }
+      },
+      "costUsd": 0.5,
+      "costExact": true
+    }
+  }
+]

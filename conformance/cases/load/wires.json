@@ -1,0 +1,357 @@
+[
+  {
+    "name": "missing-target-inspect",
+    "note": "a wire to a step that is gone: a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "gone", "port": "a"}}]
+    },
+    "expect": {"warnings": ["missing-wire-node"]}
+  },
+  {
+    "name": "missing-target-run",
+    "note": "a wire to a step that is gone: the run is refused before any request",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "gone", "port": "a"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-wire-node", "refused": true}
+  },
+  {
+    "name": "missing-source-inspect",
+    "note": "a wire from a step that is gone: a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "gone", "port": "text"}, "to": {"node": "t", "port": "text"}}]
+    },
+    "expect": {"warnings": ["missing-wire-node"]}
+  },
+  {
+    "name": "missing-source-run",
+    "note": "a wire from a step that is gone: the run is refused before any request",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "gone", "port": "text"}, "to": {"node": "t", "port": "text"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-wire-node", "refused": true}
+  },
+  {
+    "name": "bad-source-port-inspect",
+    "note": "a wire from a port the type does not have: a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "t", "type": "text", "fields": {"text": "a"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "txt"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"warnings": ["invalid-source-port"]}
+  },
+  {
+    "name": "bad-source-port-run",
+    "note": "a wire from a port the type does not have: the run is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "t", "type": "text", "fields": {"text": "a"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "txt"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-source-port", "refused": true}
+  },
+  {
+    "name": "bad-target-port-inspect",
+    "note": "a wire to a port the type does not have: a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "t", "type": "text", "fields": {"text": "a"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "c"}}]
+    },
+    "expect": {"warnings": ["invalid-target-port"]}
+  },
+  {
+    "name": "bad-target-port-run",
+    "note": "a wire to a port the type does not have: the run is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "t", "type": "text", "fields": {"text": "a"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "c"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "llm-video-inspect",
+    "note": "the executors cannot send a clip to an LLM: a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "https://example.invalid/a.mp4"}},
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "p", "port": "video"}}]
+    },
+    "expect": {"warnings": ["unsupported-target-port"]}
+  },
+  {
+    "name": "llm-video-run",
+    "note": "the executors cannot send a clip to an LLM: the run is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "https://example.invalid/a.mp4"}},
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "p", "port": "video"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "unsupported-target-port", "refused": true}
+  },
+  {
+    "name": "port-missing",
+    "note": "a wire without port names is broken",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "a"}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [{"from": {"node": "t"}, "to": {"node": "j"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-source-port", "refused": true}
+  },
+  {
+    "name": "into-comment",
+    "note": "a comment takes no wires",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}, {"id": "c", "type": "comment", "fields": {"text": "x"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "competing-inspect",
+    "note": "two values cannot feed one port: a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {"warnings": ["competing-input-wires"]}
+  },
+  {
+    "name": "competing-run",
+    "note": "two values cannot feed one port: the run is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}
+  },
+  {
+    "name": "competing-ports-of-one-step",
+    "note": "two ports of one step compete too, and the decision is not bought",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "mode": "yesno", "question": "q"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "d", "port": "decision"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.002}}}],
+    "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}
+  },
+  {
+    "name": "competing-before-missing-input",
+    "note": "the wiring problem is reported before a missing input",
+    "graph": {
+      "nodes": [{"id": "a", "type": "text", "fields": {}}, {"id": "b", "type": "text", "fields": {"text": "2"}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}
+  },
+  {
+    "name": "same-wire-twice",
+    "note": "the same wire drawn twice is one supplier",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "x"}}, {"id": "j", "type": "join", "name": "Out", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "x"}, "warnings": 0}
+  },
+  {
+    "name": "upload-field-overridden",
+    "note": "a wire into upload.image replaces the stored file",
+    "assets": {"new": {"png": [4, 4, "#00ff00"]}, "old": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:new}}"}},
+        {"id": "b", "type": "upload", "name": "Out", "fields": {"image": "{{data:old}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "b", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "same": "{{data:new}}"}}}
+  },
+  {
+    "name": "aupload-field-overridden",
+    "note": "a wire into aupload.audio replaces the stored file",
+    "assets": {"new": {"wav": {"seconds": 0.1, "hz": 300}}, "old": {"wav": {"seconds": 0.1, "hz": 600}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:new}}"}},
+        {"id": "b", "type": "aupload", "name": "Out", "fields": {"audio": "{{data:old}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "b", "port": "audio"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "same": "{{data:new}}"}}}
+  },
+  {
+    "name": "vupload-field-overridden",
+    "note": "a wire into vupload.video replaces the stored file",
+    "assets": {"new": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQy"}, "old": {"base64": "AAAAGGZ0eXBtcDQyAAAAAGlzb21tcDQy"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "fields": {"video": "{{data:new}}"}},
+        {"id": "b", "type": "vupload", "name": "Out", "fields": {"video": "{{data:old}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "video"}, "to": {"node": "b", "port": "video"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "video/mp4", "same": "{{data:new}}"}}}
+  },
+  {
+    "name": "mupload-field-overridden",
+    "note": "a wire into mupload.model replaces the stored file",
+    "assets": {"new": {"base64": "Z2xURgIAAABuZXch"}, "old": {"base64": "Z2xURgIAAABvbGQh"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "mupload", "fields": {"model": "{{data:new}}"}},
+        {"id": "b", "type": "mupload", "name": "Out", "fields": {"model": "{{data:old}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "model"}, "to": {"node": "b", "port": "model"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "model/gltf-binary", "same": "{{data:new}}"}}}
+  },
+  {
+    "name": "upload-field-filled",
+    "note": "a wire fills an empty file input, so it is not a missing input",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [{"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "b", "type": "upload", "name": "Out", "fields": {"image": ""}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "b", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "same": "{{data:pic}}"}}}
+  },
+  {
+    "name": "endpoint-text-and-prompt",
+    "note": "a custom endpoint may have a text and a prompt wire; the text is what it sends",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "AAA"}},
+        {"id": "b", "type": "text", "fields": {"text": "BBB"}},
+        {"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{base}}/v1/chat/completions", "mode": "chat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "e", "port": "text"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "e", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}]}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [{"path": "/v1/chat/completions", "auth": false, "body": {"messages": [{"role": "user", "content": "AAA"}]}}]
+    }
+  },
+  {
+    "name": "negative-prompt-wire",
+    "note": "the wire into image.negativePrompt reaches a model that takes one",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "blurry"}},
+        {"id": "i", "type": "image", "name": "Out", "fields": {"model": "persona:376130@2456367", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "negativePrompt"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"outputs": {"Out": {"$media": "image/png"}}, "requests": [{"body": {"prompt": "p", "negative_prompt": "blurry"}}]}
+  },
+  {
+    "name": "output-order-counts-every-wire",
+    "note": "two unnamed outputs keep the same names in every executor",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "p", "type": "llm", "fields": {"model": "mp"}},
+        {"id": "q", "type": "llm", "fields": {"model": "mq"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "q", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "system"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "/chat/completions", "match": "\"mp\"", "json": {"choices": [{"message": {"content": "P"}}], "cost": 0.01}},
+      {"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "Q"}}], "cost": 0.01}}
+    ],
+    "expect": {"outputs": {"LLM": "Q", "LLM 2": "P"}, "outputKeys": ["LLM", "LLM 2"]}
+  },
+  {
+    "name": "frames-may-compete",
+    "note": "two frame wires into one port are not a load warning, because a short clip can lack a frame",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "https://example.invalid/a.mp4"}},
+        {"id": "d", "type": "vframes", "fields": {}},
+        {"id": "e", "type": "vframes", "fields": {}},
+        {"id": "r", "type": "resize", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "d", "port": "video"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "e", "port": "video"}},
+        {"id": "3", "from": {"node": "d", "port": "frame1"}, "to": {"node": "r", "port": "image"}},
+        {"id": "4", "from": {"node": "e", "port": "frame1"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
+  }
+]

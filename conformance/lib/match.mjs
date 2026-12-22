@@ -1,0 +1,175 @@
+// Compare a value with an expectation. The rules are listed in ../README.md.
+import { readFile } from "node:fs/promises";
+import { extname, resolve } from "node:path";
+import { EXT, mediaInfo, pixelReader, sniff } from "./media.mjs";
+
+const OPERATORS = new Set(["$re", "$not", "$any", "$absent", "$none", "$type", "$near", "$tol", "$len", "$min", "$max",
+  "$contains", "$unordered", "$oneOf", "$json", "$exact", "$media"]);
+const MEDIA_KEYS = new Set(["$media", "width", "height", "seconds", "tol", "frames", "codec", "audio", "rate", "channels",
+  "bytes", "same", "pixels", "filename", "pixfmt", "peak", "lag"]);
+
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+export const typeOf = (v) => v === null ? "null" : Array.isArray(v) ? "array" : typeof v;
+const isOperator = (v) => isObject(v) && Object.keys(v).some((k) => k.startsWith("$"));
+
+/** A number, or { min, max }. */
+export function inRange(n, want, tol = 0) {
+  if (isObject(want)) return typeof n === "number" && n >= (want.min ?? -Infinity) && n <= (want.max ?? Infinity);
+  return typeof n === "number" && Math.abs(n - want) <= tol;
+}
+
+/** Find mistakes in an expectation before anything runs, so a typo cannot pass silently. */
+export function checkMatcher(want, at) {
+  if (Array.isArray(want)) return want.flatMap((v, i) => checkMatcher(v, `${at}[${i}]`));
+  if (!isObject(want)) return [];
+  const op = isOperator(want), known = "$media" in want ? MEDIA_KEYS : OPERATORS, bad = [];
+  for (const [k, v] of Object.entries(want)) {
+    if (op && !known.has(k)) bad.push(`${at}: unknown matcher key "${k}"`);
+    if (k === "$re") try { new RegExp(v, "s"); } catch (e) { bad.push(`${at}: ${e.message}`); }
+    if (op && ["$any", "$absent", "$none"].includes(k) && v !== true) bad.push(`${at}: ${k} takes only true`);
+    if (op && ["$type", "$media", "$re", "$near", "pixels"].includes(k)) continue;
+    bad.push(...checkMatcher(v, `${at}.${k}`));
+  }
+  return bad;
+}
+
+/**
+ * Returns a list of { at, expected, actual }. Empty means it matched.
+ * ctx.cwd is where relative output paths are looked up.
+ */
+export async function match(actual, want, at, ctx = {}, exact = false) {
+  const fail = (expected = want, got = actual, where = at) => [{ at: where, expected, actual: got }];
+  if (isOperator(want)) return operator(actual, want, at, ctx, exact);
+  if (Array.isArray(want)) {
+    if (!Array.isArray(actual)) return fail();
+    if (actual.length !== want.length) return fail(`${want.length} items: ${JSON.stringify(want)}`, actual);
+    return (await Promise.all(want.map((w, i) => match(actual[i], w, `${at}[${i}]`, ctx, exact)))).flat();
+  }
+  if (isObject(want)) {
+    if (!isObject(actual)) return fail();
+    const out = [];
+    for (const [k, w] of Object.entries(want)) out.push(...await match(Object.hasOwn(actual, k) ? actual[k] : undefined, w, `${at}.${k}`, ctx, exact));
+    if (exact) for (const k of Object.keys(actual)) if (!Object.hasOwn(want, k)) out.push({ at: `${at}.${k}`, expected: "no such key", actual: actual[k] });
+    return out;
+  }
+  return actual === want ? [] : fail();
+}
+
+async function operator(actual, want, at, ctx, exact) {
+  if ("$media" in want) return media(actual, want, at, ctx);
+  const out = [];
+  const need = (ok, expected) => { if (!ok) out.push({ at, expected, actual }); };
+  for (const [op, v] of Object.entries(want)) {
+    if (op === "$re") need(typeof actual === "string" && new RegExp(v, "s").test(actual), want);
+    else if (op === "$not") need((await match(actual, v, at, ctx)).length > 0, want);
+    else if (op === "$any") need(actual !== undefined, "any value");
+    else if (op === "$absent") need(actual === undefined, "no such key");
+    else if (op === "$none") need(actual === undefined || actual === null, "null or no such key");
+    else if (op === "$type") need(typeOf(actual) === v, want);
+    else if (op === "$near") need(inRange(actual, v, want.$tol ?? 1e-9), want);
+    else if (op === "$min") need(typeof actual === "number" && actual >= v, want);
+    else if (op === "$max") need(typeof actual === "number" && actual <= v, want);
+    else if (op === "$len") need(actual != null && inRange(isObject(actual) ? Object.keys(actual).length : actual.length, v), want);
+    else if (op === "$oneOf") {
+      const tries = await Promise.all(v.map((w) => match(actual, w, at, ctx)));
+      need(tries.some((t) => !t.length), want);
+    } else if (op === "$contains") {
+      if (typeof actual === "string") for (const s of [v].flat()) need(actual.includes(s), { $contains: s });
+      else if (!Array.isArray(actual)) need(false, want);
+      else for (const w of [v].flat()) {
+        const tries = await Promise.all(actual.map((a) => match(a, w, at, ctx)));
+        need(tries.some((t) => !t.length), { $contains: w });
+      }
+    } else if (op === "$unordered") {
+      if (!Array.isArray(actual)) need(false, want);
+      else {
+        const { missing, extra } = await assign(v.map((w) => ({ want: w })), actual, (a, w) => match(a, w, at, ctx));
+        for (const m of missing) out.push({ at, expected: m.want, actual: m.nearest ? m.nearest.actual : "nothing like it" });
+        for (const a of extra) out.push({ at, expected: "no such item", actual: a });
+      }
+    } else if (op === "$json") {
+      let parsed;
+      try { parsed = JSON.parse(actual); } catch { need(false, "JSON text"); continue; }
+      out.push(...await match(parsed, v, `${at}(json)`, ctx, exact));
+    } else if (op === "$exact") out.push(...await match(actual, v, at, ctx, true));
+  }
+  return out;
+}
+
+/**
+ * Pair each slot { want, optional } with a different item. Largest pairing wins, so
+ * overlapping partial expectations cannot steal each other's items.
+ */
+export async function assign(slots, items, compare) {
+  const diffs = await Promise.all(slots.map((s) => Promise.all(items.map((it) => compare(it, s.want)))));
+  const slotOf = new Array(items.length).fill(-1);
+  const place = (s, seen) => {
+    for (let i = 0; i < items.length; i++) {
+      if (diffs[s][i].length || seen.has(i)) continue;
+      seen.add(i);
+      if (slotOf[i] < 0 || place(slotOf[i], seen)) { slotOf[i] = s; return true; }
+    }
+    return false;
+  };
+  const missing = [], order = slots.map((_, s) => s).sort((a, b) => !!slots[a].optional - !!slots[b].optional);
+  const lost = order.filter((s) => !place(s, new Set()) && !slots[s].optional);
+  for (const s of lost) {
+    const free = items.map((_, i) => i).filter((i) => slotOf[i] < 0).sort((a, b) => diffs[s][a].length - diffs[s][b].length);
+    missing.push({ want: slots[s].want, nearest: free.length ? { actual: items[free[0]], diffs: diffs[s][free[0]] } : null });
+  }
+  return { missing, extra: items.filter((_, i) => slotOf[i] < 0) };
+}
+
+/** Bytes behind a media value: a data: URL, a saved path, {file|path|url}, or an uploaded form file. */
+async function loadMedia(value, ctx) {
+  if (value?.formFile) return value;
+  if (isObject(value)) {
+    const inner = value.file ?? value.path ?? value.url;
+    return { ...await loadMedia(inner, ctx), ...(value.mime ? { mime: value.mime } : {}) };
+  }
+  if (typeof value !== "string" || !value) throw new Error("not a media value");
+  const m = /^data:([^;,]*)[^,]*?(;base64)?,/i.exec(value);
+  if (m) {
+    const body = value.slice(m[0].length);
+    return { mime: m[1].toLowerCase(), bytes: m[2] ? Buffer.from(body, "base64") : Buffer.from(decodeURIComponent(body)) };
+  }
+  if (/^https?:/i.test(value)) throw new Error("a link, not saved media");
+  const bytes = await readFile(resolve(ctx.cwd || ".", value)).catch(() => { throw new Error("no such file"); });
+  const ext = extname(value).slice(1).toLowerCase();
+  return { bytes, filename: value, mime: sniff(bytes) || Object.keys(EXT).find((k) => EXT[k] === ext) || "" };
+}
+
+async function media(actual, want, at, ctx) {
+  let m;
+  try { m = await loadMedia(actual, ctx); }
+  catch (e) { return [{ at, expected: want, actual, note: e.message }]; }
+  const out = [], need = (key, ok, got) => { if (!ok) out.push({ at: `${at}.${key}`, expected: want[key], actual: got }); };
+  const types = [want.$media].flat();
+  need("$media", types.some((t) => t === "*" || (t.endsWith("/*") ? m.mime.startsWith(t.slice(0, -1)) : t === m.mime)), m.mime || "unknown type");
+  if ("bytes" in want) need("bytes", inRange(m.bytes.length, want.bytes), m.bytes.length);
+  if ("filename" in want) out.push(...await match(m.filename, want.filename, `${at}.filename`, ctx));
+  if ("same" in want) {
+    const other = await loadMedia(want.same, ctx);
+    if (!other.bytes.equals(m.bytes)) out.push({ at: `${at}.same`, expected: `the same ${other.bytes.length} bytes`, actual: `${m.bytes.length} different bytes` });
+  }
+  const facts = ["width", "height", "seconds", "frames", "codec", "audio", "rate", "channels", "pixfmt", "peak", "lag"].filter((k) => k in want);
+  try {
+    const info = facts.length ? await mediaInfo(m.bytes, m.mime, "peak" in want) : {};
+    for (const k of facts) {
+      const tol = k === "seconds" ? want.tol ?? 0.1 : k === "peak" ? 1 : k === "lag" ? 0.03 : 0;
+      need(k, typeof want[k] === "number" || isObject(want[k]) ? inRange(info[k], want[k], tol) : info[k] === want[k], info[k]);
+    }
+    if (want.pixels) {
+      const readers = new Map();
+      for (const [x, y, color, tol = 2, picture = 0] of want.pixels) {
+        if (!readers.has(picture)) readers.set(picture, await pixelReader(m.bytes, picture));
+        const read = readers.get(picture);
+        const got = read(x, y), exp = [...Buffer.from(color.replace("#", ""), "hex")];
+        if (exp.some((c, i) => !(Math.abs(c - got[i]) <= tol))) {
+          out.push({ at: `${at}.pixels(${x},${y}${picture ? ` in picture ${picture}` : ""})`, expected: color, actual: "#" + Buffer.from(got.map((n) => n ?? 0)).toString("hex") });
+        }
+      }
+    }
+  } catch (e) { out.push({ at, expected: want, actual: `unreadable media: ${e.message}` }); }
+  return out;
+}

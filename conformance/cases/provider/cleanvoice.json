@@ -1,0 +1,264 @@
+[
+  {
+    "name": "audio",
+    "note": "a hosted clip is sent as a link with a one-minute quote; it is not downloaded",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "elevenlabs/audio-isolation", "input": "", "duration": 60, "audio": "{{other}}/in.mp3"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "video",
+    "note": "a hosted video is a source too",
+    "graph": {
+      "nodes": [{"id": "a", "type": "vupload", "fields": {"video": "{{other}}/v.mp4"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "elevenlabs/audio-isolation", "input": "", "duration": 60, "audio": "{{other}}/v.mp4"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "pasted-link",
+    "note": "without a wire the pasted link is used, trimmed",
+    "graph": {"nodes": [{"id": "n", "type": "cleanvoice", "name": "Out", "fields": {"url": " {{other}}/v.mp4 "}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "elevenlabs/audio-isolation", "input": "", "duration": 60, "audio": "{{other}}/v.mp4"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "wire-beats-link",
+    "note": "a wired clip beats the pasted link",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {"url": "{{other}}/x.mp3"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "elevenlabs/audio-isolation", "input": "", "duration": 60, "audio": "{{other}}/in.mp3"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "model-trimmed",
+    "note": "another model can be chosen",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {"model": " veed/clean "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "veed/clean", "input": "", "duration": 60, "audio": "{{other}}/in.mp3"}}]
+    }
+  },
+  {
+    "name": "other-settings-ignored",
+    "note": "settings of other audio steps are not sent",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {"extraJson": "{\"a\":1}", "response_format": "wav"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "elevenlabs/audio-isolation", "input": "", "duration": 60, "audio": "{{other}}/in.mp3"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline-audio",
+    "note": "the provider can only read hosted files: refused for free",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"exit": 1, "runError": "invalid-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "invalid-input"}]}
+  },
+  {
+    "name": "no-source",
+    "note": "no source is refused before paying",
+    "graph": {"nodes": [{"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "length-unreadable",
+    "note": "a rejection explains what to change",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "status": 400, "json": {"error": "Could not verify the source audio duration"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "couldn't read this file's length"}}],
+      "costUsd": 0,
+      "costExact": false
+    }
+  },
+  {
+    "name": "source-unreachable",
+    "note": "a rejection explains what to change",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "status": 400, "json": {"error": "Unable to download"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "link must be public"}}], "costUsd": 0, "costExact": false}
+  },
+  {
+    "name": "source-not-public",
+    "note": "a rejection explains what to change",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "status": 400, "json": {"error": "A public http(s) source is required"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "public https link"}}], "costUsd": 0, "costExact": false}
+  },
+  {
+    "name": "other-error",
+    "note": "other rejections are passed on",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}}, {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "status": 400, "json": {"error": "nope"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "nope"}}], "costUsd": 0, "costExact": false}
+  },
+  {
+    "name": "stored-clip-before-paying",
+    "note": "an uploaded clip can never be cleaned, which is noticed before another step is paid for",
+    "assets": {
+      "clip": {
+        "wav": {
+          "seconds": 0.1
+        }
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "a",
+          "type": "aupload",
+          "fields": {
+            "audio": "{{data:clip}}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "cleanvoice",
+          "name": "Out",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "a",
+            "port": "audio"
+          },
+          "to": {
+            "node": "n",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "n"
+    }
+  }
+]

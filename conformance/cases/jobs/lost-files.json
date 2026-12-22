@@ -1,0 +1,165 @@
+[
+  {
+    "name": "one-of-several-pictures",
+    "note": "a picture that cannot be fetched is left out with a warning that keeps its link",
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p", "variations": 3, "sel": 2 } }], "links": [] },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] }, "blue": { "png": [8, 6, "#0000ff"] } },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{ "b64_json": "{{b64:red}}" }, { "url": "/v1/media/content?id=gone&sig=s3cret" }, { "b64_json": "{{b64:blue}}" }],
+          "cost": 0.3
+        }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "no" }, "record": false }
+    ],
+    "expect": {
+      "statuses": { "i": "done" },
+      "costUsd": 0.3,
+      "costExact": true,
+      "errors": [],
+      "warnings": [{ "code": "download", "nodeId": "i", "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }],
+      "outputs": { "Pic": { "$media": "image/png", "pixels": [[0, 0, "#0000ff"]] } }
+    }
+  },
+  {
+    "name": "the-chosen-picture",
+    "note": "when the chosen picture is lost, the first that arrived stands in",
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p", "variations": 3, "sel": 1 } }], "links": [] },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] }, "blue": { "png": [8, 6, "#0000ff"] } },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{ "b64_json": "{{b64:red}}" }, { "url": "/v1/media/content?id=gone&sig=s3cret" }, { "b64_json": "{{b64:blue}}" }],
+          "cost": 0.3
+        }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "no" }, "record": false }
+    ],
+    "expect": {
+      "statuses": { "i": "done" },
+      "costUsd": 0.3,
+      "costExact": true,
+      "errors": [],
+      "warnings": [{ "code": "download", "nodeId": "i", "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }],
+      "outputs": { "Pic": { "$media": "image/png", "pixels": [[0, 0, "#ff0000"]] } }
+    }
+  },
+  {
+    "name": "layers-stay-beside-their-pictures",
+    "note": "the layer notes of a lost picture go with it",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:red}}" } },
+        { "id": "e", "type": "edit", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "l", "type": "join", "name": "Layers", "fields": { "b": "" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "e", "port": "image" } },
+        { "id": "2", "from": { "node": "e", "port": "layers" }, "to": { "node": "l", "port": "a" } }
+      ]
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] }, "blue": { "png": [8, 6, "#0000ff"] } },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [
+            { "url": "/v1/media/content?id=gone&sig=s3cret", "layer": { "name": "L1" } },
+            { "b64_json": "{{b64:red}}", "layer": { "name": "L2" } },
+            { "b64_json": "{{b64:blue}}", "layer": { "name": "L3" } }
+          ],
+          "cost": 0.3
+        }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "no" }, "record": false }
+    ],
+    "expect": {
+      "statuses": { "e": "done" },
+      "outputs": { "Layers": { "$json": [{ "name": "L2" }, { "name": "L3" }] } },
+      "warnings": [{ "code": "download", "nodeId": "e", "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }]
+    }
+  },
+  {
+    "name": "all-pictures",
+    "note": "without any picture the step fails; the message names the content id, and only url has the whole link",
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": { "data": [{ "url": "/v1/media/content?id=gone&sig=s3cret" }], "cost": 0.3 }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "no" }, "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "i": "error" },
+      "errors": [{ "nodeId": "i", "code": "download", "message": { "$re": "gone" }, "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }],
+      "runError": "download",
+      "warnings": 0,
+      "costUsd": 0.3,
+      "costExact": true
+    }
+  },
+  {
+    "name": "a-companion-file",
+    "note": "the warning about a lost file beside the result keeps its link",
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Model", "fields": { "model": "m0", "prompt": "p" } }], "links": [] },
+    "assets": { "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-0", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [{ "label": "Depth map", "url": "/v1/media/content?id=gone&sig=s3cret", "contentType": "image/png" }]
+            }
+          }
+        }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "no" }, "record": false },
+      { "origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "costUsd": 0.5,
+      "costExact": true,
+      "statuses": { "v": "done" },
+      "outputs": { "Model": { "$media": "model/gltf-binary" } },
+      "errors": [],
+      "warnings": [{ "code": "download", "nodeId": "v", "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }]
+    }
+  },
+  {
+    "name": "the-main-result",
+    "note": "the error about a lost result names the job and keeps the link",
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Model", "fields": { "model": "m0", "prompt": "p" } }], "links": [] },
+    "assets": { "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-0", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "model_url": "/v1/media/content?id=gone&sig=s3cret" } } }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "no" }, "record": false },
+      { "origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "costUsd": 0.5,
+      "costExact": true,
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-0" } },
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-0" }, "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" } }],
+      "runError": "download"
+    }
+  }
+]

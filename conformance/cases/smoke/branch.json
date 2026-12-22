@@ -1,0 +1,33 @@
+{
+  "note": "only the chosen branch runs",
+  "graph": {
+    "nodes": [
+      { "id": "t", "type": "text", "fields": { "text": "a cat" } },
+      { "id": "d", "type": "decide", "fields": { "model": "judge", "mode": "yesno", "question": "Is it an animal?", "branch": true } },
+      { "id": "y", "type": "llm", "name": "Animal", "fields": { "model": "m-yes" } },
+      { "id": "n", "type": "llm", "name": "Other", "fields": { "model": "m-no" } }
+    ],
+    "links": [
+      { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "d", "port": "text" } },
+      { "id": "2", "from": { "node": "d", "port": "yes" }, "to": { "node": "y", "port": "prompt" } },
+      { "id": "3", "from": { "node": "d", "port": "no" }, "to": { "node": "n", "port": "prompt" } }
+    ]
+  },
+  "routes": [
+    { "path": "^/api/v1/decisions$", "json": { "answers": { "answer": { "type": "noul", "noul": 0.9 } }, "usage": { "cost": 0.002 } } },
+    { "path": "/chat/completions", "json": { "choices": [{ "message": { "content": "meow" } }], "cost": 0.01 } }
+  ],
+  "expect": {
+    "statuses": { "d": "done", "y": "done", "n": "skipped" },
+    "nodes": { "n": { "skipReason": "branch" } },
+    "outputs": { "Animal": "meow", "Other": { "$none": true } },
+    "gated": [],
+    "costUsd": 0.012,
+    "costExact": true,
+    "ordered": true,
+    "requests": [
+      { "path": "/api/v1/decisions" },
+      { "path": "/api/v1/chat/completions", "body": { "model": "m-yes", "messages": { "$contains": { "role": "user", "content": "a cat" } } } }
+    ]
+  }
+}

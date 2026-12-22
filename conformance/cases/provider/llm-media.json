@@ -1,0 +1,267 @@
+[
+  {
+    "name": "images-in-port-order",
+    "note": "images follow port numbers, not link order; hosted links are passed on as they are",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{other}}/1.png"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {"type": "text", "text": "see"},
+                  {"type": "image_url", "image_url": {"url": "{{other}}/1.png"}},
+                  {"type": "image_url", "image_url": {"url": "{{data:pic}}"}}
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline-wav",
+    "note": "inline audio is sent as bare base64 with a format",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "wav"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline-mpeg",
+    "note": "audio/mpeg is called mp3",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:audio/mpeg;base64,AAAA"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "mp3"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "hosted-audio-inlined",
+    "note": "hosted audio is downloaded without the key and inlined",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}},
+      {"path": "^/clip$", "origin": "other", "asset": "clip"}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "wav"}}]
+              }
+            ]
+          }
+        },
+        {"origin": "other", "path": "/clip", "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "hosted-audio-generic-type",
+    "note": "a generic content type is replaced by what the bytes are",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}},
+      {"path": "^/clip$", "origin": "other", "asset": "clip", "headers": {"content-type": "application/octet-stream"}}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "wav"}}]
+              }
+            ]
+          }
+        },
+        {"origin": "other", "path": "/clip", "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "hosted-audio-retried",
+    "note": "a busy media host is tried again",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}},
+      {"path": "^/clip$", "origin": "other", "status": 503, "text": "busy", "times": 1},
+      {"path": "^/clip$", "origin": "other", "asset": "clip"}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "wav"}}]
+              }
+            ]
+          }
+        },
+        {"origin": "other", "path": "/clip", "auth": false, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "catalog-no-vision",
+    "note": "a model known to be blind is refused before paying",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"chat": [{"id": "m", "capabilities": {"audio_input": true}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "catalog-no-audio",
+    "note": "a model known not to hear is refused before paying",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "catalog": {"chat": [{"id": "m", "capabilities": {"vision": true}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "catalog-row-without-capabilities",
+    "note": "unknown capabilities change nothing: image, audio and JSON format are sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "clip": {"wav": {"seconds": 0.1}}},
+    "catalog": {"chat": [{"id": "m"}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"format": "JSON", "model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "2", "from": {"node": "b", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "response_format": {"type": "json_object"},
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {"type": "text", "text": "see"},
+                  {"type": "image_url", "image_url": {"url": "{{data:pic}}"}},
+                  {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "wav"}}
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "catalog-no-structured-output",
+    "note": "JSON format is dropped for a model known not to support it, which would bill and answer nothing",
+    "catalog": {"chat": [{"id": "m", "capabilities": {"vision": true}}]},
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"format": "JSON", "model": "m", "prompt": "see", "system": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"response_format": {"$absent": true}}}]}
+  },
+  {
+    "name": "catalog-structured-output",
+    "note": "JSON format is sent to a model that supports it",
+    "catalog": {"chat": [{"id": "m", "capabilities": {"vision": true, "structured_output": true}}]},
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"format": "JSON", "model": "m", "prompt": "see", "system": " "}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"response_format": {"type": "json_object"}}}]}
+  }
+]

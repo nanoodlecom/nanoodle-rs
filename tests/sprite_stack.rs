@@ -1,3 +1,5 @@
+mod common;
+
 use nanoodle::{materialize, run, Ctx};
 use serde_json::Value;
 
@@ -27,7 +29,7 @@ fn turntable_runs_with_an_empty_executable_search_path() {
         env!("CARGO_MANIFEST_DIR"),
         "/tests/fixtures/sprite-stack.json"
     );
-    let run = std::process::Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"))
+    let run = common::cli()
         .args(["run", graph])
         .env("PATH", "")
         .output()

@@ -2,246 +2,309 @@
 //! Keep signed file links intact. Only a content route at the configured
 //! provider can receive credentials, including after any redirect.
 
-use crate::local_media::{bytes_to_data_url, MEDIA_INLINE_MAX};
-use crate::{Ctx, NanoodleError, Result};
+use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, MAX_HOPS};
+use crate::inputs::Inputs;
+use crate::media::{bytes_to_data_url, is_generic, is_page};
+use crate::values::{has_prefix, is_hosted};
+use crate::spec::{node_spec, Runs};
+use crate::step::Step;
+use crate::{stop, Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
-use std::time::Duration;
 use url::Url;
 
-pub(super) fn resolve_outputs(ctx: &Ctx, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
-    // Do not treat uploads, text, custom endpoints or layer metadata as handles.
-    if !matches!(
-        ty,
-        "image"
-            | "edit"
-            | "inpaint"
-            | "tvideo"
-            | "ivideo"
-            | "vedit"
-            | "model3d"
-            | "lipsync"
-            | "music"
-            | "tts"
-            | "remix"
-            | "cleanvoice"
-    ) {
-        return Ok(());
+/// Fetch what a finished step made when only the provider's key opens it.
+///
+/// All of it was paid for, so what can be fetched is kept. A picture of a
+/// batch or a file beside the result that cannot is left out with a warning,
+/// and the first picture that is there stands in for a chosen one that is
+/// not. Only without its main result does the step fail. The links stay in
+/// its record, and so do pictures that were there when the run was stopped.
+pub(super) fn resolve_outputs(step: &Step, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
+    let Some(spec) = node_spec(ty).filter(|spec| spec.runs == Runs::Network) else { return Ok(()) };
+    if ty == "decide" {
+        return Ok(()); // it hands on pictures it was given
     }
-    let mut cache = HashMap::<String, String>::new();
-    let mut resolve = |value: &mut Value| -> Result<()> {
-        let Value::String(raw) = value else {
-            return Ok(());
-        };
-        let s = raw.trim();
-        let root_path = s.starts_with('/') && !s.starts_with("//");
-        if !root_path
-            && !s.split_once(':').is_some_and(|(scheme, _)| {
-                scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")
-            })
-        {
-            return Ok(());
+    let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
+    let main = spec.outputs[0].name.as_str();
+    ports.sort_by_key(|port| port != main);
+    let texts: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
+        Value::Array(items) => items.iter().collect(),
+        item => vec![item],
+    }).filter_map(|item| Some(item.as_str()?.trim().to_owned())).collect();
+
+    let result = keep_what_arrives(step, main, &ports, out);
+    if result.is_err() {
+        texts.iter().filter_map(|text| absolute(step, text)).for_each(|link| step.note_unfetched(link));
+        let mut pictures = texts;
+        pictures.retain(|text| ports.iter().any(|port| port == "images") && has_prefix(text, "data:"));
+        pictures.dedup();
+        step.salvage(pictures);
+    }
+    result
+}
+
+fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<String, Value>) -> Result<()> {
+    let mut cache = HashMap::new();
+    // The outer error is that the step has to stop.
+    let mut fetch = |value: &mut Value| -> Result<std::result::Result<(), NanoodleError>> {
+        let Value::String(raw) = value else { return Ok(Ok(())) };
+        let Err(mut error) = resolve_file(step, raw, &mut cache) else { return Ok(Ok(())) };
+        stop::current().check()?;
+        if let Some(job) = step.ledger().run_id {
+            error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
+        } else if let Some(file) = absolute(step, raw.trim()).and_then(|link| file_id(&link)) {
+            error.message = format!("{} — NanoGPT file id {file}", error.message);
         }
-        // An image may appear both in the selected output and in the batch.
-        if let Some(previous) = cache.get(s) {
-            *raw = previous.clone();
-        } else {
-            let resolved = resolve_url(ctx, s)?;
-            cache.insert(s.to_owned(), resolved.clone());
-            *raw = resolved;
+        if let Some(link) = absolute(step, raw.trim()) {
+            step.note_unfetched(link.clone());
+            error = error.with_url(link);
         }
-        Ok(())
+        Ok(Err(error))
     };
-    for (port, value) in out {
-        if port == "images" {
-            if let Value::Array(items) = value {
-                for item in items {
-                    resolve(item)?;
+    if let Some(Value::Array(pictures)) = out.get_mut("images") {
+        let mut arrived = Vec::new();
+        let mut lost = Vec::new();
+        for (index, picture) in pictures.iter_mut().enumerate() {
+            let outcome = fetch(picture)?;
+            arrived.push(outcome.is_ok());
+            lost.extend(outcome.err().map(|error| (index, error)));
+        }
+        if !lost.is_empty() {
+            let total = arrived.len();
+            if lost.len() == total {
+                return Err(lost.swap_remove(0).1);
+            }
+            // `layers` describes the pictures one by one.
+            for port in ["images", "layers"] {
+                if let Some(Value::Array(items)) = out.get_mut(port) {
+                    let mut arrived = arrived.iter();
+                    items.retain(|_| arrived.next() == Some(&true));
                 }
             }
-        } else if matches!(
-            port.as_str(),
-            "image"
-                | "video"
-                | "audio"
-                | "matte"
-                | "cutout"
-                | "model"
-                | "depth"
-                | "normals"
-                | "mask"
-                | "points"
-        ) || (ty == "model3d"
-            && port
-                .strip_prefix("model")
-                .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit())))
-        {
-            resolve(value)?;
+            if fetch(&mut out["image"])?.is_err() {
+                out["image"] = out["images"][0].clone();
+            }
+            for (index, error) in lost {
+                let message = format!("picture {} of {total} could not be collected and is left out ({})", index + 1, error.message);
+                step.lost(message, error.url);
+            }
         }
     }
+    for port in ports {
+        let Err(error) = fetch(&mut out[port])? else { continue };
+        if port == main {
+            return Err(error);
+        }
+        out.remove(port);
+        step.lost(format!("the {port} file could not be collected and is left out ({})", error.message), error.url);
+    }
     Ok(())
+}
+
+/// Which file a content link names, from its id alone: the rest of the query
+/// may be a signature.
+fn file_id(link: &str) -> Option<String> {
+    let url = Url::parse(link).ok().filter(|url| CONTENT_PATHS.contains(&url.path()))?;
+    let (_, id) = url.query_pairs().find(|(key, _)| key == "id")?;
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"_.-".contains(&b);
+    ((1..=128).contains(&id.len()) && id.bytes().all(plain)).then(|| id.into_owned())
+}
+
+/// A link with its site, if it is one.
+fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
+    if is_hosted(link) {
+        return Some(link.to_owned());
+    }
+    let path = Some(link).filter(|link| link.starts_with('/') && !link.starts_with("//"))?;
+    Some(Url::parse(&ctx.base_url).ok()?.join(path).ok()?.into())
+}
+
+/// Replace a provider link by what it leads to. A picture may appear both as
+/// the chosen output and in the batch, and is fetched once.
+fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, String>) -> Result<()> {
+    let link = raw.trim();
+    if link.is_empty() || has_prefix(link, "data:") {
+        return Ok(());
+    }
+    // Whatever a provider calls a result, only a web link or the file itself
+    // may become an output.
+    if !is_hosted(link) && !(link.starts_with('/') && !link.starts_with("//")) {
+        return Err(refused("the result is not an http(s) link"));
+    }
+    *raw = match cache.get(link) {
+        Some(resolved) => resolved.clone(),
+        None => {
+            let resolved = resolve_url(ctx, link)?;
+            cache.insert(link.to_owned(), resolved.clone());
+            resolved
+        }
+    };
+    Ok(())
+}
+
+/// Resolve provider links that arrive on media wires, such as one kept in a
+/// Text step, before the step puts them in a request.
+pub(super) fn resolve_inputs<'i>(ctx: &Ctx, inputs: &'i Inputs) -> Result<Cow<'i, Inputs>> {
+    let mut found = Cow::Borrowed(inputs);
+    for (port, place, link) in inputs.media_links() {
+        let resolved = resolve_url(ctx, link).map_err(|error| match absolute(ctx, link) {
+            Some(whole) => {
+                let named = file_id(&whole).map(|file| format!(" — NanoGPT file id {file}")).unwrap_or_default();
+                NanoodleError { message: format!("{}{named}", error.message), ..error }.with_url(whole)
+            }
+            None => error,
+        })?;
+        if resolved != link {
+            found.to_mut().replace(port, place, resolved);
+        }
+    }
+    Ok(found)
+}
+
+/// The exact paths that answer with a file. A prefix is not enough.
+const CONTENT_PATHS: [&str; 4] =
+    ["/api/generate-video/content", "/api/images/content", "/v1/audio/content", "/v1/media/content"];
+
+fn refused(message: impl Into<String>) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::Download, message)
 }
 
 fn check_file_url(url: &Url) -> Result<()> {
-    if !matches!(url.scheme(), "https" | "http")
-        || !url.username().is_empty()
-        || url.password().is_some()
-    {
-        return Err(NanoodleError(
-            "provider media needs an HTTP or HTTPS file URL".into(),
-        ));
+    if !matches!(url.scheme(), "https" | "http") || !url.username().is_empty() || url.password().is_some() {
+        return Err(refused("provider media needs an HTTP or HTTPS file URL"));
     }
     Ok(())
 }
 
-fn is_content(base: &Url, url: &Url) -> Result<bool> {
+/// True for a content path, false for a public link. The rest of the
+/// provider's API is refused: its answer would be fetched with the caller's
+/// key and end up in an output.
+fn needs_key(base: &Url, url: &Url) -> Result<bool> {
     check_file_url(url)?;
-    if url.origin() != base.origin() {
+    let path = url.path();
+    let is_api = ["/api", "/v1"].iter().any(|root| path.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')));
+    if url.origin() != base.origin() || !is_api {
         return Ok(false);
     }
-    match url.path() {
-        "/api/generate-video/content" | "/api/images/content" | "/v1/audio/content" => Ok(true),
-        "/api" | "/v1" => Err(not_content()),
-        path if path.starts_with("/api/") || path.starts_with("/v1/") => Err(not_content()),
-        _ => Ok(false),
+    if CONTENT_PATHS.contains(&path) {
+        return Ok(true);
     }
+    Err(refused(format!("{} is not a provider content file, so it was not fetched", shown_url(url))))
 }
 
-fn not_content() -> NanoodleError {
-    NanoodleError("that URL is not a provider content file, so it was not fetched".into())
-}
-
+/// A link anybody can open, or a data: URL that holds the file. Its size does
+/// not matter here: only a request body has a limit.
 fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
-    let base =
-        Url::parse(&ctx.base_url).map_err(|_| NanoodleError("invalid provider base URL".into()))?;
-    let current = base
-        .join(raw)
-        .map_err(|_| NanoodleError("invalid provider media URL".into()))?;
-    if !is_content(&base, &current)? {
-        return Ok(if raw.starts_with('/') {
-            current.into()
-        } else {
-            raw.to_owned()
-        });
+    let base = match Url::parse(&ctx.base_url) {
+        Ok(base) => base,
+        // Local steps work without a provider, and a web link is not its.
+        Err(_) if is_hosted(raw) => return Ok(raw.to_owned()),
+        Err(_) => return Err(NanoodleError::new("invalid provider base URL")),
+    };
+    let mut current = base.join(raw).map_err(|_| refused("invalid provider media URL"))?;
+    if !needs_key(&base, &current)? {
+        return Ok(if raw.starts_with('/') { current.into() } else { raw.to_owned() });
     }
-    fetch(ctx, current, Some(&base))
+    for _ in 0..MAX_HOPS {
+        let request = ctx.authorized_file(Request::get(current.as_str()));
+        let answer = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
+        match answer {
+            Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
+            Fetched::Moved(next) => current = next,
+        }
+        if !needs_key(&base, &current)? {
+            // Hand the signed link to the next step. No request to the file host.
+            return Ok(current.into());
+        }
+    }
+    Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
 }
 
 /// Chat accepts inline audio only. Download a hosted track without any
 /// provider credentials, even if the file redirects onto the API origin.
-pub(super) fn download_recording(ctx: &Ctx, raw: &str) -> Result<String> {
-    let url = Url::parse(raw)
-        .map_err(|_| NanoodleError("expected a hosted recording or an audio data URL".into()))?;
-    check_file_url(&url)?;
-    fetch(ctx, url, None)
+pub(super) fn download_recording(raw: &str) -> Result<String> {
+    // The link can be signed, so it is no part of the message.
+    fetch_recording(raw).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
 }
 
-fn fetch(ctx: &Ctx, mut current: Url, content_base: Option<&Url>) -> Result<String> {
-    for _ in 0..5 {
-        let mut request = ctx.agent.get(current.as_str());
-        if content_base.is_some() && !ctx.api_key.is_empty() {
-            request = request.header("Authorization", format!("Bearer {}", ctx.api_key));
+fn fetch_recording(raw: &str) -> Result<String> {
+    let mut current = Url::parse(raw).map_err(|_| refused("expected a hosted recording or an audio data URL"))?;
+    for _ in 0..MAX_HOPS {
+        check_file_url(&current)?;
+        let request = Request { redirects: Redirects::Manual, ..Request::get(current.as_str()) };
+        match fetch(request, media_agents(), &current)? {
+            Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
+            Fetched::Moved(next) => current = next,
         }
-        let mut response = request
-            .config()
-            .max_redirects(0)
-            .timeout_global(Some(Duration::from_secs(30)))
-            .build()
-            .call()
-            .map_err(|_| NanoodleError("couldn't fetch provider media".into()))?;
-        let status = response.status();
-        if status.is_redirection() {
-            current = response
-                .headers()
-                .get("location")
-                .and_then(|s| s.to_str().ok())
-                .filter(|s| !s.trim().is_empty())
-                .and_then(|s| current.join(s).ok())
-                .ok_or_else(|| {
-                    NanoodleError("provider media redirect had no usable location".into())
-                })?;
-            if let Some(base) = content_base {
-                if !is_content(base, &current)? {
-                    // Hand the signed URL to the next step. No GET to the file host.
-                    return Ok(current.into());
-                }
-            } else {
-                check_file_url(&current)?;
-            }
-            continue;
-        }
-        if !status.is_success() || status.as_u16() == 206 {
-            return Err(NanoodleError(format!(
-                "couldn't fetch provider media (HTTP {})",
-                status.as_u16()
-            )));
-        }
-        let mime = response
-            .headers()
-            .get("content-type")
-            .and_then(|s| s.to_str().ok())
-            .map(|s| {
-                s.split(';')
-                    .next()
-                    .unwrap_or("")
-                    .trim()
-                    .to_ascii_lowercase()
-            })
-            .filter(|s| {
-                !matches!(
-                    s.as_str(),
-                    "" | "application/octet-stream" | "binary/octet-stream"
-                ) && s
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b))
-            });
-        // Base64 uses four characters per three bytes, plus the data URL header.
-        let max_bytes = MEDIA_INLINE_MAX / 4 * 3;
-        if response
-            .headers()
-            .get("content-length")
-            .and_then(|s| s.to_str().ok())
-            .and_then(|s| s.parse::<u64>().ok())
-            .is_some_and(|n| n > max_bytes as u64)
-        {
-            return Err(too_large());
-        }
-        let bytes = response
-            .body_mut()
-            .with_config()
-            .limit(max_bytes as u64)
-            .read_to_vec()
-            .map_err(|e| match e {
-                ureq::Error::BodyExceedsLimit(_) => too_large(),
-                _ => NanoodleError("couldn't read provider media".into()),
-            })?;
-        if bytes.is_empty() {
-            return Err(NanoodleError(
-                "the provider returned an empty media file".into(),
-            ));
-        }
-        if matches!(
-            mime.as_deref(),
-            Some("text/html" | "application/json" | "application/problem+json")
-        ) {
-            return Err(NanoodleError(
-                "the provider returned a page or message instead of a media file".into(),
-            ));
-        }
-        let url = bytes_to_data_url(&bytes, mime.as_deref());
-        if url.len() > MEDIA_INLINE_MAX {
-            return Err(too_large());
-        }
-        return Ok(url);
     }
-    Err(NanoodleError(
-        "provider media redirect did not resolve to a file".into(),
-    ))
+    Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
 }
 
-fn too_large() -> NanoodleError {
-    NanoodleError(
-        "provider media is too large to send inline (about 4 MB maximum). Use a hosted file URL."
-            .into(),
-    )
+enum Fetched {
+    /// With its type, unless that says nothing.
+    File(Vec<u8>, Option<String>),
+    Moved(Url),
+}
+
+fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
+    let shown = shown_url(url);
+    let response = fetch_file(&request, agents).map_err(|error| match error.code {
+        Some(ErrorCode::Network | ErrorCode::Timeout) => refused(format!("couldn't fetch {shown} (the connection failed three times)")),
+        Some(ErrorCode::Download) => refused(format!("couldn't fetch {shown} ({})", error.message)),
+        _ => error,
+    })?;
+    if matches!(response.status, 300..=399) {
+        return response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| url.join(to).ok()).map(Fetched::Moved)
+            .ok_or_else(|| refused(format!("{shown} redirected to no usable location")));
+    }
+    // Nothing asked for a part of the file.
+    if !response.ok() || response.status == 206 {
+        return Err(refused(format!("couldn't fetch {shown} (HTTP {})", response.status)));
+    }
+    let mime = response.mime();
+    let bytes = response.body.unwrap_or_default();
+    if bytes.is_empty() {
+        return Err(refused(format!("{shown} answered with an empty file")));
+    }
+    if is_page(&mime) {
+        return Err(refused(format!("{shown} answered with a page or message instead of a media file")));
+    }
+    let usable = !is_generic(&mime) && mime.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b));
+    Ok(Fetched::File(bytes, usable.then_some(mime)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::spec::node_type_names;
+
+    /// A link that needs the key is no use as an output.
+    #[test]
+    fn every_file_a_provider_step_makes_is_resolved() {
+        let mut checked = 0;
+        for ty in node_type_names() {
+            let spec = node_spec(ty).unwrap();
+            let files: Vec<_> = spec.outputs.iter().filter(|port| port.kind.is_media()).map(|port| &port.name).collect();
+            if spec.runs != Runs::Network || ty == "decide" {
+                continue;
+            }
+            for port in files {
+                let ctx = Ctx::new("http://127.0.0.1:9", "k");
+                let step = Step::detached(&ctx);
+                let mut out = Map::from_iter([(port.clone(), Value::from("/api/v1/not-a-file"))]);
+                match resolve_outputs(&step, ty, &mut out) {
+                    Err(error) => {
+                        assert_eq!((error.code, port), (Some(ErrorCode::Download), &spec.outputs[0].name), "{ty}");
+                        assert_eq!(error.url.as_deref(), Some("http://127.0.0.1:9/api/v1/not-a-file"));
+                    }
+                    Ok(()) => assert!(out.is_empty() && step.take_warnings().len() == 1, "{ty}.{port}"),
+                }
+                assert_eq!(step.take_unfetched().links[0], "http://127.0.0.1:9/api/v1/not-a-file");
+                checked += 1;
+            }
+        }
+        assert!(checked > 12);
+    }
 }

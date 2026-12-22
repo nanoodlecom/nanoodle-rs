@@ -1,0 +1,254 @@
+[
+  {
+    "name": "number",
+    "note": "a number in a text field becomes text",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":5}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "5"}}
+  },
+  {
+    "name": "zero",
+    "note": "0 is a value, not an empty field",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":0}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "0"}}
+  },
+  {
+    "name": "whole-float",
+    "note": "5.0 is written 5",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":5.0}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "5"}}
+  },
+  {
+    "name": "fraction",
+    "note": "a fraction keeps its shortest form",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":0.1}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "0.1"}}
+  },
+  {
+    "name": "large",
+    "note": "large numbers use JavaScript spelling",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":1e21}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "1e+21"}}
+  },
+  {
+    "name": "small",
+    "note": "small numbers use JavaScript spelling",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":0.0000001}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "1e-7"}}
+  },
+  {
+    "name": "big-integer",
+    "note": "integers beyond 2^53 use JavaScript spelling",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":12345678901234567890}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "12345678901234567000"}}
+  },
+  {
+    "name": "negative-zero",
+    "note": "-0 is written 0",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":-0.0}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "0"}}
+  },
+  {
+    "name": "true",
+    "note": "true is lower case",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":true}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "true"}}
+  },
+  {
+    "name": "false",
+    "note": "false is a value, not an empty field",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":false}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "false"}}
+  },
+  {
+    "name": "line-breaks-kept",
+    "note": "text is passed on exactly",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"  a\\r\\n\\tb  \"}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "  a\r\n\tb  "}}
+  },
+  {
+    "name": "spaces",
+    "note": "saved spaces are text, not a missing input",
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"  \"}}],\"links\":[]}",
+    "expect": {"outputs": {"Out": "  "}}
+  },
+  {
+    "name": "null",
+    "note": "null is an empty field",
+    "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": null}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "t"}
+  },
+  {
+    "name": "zero-wired",
+    "note": "a wired 0 reaches the model as \"0\"",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": 0}}, {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "prompt"}}]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "0"}}}}]}
+  },
+  {
+    "name": "numbers-joined",
+    "note": "numbers and booleans join as text, with a number as the separator",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": 0}},
+        {"id": "b", "type": "text", "fields": {"text": true}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {"sep": 5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "05true"}}
+  },
+  {
+    "name": "separator-zero",
+    "note": "0 is a separator",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {"sep": 0}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "102"}}
+  },
+  {
+    "name": "separator-line-break",
+    "note": "\\n in a separator is a line break",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {"sep": "\\n"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "1\n2"}}
+  },
+  {
+    "name": "separator-null",
+    "note": "a null separator is the default space",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {"sep": null}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "1 2"}}
+  },
+  {
+    "name": "prompt-and-system",
+    "note": "numbers and booleans in a prompt or system message are sent as text",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": 5, "system": true}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"messages": [{"role": "system", "content": "true"}, {"role": "user", "content": "5"}]}}]}
+  },
+  {
+    "name": "model-number",
+    "note": "a model id stored as a number is sent as text",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": 5, "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"model": "5"}}]}
+  },
+  {
+    "name": "list",
+    "note": "a list in a text field is refused, not turned into text",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "fields": {"text": ["a", "b"]}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "t"}
+  },
+  {
+    "name": "empty-list",
+    "note": "an empty list is refused too",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}}, {"id": "t", "type": "text", "fields": {"text": []}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "t"}
+  },
+  {
+    "name": "object",
+    "note": "an object in a text field is refused",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "fields": {"text": {"a": 1}}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "t"}
+  },
+  {
+    "name": "prompt-list",
+    "note": "a list as a prompt is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": ["a", "b"]}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "w"}
+  },
+  {
+    "name": "system-object",
+    "note": "an object as a system message is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": {"a": 1}}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "w"}
+  },
+  {
+    "name": "separator-list",
+    "note": "a list as a separator is refused",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}}, {"id": "j", "type": "join", "fields": {"sep": ["a"]}}],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "j"}
+  },
+  {
+    "name": "input-text",
+    "note": "an input value stays text, whatever it looks like",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "007"},
+    "expect": {"outputs": {"Out": "007"}}
+  },
+  {
+    "name": "half-a-character",
+    "note": "a lone surrogate goes out as an escape",
+    "graphText": "{\"nodes\":[{\"id\":\"w\",\"type\":\"llm\",\"name\":\"Out\",\"fields\":{\"model\":\"m\",\"prompt\":\"a \\ud83d b\"}}],\"links\":[]}",
+    "routes": [{ "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }],
+    "expect": { "outputs": { "Out": "ok" }, "requests": [{ "bodyText": { "$re": "a \\\\u[dD]83[dD] b" } }] }
+  }
+]

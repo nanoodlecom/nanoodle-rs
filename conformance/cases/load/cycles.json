@@ -1,0 +1,118 @@
+[
+  {
+    "name": "named-in-graph-order",
+    "note": "a cycle is refused, naming the steps as Name (id) in graph order",
+    "graph": {
+      "nodes": [
+        {"id": "z", "type": "join", "name": "First", "fields": {}},
+        {"id": "b", "type": "join", "fields": {}},
+        {"id": "c", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "z", "port": "text"}, "to": {"node": "b", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "z", "port": "a"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "a"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "cycle", "message": {"$contains": "First (z), Join (b), Join (c)"}}, "refused": true}
+  },
+  {
+    "name": "before-missing-input",
+    "note": "the cycle is reported before a missing input",
+    "graph": {
+      "nodes": [
+        {"id": "z", "type": "join", "name": "First", "fields": {}},
+        {"id": "b", "type": "join", "fields": {}},
+        {"id": "c", "type": "join", "fields": {}},
+        {"id": "t", "type": "text", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "z", "port": "text"}, "to": {"node": "b", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "z", "port": "a"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "a"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "cycle", "refused": true}
+  },
+  {
+    "name": "nothing-billed",
+    "note": "steps outside the cycle are not run first",
+    "graph": {
+      "nodes": [
+        {"id": "z", "type": "join", "name": "First", "fields": {}},
+        {"id": "b", "type": "join", "fields": {}},
+        {"id": "c", "type": "join", "fields": {}},
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "z", "port": "text"}, "to": {"node": "b", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "z", "port": "a"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "a"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "cycle", "refused": true}
+  },
+  {
+    "name": "self-loop",
+    "note": "a step wired to itself is a cycle",
+    "graph": {
+      "nodes": [{"id": "j", "type": "join", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "j", "port": "text"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"exit": 1, "runError": "cycle", "refused": true}
+  },
+  {
+    "name": "mixed-ids",
+    "note": "a cycle over numeric and text ids has the same error",
+    "graph": {
+      "nodes": [{"id": 3, "type": "join", "fields": {}}, {"id": "b", "type": "join", "fields": {}}],
+      "links": [
+        {"from": {"node": 3, "port": "text"}, "to": {"node": "b", "port": "a"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": 3, "port": "a"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "cycle", "refused": true}
+  },
+  {
+    "name": "broken-port-first",
+    "note": "a broken port is reported before the cycle",
+    "graph": {
+      "nodes": [{"id": "a", "type": "join", "fields": {}}, {"id": "b", "type": "join", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "zzz"}, "to": {"node": "b", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "a", "port": "a"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-source-port", "refused": true}
+  },
+  {
+    "name": "inspect",
+    "note": "a cyclic graph can still be inspected, with a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "z", "type": "join", "name": "First", "fields": {}},
+        {"id": "b", "type": "join", "fields": {}},
+        {"id": "c", "type": "join", "fields": {}},
+        {"id": "t", "type": "text", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "z", "port": "text"}, "to": {"node": "b", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "z", "port": "a"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "a"}}
+      ]
+    },
+    "expect": {"report": {"inputs": [{"key": "Text"}], "outputs": [{"nodeId": "c"}, {"nodeId": "t"}], "nodes": {"$len": 4}}, "warnings": ["cycle"]}
+  },
+  {
+    "name": "inspect-self-loop",
+    "note": "a step wired to itself is a cycle for inspect too",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "a", "type": "join", "fields": {}}, {"id": "t", "type": "text", "fields": {"text": "x"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "a", "port": "a"}}]
+    },
+    "expect": {"warnings": ["cycle"], "report": {"nodes": {"$len": 2}}, "requests": []}
+  }
+]

@@ -283,7 +283,7 @@ impl Clip {
             })
             .collect();
         if names.is_empty() {
-            return Err(err(
+            return Err(bad_setting(
                 "No animation clips in this glTF. Use frames=1 and a blank clip for its rest pose.",
             ));
         }
@@ -291,7 +291,7 @@ impl Clip {
             0
         } else {
             names.iter().position(|s| s == requested).ok_or_else(|| {
-                err(format!(
+                bad_setting(format!(
                     "Unknown glTF animation clip '{requested}'. Available clips: {}.",
                     names.join(", ")
                 ))

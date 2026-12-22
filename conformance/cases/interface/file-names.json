@@ -1,0 +1,88 @@
+[
+  {
+    "name": "long",
+    "note": "a file name keeps 100 characters of the output's name",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n0",
+          "type": "image",
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "fields": { "model": "m1", "prompt": "p" }
+        }
+      ],
+      "links": []
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.1 } }],
+    "expect": { "files": [{ "$media": "image/png", "filename": { "$re": "[\\\\/]a{100}\\.png$" } }] }
+  },
+  {
+    "name": "long-twice",
+    "note": "the number of a second file comes after the cut",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n0",
+          "type": "image",
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1",
+          "fields": { "model": "m1", "prompt": "p" }
+        },
+        {
+          "id": "n1",
+          "type": "image",
+          "name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2",
+          "fields": { "model": "m1", "prompt": "p" }
+        }
+      ],
+      "links": []
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.1 } }],
+    "expect": {
+      "files": [
+        { "$media": "image/png", "filename": { "$re": "[\\\\/]a{100}\\.png$" } },
+        { "$media": "image/png", "filename": { "$re": "[\\\\/]a{100}_2\\.png$" } }
+      ]
+    }
+  },
+  {
+    "name": "long-in-other-letters",
+    "note": "the limit holds for letters of several bytes too",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n0",
+          "type": "image",
+          "name": "漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢漢",
+          "fields": { "model": "m1", "prompt": "p" }
+        }
+      ],
+      "links": []
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.1 } }],
+    "expect": { "files": [{ "$media": "image/png", "filename": { "$re": "[\\\\/][^\\\\/]{1,100}\\.png$" } }] }
+  },
+  {
+    "name": "windows-devices",
+    "note": "names that Windows keeps for devices get a leading _ on every system",
+    "graph": {
+      "nodes": [
+        { "id": "n0", "type": "image", "name": "CON", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "n1", "type": "image", "name": "nul", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "n2", "type": "image", "name": "Lpt1.x", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": []
+    },
+    "assets": { "red": { "png": [8, 6, "#ff0000"] } },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:red}}" }], "cost": 0.1 } }],
+    "expect": {
+      "files": [
+        { "$media": "image/png", "filename": { "$re": "[\\\\/]_CON\\.png$" } },
+        { "$media": "image/png", "filename": { "$re": "[\\\\/]_nul\\.png$" } },
+        { "$media": "image/png", "filename": { "$re": "[\\\\/]_Lpt1\\.x\\.png$" } }
+      ]
+    }
+  }
+]

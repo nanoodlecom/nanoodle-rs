@@ -1,0 +1,475 @@
+[
+  {
+    "name": "closed-skips-everything-below",
+    "note": "the whole chain below a closed gate is skipped, names that gate, and costs nothing",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "a", "type": "llm", "name": "Writer", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "name": "Final", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"g": "gated", "a": "skipped", "b": "skipped"},
+      "nodes": {"a": {"gatedBy": "g", "skipReason": "gated", "costUsd": null}, "b": {"gatedBy": "g", "skipReason": "gated"}},
+      "outputs": {"Final": {"$none": true}},
+      "gated": [{"nodeId": "g", "yes": {"$near": 0.1}, "skipped": {"$unordered": ["a", "b"]}}],
+      "costUsd": 0.001,
+      "costExact": true,
+      "errors": [],
+      "runError": null,
+      "requests": [{"body": {"model": "d"}}]
+    }
+  },
+  {
+    "name": "open-lets-it-through",
+    "note": "a yes answer opens the gate and passes the answer on",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"g": "done", "a": "done"},
+      "outputs": {"LLM": "ran"},
+      "gated": [],
+      "costUsd": 0.011,
+      "requests": [{"body": {"model": "d"}}, {"body": {"model": "m1", "messages": {"$contains": {"role": "user", "content": "yes"}}}}]
+    }
+  },
+  {
+    "name": "half-is-yes",
+    "note": "exactly 0.5 opens the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}}]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.5}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "done"}, "outputs": {"Decide": "yes"}}
+  },
+  {
+    "name": "closed-gate-as-output",
+    "note": "a closed gate that is itself an output returns no and the run succeeds",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": "true"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}}]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated"}, "outputs": {"Decide": "no"}, "gated": [{"nodeId": "g", "skipped": []}], "costUsd": 0.001, "runError": null}
+  },
+  {
+    "name": "independent-output-survives",
+    "note": "outputs that do not depend on the gate still run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "a", "type": "llm", "name": "Gated", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "name": "Free", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"a": "skipped", "b": "done"}, "outputs": {"Gated": {"$none": true}, "Free": "ok"}, "costUsd": 0.011}
+  },
+  {
+    "name": "one-closed-input-is-enough",
+    "note": "a step with one gated input is skipped even if its other input arrived",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated", "j": "skipped"}, "outputs": {"Join": {"$none": true}}}
+  },
+  {
+    "name": "ignored-outside-yes-no",
+    "note": "gate only works in yes/no mode",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "choose", "options": "good\nbad", "model": "d", "question": "which?", "gate": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "bad", "probabilities": {"good": 0.1, "bad": 0.9}}}, "usage": {"cost": 0.001}}
+      },
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "a": "done"}, "gated": [], "costUsd": 0.011}
+  },
+  {
+    "name": "true-as-text",
+    "note": "the text \"true\" enables the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": "true"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated", "a": "skipped"}, "costUsd": 0.001}
+  },
+  {
+    "name": "number-1-is-off",
+    "note": "the number 1 does not enable the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": 1}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "a": "done"}, "gated": [], "costUsd": 0.011}
+  },
+  {
+    "name": "upper-case-is-off",
+    "note": "\"TRUE\" does not enable the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": "TRUE"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "a": "done"}, "gated": [], "costUsd": 0.011}
+  },
+  {
+    "name": "text-1-is-off",
+    "note": "\"1\" does not enable the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": "1"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "a": "done"}, "gated": [], "costUsd": 0.011}
+  },
+  {
+    "name": "trailing-space-is-off",
+    "note": "\"true \" does not enable the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": "true "}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "a": "done"}, "gated": [], "costUsd": 0.011}
+  },
+  {
+    "name": "false-as-text-is-off",
+    "note": "\"false\" does not enable the gate",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": "false"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ran"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "a": "done"}, "gated": [], "costUsd": 0.011}
+  },
+  {
+    "name": "enabled-by-a-wire",
+    "note": "the gate switch may come from a wire",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "true"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "g", "port": "gate"}},
+        {"id": "3", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated", "a": "skipped"}, "requests": [{"body": {"model": "d"}}]}
+  },
+  {
+    "name": "failure-beats-a-closed-gate",
+    "note": "with a failed input and a gated input, the step is an error, not a skip",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "f", "type": "llm", "name": "Bad", "fields": {"model": "m1"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "f", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "f", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"g": "gated", "f": "error", "j": "error"},
+      "errors": [{"nodeId": "f", "code": "http"}, {"nodeId": "j", "code": "upstream-failed"}],
+      "costUsd": 0.001
+    }
+  },
+  {
+    "name": "closed-gate-beats-a-skipped-input",
+    "note": "with a tolerated failure and a gated input, the step is skipped by the gate and the run succeeds",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "f", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "f", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "f", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {
+      "statuses": {"g": "gated", "f": "skipped", "j": "skipped"},
+      "nodes": {"j": {"gatedBy": "g", "skipReason": "gated"}},
+      "errors": [{"nodeId": "f", "code": "http"}],
+      "runError": null
+    }
+  },
+  {
+    "name": "two-closed-gates-blame-the-first-wire",
+    "note": "when two gates close, the step names the gate of its first wire in the file",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "g2", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "gate": true}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "g2", "port": "text"}},
+        {"id": "3", "from": {"node": "g2", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "g", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {
+        "path": "/decisions$",
+        "match": "\"d2\"",
+        "delayMs": 200,
+        "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}
+      }
+    ],
+    "expect": {
+      "nodes": {"j": {"status": "skipped", "gatedBy": "g2"}},
+      "report": {"gated": [{"nodeId": "g", "skipped": []}, {"nodeId": "g2", "skipped": ["j"]}]}
+    }
+  },
+  {
+    "name": "closed-gates-are-listed-in-graph-order",
+    "note": "gated follows the topological order, not the order in which the gates closed",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "g2", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "gate": true}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "g2", "port": "text"}},
+        {"id": "3", "from": {"node": "g2", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "g", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/decisions$",
+        "match": "\"d\"",
+        "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}},
+        "delayMs": 500,
+        "holdFor": 2
+      },
+      {"path": "/decisions$", "match": "\"d2\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}
+    ],
+    "expect": {
+      "nodes": {"j": {"status": "skipped", "gatedBy": "g2"}},
+      "report": {"gated": [{"nodeId": "g", "skipped": []}, {"nodeId": "g2", "skipped": ["j"]}]}
+    }
+  },
+  {
+    "name": "gated-picture-is-not-used",
+    "note": "a picture passed through a closed gate never reaches the paid edit",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "e", "type": "edit", "fields": {"model": "em", "prompt": "x"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "3", "from": {"node": "g", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated", "e": "skipped"}, "costUsd": 0.001, "requests": [{"body": {"model": "d"}}]}
+  },
+  {
+    "name": "two-suppliers-one-behind-a-gate",
+    "note": "two wires into one input are allowed when one is behind a gate. The gate is closed, so the step is skipped",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "y", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "z", "type": "llm", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "4", "from": {"node": "y", "port": "text"}, "to": {"node": "z", "port": "prompt"}},
+        {"id": "5", "from": {"node": "n", "port": "text"}, "to": {"node": "z", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "free"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"g": "gated", "y": "skipped", "n": "done", "z": "skipped"},
+      "costUsd": 0.011,
+      "requests": [{"body": {"model": "d"}}, {"body": {"model": "m2"}}]
+    }
+  },
+  {
+    "name": "failed-decision",
+    "note": "a gate that gets no answer is an error, and nothing below it runs",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "status": 500, "json": {}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"g": "error", "a": "error"},
+      "gated": [],
+      "errors": [{"nodeId": "g", "code": "http"}, {"nodeId": "a", "code": "upstream-failed"}],
+      "costExact": false,
+      "requests": [{"body": {"model": "d"}}]
+    }
+  }
+]

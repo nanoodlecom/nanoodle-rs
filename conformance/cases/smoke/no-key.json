@@ -1,0 +1,6 @@
+{
+  "note": "a paid step without a key is refused before any request",
+  "apiKey": null,
+  "graph": {"nodes": [{"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "hi"}}], "links": []},
+  "expect": {"exit": 1, "runError": "no-key", "refused": true}
+}

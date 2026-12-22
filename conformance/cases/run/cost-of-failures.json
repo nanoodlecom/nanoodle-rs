@@ -1,0 +1,121 @@
+[
+  {
+    "name": "no-tls",
+    "note": "when TLS cannot be set up, no byte of the request has left",
+    "baseUrl": "https://127.0.0.1:{{basePort}}",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "expect": { "exit": 1, "errors": [{ "nodeId": "w", "code": "network" }], "costUsd": 0, "costExact": true, "requests": [] }
+  },
+  {
+    "name": "proxy-refuses",
+    "note": "the same when the proxy does not connect",
+    "baseUrl": "https://provider.invalid",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "w", "code": "network" }],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [],
+      "outside": ["provider.invalid:443"]
+    }
+  },
+  {
+    "name": "unusual-port",
+    "note": "the same for a port that some HTTP clients refuse to use",
+    "baseUrl": "http://127.0.0.1:1",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "expect": { "exit": 1, "errors": [{ "nodeId": "w", "code": "network" }], "costUsd": 0, "costExact": true, "requests": [] }
+  },
+  {
+    "name": "price-on-a-redirect",
+    "note": "a price that came with a redirect counts when the final answer names none",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved", "headers": { "x-cost": "0.3" } },
+      { "method": "POST", "path": "^/moved$", "json": { "choices": [{ "message": { "content": "ok" } }] } }
+    ],
+    "expect": {
+      "outputs": { "Out": "ok" },
+      "costUsd": 0.3,
+      "costExact": true,
+      "requests": [{ "method": "POST", "path": "/api/v1/chat/completions" }, { "method": "POST", "path": "/moved" }]
+    }
+  },
+  {
+    "name": "price-after-a-redirect",
+    "note": "the final answer's own price wins over the redirect's",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved", "headers": { "x-cost": "0.3" } },
+      { "method": "POST", "path": "^/moved$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.2 } }
+    ],
+    "expect": { "outputs": { "Out": "ok" }, "costUsd": 0.2, "costExact": true }
+  },
+  {
+    "name": "401-after-a-redirect",
+    "note": "after a redirect a refusal says nothing about the first address, which may have billed",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved" },
+      { "method": "POST", "path": "^/moved$", "status": 401, "json": { "error": "no" } }
+    ],
+    "expect": { "exit": 1, "statuses": { "w": "error" }, "costUsd": 0, "costExact": false }
+  },
+  {
+    "name": "402-after-a-redirect",
+    "note": "after a redirect a refusal says nothing about the first address, which may have billed",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved" },
+      { "method": "POST", "path": "^/moved$", "status": 402, "json": { "error": "no" } }
+    ],
+    "expect": { "exit": 1, "statuses": { "w": "error" }, "costUsd": 0, "costExact": false }
+  },
+  {
+    "name": "403-after-a-redirect",
+    "note": "after a redirect a refusal says nothing about the first address, which may have billed",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved" },
+      { "method": "POST", "path": "^/moved$", "status": 403, "json": { "error": "no" } }
+    ],
+    "expect": { "exit": 1, "statuses": { "w": "error" }, "costUsd": 0, "costExact": false }
+  },
+  {
+    "name": "404-after-a-redirect",
+    "note": "after a redirect a refusal says nothing about the first address, which may have billed",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved" },
+      { "method": "POST", "path": "^/moved$", "status": 404, "json": { "error": "no" } }
+    ],
+    "expect": { "exit": 1, "statuses": { "w": "error" }, "costUsd": 0, "costExact": false }
+  },
+  {
+    "name": "lost-after-a-redirect",
+    "note": "the same when the next address cannot be reached",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "status": 307, "redirect": "/moved" },
+      { "method": "POST", "path": "^/moved$", "reset": true }
+    ],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "w", "code": "network" }], "costUsd": 0, "costExact": false }
+  },
+  {
+    "name": "price-before-the-body-stalls",
+    "note": "a price in the headers counts when the body never ends",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "submitTimeoutMs": 3000,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": { "choices": [{ "message": { "content": "ok" } }] },
+        "headers": { "x-cost": "0.2" },
+        "stall": 10
+      }
+    ],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "w", "code": "timeout" }], "costUsd": 0.2, "costExact": true }
+  }
+]

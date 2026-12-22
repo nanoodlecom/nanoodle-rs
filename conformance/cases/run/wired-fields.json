@@ -1,0 +1,788 @@
+[
+  {
+    "name": "temperature-and-max-tokens",
+    "note": "wired values replace the stored ones and are sent as numbers",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "x", "type": "text", "fields": {"text": "50"}},
+        {"id": "y", "type": "text", "fields": {"text": "0.3"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "maxTokens": 10, "temperature": 1}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "x", "port": "text"}, "to": {"node": "a", "port": "maxTokens"}},
+        {"id": "3", "from": {"node": "y", "port": "text"}, "to": {"node": "a", "port": "temperature"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"max_tokens": 50, "temperature": 0.3}}]}
+  },
+  {
+    "name": "prompt",
+    "note": "a wired prompt replaces the stored one",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "stored"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "hi"}}}}]}
+  },
+  {
+    "name": "model-from-a-choice",
+    "note": "the model may come from a Choice",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "c", "type": "choice", "fields": {"options": "m1\nm2", "selected": "m2"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "c", "port": "text"}, "to": {"node": "a", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"LLM": "ok"}, "requests": [{"body": {"model": "m2"}}]}
+  },
+  {
+    "name": "blank-model",
+    "note": "a blank wired model fails that step without a request, and the stored model is not used instead",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "model"}}
+      ]
+    },
+    "expect": {"exit": 1, "statuses": {"a": "error"}, "errors": [{"nodeId": "a", "code": "no-model"}], "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "blank-system",
+    "note": "a blank wired system prompt means none: not the stored one, not the default one",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "system": "SYS"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "system"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "hi"}]}}]}
+  },
+  {
+    "name": "system",
+    "note": "a wired system prompt replaces the stored one",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "Be brief", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "system": "SYS"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "system"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "system", "content": "Be brief"}, {"role": "user", "content": "hi"}]}}]}
+  },
+  {
+    "name": "blank-temperature",
+    "note": "a blank wired temperature means the default 0.8, not the stored value",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "temperature": 0.2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "temperature"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"temperature": 0.8}}]}
+  },
+  {
+    "name": "zero-temperature",
+    "note": "0 is a real temperature",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "0", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "temperature"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"temperature": 0}}]}
+  },
+  {
+    "name": "bad-temperature",
+    "note": "a wired temperature that is no number fails the step before it sends anything",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "abc"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "temperature"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$re": "temperature"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "costUsd": 0,
+      "requests": [],
+      "costExact": true
+    }
+  },
+  {
+    "name": "fractional-max-tokens",
+    "note": "max tokens is cut to a whole number",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "12.9", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "maxTokens"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"max_tokens": 12}}]}
+  },
+  {
+    "name": "blank-max-tokens",
+    "note": "a blank wired limit means no limit",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "maxTokens": 10}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "maxTokens"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"max_tokens": {"$absent": true}}}]}
+  },
+  {
+    "name": "reasoning-effort",
+    "note": "reasoning effort takes a wire",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "high", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "reasoningEffort"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"reasoning_effort": "high"}}]}
+  },
+  {
+    "name": "json-format",
+    "note": "the output format takes a wire",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "JSON", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "format"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"response_format": {"type": "json_object"}}}]}
+  },
+  {
+    "name": "image-count",
+    "note": "the number of pictures takes a wire",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "2", "optional": true}},
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "a fox"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "variations"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"body": {"n": 2}}]}
+  },
+  {
+    "name": "image-size",
+    "note": "the size takes a wire",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "512x512", "optional": true}},
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "a fox"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "size"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"body": {"size": "512x512"}}]}
+  },
+  {
+    "name": "blank-image-size",
+    "note": "a blank wired size means the default, not the stored one",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "a fox", "size": "256x256"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "size"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"body": {"size": "1024x1024"}}]}
+  },
+  {
+    "name": "video-aspect",
+    "note": "the aspect ratio takes a wire",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "9:16", "optional": true}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "p", "aspect": "16:9"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "aspect"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": "/api/generate-video", "body": {"aspect_ratio": "9:16"}}, {"method": "GET", "path": "/api/video/status?requestId=r1"}]}
+  },
+  {
+    "name": "video-duration",
+    "note": "the duration takes a wire",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "8", "optional": true}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "duration"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": "/api/generate-video", "body": {"duration": "8"}}, {"method": "GET", "path": "/api/video/status?requestId=r1"}]}
+  },
+  {
+    "name": "video-duration-with-unit",
+    "note": "a duration with a unit is sent as written",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "5s", "optional": true}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "duration"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": "/api/generate-video", "body": {"duration": "5s"}}, {"method": "GET", "path": "/api/video/status?requestId=r1"}]}
+  },
+  {
+    "name": "blank-video-duration",
+    "note": "a blank wired duration is not sent",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "p", "duration": "8"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "duration"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [{"path": "/api/generate-video", "body": {"duration": {"$absent": true}}}, {"method": "GET", "path": "/api/video/status?requestId=r1"}]
+    }
+  },
+  {
+    "name": "music-duration",
+    "note": "the song length takes a wire",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "30", "optional": true}},
+        {"id": "m", "type": "music", "fields": {"model": "am", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "duration"}}]
+    },
+    "routes": [{"path": "/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"costUsd": 0.03, "requests": [{"body": {"duration": 30}}]}
+  },
+  {
+    "name": "music-instrumental",
+    "note": "the instrumental switch takes a wire",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "true", "optional": true}},
+        {"id": "m", "type": "music", "fields": {"model": "am", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "instrumental"}}]
+    },
+    "routes": [{"path": "/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"costUsd": 0.03, "requests": [{"body": {"instrumental": true}}]}
+  },
+  {
+    "name": "speech-speed",
+    "note": "the speaking speed takes a wire",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "1.5", "optional": true}}, {"id": "m", "type": "tts", "fields": {"model": "am", "prompt": "p"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "speed"}}]
+    },
+    "routes": [{"path": "/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"costUsd": 0.03, "requests": [{"body": {"speed": 1.5}}]}
+  },
+  {
+    "name": "blank-vision-question",
+    "note": "a blank wired question means the default question, not the stored one",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "v", "type": "vision", "fields": {"model": "m1", "q": "What?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "image"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "q"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": {"$contains": {"type": "text", "text": "Describe this image."}}}]}}]}
+  },
+  {
+    "name": "blank-decide-question",
+    "note": "a blank wired question means the default question of the mode",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "dm", "question": "Good?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "question"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"dm\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {"requests": [{"body": {"questions": {"answer": {"instructions": "Is it good enough to use?"}}}}]}
+  },
+  {
+    "name": "decide-mode",
+    "note": "the mode of a Decide takes a wire",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "yesno"}},
+        {"id": "d", "type": "decide", "fields": {"mode": "choose", "options": "a\nb", "model": "dm", "question": "ok?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "mode"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"dm\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {"outputs": {"Decide": "yes"}, "requests": [{"body": {"questions": {"answer": {"type": "noul"}}}}]}
+  },
+  {
+    "name": "join-separator",
+    "note": "the separator takes a wire",
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "a"}},
+        {"id": "t2", "type": "text", "fields": {"text": "b"}},
+        {"id": "w", "type": "text", "fields": {"text": "-"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "j", "port": "b"}},
+        {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "j", "port": "sep"}}
+      ]
+    },
+    "expect": {"outputs": {"Join": "a-b"}}
+  },
+  {
+    "name": "frame-count-below-a-used-frame",
+    "note": "a wire from frame 3 raises the frame count, also over a wired count of 1",
+    "assets": {"clip": {"mp4": {"seconds": 1, "fps": 10}}},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "1"}},
+        {"id": "f", "type": "vframes", "fields": {"frames": 2, "gap": "0.05"}},
+        {"id": "r", "type": "resize", "fields": {"width": 8, "height": 8, "mode": "fit"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "f", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "f", "port": "frames"}},
+        {"id": "3", "from": {"node": "f", "port": "frame3"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "expect": {"statuses": {"f": "done", "r": "done"}, "outputs": {"Resize / crop": {"$media": "image/*", "width": 8, "height": 8}}}
+  },
+  {
+    "name": "bad-max-tokens",
+    "note": "a wired \"50px\" is no number, so the step fails before it sends anything",
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "50px"}}, {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "maxTokens"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "maxTokens"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-image-count",
+    "note": "a wired \"4 images\" is no number, so the step fails before it sends anything",
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "4 images"}}, {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "variations"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "variations"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-image-seed",
+    "note": "a wired \"2nd\" is no number, so the step fails before it sends anything",
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "2nd"}}, {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "seed"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "seed"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-music-duration",
+    "note": "a wired \"30s\" is no number, so the step fails before it sends anything",
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "30s"}}, {"id": "a", "type": "music", "fields": {"model": "am", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "duration"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "duration"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-speech-speed",
+    "note": "a wired \"1.5x\" is no number, so the step fails before it sends anything",
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "1.5x"}}, {"id": "a", "type": "tts", "fields": {"model": "am", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "speed"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "speed"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-resize-width",
+    "note": "a wired \"50px\" is no number for a local step either",
+    "apiKey": null,
+    "assets": {"in": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "50px"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "a", "type": "resize", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "width"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "width"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-trim-length",
+    "note": "a wired \"2s\" is no number for a local step either",
+    "apiKey": null,
+    "assets": {"in": {"wav": {"seconds": 0.2}}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "2s"}},
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:in}}"}},
+        {"id": "a", "type": "trim", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "length"}},
+        {"id": "2", "from": {"node": "u", "port": "audio"}, "to": {"node": "a", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "length"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-pitch",
+    "note": "a wired \"30deg\" is no number for a local step either",
+    "apiKey": null,
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "30deg"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "a", "type": "sprite-stack-render", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "pitch"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "sheet"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "pitch"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "requests": []
+    }
+  },
+  {
+    "name": "pitch-out-of-range",
+    "note": "a wired number outside the limits fails the step too",
+    "apiKey": null,
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "91"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "a", "type": "sprite-stack-render", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "pitch"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "sheet"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "nodes": {"a": {"error": {"$contains": "pitch"}}},
+      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-arrives-number",
+    "note": "a wire that brings nothing leaves the stored number, read as if there were no wire",
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "llm", "fields": { "model": "bad", "prompt": "x", "onError": "skip" } },
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "temperature": "0.3" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "x", "port": "text" }, "to": { "node": "w", "port": "temperature" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "w", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "^/api/v1/chat/completions$", "match": "\"bad\"", "status": 404, "json": { "error": "no" } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": { "x": "skipped", "w": "done" },
+      "outputs": { "Out": "ok" },
+      "requests": [{ "body": { "model": "bad" } }, { "body": { "model": "m", "temperature": 0.3 } }]
+    }
+  },
+  {
+    "name": "nothing-arrives-bad-number",
+    "note": "a stored number that cannot be read counts as unset then",
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "llm", "fields": { "model": "bad", "prompt": "x", "onError": "skip" } },
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "temperature": "warm" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "x", "port": "text" }, "to": { "node": "w", "port": "temperature" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "w", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "^/api/v1/chat/completions$", "match": "\"bad\"", "status": 404, "json": { "error": "no" } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": { "x": "skipped", "w": "done" },
+      "outputs": { "Out": "ok" },
+      "requests": [{ "body": { "model": "bad" } }, { "body": { "model": "m", "temperature": 0.8 } }]
+    }
+  },
+  {
+    "name": "nothing-arrives-bad-text",
+    "note": "so does a stored object where text belongs",
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "llm", "fields": { "model": "bad", "prompt": "x", "onError": "skip" } },
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "system": { "a": 1 } } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "x", "port": "text" }, "to": { "node": "w", "port": "system" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "w", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "^/api/v1/chat/completions$", "match": "\"bad\"", "status": 404, "json": { "error": "no" } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": { "x": "skipped", "w": "done" },
+      "outputs": { "Out": "ok" },
+      "requests": [{ "body": { "model": "bad" } }, { "body": { "model": "m", "temperature": 0.8 } }]
+    }
+  },
+  {
+    "name": "nothing-arrives-text",
+    "note": "stored text stays",
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "llm", "fields": { "model": "bad", "prompt": "x", "onError": "skip" } },
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "system": "Be brief." } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "x", "port": "text" }, "to": { "node": "w", "port": "system" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "w", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "^/api/v1/chat/completions$", "match": "\"bad\"", "status": 404, "json": { "error": "no" } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": { "x": "skipped", "w": "done" },
+      "outputs": { "Out": "ok" },
+      "requests": [
+        { "body": { "model": "bad" } },
+        {
+          "body": { "model": "m", "temperature": 0.8, "messages": [{ "role": "system", "content": "Be brief." }, { "role": "user", "content": "hi" }] }
+        }
+      ]
+    }
+  },
+  {
+    "name": "nothing-arrives-default",
+    "note": "a missing system message then has its usual default",
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "llm", "fields": { "model": "bad", "prompt": "x", "onError": "skip" } },
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "x", "port": "text" }, "to": { "node": "w", "port": "system" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "w", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "^/api/v1/chat/completions$", "match": "\"bad\"", "status": 404, "json": { "error": "no" } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": { "x": "skipped", "w": "done" },
+      "outputs": { "Out": "ok" },
+      "requests": [
+        { "body": { "model": "bad" } },
+        {
+          "body": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [{ "role": "system", "content": "You are a helpful, concise assistant." }, { "role": "user", "content": "hi" }]
+          }
+        }
+      ]
+    }
+  }
+]

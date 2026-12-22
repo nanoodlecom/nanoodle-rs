@@ -271,7 +271,7 @@ fn retained_dangling_wire_can_be_inspected_and_repaired() {
     })).unwrap();
     assert_eq!(graph.links.len(), 1);
     assert_eq!(graph.links[0].to_node, "");
-    assert!(graph.warnings[0].contains("references missing target node"));
+    assert!(graph.warnings[0].message.contains("references missing target node"));
     assert_eq!(topo_sort(&graph).unwrap(), ["source", "sink"]);
     assert!(run(&graph, &Ctx::new("", "")).unwrap_err().result.is_none());
 
@@ -288,7 +288,7 @@ fn target_wire_validation_uses_the_declared_controls_and_handles() {
         ("music", "text", true, "prompt"),
         ("resize", "width", true, "width"),
         ("llm", "audio", true, "audio"),
-        ("llm", "video", true, "video"),
+        ("llm", "video", false, "video"),
         ("llm", "img3", true, "img3"),
         ("llm", "system", true, "system"),
         ("llm", "model", true, "model"),

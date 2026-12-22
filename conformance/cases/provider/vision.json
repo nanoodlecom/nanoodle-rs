@@ -1,0 +1,233 @@
+[
+  {
+    "name": "default-question",
+    "note": "no question asks for a description",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [{"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": "{{data:pic}}"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "question",
+    "note": "the question is trimmed",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m", "q": " what? "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [{"role": "user", "content": [{"type": "text", "text": "what?"}, {"type": "image_url", "image_url": {"url": "{{data:pic}}"}}]}]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "blank-question",
+    "note": "a question of spaces uses the default",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m", "q": "  "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": "{{data:pic}}"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired-question",
+    "note": "a wired question replaces the stored one",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "text", "fields": {"text": "ask"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m", "q": "stored"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "q", "port": "text"}, "to": {"node": "n", "port": "q"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [{"role": "user", "content": [{"type": "text", "text": "ask"}, {"type": "image_url", "image_url": {"url": "{{data:pic}}"}}]}]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "hosted-image",
+    "note": "a hosted image is passed on, not downloaded",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [{"id": "a", "type": "upload", "fields": {"image": "{{other}}/i.png"}}, {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": "{{other}}/i.png"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "other-chat-settings-ignored",
+    "note": "vision takes only model and question; stored temperature, cap and system are not sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m", "temperature": 0.2, "maxTokens": 50, "system": "s"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "requests": [
+        {
+          "path": "/api/v1/chat/completions",
+          "bodyExact": {
+            "model": "m",
+            "temperature": 0.8,
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "Describe this image."}, {"type": "image_url", "image_url": {"url": "{{data:pic}}"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "carbon-takes-no-temperature",
+    "note": "gemini-4-carbon rejects a temperature here too",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "google/gemini-4-carbon"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"model": "google/gemini-4-carbon", "temperature": {"$absent": true}}}]}
+  },
+  {
+    "name": "sample-image-path",
+    "note": "a bundled sample path becomes its public address",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "examples/field-notes/media/01-a.png"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text"}, {"type": "image_url", "image_url": {"url": "https://nanoodle.com/examples/field-notes/media/01-a.png"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "no-image",
+    "note": "a missing image is refused before paying",
+    "graph": {"nodes": [{"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "catalog-no-vision",
+    "note": "a model known to be blind is refused before paying",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"chat": [{"id": "m", "capabilities": {"audio_input": true}}]},
+    "graph": {
+      "nodes": [{"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  }
+]

@@ -1,7 +1,8 @@
 //! Animated stacks are full horizontal slice sheets in an APNG. The private
 //! nsTA chunk opts in to clip playback; ordinary animated images keep their
 //! existing first-frame behavior.
-use super::{crc32, err, png_chunk, sprite_codecs, zlib_deflate, PngImage};
+use super::png::{crc32, png_chunk, zlib_deflate};
+use super::{err, sprite_codecs, PngImage};
 use crate::Result;
 
 const SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
@@ -313,7 +314,7 @@ pub(super) fn read_sequence(raw: &[u8]) -> Result<Option<SpriteSequence<'_>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_media::encode_png_rgba;
+    use crate::local_media::png::encode_png_rgba;
 
     // Independent, Pillow-verified APNG shared with the JS/Python executors.
     // Each pose's zlib stream spans two chunks.

@@ -1,0 +1,492 @@
+[
+  {
+    "name": "chat",
+    "note": "chat is the default mode: an OpenAI-style request with model local, and never the NanoGPT key",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "chat-with-system",
+    "note": "prompt and system text are trimmed, and a stored model is used",
+    "graph": {
+      "nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": " p ", "system": " s ", "model": " my-model "}}],
+      "links": []
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "my-model", "messages": [{"role": "system", "content": "s"}, {"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-prompt",
+    "note": "a wired prompt beats the stored one",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " wired "}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "field"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "prompt"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "wired"}], "temperature": 0.8}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-text-as-prompt",
+    "note": "in chat mode a wire to the text port is the prompt",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " wired "}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "field"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "text"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "wired"}], "temperature": 0.8}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "chat-with-media",
+    "note": "in chat mode a wired image and sound become message parts",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:snd}}"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "audio"}, "to": {"node": "e", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {
+            "model": "local",
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {"type": "text", "text": "p"},
+                  {"type": "image_url", "image_url": {"url": "{{data:pic}}"}},
+                  {"type": "input_audio", "input_audio": {"data": "{{b64:snd}}", "format": "wav"}}
+                ]
+              }
+            ],
+            "temperature": 0.8
+          }
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "chat-hosted-audio",
+    "note": "in chat mode a hosted sound is fetched, without the step's login or the key, and its bytes are sent",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{base}}/files/a.wav"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "own-login"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "a", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "assets": {"snd": {"wav": {"seconds": 0.05}}},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}, {"path": "^/files/a\\.wav$", "asset": "snd"}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {"path": "/files/a.wav", "auth": false},
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "headers": {"authorization": "Bearer own-login"},
+          "bodyExact": {
+            "model": "local",
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "p"}, {"type": "input_audio", "input_audio": {"data": "{{b64:snd}}", "format": "wav"}}]
+              }
+            ],
+            "temperature": 0.8
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-media-wires",
+    "note": "empty media wires leave a plain text message",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "e", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "e", "port": "audio"}}
+      ]
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "image",
+    "note": "image mode asks for one base64 image, 1024x1024 unless the step says otherwise",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "image"}}], "links": []},
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}}],
+    "expect": {
+      "outputs": {"Reply": {"$media": "image/png", "same": "{{data:pic}}"}},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "prompt": "p", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "image-from-an-image",
+    "note": "in image mode a wired image goes out as imageDataUrl",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "image", "size": "5x5"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"data": [{"url": "{{other}}/i.png"}]}},
+      {"origin": "other", "path": "^/i\\.png$", "asset": "pic", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "image/png", "same": "{{data:pic}}"}},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "prompt": "p", "size": "5x5", "n": 1, "response_format": "b64_json", "imageDataUrl": "https://cdn.example/i.png"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "video",
+    "note": "video mode sends prompt, image and a hosted source as videoUrl",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "e", "port": "image"}},
+        {"id": "l2", "from": {"node": "s", "port": "text"}, "to": {"node": "e", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "{{other}}/v.mp4"}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "videoUrl": "https://cdn.example/in.mp4"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "video-inline-source",
+    "note": "in video mode a stored clip goes out as videoDataUrl",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s", "port": "video"}, "to": {"node": "e", "port": "video"}}]
+    },
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "{{other}}/v.mp4"}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "prompt": "p", "videoDataUrl": "{{data:clip}}"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "audio",
+    "note": "audio mode sends the prompt as input and a hosted track as audioUrl",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "audio"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "a", "port": "text"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "{{other}}/a.wav"}},
+      {"origin": "other", "path": "^/a\\.wav$", "asset": "snd", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "audio/*", "same": "{{data:snd}}"}},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "input": "p", "audioUrl": "https://cdn.example/in.mp3"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "audio-inline-source",
+    "note": "in audio mode a stored track goes out as audioDataUrl",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:snd}}"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "audio"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "a", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "assets": {
+      "pic": {"png": [2, 2, "#ff0000"]},
+      "snd": {"wav": {"seconds": 0.05}},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "{{other}}/a.wav"}},
+      {"origin": "other", "path": "^/a\\.wav$", "asset": "snd", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "audio/*", "same": "{{data:snd}}"}},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "input": "p", "audioDataUrl": "{{data:snd}}"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "json",
+    "note": "json mode sends only text and the wired media, without a model",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " wired "}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "field", "mode": "json"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "text"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "e", "port": "image"}},
+        {"id": "l3", "from": {"node": "s", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l4", "from": {"node": "a", "port": "text"}, "to": {"node": "e", "port": "audio"}}
+      ]
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"text": "ok"}}],
+    "expect": {
+      "outputs": {"Reply": "ok"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"text": " wired ", "image": "https://cdn.example/i.png", "video": "https://cdn.example/in.mp4", "audio": "https://cdn.example/in.mp3"}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "json-prompt",
+    "note": "in json mode the stored prompt is the text when none is wired",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": " p ", "mode": "json"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"text": "ok"}}],
+    "expect": {
+      "outputs": {"Reply": "ok"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false, "bodyExact": {"text": "p"}}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "unknown-mode",
+    "note": "a mode nobody knows means chat",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "telepathy"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": false,
+          "bodyExact": {"model": "local", "messages": [{"role": "user", "content": "p"}], "temperature": 0.8}
+        }
+      ],
+      "noCredentialsAtOther": true
+    }
+  }
+]

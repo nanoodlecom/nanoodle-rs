@@ -1,0 +1,277 @@
+[
+  {
+    "name": "cut-at-sentence",
+    "note": "a prompt over the model's limit is cut at a sentence end and reported",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "qwen-image-3",
+            "prompt": "Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [{"nodeId": "n", "from": 1000, "to": 797, "cap": 800}],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "cut-at-word",
+    "note": "without a sentence end it is cut at a word",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "qwen-image-3",
+            "prompt": "words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [{"nodeId": "n", "from": 1199, "to": 797, "cap": 800}],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words words"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "never-half-a-character",
+    "note": "a cut inside an emoji drops the whole emoji",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "qwen-image-3",
+            "prompt": "a😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [{"nodeId": "n", "from": 1001, "to": 799, "cap": 800}],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "a😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "at-the-limit",
+    "note": "a prompt that fits is not touched",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "qwen-image-3",
+            "prompt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "edit",
+    "note": "edit models have limits too",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {
+          "id": "n",
+          "type": "edit",
+          "name": "Out",
+          "fields": {
+            "model": "step-image-edit-2",
+            "prompt": "Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one"
+          }
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [{"nodeId": "n", "from": 1000, "to": 493, "cap": 512}],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here."
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "unknown-model",
+    "note": "an unknown limit changes nothing",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one here. Sentence one"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "music-catalog-limit",
+    "note": "audio limits come from the catalog",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"audio": [{"id": "m", "supported_parameters": {"max_chars": 100}}]},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "music",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three."
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [{"nodeId": "n", "from": 299, "to": 89, "cap": 100}],
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "body": {"input": "one two three. one two three. one two three. one two three. one two three. one two three."}
+        }
+      ]
+    }
+  },
+  {
+    "name": "speech-catalog-limit",
+    "note": "speech text is cut the same way",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"audio": [{"id": "m", "supported_parameters": {"max_chars": 100}}]},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "tts",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three."
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "promptTrims": [{"nodeId": "n", "from": 299, "to": 89, "cap": 100}],
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "body": {"input": "one two three. one two three. one two three. one two three. one two three. one two three."}
+        }
+      ]
+    }
+  },
+  {
+    "name": "learned-from-rejection",
+    "note": "a rejected prompt says that running again should work",
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "status": 400,
+        "json": {"error": "Your prompt is too long for X. Please shorten it to 800 characters or less (current: 831 characters).", "code": "prompt_too_long"}
+      }
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "800"}}], "costUsd": 0, "requests": [{}]}
+  }
+]

@@ -1,23 +1,56 @@
 [package]
 name = "nanoodle"
-version = "0.3.0"
+version = "0.4.0"
+rust-version = "1.95"
 edition = "2021"
-description = "Rust executor for nanoodle graphs — same frozen format, conformance-suite proven"
+description = "Run nanoodle AI workflow graphs from Rust or the command line"
 license = "MIT"
 repository = "https://github.com/nanoodlecom/nanoodle-rs"
 homepage = "https://nanoodle.com"
+documentation = "https://docs.rs/nanoodle"
+# What is needed to build the crate and to read about it. src/spec.rs reads
+# nodes.json. Tests and conformance cases stay in the repository.
+include = [
+    "/src",
+    "/build.rs",
+    "/vendor",
+    "/examples",
+    "/conformance/nodes.json",
+    "/conformance/README.md",
+    "/docs/*.md",
+    "/docs/report.schema.json",
+    "/AGENTS.md",
+    "/CHANGELOG.md",
+    "/README.md",
+    "/LICENSE",
+]
+
+[features]
+default = ["cli"]
+# The nanoodle-rs command. A program that only uses the library can do without.
+cli = ["dep:signal-hook"]
 
 [[bin]]
 name = "nanoodle-rs"
 path = "src/main.rs"
+required-features = ["cli"]
 
 [dependencies]
 base64 = "0.23"
+flate2 = "1"
 libwebp-sys = { version = "0.14.4", default-features = false }
-serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+signal-hook = { version = "0.3", default-features = false, optional = true }
+# Request bodies, reports, nested graphs and the last digit of a number depend
+# on these features, which then hold for every crate in the build. The crate documentation says so.
+serde_json = { version = "1", features = ["preserve_order", "unbounded_depth", "float_roundtrip"] }
 tungstenite = "0.29"
-ureq = { version = "3", features = ["rustls", "json"] }
+# 3.5 is the first with Agent::shutdown.
+ureq = { version = "3.5", features = ["rustls", "json"] }
 url = "2"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 # Compile the packaged AVIF decoder into the executor.
 [build-dependencies]

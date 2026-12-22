@@ -1,0 +1,409 @@
+[
+  {
+    "name": "music-extra-json",
+    "note": "advanced parameters of a music step that are no JSON object stop the run before the step above is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "music", "name": "Broken", "fields": {"model": "am", "prompt": "x", "extraJson": "{x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "tts-extra-json",
+    "note": "advanced parameters of a tts step that are no JSON object stop the run before the step above is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "tts", "name": "Broken", "fields": {"model": "am", "prompt": "x", "extraJson": "{x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "remix-extra-json",
+    "note": "the same for a remix",
+    "assets": {"in": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:in}}"}},
+        {"id": "broken", "type": "remix", "name": "Broken", "fields": {"model": "am", "prompt": "x", "extraJson": "[1]"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "broken", "port": "audio"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "lora-link",
+    "note": "a LoRA that is no web link",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "image", "name": "Broken", "fields": {"model": "flux-lora", "prompt": "x", "loras": [{"url": "x.safetensors"}]}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "civitai-id",
+    "note": "a CivitAI id in the wrong shape",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "image", "name": "Broken", "fields": {"model": "custom-civitai", "prompt": "x", "customCivitaiAir": "foo"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "civitai-id-supplied",
+    "note": "the same when the bad id comes from --set",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "image", "name": "Broken", "fields": {"model": "custom-civitai", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"},
+    "settings": {"broken.customCivitaiAir": "foo"}
+  },
+  {
+    "name": "resize-too-wide",
+    "note": "more than 8192 pixels a side",
+    "assets": {"in": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "resize", "name": "Broken", "fields": {"width": 8193}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "image"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "resize-too-wide-supplied",
+    "note": "the same when the number comes from --set",
+    "assets": {"in": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "resize", "name": "Broken", "fields": {"width": 8}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "image"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"},
+    "settings": {"broken.width": "8193"}
+  },
+  {
+    "name": "slice-3d-slices-7",
+    "note": "slices outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:in}}"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {"slices": 7}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "slice-3d-slices-129",
+    "note": "slices outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:in}}"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {"slices": 129}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "slice-3d-resolution-15",
+    "note": "resolution outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:in}}"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {"resolution": 15}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "slice-3d-resolution-129",
+    "note": "resolution outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:in}}"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {"resolution": 129}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "slice-3d-frames-65",
+    "note": "frames outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:in}}"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {"frames": 65}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "slice-3d-palette-65",
+    "note": "palette outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:in}}"}},
+        {"id": "broken", "type": "slice-3d", "name": "Broken", "fields": {"palette": 65}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "broken", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-pitch-91",
+    "note": "pitch outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"pitch": 91}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-pitch-minus-1",
+    "note": "pitch outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"pitch": -1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-spacing-4-5",
+    "note": "spacing outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"spacing": 4.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-scale-0-5",
+    "note": "scale outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"scale": 0.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-scale-9",
+    "note": "scale outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"scale": 9}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-duration-31",
+    "note": "duration outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"duration": 31, "turntable": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "sprite-fps-61",
+    "note": "fps outside the limits in nodes.json",
+    "assets": {"in": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
+        {"id": "broken", "type": "sprite-stack-render", "name": "Broken", "fields": {"fps": 61, "turntable": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "sheet"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "vframes-frames-49",
+    "note": "frames outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/ramp.mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:in}}"}},
+        {"id": "broken", "type": "vframes", "name": "Broken", "fields": {"frames": 49}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "broken", "port": "video"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"},
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "vframes-stride-0",
+    "note": "stride outside the limits in nodes.json",
+    "assets": {"in": {"fixture": "../media/fixtures/ramp.mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:in}}"}},
+        {"id": "broken", "type": "vframes", "name": "Broken", "fields": {"stride": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "broken", "port": "video"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"},
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "behind-a-closed-gate-is-left-alone",
+    "note": "a step behind a gate may never run, so its bad setting does not stop the run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "b", "type": "tts", "fields": {"model": "am", "extraJson": "{x"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"g": "gated", "b": "skipped"}, "costUsd": 0.001, "runError": null, "requestCount": 1}
+  },
+  {
+    "name": "on-error-skip-is-left-alone",
+    "note": "a step with onError skip fails alone, without a request",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "b", "type": "tts", "fields": {"model": "am", "prompt": "x", "extraJson": "{x", "onError": "skip"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"paid": "done", "b": "skipped"},
+      "errors": [{"nodeId": "b", "code": "invalid-setting"}],
+      "runError": null,
+      "costUsd": 0.01,
+      "costExact": true,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "wired-is-judged-when-it-arrives",
+    "note": "a wired value is not known before the run, so the paid step above runs and keeps its price",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m1", "prompt": "x"}}, {"id": "b", "type": "tts", "fields": {"model": "am", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "text"}, "to": {"node": "b", "port": "extraJson"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "{x"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"p": "done", "b": "error"},
+      "errors": [{"nodeId": "b", "code": "invalid-setting"}],
+      "costUsd": 0.01,
+      "costExact": true,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "unreadable-is-unset",
+    "note": "a stored number with a unit is unset, not out of range, so the run goes on with the default",
+    "apiKey": null,
+    "assets": {"s": {"png": [128, 16, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:s}}"}},
+        {"id": "x", "type": "sprite-stack-render", "name": "Out", "fields": {"pitch": "400deg"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "x", "port": "sheet"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 72, "height": 70}}, "requests": []}
+  }
+]

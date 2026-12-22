@@ -1,0 +1,602 @@
+[
+  {
+    "name": "vision-image-shrunk",
+    "note": "an image over the send limit is made smaller, not refused",
+    "assets": {"big": {"png": [1100, 950, "noise"]}, "pic": {"png": [8, 6, "#ff0000"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {},
+                  {
+                    "type": "image_url",
+                    "image_url": {"url": {"$media": "image/*", "bytes": {"min": 1000, "max": 3460300}, "width": {"min": 200, "max": 1100}}}
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "llm-image-shrunk",
+    "note": "the same for an image wired to an LLM",
+    "assets": {"big": {"png": [1100, 950, "noise"]}, "pic": {"png": [8, 6, "#ff0000"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {},
+                  {
+                    "type": "image_url",
+                    "image_url": {"url": {"$media": "image/*", "bytes": {"min": 1000, "max": 3460300}, "width": {"min": 200, "max": 1100}}}
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "edit-image-shrunk",
+    "note": "the same for an image to edit",
+    "assets": {"big": {"png": [1100, 950, "noise"]}, "pic": {"png": [8, 6, "#ff0000"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"body": {"imageDataUrl": {"$media": "image/*", "bytes": {"min": 1000, "max": 3460300}, "width": {"min": 200, "max": 1100}}}}]}
+  },
+  {
+    "name": "edit-images-together",
+    "note": "images that fit one by one but not together are refused for free",
+    "assets": {"half": {"png": [900, 620, "noise"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:half}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image2"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "inpaint-source",
+    "note": "a source that cannot be sent is refused for free",
+    "assets": {"big": {"png": [1100, 950, "noise"]}, "pic": {"png": [8, 6, "#ff0000"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "transcribe-clip",
+    "note": "a clip over 3.5 MB is refused for free",
+    "assets": {"clip": {"bytes": 3800000, "mime": "audio/wav"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "remix-clip",
+    "note": "an inline source over the limit is refused for free",
+    "assets": {"clip": {"bytes": 3800000, "mime": "audio/wav"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "llm-clip",
+    "note": "an inline clip over the limit is refused for free",
+    "assets": {"clip": {"bytes": 3800000, "mime": "audio/wav"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "llm-prompt",
+    "note": "a request over the limit is refused for free, whatever makes it large",
+    "assets": {"clip": {"bytes": 3800000, "mime": "audio/wav"}},
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "{{b64:clip}}"}}], "links": []},
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "counted-in-bytes",
+    "note": "the limit counts UTF-8 bytes: 4.1 million two-byte letters are 8 MB",
+    "graph": {
+      "nodes": [
+        {
+          "id": "j0",
+          "type": "text",
+          "fields": {
+            "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+          }
+        },
+        {"id": "j1", "type": "join", "fields": {"sep": " "}},
+        {"id": "j2", "type": "join", "fields": {"sep": " "}},
+        {"id": "j3", "type": "join", "fields": {"sep": " "}},
+        {"id": "j4", "type": "join", "fields": {"sep": " "}},
+        {"id": "j5", "type": "join", "fields": {"sep": " "}},
+        {"id": "j6", "type": "join", "fields": {"sep": " "}},
+        {"id": "j7", "type": "join", "fields": {"sep": " "}},
+        {"id": "j8", "type": "join", "fields": {"sep": " "}},
+        {"id": "j9", "type": "join", "fields": {"sep": " "}},
+        {"id": "j10", "type": "join", "fields": {"sep": " "}},
+        {"id": "j11", "type": "join", "fields": {"sep": " "}},
+        {"id": "j12", "type": "join", "fields": {"sep": " "}},
+        {"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "j0", "port": "text"}, "to": {"node": "j1", "port": "a"}},
+        {"id": "2", "from": {"node": "j0", "port": "text"}, "to": {"node": "j1", "port": "b"}},
+        {"id": "3", "from": {"node": "j1", "port": "text"}, "to": {"node": "j2", "port": "a"}},
+        {"id": "4", "from": {"node": "j1", "port": "text"}, "to": {"node": "j2", "port": "b"}},
+        {"id": "5", "from": {"node": "j2", "port": "text"}, "to": {"node": "j3", "port": "a"}},
+        {"id": "6", "from": {"node": "j2", "port": "text"}, "to": {"node": "j3", "port": "b"}},
+        {"id": "7", "from": {"node": "j3", "port": "text"}, "to": {"node": "j4", "port": "a"}},
+        {"id": "8", "from": {"node": "j3", "port": "text"}, "to": {"node": "j4", "port": "b"}},
+        {"id": "9", "from": {"node": "j4", "port": "text"}, "to": {"node": "j5", "port": "a"}},
+        {"id": "10", "from": {"node": "j4", "port": "text"}, "to": {"node": "j5", "port": "b"}},
+        {"id": "11", "from": {"node": "j5", "port": "text"}, "to": {"node": "j6", "port": "a"}},
+        {"id": "12", "from": {"node": "j5", "port": "text"}, "to": {"node": "j6", "port": "b"}},
+        {"id": "13", "from": {"node": "j6", "port": "text"}, "to": {"node": "j7", "port": "a"}},
+        {"id": "14", "from": {"node": "j6", "port": "text"}, "to": {"node": "j7", "port": "b"}},
+        {"id": "15", "from": {"node": "j7", "port": "text"}, "to": {"node": "j8", "port": "a"}},
+        {"id": "16", "from": {"node": "j7", "port": "text"}, "to": {"node": "j8", "port": "b"}},
+        {"id": "17", "from": {"node": "j8", "port": "text"}, "to": {"node": "j9", "port": "a"}},
+        {"id": "18", "from": {"node": "j8", "port": "text"}, "to": {"node": "j9", "port": "b"}},
+        {"id": "19", "from": {"node": "j9", "port": "text"}, "to": {"node": "j10", "port": "a"}},
+        {"id": "20", "from": {"node": "j9", "port": "text"}, "to": {"node": "j10", "port": "b"}},
+        {"id": "21", "from": {"node": "j10", "port": "text"}, "to": {"node": "j11", "port": "a"}},
+        {"id": "22", "from": {"node": "j10", "port": "text"}, "to": {"node": "j11", "port": "b"}},
+        {"id": "23", "from": {"node": "j11", "port": "text"}, "to": {"node": "j12", "port": "a"}},
+        {"id": "24", "from": {"node": "j11", "port": "text"}, "to": {"node": "j12", "port": "b"}},
+        {"id": "25", "from": {"node": "j12", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "accents-are-not-escaped",
+    "note": "1 million two-byte letters are 2 MB and fit",
+    "graph": {
+      "nodes": [
+        {
+          "id": "j0",
+          "type": "text",
+          "fields": {
+            "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+          }
+        },
+        {"id": "j1", "type": "join", "fields": {"sep": " "}},
+        {"id": "j2", "type": "join", "fields": {"sep": " "}},
+        {"id": "j3", "type": "join", "fields": {"sep": " "}},
+        {"id": "j4", "type": "join", "fields": {"sep": " "}},
+        {"id": "j5", "type": "join", "fields": {"sep": " "}},
+        {"id": "j6", "type": "join", "fields": {"sep": " "}},
+        {"id": "j7", "type": "join", "fields": {"sep": " "}},
+        {"id": "j8", "type": "join", "fields": {"sep": " "}},
+        {"id": "j9", "type": "join", "fields": {"sep": " "}},
+        {"id": "j10", "type": "join", "fields": {"sep": " "}},
+        {"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "j0", "port": "text"}, "to": {"node": "j1", "port": "a"}},
+        {"id": "2", "from": {"node": "j0", "port": "text"}, "to": {"node": "j1", "port": "b"}},
+        {"id": "3", "from": {"node": "j1", "port": "text"}, "to": {"node": "j2", "port": "a"}},
+        {"id": "4", "from": {"node": "j1", "port": "text"}, "to": {"node": "j2", "port": "b"}},
+        {"id": "5", "from": {"node": "j2", "port": "text"}, "to": {"node": "j3", "port": "a"}},
+        {"id": "6", "from": {"node": "j2", "port": "text"}, "to": {"node": "j3", "port": "b"}},
+        {"id": "7", "from": {"node": "j3", "port": "text"}, "to": {"node": "j4", "port": "a"}},
+        {"id": "8", "from": {"node": "j3", "port": "text"}, "to": {"node": "j4", "port": "b"}},
+        {"id": "9", "from": {"node": "j4", "port": "text"}, "to": {"node": "j5", "port": "a"}},
+        {"id": "10", "from": {"node": "j4", "port": "text"}, "to": {"node": "j5", "port": "b"}},
+        {"id": "11", "from": {"node": "j5", "port": "text"}, "to": {"node": "j6", "port": "a"}},
+        {"id": "12", "from": {"node": "j5", "port": "text"}, "to": {"node": "j6", "port": "b"}},
+        {"id": "13", "from": {"node": "j6", "port": "text"}, "to": {"node": "j7", "port": "a"}},
+        {"id": "14", "from": {"node": "j6", "port": "text"}, "to": {"node": "j7", "port": "b"}},
+        {"id": "15", "from": {"node": "j7", "port": "text"}, "to": {"node": "j8", "port": "a"}},
+        {"id": "16", "from": {"node": "j7", "port": "text"}, "to": {"node": "j8", "port": "b"}},
+        {"id": "17", "from": {"node": "j8", "port": "text"}, "to": {"node": "j9", "port": "a"}},
+        {"id": "18", "from": {"node": "j8", "port": "text"}, "to": {"node": "j9", "port": "b"}},
+        {"id": "19", "from": {"node": "j9", "port": "text"}, "to": {"node": "j10", "port": "a"}},
+        {"id": "20", "from": {"node": "j9", "port": "text"}, "to": {"node": "j10", "port": "b"}},
+        {"id": "21", "from": {"node": "j10", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"input": {"$len": 1025023}}}]}
+  },
+  {
+    "name": "stored-remix-clip",
+    "note": "a clip in the graph that cannot be sent is noticed before an earlier step is paid for",
+    "assets": {
+      "clip": {
+        "bytes": 3800000,
+        "mime": "audio/wav"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "a",
+          "type": "aupload",
+          "fields": {
+            "audio": "{{data:clip}}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": {
+            "model": "m"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "prompt"
+          }
+        },
+        {
+          "id": "l1",
+          "from": {
+            "node": "a",
+            "port": "audio"
+          },
+          "to": {
+            "node": "n",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "stored-llm-clip",
+    "note": "the same for a clip an LLM should hear",
+    "assets": {
+      "clip": {
+        "bytes": 3800000,
+        "mime": "audio/wav"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "a",
+          "type": "aupload",
+          "fields": {
+            "audio": "{{data:clip}}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "m"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "prompt"
+          }
+        },
+        {
+          "id": "l1",
+          "from": {
+            "node": "a",
+            "port": "audio"
+          },
+          "to": {
+            "node": "n",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "stored-transcribe-clip",
+    "note": "the same for a clip to transcribe",
+    "assets": {
+      "clip": {
+        "bytes": 3800000,
+        "mime": "audio/wav"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "a",
+          "type": "aupload",
+          "fields": {
+            "audio": "{{data:clip}}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "transcribe",
+          "name": "Out",
+          "fields": {
+            "model": "m"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "language"
+          }
+        },
+        {
+          "id": "l1",
+          "from": {
+            "node": "a",
+            "port": "audio"
+          },
+          "to": {
+            "node": "n",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "stored-inpaint-source",
+    "note": "the same for a picture to repaint, which is never made smaller",
+    "assets": {
+      "clip": {
+        "bytes": 3800000,
+        "mime": "image/png"
+      },
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ffffff"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "a",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:clip}}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "inpaint",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "mask": "{{data:pic}}"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "prompt"
+          }
+        },
+        {
+          "id": "l1",
+          "from": {
+            "node": "a",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "image"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "stored-inpaint-field",
+    "note": "the same when the picture is in the step itself",
+    "assets": {
+      "clip": {
+        "bytes": 3800000,
+        "mime": "image/png"
+      },
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ffffff"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "n",
+          "type": "inpaint",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "image": "{{data:clip}}",
+            "mask": "{{data:pic}}"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "l0",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "refused": "n"
+    }
+  }
+]

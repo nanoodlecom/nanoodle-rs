@@ -1,0 +1,458 @@
+[
+  {
+    "name": "inline",
+    "note": "the clip is sent as a file, language auto",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "language",
+    "note": "a chosen language is trimmed",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w", "language": " en "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "en"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-language",
+    "note": "an empty language means auto",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w", "language": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "model-trimmed",
+    "note": "spaces around a model id are dropped",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": " w "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "mpeg",
+    "note": "the file keeps its type",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:audio/mpeg;base64,AAAA"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/mpeg", "same": "data:audio/mpeg;base64,AAAA"}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "type-with-parameter",
+    "note": "a codec parameter is not part of the file type",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:audio/webm;codecs=opus;base64,AAAA"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/webm", "same": "data:audio/webm;base64,AAAA"}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "upper-case-scheme",
+    "note": "DATA: is a data URL",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "DATA:audio/wav;base64,AAAA"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "data:audio/wav;base64,AAAA"}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "hosted",
+    "note": "a hosted clip is downloaded without the key",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}},
+      {"path": "^/clip$", "origin": "other", "asset": "clip", "headers": {"content-type": "audio/wav; x"}}
+    ],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        },
+        {"origin": "other", "path": "/clip", "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "hosted-retry-429",
+    "note": "a busy media host is tried again",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}},
+      {"path": "^/clip$", "origin": "other", "status": 429, "text": "n", "times": 1},
+      {"path": "^/clip$", "origin": "other", "asset": "clip"}
+    ],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        },
+        {"origin": "other", "path": "/clip", "auth": false, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "hosted-retry-503",
+    "note": "a busy media host is tried again",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "hello", "cost": 0.01}},
+      {"path": "^/clip$", "origin": "other", "status": 503, "text": "n", "times": 1},
+      {"path": "^/clip$", "origin": "other", "asset": "clip"}
+    ],
+    "expect": {
+      "outputs": {"Out": "hello"},
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        },
+        {"origin": "other", "path": "/clip", "auth": false, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "hosted-404",
+    "note": "a missing clip fails before paying",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/clip"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/clip$", "origin": "other", "status": 404, "text": "n"}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "download"}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [{"origin": "other", "path": "/clip", "auth": false}]
+    }
+  },
+  {
+    "name": "text-key",
+    "note": "text is read",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "t", "metadata": {"cost": 0.4}}}],
+    "expect": {
+      "outputs": {"Out": "t"},
+      "costUsd": 0.4,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "null-transcription-first",
+    "note": "a null transcription is passed over",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": null, "text": "t", "cost": 0.1}}],
+    "expect": {
+      "outputs": {"Out": "t"},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "nested-null-first",
+    "note": "the same holds under data",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"data": {"transcription": null, "text": "d"}, "cost": 0.1}}],
+    "expect": {
+      "outputs": {"Out": "d"},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-transcription",
+    "note": "silence is a result",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "", "text": "x", "cost": 0.1}}],
+    "expect": {
+      "outputs": {"Out": ""},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "list-transcription",
+    "note": "a transcript is always text",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": ["a"], "cost": 0.1}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "no-transcription",
+    "note": "no text is an error; the bill stays",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"cost": 0.1}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no transcription in response"}, "code": "empty-result"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": {"content-type": {"$re": "^multipart/form-data"}},
+          "form": {"file": {"$media": "audio/wav", "same": "{{data:clip}}", "filename": {"$re": "^audio\\."}}, "model": "w", "language": "auto"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "no-audio",
+    "note": "a missing clip is refused before paying",
+    "graph": {"nodes": [{"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  }
+]

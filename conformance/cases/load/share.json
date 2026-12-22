@@ -1,0 +1,135 @@
+[
+  {
+    "name": "g-link",
+    "note": "a compressed workflow link opens offline",
+    "apiKey": null,
+    "graphArg": "https://nanoodle.com/#g=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFhPeWHtxXlpCh8mN87B1mnMUJnVn5mHpCXl5gL4rkXpaaWZOalo5hVnFoAlNJRAJoQq6OUk5mXjeTyHJDL04ryc0EqQb6C-aYgv6gE5rJaoHX5yAqMEQoSkRyWY4TFMCMSDEsCubEWAHnnbetlAQAA",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "g-fragment",
+    "note": "the part after # is enough",
+    "apiKey": null,
+    "graphArg": "#g=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFhPeWHtxXlpCh8mN87B1mnMUJnVn5mHpCXl5gL4rkXpaaWZOalo5hVnFoAlNJRAJoQq6OUk5mXjeTyHJDL04ryc0EqQb6C-aYgv6gE5rJaoHX5yAqMEQoSkRyWY4TFMCMSDEsCubEWAHnnbetlAQAA",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "j-link",
+    "note": "an uncompressed workflow link opens offline",
+    "apiKey": null,
+    "graphArg": "https://nanoodle.com/#j=eyJ2IjoxLCJub2RlcyI6W3siaWQiOiJuMSIsInR5cGUiOiJ0ZXh0IiwiZmllbGRzIjp7InRleHQiOiJIZWxsbyJ9fSx7ImlkIjoibjIiLCJ0eXBlIjoidGV4dCIsImZpZWxkcyI6eyJ0ZXh0Ijoid8O2cmxkIPCfjZwifX0seyJpZCI6Im4zIiwidHlwZSI6ImpvaW4iLCJuYW1lIjoiR3JlZXRpbmciLCJmaWVsZHMiOnsic2VwIjoiLCAifX1dLCJsaW5rcyI6W3siaWQiOiJsMSIsImZyb20iOnsibm9kZSI6Im4xIiwicG9ydCI6InRleHQifSwidG8iOnsibm9kZSI6Im4zIiwicG9ydCI6ImEifX0seyJpZCI6ImwyIiwiZnJvbSI6eyJub2RlIjoibjIiLCJwb3J0IjoidGV4dCJ9LCJ0byI6eyJub2RlIjoibjMiLCJwb3J0IjoiYiJ9fV19",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "a-link",
+    "note": "an app link runs the graph inside it",
+    "apiKey": null,
+    "graphArg": "https://nanoodle.com/play.html#a=H4sIAAAAAAACA5WQwQ3CIBSGV2nemUvrjQX04gTGAwZa0VcglKgNYQQ3MHELF3AhRxBMsJiYGI_w_u_ne3g4AK0JKNYLoLAcK2YMEOgsM1ugPo81FwPQlQfJY0zVMeJGkxAnTi6eWimQD4l4XVBYCEQNIZDMNL-Z4_1mkVeP6_lSkrOJ3Gmp4K07t0I4qbqPrkGYOCJVbFgTQKn2hTkm89bqPiXTVnkbo63LZiE-p8vAbAqwQgybL2XNH2Wb5BiSPKbv9SE8AYMGAxCQAQAA",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "a-uncompressed",
+    "note": "an uncompressed app link runs the graph inside it",
+    "apiKey": null,
+    "graphArg": "https://nanoodle.com/play.html#a=ueyJ2IjoxLCJuYW1lIjoiTXkgYXBwIiwiZ3JhcGgiOnsidiI6MSwibm9kZXMiOlt7ImlkIjoibjEiLCJ0eXBlIjoidGV4dCIsImZpZWxkcyI6eyJ0ZXh0IjoiSGVsbG8ifX0seyJpZCI6Im4yIiwidHlwZSI6InRleHQiLCJmaWVsZHMiOnsidGV4dCI6InfDtnJsZCDwn42cIn19LHsiaWQiOiJuMyIsInR5cGUiOiJqb2luIiwibmFtZSI6IkdyZWV0aW5nIiwiZmllbGRzIjp7InNlcCI6IiwgIn19XSwibGlua3MiOlt7ImlkIjoibDEiLCJmcm9tIjp7Im5vZGUiOiJuMSIsInBvcnQiOiJ0ZXh0In0sInRvIjp7Im5vZGUiOiJuMyIsInBvcnQiOiJhIn19LHsiaWQiOiJsMiIsImZyb20iOnsibm9kZSI6Im4yIiwicG9ydCI6InRleHQifSwidG8iOnsibm9kZSI6Im4zIiwicG9ydCI6ImIifX1dfSwiZmlsZXMiOnt9fQ",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "byte-order-mark",
+    "note": "a byte-order mark inside a link is skipped",
+    "apiKey": null,
+    "graphArg": "#j=77u_eyJ2IjoxLCJub2RlcyI6W3siaWQiOiJuMSIsInR5cGUiOiJ0ZXh0IiwiZmllbGRzIjp7InRleHQiOiJIZWxsbyJ9fSx7ImlkIjoibjIiLCJ0eXBlIjoidGV4dCIsImZpZWxkcyI6eyJ0ZXh0Ijoid8O2cmxkIPCfjZwifX0seyJpZCI6Im4zIiwidHlwZSI6ImpvaW4iLCJuYW1lIjoiR3JlZXRpbmciLCJmaWVsZHMiOnsic2VwIjoiLCAifX1dLCJsaW5rcyI6W3siaWQiOiJsMSIsImZyb20iOnsibm9kZSI6Im4xIiwicG9ydCI6InRleHQifSwidG8iOnsibm9kZSI6Im4zIiwicG9ydCI6ImEifX0seyJpZCI6ImwyIiwiZnJvbSI6eyJub2RlIjoibjIiLCJwb3J0IjoidGV4dCJ9LCJ0byI6eyJub2RlIjoibjMiLCJwb3J0IjoiYiJ9fV19",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "two-gzip-parts",
+    "note": "compressed data in two parts is read to the end",
+    "apiKey": null,
+    "graphArg": "#g=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFQFQBN9vkdUAAAAB-LCAAAAAAAAgMrqSxIVbJSKkmtKFHSUUrLTM1JKVayqoYIWCmVH95WlJOi8GF-7xyl2lqdaqXMFKBonjFQbQlEZ1Z-Zh6Ql5eYC-K5F6WmlmTmpaOYVZxaAJTSUQCaEKujlJOZlw0UjoaalWMIUluUnwtSmZefAjIlDyRWkF9UAnNZLdC6fGQFxggFiUgOyzHCYpgRCYYlgdxYCwDugMqlFQEAAA",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": 0, "requests": []}
+  },
+  {
+    "name": "damaged-checksum",
+    "note": "a link damaged on the way still opens, with a warning",
+    "apiKey": null,
+    "graphArg": "#g=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFhPeWHtxXlpCh8mN87B1mnMUJnVn5mHpCXl5gL4rkXpaaWZOalo5hVnFoAlNJRAJoQq6OUk5mXjeTyHJDL04ryc0EqQb6C-aYgv6gE5rJaoHX5yAqMEQoSkRyWY4TFMCMSDEsCubEWAHnnkutlAQAA",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": ["share-link-recovered"], "requests": []}
+  },
+  {
+    "name": "trailing-bytes",
+    "note": "extra bytes after the data mean a damaged link: it opens with a warning",
+    "apiKey": null,
+    "graphArg": "#g=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFhPeWHtxXlpCh8mN87B1mnMUJnVn5mHpCXl5gL4rkXpaaWZOalo5hVnFoAlNJRAJoQq6OUk5mXjeTyHJDL04ryc0EqQb6C-aYgv6gE5rJaoHX5yAqMEQoSkRyWY4TFMCMSDEsCubEWAHnnbetlAQAAanVuaw",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": ["share-link-recovered"], "requests": []}
+  },
+  {
+    "name": "cut-short",
+    "note": "a link cut after the graph opens with a warning, whatever its length",
+    "apiKey": null,
+    "graphArg": "#j=eyJ2IjoxLCJub2RlcyI6W3siaWQiOiJuMSIsInR5cGUiOiJ0ZXh0IiwiZmllbGRzIjp7InRleHQiOiJIZWxsbyJ9fSx7ImlkIjoibjIiLCJ0eXBlIjoidGV4dCIsImZpZWxkcyI6eyJ0ZXh0Ijoid8O2cmxkIPCfjZwifX0seyJpZCI6Im4zIiwidHlwZSI6ImpvaW4iLCJuYW1lIjoiR3JlZXRpbmciLCJmaWVsZHMiOnsic2VwIjoiLCAifX1dLCJsaW5rcyI6W3siaWQiOiJsMSIsImZyb20iOnsibm9kZSI6Im4xIiwicG9ydCI6InRleHQifSwidG8iOnsibm9kZSI6Im4zIiwicG9ydCI6ImEifX0seyJpZCI6ImwyIiwiZnJvbSI6eyJub2RlIjoibjIiLCJwb3J0IjoidGV4dCJ9LCJ0byI6eyJub2RlIjoibjMiLCJwb3J0IjoiYiJ9fV0sInZpZXciOnsieCI6MSwieSI6Miwibm90ZSI6ImNvc21ldGljIGNvc21ldGljIGNvc21ld",
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "warnings": ["share-link-recovered"], "requests": []}
+  },
+  {
+    "name": "cut-inside",
+    "note": "a link cut inside the steps cannot be saved",
+    "graphArg": "#j=eyJ2IjoxLCJub2RlcyI6W3siaWQiOiJuMSIsInR5cGUiOiJ0ZXh0IiwiZmll",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "not-base64",
+    "note": "a link with foreign characters is refused",
+    "graphArg": "#g=%%%not-base64%%%",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "empty",
+    "note": "a link without data is refused",
+    "graphArg": "https://nanoodle.com/#g=",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "nan",
+    "note": "NaN inside a link is refused too",
+    "graphArg": "#j=eyJub2RlcyI6W3siaWQiOiJ0IiwidHlwZSI6InRleHQiLCJmaWVsZHMiOnsidGV4dCI6ImhpIiwieCI6TmFOfX1dLCJsaW5rcyI6W119",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "handoff",
+    "note": "the internal #ga= link is refused",
+    "graphArg": "https://nanoodle.com/play.html#ga=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFhPeWHtxXlpCh8mN87B1mnMUJnVn5mHpCXl5gL4rkXpaaWZOalo5hVnFoAlNJRAJoQq6OUk5mXjeTyHJDL04ryc0EqQb6C-aYgv6gE5rJaoHX5yAqMEQoSkRyWY4TFMCMSDEsCubEWAHnnbetlAQAA",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "app-without-graph",
+    "note": "an app link needs a graph",
+    "graphArg": "#a=ueyJ2IjoxLCJuYW1lIjoieCJ9",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "wrapped",
+    "note": "a workflow link must hold a graph, not an app",
+    "graphArg": "#j=eyJ2IjoxLCJuYW1lIjoiTXkgYXBwIiwiZ3JhcGgiOnsidiI6MSwibm9kZXMiOlt7ImlkIjoibjEiLCJ0eXBlIjoidGV4dCIsImZpZWxkcyI6eyJ0ZXh0IjoiSGVsbG8ifX0seyJpZCI6Im4yIiwidHlwZSI6InRleHQiLCJmaWVsZHMiOnsidGV4dCI6InfDtnJsZCDwn42cIn19LHsiaWQiOiJuMyIsInR5cGUiOiJqb2luIiwibmFtZSI6IkdyZWV0aW5nIiwiZmllbGRzIjp7InNlcCI6IiwgIn19XSwibGlua3MiOlt7ImlkIjoibDEiLCJmcm9tIjp7Im5vZGUiOiJuMSIsInBvcnQiOiJ0ZXh0In0sInRvIjp7Im5vZGUiOiJuMyIsInBvcnQiOiJhIn19LHsiaWQiOiJsMiIsImZyb20iOnsibm9kZSI6Im4yIiwicG9ydCI6InRleHQifSwidG8iOnsibm9kZSI6Im4zIiwicG9ydCI6ImIifX1dfSwiZmlsZXMiOnt9fQ",
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "inspect",
+    "note": "a link can be inspected",
+    "command": "inspect",
+    "graphArg": "#g=H4sIAAAAAAACA6tWKlOyMtRRystPSS1WsoquVspMUbJSyjNU0lEqqSxIBbJLUitKgLy0zNScFKCSaoiAlZJHak5OvlJtrQ5MjxFhPeWHtxXlpCh8mN87B1mnMUJnVn5mHpCXl5gL4rkXpaaWZOalo5hVnFoAlNJRAJoQq6OUk5mXjeTyHJDL04ryc0EqQb6C-aYgv6gE5rJaoHX5yAqMEQoSkRyWY4TFMCMSDEsCubEWAHnnbetlAQAA",
+    "expect": {"warnings": 0, "report": {"inputs": [{"key": "Text"}, {"key": "Text 2"}], "outputs": [{"key": "Greeting"}]}}
+  },
+  {
+    "name": "short-link",
+    "note": "a short link is followed without sending the key",
+    "requires": ["short-links"],
+    "graphArg": "{{other}}/abc",
+    "routes": [
+      {
+        "origin": "other",
+        "path": "^/abc$",
+        "redirect": "https://nanoodle.com/#j=eyJ2IjoxLCJub2RlcyI6W3siaWQiOiJuMSIsInR5cGUiOiJ0ZXh0IiwiZmllbGRzIjp7InRleHQiOiJIZWxsbyJ9fSx7ImlkIjoibjIiLCJ0eXBlIjoidGV4dCIsImZpZWxkcyI6eyJ0ZXh0Ijoid8O2cmxkIPCfjZwifX0seyJpZCI6Im4zIiwidHlwZSI6ImpvaW4iLCJuYW1lIjoiR3JlZXRpbmciLCJmaWVsZHMiOnsic2VwIjoiLCAifX1dLCJsaW5rcyI6W3siaWQiOiJsMSIsImZyb20iOnsibm9kZSI6Im4xIiwicG9ydCI6InRleHQifSwidG8iOnsibm9kZSI6Im4zIiwicG9ydCI6ImEifX0seyJpZCI6ImwyIiwiZnJvbSI6eyJub2RlIjoibjIiLCJwb3J0IjoidGV4dCJ9LCJ0byI6eyJub2RlIjoibjMiLCJwb3J0IjoiYiJ9fV19"
+      }
+    ],
+    "expect": {"outputs": {"Greeting": "Hello, wörld 🍜"}, "requests": [{"origin": "other", "path": "/abc", "auth": false}], "noCredentialsAtOther": true}
+  }
+]

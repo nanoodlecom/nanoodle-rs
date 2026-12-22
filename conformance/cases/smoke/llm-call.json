@@ -1,0 +1,32 @@
+{
+  "note": "one chat request: exact body, key header and cost",
+  "graph": {
+    "nodes": [
+      { "id": "t", "type": "text", "fields": { "text": "hi" } },
+      { "id": "a", "type": "llm", "name": "Answer", "fields": { "model": "m1", "system": "Be brief.", "maxTokens": "50" } }
+    ],
+    "links": [{ "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } }]
+  },
+  "routes": [
+    { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "hello" } }], "cost": 0.01 } }
+  ],
+  "expect": {
+    "outputs": { "Answer": "hello" },
+    "nodes": { "a": { "status": "done", "costUsd": { "$near": 0.01 }, "error": null } },
+    "costUsd": 0.01,
+    "costExact": true,
+    "requests": [
+      {
+        "method": "POST",
+        "path": "/api/v1/chat/completions",
+        "headers": { "authorization": "Bearer test-key", "content-type": { "$re": "^application/json" } },
+        "bodyExact": {
+          "model": "m1",
+          "messages": [{ "role": "system", "content": "Be brief." }, { "role": "user", "content": "hi" }],
+          "temperature": 0.8,
+          "max_tokens": 50
+        }
+      }
+    ]
+  }
+}

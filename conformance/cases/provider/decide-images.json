@@ -1,0 +1,417 @@
+[
+  {
+    "name": "pick-asks-both-orders",
+    "note": "pick asks twice, the second time in reverse, so position does not decide; a tie takes the first",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.7, "image_2": 0.3}}},
+          "usage": {"cost": 0.001}
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {"Out": "image 1"},
+      "costUsd": 0.002,
+      "costExact": true,
+      "requests": [
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {
+            "model": "d",
+            "state": [
+              "brief",
+              "image_1:",
+              {"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 60, "height": 40}}},
+              "image_2:",
+              {"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 40, "height": 60}}}
+            ],
+            "questions": {
+              "answer": {"type": "choice", "instructions": "Which image best matches the brief?", "criteria": {"image_1": "image 1", "image_2": "image 2"}}
+            }
+          }
+        },
+        {
+          "path": "/api/v1/decisions",
+          "bodyExact": {
+            "model": "d",
+            "state": [
+              "brief",
+              "image_1:",
+              {"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 40, "height": 60}}},
+              "image_2:",
+              {"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 60, "height": 40}}}
+            ],
+            "questions": {
+              "answer": {"type": "choice", "instructions": "Which image best matches the brief?", "criteria": {"image_1": "image 1", "image_2": "image 2"}}
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "pick-averages",
+    "note": "the answers are averaged after undoing the reversal",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "body": {
+          "state": [
+            "brief",
+            "image_1:",
+            {"image_url": {"url": {"$media": "*", "width": 60}}},
+            "image_2:",
+            {"image_url": {"url": {"$media": "*", "width": 40}}}
+          ]
+        },
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_2", "confidence": 0.7, "probabilities": {"image_1": 0.1, "image_2": 0.9}}},
+          "usage": {"cost": 0.001}
+        }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.9, "image_2": 0.1}}},
+          "usage": {"cost": 0.001}
+        }
+      }
+    ],
+    "expect": {"outputs": {"Out": "image 2"}, "costUsd": 0.002}
+  },
+  {
+    "name": "pick-text-probabilities",
+    "note": "probabilities given as text are numbers",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "body": {
+          "state": [
+            "brief",
+            "image_1:",
+            {"image_url": {"url": {"$media": "*", "width": 60}}},
+            "image_2:",
+            {"image_url": {"url": {"$media": "*", "width": 40}}}
+          ]
+        },
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_2", "confidence": 0.7, "probabilities": {"image_1": "0.1", "image_2": "0.9"}}},
+          "usage": {"cost": 0.001}
+        }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": "0.9", "image_2": "0.1"}}},
+          "usage": {"cost": 0.001}
+        }
+      }
+    ],
+    "expect": {"outputs": {"Out": "image 2"}}
+  },
+  {
+    "name": "pick-asks-at-once",
+    "note": "the two questions are sent together",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.7, "image_2": 0.3}}},
+          "usage": {"cost": 0.001}
+        },
+        "holdFor": 2
+      }
+    ],
+    "expect": {"maxInFlight": 2, "requestCount": 2}
+  },
+  {
+    "name": "pick-without-probabilities",
+    "note": "a pick needs probabilities; both bills stay",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_2"}}, "usage": {"cost": 0.001}}
+      }
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "message": {"$contains": "no answer"}, "code": "empty-result"}], "costUsd": 0.002, "costExact": true}
+  },
+  {
+    "name": "pick-one-price-missing",
+    "note": "the known price is kept when the other answer has none",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "times": 1,
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.7, "image_2": 0.3}}},
+          "usage": {"cost": 0.001}
+        }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.7, "image_2": 0.3}}}}
+      }
+    ],
+    "expect": {"outputs": {"Out": "image 1"}, "costUsd": 0.001, "costExact": false}
+  },
+  {
+    "name": "pick-one-fails-other-billed",
+    "note": "the answer that was billed is counted even when the other fails first",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/decisions$", "status": 500, "times": 1, "json": {"error": "x"}},
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "delayMs": 700,
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.7, "image_2": 0.3}}},
+          "usage": {"cost": 0.001}
+        }
+      }
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "costUsd": 0.001, "costExact": false, "requestCount": 2}
+  },
+  {
+    "name": "single-image",
+    "note": "one image needs no label",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "outputs": {"Out": "yes"},
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "d",
+            "state": [{"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 60, "height": 40}}}],
+            "questions": {"answer": {"type": "noul", "instructions": "Is it good enough to use?"}}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "hosted-image-inlined",
+    "note": "a hosted image is downloaded without the key and inlined",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{other}}/w"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}},
+      {"path": "^/w$", "origin": "other", "asset": "wide"}
+    ],
+    "expect": {
+      "outputs": {"Out": "yes"},
+      "requests": [
+        {"body": {"state": [{"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 60, "height": 40}}}]}},
+        {"origin": "other", "path": "/w", "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "transparent-image",
+    "note": "transparent parts are white in the JPEG that is sent",
+    "assets": {"clear": {"png": [60, 40, "#ff000000"]}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:clear}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"requests": [{"body": {"state": [{"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "pixels": [[10, 10, "#ffffffff", 6]]}}}]}}]}
+  },
+  {
+    "name": "catalog-text-only",
+    "note": "a model known to be blind is refused before paying",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "catalog": {"chat": [{"id": "d", "decision_input": {"image_input": false}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "catalog-too-many-images",
+    "note": "more images than the model takes are refused before paying",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "catalog": {"chat": [{"id": "d", "decision_input": {"image_input": true, "image_limits": {"maxImages": 1}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "catalog-image-size",
+    "note": "images are shrunk to the model's limit",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "requires": ["ffmpeg"],
+    "catalog": {"chat": [{"id": "d", "decision_input": {"image_input": true, "image_limits": {"maxDimension": 30}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {"requests": [{"body": {"state": [{"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 30, "height": 20}}}]}}]}
+  },
+  {
+    "name": "pick-one-image",
+    "note": "one image is no choice: refused before paying",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}},
+    "graph": {
+      "nodes": [{"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}}, {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  }
+]

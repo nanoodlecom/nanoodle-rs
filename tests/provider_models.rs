@@ -1,0 +1,399 @@
+//! What each kind of model is sent: its own knobs, its limits, and what the
+//! catalog says it takes. All providers here are servers on this machine.
+
+mod common;
+
+use common::{chat, graph, node, Provider, Reply};
+use nanoodle::{ErrorCode, RunFailure, RunOptions, RunResult, Workflow};
+use serde_json::{json, Value};
+use std::sync::{Condvar, Mutex};
+use std::time::Duration;
+
+const PIC: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+const CLIP: &str = "data:audio/wav;base64,UklGRiQAAABXQVZF";
+
+/// Answers any generation request well.
+fn provider() -> Provider {
+    Provider::start(|request| match request.path.as_str() {
+        "/v1/images/generations" => json!({ "data": [{ "b64_json": "iVBORw0KGgo=" }], "cost": 0.02 }),
+        "/api/v1/audio/speech" => json!({ "url": "https://files.example.test/a.mp3", "cost": 0.02 }),
+        "/api/v1/audio/transcriptions" => json!({ "text": "words", "cost": 0.02 }),
+        "/api/v1/chat/completions" => chat("words", 0.02),
+        other => panic!("unexpected {other}"),
+    })
+}
+
+/// Run one step with media on its ports.
+fn run(provider: &Provider, catalog: Value, step: Value, wires: &[(&str, &str)]) -> Result<RunResult, RunFailure> {
+    let mut nodes = vec![step];
+    let mut links = Vec::new();
+    for (i, (port, value)) in wires.iter().enumerate() {
+        let (ty, field) = if value.starts_with("data:audio") { ("aupload", "audio") } else { ("upload", "image") };
+        nodes.push(node(&format!("u{i}"), ty, json!({ field: value })));
+        links.push(format!("u{i}.{field} > n.{port}"));
+    }
+    let links: Vec<&str> = links.iter().map(String::as_str).collect();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(catalog);
+    Workflow::from_json(&graph(&nodes, &links).to_string()).unwrap().with_ctx(ctx).run(RunOptions::new())
+}
+
+fn step(ty: &str, fields: Value) -> Value {
+    let mut all = json!({ "model": "m", "prompt": "p" });
+    all.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+    node("n", ty, all)
+}
+
+/// The body of the only request this step makes.
+fn sent(catalog: Value, step: Value, wires: &[(&str, &str)]) -> Value {
+    let provider = provider();
+    run(&provider, catalog, step, wires).unwrap_or_else(|e| panic!("{}", e.message));
+    let [request] = &provider.requests()[..] else { panic!("one request") };
+    request.body.clone()
+}
+
+/// The code of a step that is refused before anything is sent.
+fn refused(catalog: Value, step: Value, wires: &[(&str, &str)]) -> ErrorCode {
+    let provider = provider();
+    let failure = run(&provider, catalog, step, wires).unwrap_err();
+    assert!(provider.requests().is_empty(), "nothing was sent");
+    assert!(failure.result.is_none_or(|result| result.cost_exact));
+    failure.code.unwrap_or_else(|| panic!("no code: {}", failure.message))
+}
+
+#[test]
+fn image_steps_send_loras_in_the_form_their_model_takes() {
+    let file = |name: &str| format!("https://files.example.test/{name}.safetensors");
+    let loras = json!([{ "url": file("a"), "strength": "0.5" }, { "url": " " }, { "url": file("b"), "strength": "much" }]);
+    let fields = |model: &str| json!({ "model": model, "loras": loras });
+    let numbered = json!({ "lora_url_1": file("a"), "lora_scale_1": 0.5, "lora_url_2": file("b"), "lora_scale_2": 1 });
+    let single = json!({ "lora_url": file("a"), "lora_strength": 0.5 });
+    let source: &[(&str, &str)] = &[("image", PIC)];
+    for (ty, wires, model, keys) in [
+        ("image", &[][..], " flux-2-klein-9b ", &numbered),
+        ("edit", source, "flux-2-klein-9b", &numbered),
+        ("inpaint", &[("image", PIC), ("mask", PIC)], "flux-lora", &single),
+        ("image", &[], "flux-lora", &single),
+        ("image", &[], "p-image-lora", &json!({ "lora_weights": file("a"), "lora_scale": 0.5 })),
+        // These would refuse the parameters.
+        ("image", &[], "flux-2-pro", &json!({})),
+        ("image", &[], "flux-lora-inpaint", &json!({})),
+        ("image", &[], "plain", &json!({})),
+    ] {
+        let body = sent(json!({}), step(ty, fields(model)), wires);
+        let got: Value = body.as_object().unwrap().iter().filter(|(key, _)| key.starts_with("lora")).map(|(k, v)| (k.clone(), v.clone())).collect();
+        assert_eq!(&got, keys, "{ty} {model}");
+    }
+    let old = json!({ "model": "flux-lora", "loraUrl": "https://huggingface.co/a/b/blob/main/x.safetensors", "loraStrength": 0.7 });
+    let body = sent(json!({}), step("image", old), &[]);
+    assert_eq!((&body["lora_url"], &body["lora_strength"]), (&json!("https://huggingface.co/a/b/resolve/main/x.safetensors"), &json!(0.7)));
+}
+
+#[test]
+fn a_lora_the_provider_cannot_open_is_refused_before_paying() {
+    for url in ["https://civitai.com/models/1", "someone/some-lora", "ftp://x/y.safetensors", "https://huggingface.co/a/b"] {
+        for (ty, wires) in [("image", &[][..]), ("edit", &[("image", PIC)])] {
+            assert_eq!(refused(json!({}), step(ty, json!({ "model": "flux-lora", "loraUrl": url })), wires), ErrorCode::InvalidSetting);
+        }
+    }
+}
+
+#[test]
+fn a_model_chosen_by_its_air_is_sent_with_its_negative_prompt() {
+    for (air, want, negative) in [
+        (" civitai:12@34 ", "civitai:12@34", true),
+        ("12@34", "civitai:12@34", true),
+        ("CivitAI:12@34", "civitai:12@34", true),
+        ("PERSONA:1@2", "persona:1@2", true),
+        ("https://civitai.com/models/12/name?modelVersionId=34", "civitai:12@34", true),
+        ("runware:97@3", "runware:97@3", true),
+        ("runware:101@1", "runware:101@1", false),
+    ] {
+        let fields = json!({ "model": "custom-civitai", "customCivitaiAir": air, "negativePrompt": " blur " });
+        let body = sent(json!({}), step("image", fields), &[]);
+        assert_eq!(body["customCivitaiAir"], want);
+        assert_eq!(body.get("negative_prompt"), negative.then(|| json!("blur")).as_ref(), "{air}");
+    }
+    for air in ["", "civitai:12", "12", "https://civitai.com/models/12", "civitai:12@34 x", "runware:a b@1"] {
+        assert_eq!(refused(json!({}), step("image", json!({ "model": "custom-civitai", "customCivitaiAir": air })), &[]), ErrorCode::InvalidSetting, "{air}");
+    }
+    // An AIR as the model itself. Other models never get the field.
+    let fields = json!({ "model": "persona:1@2", "negativePrompt": "blur", "modelOpts": { "negative_prompt": "old" } });
+    assert_eq!(sent(json!({}), step("image", fields), &[])["negative_prompt"], "blur");
+    assert!(sent(json!({}), step("image", json!({ "negativePrompt": "blur" })), &[]).get("negative_prompt").is_none());
+}
+
+#[test]
+fn only_fibo_takes_its_shape_as_an_aspect_ratio() {
+    let model = "bria/fibo-generate-1.5/text-to-image";
+    for (fields, ratio) in [(json!({ "model": model, "aspect": "16:9" }), json!("16:9")), (json!({ "model": model, "aspect": " " }), json!("1:1")), (json!({ "aspect": "16:9" }), json!(null))] {
+        assert_eq!(sent(json!({}), step("image", fields), &[])["aspect_ratio"], ratio);
+    }
+}
+
+#[test]
+fn the_catalog_limits_how_many_pictures_go_out_and_come_back() {
+    let catalog = |limits: Value| json!({ "image": [{ "id": "m", "supported_parameters": limits }] });
+    for (catalog, n) in [(json!({}), 4), (catalog(json!({ "max_output_images": 2 })), 2), (catalog(json!({})), 1), (json!({ "image": [{ "id": "m" }] }), 1)] {
+        assert_eq!(sent(catalog, step("image", json!({ "variations": 4 })), &[])["n"], n);
+    }
+    let sources = [("image", PIC), ("image2", PIC), ("image3", PIC)];
+    for (catalog, sources_sent) in [(json!({}), 3), (catalog(json!({ "max_input_images": 2 })), 2), (catalog(json!({})), 1)] {
+        let provider = provider();
+        let result = run(&provider, catalog, step("edit", json!({})), &sources).unwrap();
+        let source = &provider.requests()[0].body["imageDataUrl"];
+        assert_eq!(source.as_array().map_or(1, Vec::len), sources_sent);
+        let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
+        assert_eq!(codes, vec![ErrorCode::InputDropped; usize::from(sources_sent < 3)]);
+    }
+}
+
+#[test]
+fn a_model_known_to_lack_something_is_not_paid_to_fail() {
+    let row = |capabilities: Value| json!({ "chat": [{ "id": "m", "capabilities": capabilities }] });
+    let image: &[(&str, &str)] = &[("img1", PIC)];
+    let audio: &[(&str, &str)] = &[("audio", CLIP)];
+    for (capabilities, wires) in [(json!({ "vision": false }), image), (json!({}), image), (json!({ "vision": true }), audio)] {
+        assert_eq!(refused(row(capabilities), step("llm", json!({})), wires), ErrorCode::UnsupportedModelInput);
+    }
+    assert_eq!(refused(row(json!({})), step("vision", json!({})), &[("image", PIC)]), ErrorCode::UnsupportedModelInput);
+
+    // A row that lists no capabilities says nothing.
+    let unknown = json!({ "chat": [{ "id": "m" }] });
+    let both = [image[0], audio[0]];
+    let fields = json!({ "format": "JSON" });
+    let body = sent(unknown, step("llm", fields.clone()), &both);
+    let question = body["messages"].as_array().unwrap().last().unwrap();
+    assert_eq!(question["content"].as_array().unwrap().len(), 3);
+    assert_eq!(body["response_format"]["type"], "json_object");
+    let body = sent(row(json!({ "structured_output": false })), step("llm", fields), &[]);
+    assert!(body.get("response_format").is_none());
+}
+
+#[test]
+fn audio_settings_follow_the_catalog_row() {
+    let with = |ty: &str, row: Value, fields: Value| {
+        let mut item = json!({ "id": "m" });
+        item.as_object_mut().unwrap().extend(row.as_object().unwrap().clone());
+        let wires: &[(&str, &str)] = if ty == "remix" { &[("audio", CLIP)] } else { &[] };
+        let mut body = sent(json!({ "audio": [item] }), step(ty, fields), wires);
+        for key in ["model", "input", "audio"] {
+            body.as_object_mut().unwrap().remove(key);
+        }
+        body
+    };
+    let formats = |values: Value| json!({ "supported_parameters": { "output_format": values } });
+    let wav = json!({ "response_format": "wav" });
+    let mp3 = json!({ "response_format": "mp3" });
+    let none = json!({});
+    for ty in ["music", "tts", "remix"] {
+        assert_eq!(with(ty, formats(json!({ "values": ["mp3", "wav"] })), wav.clone()), json!({ "output_format": "wav" }));
+        assert_eq!(with(ty, formats(json!({ "values": ["mp3", "wav"] })), mp3.clone()), none);
+        assert_eq!(with(ty, formats(json!({ "values": ["mp3", "wav"], "default": "wav" })), wav.clone()), none);
+        assert_eq!(with(ty, formats(json!({ "values": ["mp3", "wav"], "default": "wav" })), mp3.clone()), json!({ "output_format": "mp3" }));
+        assert_eq!(with(ty, formats(json!({ "values": ["flac"] })), wav.clone()), none);
+        // A row without the block: only a cover model is known to take none.
+        let plain = with(ty, json!({ "supported_parameters": { "voices": [] } }), wav.clone());
+        assert_eq!(plain, if ty == "remix" { none.clone() } else { wav.clone() });
+        assert_eq!(with(ty, json!({}), wav.clone()), wav);
+    }
+    let voice = json!({ "voice": "ada" });
+    assert_eq!(with("tts", json!({ "supported_parameters": { "voices": ["ada"] } }), voice.clone()), voice);
+    assert_eq!(with("tts", json!({ "supported_parameters": {} }), voice), none);
+    let length = json!({ "duration": 30 });
+    let range = json!({ "min_duration": 5, "max_duration": 60 });
+    assert_eq!(with("music", json!({ "supported_parameters": range }), length.clone()), length);
+    assert_eq!(with("music", json!({ "supported_parameters": {} }), length.clone()), none);
+    assert_eq!(with("remix", json!({ "supported_parameters": range, "pricing": { "per_second": 0.01 } }), length.clone()), length);
+    assert_eq!(with("remix", json!({ "supported_parameters": range, "pricing": { "per_run": 0.2 } }), length), none);
+}
+
+#[test]
+fn a_prompt_over_the_models_limit_is_cut_and_reported() {
+    let run_with = |catalog: Value, ty: &str, model: &str, prompt: String| {
+        let provider = provider();
+        let wires: &[(&str, &str)] = if ty == "edit" { &[("image", PIC)] } else { &[] };
+        let result = run(&provider, catalog, step(ty, json!({ "model": model, "prompt": prompt })), wires).unwrap();
+        let body = &provider.requests()[0].body;
+        let text = body.get("input").unwrap_or(&body["prompt"]).as_str().unwrap().to_owned();
+        let trims: Vec<_> = result.prompt_trims.iter().map(|trim| (trim.from, trim.to, trim.cap)).collect();
+        (text, trims)
+    };
+    let sentence = "One two three. ".repeat(60);
+    let (text, trims) = run_with(json!({}), "image", " qwen-image-3 ", sentence.clone());
+    assert!(text.ends_with("three.") && text.len() <= 800, "{text}");
+    assert_eq!(trims, [(900, text.len(), 800)]);
+    let (text, _) = run_with(json!({}), "edit", "step-image-edit-2", "word ".repeat(150));
+    assert!(text.ends_with(" word") && text.len() > 500);
+    // JavaScript counts an emoji as two, and half of one is no character.
+    let (text, trims) = run_with(json!({}), "image", "qwen-image-3", format!("a{}", "\u{1f600}".repeat(500)));
+    assert_eq!((text.chars().count(), &trims[..]), (400, &[(1001, 799, 800)][..]));
+    let speech = json!({ "audio": [{ "id": "m", "supported_parameters": { "max_chars": 100 } }] });
+    let (text, trims) = run_with(speech, "tts", "m", sentence);
+    assert_eq!((text.len(), trims.len()), (89, 1));
+    let (text, trims) = run_with(json!({}), "image", "m", "x".repeat(900));
+    assert_eq!((text.len(), trims.len()), (900, 0));
+}
+
+#[test]
+fn a_limit_the_provider_tells_is_kept_for_the_next_run() {
+    let provider = Provider::start(|request| {
+        if request.body["prompt"].as_str().unwrap().len() > 60 {
+            let error = "Prompt too long. Please shorten it to 60 characters or less (current: 90 characters).";
+            return Reply { status: 400, ..json!({ "error": error, "code": "prompt_too_long" }).into() };
+        }
+        json!({ "data": [{ "b64_json": "iVBORw0KGgo=" }] }).into()
+    });
+    let workflow = provider.workflow(graph(&[step("image", json!({ "prompt": "ten chars ".repeat(9) }))], &[]));
+    let failure = workflow.run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Http));
+    assert!(failure.message.contains("running again should succeed"), "{}", failure.message);
+    let result = workflow.run(RunOptions::new()).unwrap();
+    assert_eq!(result.prompt_trims[0].cap, 60);
+    assert_eq!(provider.requests().len(), 2, "never sent again by itself");
+}
+
+#[test]
+fn a_picture_over_the_send_limit_is_made_smaller() {
+    // Noise does not compress, so this is a file of over 4 MB.
+    let (width, height) = (1600_u32, 1200_u32);
+    let mut seed = 1_u32;
+    let noise: Vec<u8> = (0..width * height * 3).map(|_| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    }).collect();
+    let dir = std::env::temp_dir().join(format!("nanoodle-noise-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (raw, picture) = (dir.join("noise.rgb"), dir.join("noise.jpg"));
+    std::fs::write(&raw, noise).unwrap();
+    let made = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{width}x{height}"), "-i"])
+        .arg(&raw).args(["-q:v", "1", "-qmin", "1"]).arg(&picture).status().unwrap();
+    assert!(made.success());
+    let photo = String::from(serde_json::Value::from(nanoodle::media_from_file(&picture).unwrap()).as_str().unwrap());
+    std::fs::remove_dir_all(&dir).unwrap();
+    assert!(photo.len() > 4_610_334);
+    for (ty, port, place) in [
+        ("llm", "img1", "/messages/1/content/1/image_url/url"),
+        ("vision", "image", "/messages/0/content/1/image_url/url"),
+        ("edit", "image", "/imageDataUrl"),
+    ] {
+        let body = sent(json!({}), step(ty, json!({})), &[(port, &photo)]);
+        let url = body.pointer(place).unwrap().as_str().unwrap();
+        assert!(url.starts_with("data:image/") && url.len() < 4_610_334, "{ty}");
+    }
+}
+
+#[test]
+fn pictures_that_do_not_fit_together_are_refused() {
+    let half = format!("data:image/png;base64,{}", "A".repeat(2_400_000));
+    assert_eq!(refused(json!({}), step("edit", json!({})), &[("image", &half), ("image2", &half)]), ErrorCode::BodyTooLarge);
+}
+
+#[test]
+fn pick_asks_both_orders_at_once_and_counts_both() {
+    let decision = |first: f64| json!({
+        "answers": { "answer": { "type": "choice", "choice": "image_1", "probabilities": { "image_1": first, "image_2": 1.0 - first } } },
+        "cost": 0.9, "usage": { "cost": 0.01 }
+    });
+    let pictures = [("img1", PIC), ("img2", PIC)];
+    // Each answer waits until the other question is there as well.
+    let (arrived, all_here) = (Mutex::new(0), Condvar::new());
+    let provider = Provider::start(move |_| {
+        let mut count = arrived.lock().unwrap();
+        *count += 1;
+        all_here.notify_all();
+        let (_count, timeout) = all_here.wait_timeout_while(count, Duration::from_secs(5), |count| *count < 2).unwrap();
+        if timeout.timed_out() { Reply::status(500) } else { decision(0.5).into() }
+    });
+    let result = run(&provider, json!({}), step("decide", json!({ "mode": "pick" })), &pictures).unwrap();
+    assert_eq!((result.cost_usd, result.cost_exact), (0.02, true));
+
+    // One fails at once. The other answers, and bills, later.
+    let count = std::sync::atomic::AtomicUsize::new(0);
+    let provider = Provider::start(move |_| match count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+        0 => Reply::status(401),
+        _ => Reply { delay: Duration::from_millis(200), ..decision(0.5).into() },
+    });
+    let failure = run(&provider, json!({}), step("decide", json!({ "mode": "pick" })), &pictures).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Auth));
+    let result = failure.result.unwrap();
+    assert_eq!((result.cost_usd, result.cost_exact), (0.01, true));
+}
+
+#[test]
+fn a_half_score_rounds_up_as_in_the_editor() {
+    let provider = Provider::start(|_| json!({ "answers": { "answer": { "type": "score", "score": -3.125, "probabilities": {} } } }));
+    let result = run(&provider, json!({}), step("decide", json!({ "mode": "score", "question": "q" })), &[]).unwrap();
+    assert_eq!(result.outputs["n"], "-2.12");
+}
+
+#[test]
+fn an_empty_language_means_auto_and_lists_read_as_text() {
+    for language in [json!(""), json!(" "), json!(null)] {
+        let provider = Provider::start(|_| json!({ "transcription": ["one", "two"], "cost": 0.02 }));
+        let result = run(&provider, json!({}), step("transcribe", json!({ "language": language })), &[("audio", CLIP)]).unwrap();
+        assert_eq!(result.outputs["n"], "one,two");
+        let form = String::from_utf8_lossy(&provider.requests()[0].raw).into_owned();
+        assert!(form.contains("name=\"language\"\r\n\r\nauto\r\n"), "{form}");
+    }
+    let provider = Provider::start(|_| json!({ "choices": [{ "message": { "content": "a", "reasoning": ["r", "s"] } }] }));
+    let result = run(&provider, json!({}), step("llm", json!({ "showThinking": true })), &[]).unwrap();
+    assert_eq!(result.outputs["n"], "```thinking\nr,s\n```\n\na");
+}
+
+#[test]
+fn a_reworded_clean_voice_refusal_keeps_its_code() {
+    let provider = Provider::start(|_| Reply { status: 400, ..json!({ "error": "Could not verify the source audio duration" }).into() });
+    let failure = run(&provider, json!({}), node("n", "cleanvoice", json!({ "url": "https://files.example.test/a.ogg" })), &[]).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Http));
+    assert!(failure.message.contains("couldn't read this file's length"), "{}", failure.message);
+}
+
+#[test]
+fn a_hosted_clip_is_asked_for_again_while_its_host_is_busy() {
+    for ty in ["transcribe", "llm"] {
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let host = Provider::start(move |_| match calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) {
+            0 => Reply::status(503),
+            1 => Reply::status(429),
+            _ => Reply::file("audio/mpeg", "ID3"),
+        });
+        let provider = provider();
+        let nodes = [node("s", "text", json!({ "text": format!("{}/a.mp3", host.url) })), step(ty, json!({}))];
+        provider.workflow(graph(&nodes, &["s.text > n.audio"])).run(RunOptions::new()).unwrap();
+        assert_eq!(host.requests().len(), 3);
+        assert!(host.requests().iter().all(|request| request.header("authorization").is_none() && request.header("x-api-key").is_none()));
+        assert_eq!(provider.requests().len(), 1);
+    }
+}
+
+#[test]
+fn an_avatar_recording_over_the_send_limit_is_cut_before_anything_is_paid() {
+    // 60 seconds of silence at 48 kHz: over 5 MB.
+    let samples = 60 * 48_000 * 2_u32;
+    let mut wav = Vec::from(*b"RIFF");
+    wav.extend((36 + samples).to_le_bytes());
+    wav.extend(*b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
+    wav.extend(48_000_u32.to_le_bytes());
+    wav.extend(96_000_u32.to_le_bytes());
+    wav.extend(*b"\x02\0\x10\0data");
+    wav.extend(samples.to_le_bytes());
+    wav.resize(wav.len() + samples as usize, 0);
+    let dir = std::env::temp_dir().join(format!("nanoodle-silence-{}", std::process::id()));
+    std::fs::write(&dir, wav).unwrap();
+    let clip = serde_json::Value::from(nanoodle::media_from_file(&dir).unwrap()).as_str().unwrap().to_owned();
+    std::fs::remove_file(&dir).unwrap();
+    assert!(clip.len() > 4_610_334 && clip.starts_with("data:audio"), "{} {}", clip.len(), &clip[..30]);
+    let provider = Provider::start(|request| match request.method.as_str() {
+        "POST" => json!({ "runId": "run-1", "cost": 0.5 }),
+        // An empty output does not hide the one beside it.
+        _ => json!({ "data": { "output": "" }, "status": "COMPLETED", "output": { "url": "https://files.example.test/v.mp4" } }),
+    });
+    let result = run(&provider, json!({}), step("lipsync", json!({})), &[("image", PIC), ("audio", &clip)]).unwrap();
+    assert_eq!((result.cost_usd, result.cost_exact), (0.5, true));
+    let requests = provider.requests();
+    assert_eq!(provider.routes().iter().filter(|route| route.starts_with("POST")).count(), 1);
+    // 15 seconds at 24 kHz.
+    assert!((900_000..1_000_000).contains(&requests[0].body["audioDataUrl"].as_str().unwrap().len()));
+}

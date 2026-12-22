@@ -1,0 +1,182 @@
+[
+  {
+    "name": "choice-without-options",
+    "note": "a Choice with no options has nothing to pick",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "choice", "name": "Broken", "fields": {"options": ""}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "choice-with-blank-lines",
+    "note": "blank lines are no options",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "choice", "name": "Broken", "fields": {"options": " \n\n "}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "choice-with-wired-options",
+    "note": "a Choice whose options come from a wire is not refused early",
+    "graph": {
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "m1\nm2"}}, {"id": "c", "type": "choice", "name": "Pick", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "options"}}]
+    },
+    "expect": {"outputs": {"Pick": "m1"}}
+  },
+  {
+    "name": "pick-with-one-picture",
+    "note": "Decide in pick mode needs two pictures, and the picture above it is not paid for",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "i", "type": "image", "fields": {"model": "im"}},
+        {"id": "broken", "type": "decide", "name": "Broken", "fields": {"model": "d", "question": "x", "mode": "pick"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "prompt"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "broken", "port": "img1"}}
+      ]
+    },
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "routes": [{"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "pick-is-the-default-mode",
+    "note": "a Decide without a mode picks between pictures, so text alone is not enough",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "broken", "type": "decide", "name": "Broken", "fields": {"model": "d", "question": "x"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "broken", "port": "text"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "choose-with-one-label",
+    "note": "choose needs two labels",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "broken", "type": "decide", "name": "Broken", "fields": {"model": "d", "question": "x", "mode": "choose", "options": "only"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "broken", "port": "text"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "choose-with-a-repeated-label",
+    "note": "the same label twice counts once",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "broken", "type": "decide", "name": "Broken", "fields": {"model": "d", "question": "x", "mode": "choose", "options": "a\n a "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "broken", "port": "text"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "score-with-one-level",
+    "note": "a scale needs two levels",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "broken", "type": "decide", "name": "Broken", "fields": {"model": "d", "question": "x", "mode": "score", "levels": "one"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "broken", "port": "text"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "score-with-blank-levels",
+    "note": "blank levels mean the default scale poor, okay, good, great",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "s", "type": "decide", "name": "Score", "fields": {"mode": "score", "model": "d", "question": "x", "levels": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "score", "score": 2, "probabilities": {}}}, "usage": {"cost": 0.001}}}],
+    "expect": {"outputs": {"Score": "3"}, "requests": [{"body": {"questions": {"answer": {"type": "score", "criteria": ["poor", "okay", "good", "great"]}}}}]}
+  },
+  {
+    "name": "choose-with-wired-labels",
+    "note": "labels from a wire are not judged early",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "a\nb"}},
+        {"id": "c", "type": "decide", "name": "Label", "fields": {"mode": "choose", "model": "d", "question": "x", "options": ""}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "options"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "b", "probabilities": {"a": 0.1, "b": 0.9}}}, "usage": {"cost": 0.001}}
+      }
+    ],
+    "expect": {"outputs": {"Label": "b"}, "costUsd": 0.001}
+  },
+  {
+    "name": "wired-mode",
+    "note": "a wired mode can turn a pick without pictures into a yes/no question, so it is not refused early",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "yesno"}},
+        {"id": "c", "type": "decide", "name": "Answer", "fields": {"mode": "pick", "model": "d", "question": "x"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "mode"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {"outputs": {"Answer": "yes"}}
+  },
+  {
+    "name": "on-error-skip-is-left-alone",
+    "note": "a Decide with onError skip may lack labels. It fails alone, without a request",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "c", "type": "decide", "fields": {"mode": "choose", "model": "d", "options": "only", "onError": "skip"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"paid": "done", "c": "skipped"},
+      "errors": [{"nodeId": "c", "code": "missing-input"}],
+      "costUsd": 0.01,
+      "requests": [{"body": {"model": "m-paid"}}]
+    }
+  }
+]

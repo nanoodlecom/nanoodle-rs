@@ -1,4 +1,8 @@
-use super::{materialize, poll_loop, run, run_node, Ctx, PollStep, Polling, RunResult};
+use crate::client::{cost_of, reported_usd_text, Job};
+use crate::inputs::Inputs;
+use crate::requirements::{check_requirements, Given};
+use crate::step::Step;
+use crate::{materialize, poll_loop, run, Ctx, PollStep, Polling, RunResult};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -8,6 +12,25 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
+
+struct NodeFailure {
+    message: String,
+    cost: Option<f64>,
+}
+
+/// Run one node with these port values, as the engine would. Ports that are
+/// fields replace the stored value.
+fn run_node(node: &crate::Node, values: &HashMap<String, Value>, ctx: &Ctx) -> std::result::Result<crate::nodes::NodeOutcome, NodeFailure> {
+    let step = Step::detached(ctx);
+    let spec = node.spec().unwrap();
+    let (data, fields): (HashMap<_, _>, HashMap<_, _>) = values.clone().into_iter().partition(|(port, _)| spec.is_input_port(port));
+    let changes = fields.into_iter().map(|(field, value)| (field, Some(value))).collect();
+    let node = crate::preflight::with_changes(node, changes);
+    let inputs = Inputs::from(data);
+    check_requirements(&node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: ctx.catalog.as_ref() })
+        .and_then(|()| crate::nodes::run_node(&node, &inputs, &step))
+        .map_err(|e| NodeFailure { message: e.message, cost: step.cost() })
+}
 
 struct Reply {
     status: u16,
@@ -96,8 +119,12 @@ fn with_provider_requests(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<
                 reader.take(length).read_to_end(&mut body).unwrap();
                 requests.push((route, body));
                 let mime = if reply.headers.starts_with("Content-Type:") { "" } else { "Content-Type: application/json\r\n" };
-                write!(stream, "HTTP/1.1 {} Fixture\r\n{mime}Content-Length: {}\r\nConnection: close\r\n{}\r\n{}",
-                    reply.status, reply.length.unwrap_or(reply.body.len()), reply.headers, reply.body).unwrap();
+                let sent = write!(stream, "HTTP/1.1 {} Fixture\r\n{mime}Content-Length: {}\r\nConnection: close\r\n{}\r\n{}",
+                    reply.status, reply.length.unwrap_or(reply.body.len()), reply.headers, reply.body);
+                // A run whose time is up may hang up before the answer.
+                if let Err(e) = sent {
+                    assert!(matches!(e.kind(), io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset), "{e}");
+                }
                 if reply.stall {
                     let _ = stop.recv_timeout(Duration::from_secs(2));
                 }
@@ -152,7 +179,7 @@ fn custom_endpoint_prompt_can_be_supplied_by_a_text_wire() {
 }
 
 #[test]
-fn provider_errors_retain_known_cost_without_billing_rejected_requests() {
+fn provider_errors_retain_known_cost() {
     let pricing = "x-nanogpt-pricing: {\"costUsd\":0.21}\r\n";
     let cases = [
         (
@@ -204,7 +231,8 @@ fn provider_errors_retain_known_cost_without_billing_rejected_requests() {
         (
             "llm",
             "API key rejected",
-            None,
+            // A stated price was charged, whatever the status says.
+            Some(0.21),
             Reply {
                 headers: pricing,
                 ..Reply::json(401, "unauthorized")
@@ -344,10 +372,12 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
 
     let preset = json!({"video":[{"id":model,"capabilities":{"image_to_video":false}}]});
     let normalized = json!({"video":[{"id":model,"i2v":false}]});
+    // It says nothing about portraits, so the picture is left out, not refused.
+    let silent = json!({"video":[{"id":model}]});
     let image_required = json!({"video":[{"id":model,"capabilities":{"image_to_video":true}}]});
     for (graph, catalog, portrait) in [
         (&audio_only, &preset, None),
-        (&with_portrait, &preset, None),
+        (&with_portrait, &silent, None),
         (&audio_only, &normalized, None),
         (&with_portrait, &image_required, Some(image)),
     ] {
@@ -376,7 +406,8 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
             let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = catalog;
             let failure = run(&audio_only, &configured).unwrap_err();
-            assert_eq!(failure.result.unwrap().nodes["avatar"].error.as_deref(), Some("no image input"));
+            assert_eq!(failure.message, "no image input (node avatar)");
+            assert!(failure.result.is_none());
         });
         assert!(requests.is_empty(), "{requests:?}");
     }
@@ -467,7 +498,7 @@ fn provider_jobs_poll_like_the_javascript_runner_and_wait_for_video() {
         model3d_timeout: Duration::from_secs(25 * 60),
         audio_interval: Duration::from_secs(3),
         audio_timeout: Duration::from_secs(300),
-        max_failed_polls: 10,
+        max_failed_polls: 60,
     });
 }
 
@@ -566,7 +597,7 @@ fn poll_limit_clamps_sleep_and_rejects_a_late_success() {
         || panic!("the initial wait consumes the poll budget"),
     )
     .unwrap_err();
-    assert_eq!(err.0, "timeout");
+    assert_eq!(err.message, "timeout");
     assert!(start.elapsed() < Duration::from_secs(1));
 
     let mut ran_step = false;
@@ -582,7 +613,7 @@ fn poll_limit_clamps_sleep_and_rejects_a_late_success() {
     )
     .unwrap_err();
     assert!(ran_step);
-    assert_eq!(err.0, "timeout");
+    assert_eq!(err.message, "timeout");
 }
 
 #[test]
@@ -599,11 +630,11 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
                 "/status",
                 Duration::ZERO,
                 Some(Duration::from_millis(150)),
-                &super::Job { node: "Clip", label: "video", id: "job" },
+                &Job { label: "video", id: "job" },
                 |_| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
-        assert!(err.0.starts_with("video timed out"), "{}", err.0);
+        assert!(err.message.starts_with("video timed out"), "{}", err.message);
         assert!(start.elapsed() < Duration::from_secs(1));
     });
     assert_eq!(requests, ["GET /status"]);
@@ -837,7 +868,6 @@ fn failed_content_download_keeps_the_charge_without_exposing_credentials_or_link
         (Reply::json(200, r#"{"error":"fixture"}"#), "instead of a media file"),
         (Reply { headers: "Content-Type: text/html\r\n", ..Reply::json(200, "<h1>private</h1>") }, "instead of a media file"),
         (Reply::json(206, "partial"), "HTTP 206"),
-        (Reply { length: Some(10_000_000), ..Reply::json(200, "") }, "too large"),
         (Reply::json(302, ""), "no usable location"),
         (Reply { headers: "Location: /api/images/content/extra?private\r\n", ..Reply::json(307, "") }, "not a provider content file"),
         (Reply { headers: "Location: /v1/models\r\n", ..Reply::json(302, "") }, "not a provider content file"),
@@ -868,10 +898,12 @@ fn only_provider_media_ports_are_resolved() {
             "image":hosted, "depth":"data:image/png;base64,AA=="
         }).as_object().unwrap().clone();
         for ty in ["endpoint", "upload", "text"] {
-            super::provider_media::resolve_outputs(ctx, ty, &mut out).unwrap();
+            super::provider_media::resolve_outputs(&crate::step::Step::detached(ctx), ty, &mut out).unwrap();
             assert_eq!(out["audio"], file);
         }
-        super::provider_media::resolve_outputs(ctx, "model3d", &mut out).unwrap();
+        for ty in ["model3d", "music", "image"] {
+            super::provider_media::resolve_outputs(&crate::step::Step::detached(ctx), ty, &mut out).unwrap();
+        }
         assert_eq!(out["text"], file);
         assert_eq!(out["layers"], json!([file]));
         assert_eq!(out["audio"], "data:audio/wav;base64,d2F2ZQ==");
@@ -880,6 +912,20 @@ fn only_provider_media_ports_are_resolved() {
         assert_eq!(out["depth"], "data:image/png;base64,AA==");
     });
     assert_eq!(calls, ["GET /v1/audio/content?job=3"]);
+}
+
+#[test]
+fn a_download_that_stands_still_ends() {
+    let stalled = || Reply { length: Some(200), stall: true, ..Reply::json(200, "{") };
+    let start = Instant::now();
+    with_provider((0..2).map(|_| stalled()).collect(), |ctx| {
+        let link = format!("{}/files/clip.mp4", ctx.base_url);
+        let error = crate::MediaRef::new(link.as_str()).unwrap().read().unwrap_err();
+        assert_eq!((error.code, error.url.as_deref()), (Some(crate::ErrorCode::Download), Some(&*link)));
+        assert!(error.message.contains("no data arrived for"), "{error}");
+        assert!(crate::Workflow::load(format!("{}/s/abc", ctx.base_url)).is_err());
+    });
+    assert!(start.elapsed() < Duration::from_secs(20), "{:?}", start.elapsed());
 }
 
 fn listen_graph(recording: &str) -> super::Graph {
@@ -931,7 +977,7 @@ fn chat_audio_carries_the_recording_after_the_image_without_forwarding_the_key()
 
 #[test]
 fn chat_audio_rejects_invalid_or_oversized_clips_before_the_chat_request() {
-    let too_big = "data:audio/mp3;base64,".to_owned() + &"A".repeat(super::local_media::MEDIA_INLINE_MAX);
+    let too_big = "data:audio/mp3;base64,".to_owned() + &"A".repeat(super::media::MEDIA_INLINE_MAX);
     for (url, issue) in [
         ("data:audio/mp3;base64,", "empty"),
         ("data:audio/mp3;base64,!?", "base64"),
@@ -957,7 +1003,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
         let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
             {"id":"listener", "capabilities":{"audio_input":false}},
-            {"id":"ears", "capabilities":{"audio_input":true}}
+            {"id":"ears", "capabilities":{"audio_input":true,"vision":true}}
         ]}));
         let failure = run(&graph, &ctx).unwrap_err();
         assert!(failure.message.contains("listener") && failure.message.contains("audio"), "{}", failure.message);
@@ -976,7 +1022,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
         let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
             {"id":"listener","capabilities":{"audio_input":false}},
-            {"id":"ears","capabilities":{"audio_input":true}}
+            {"id":"ears","capabilities":{"audio_input":true,"vision":true}}
         ]}));
         run(&graph, &ctx).unwrap_or_else(|e| panic!("{}", e.message));
     });
@@ -1358,7 +1404,8 @@ fn an_empty_llm_token_cap_sends_none() {
         (json!("0x200000000000011"), 144_115_188_075_855_904_i64)];
     let cases: Vec<_> = caps.iter().map(|(v, _)| (with_field(llm, "maxTokens", Some(v)), HashMap::new())).collect();
     for ((v, want), body) in caps.iter().zip(refused_bodies(&catalog, &cases)) {
-        assert_eq!(body.unwrap()["max_tokens"], *want, "maxTokens {v}");
+        // The digits are JavaScript's, so compare the number they stand for.
+        assert_eq!(body.unwrap()["max_tokens"].as_f64(), Some(*want as f64), "maxTokens {v}");
     }
 }
 
@@ -1366,7 +1413,6 @@ fn an_empty_llm_token_cap_sends_none() {
 
 #[test]
 fn a_reported_cost_that_is_not_money_is_unknown_and_the_next_source_is_read() {
-    use super::cost_of;
     // Negative, infinite and blank figures are unknown, not money.
     for j in [
         json!({"x_nanogpt_pricing":{"costUsd":-0.005}}),
@@ -1400,7 +1446,6 @@ fn a_reported_cost_that_is_not_money_is_unknown_and_the_next_source_is_read() {
 #[test]
 fn a_long_cost_string_is_read_in_linear_time() {
     // Only the sizes are built here; a failure prints none of the strings.
-    use super::{cost_of, reported_usd_text};
     let digits = "9".repeat(40_000);
     let start = Instant::now();
     assert_eq!(reported_usd_text(&(digits.clone() + "x")), None);

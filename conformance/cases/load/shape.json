@@ -1,0 +1,181 @@
+[
+  {"name": "array", "note": "a top-level list is not a graph", "graph": [], "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}},
+  {
+    "name": "empty-object",
+    "note": "{} is refused, not run as an empty success",
+    "graph": {},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {"name": "null", "note": "null is not a graph", "graphText": "null", "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}},
+  {
+    "name": "wrapped",
+    "note": "a graph inside another object is refused, not run as an empty success",
+    "graph": {"graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []}, "name": "x"},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "nodes-object",
+    "note": "nodes must be a list",
+    "graph": {"nodes": {"t": {"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}}, "links": []},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "links-object",
+    "note": "links must be a list: running without the wires would send the wrong prompt",
+    "graph": {
+      "nodes": [{"id": "a", "type": "text", "fields": {"text": "hi"}}, {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "stored"}}],
+      "links": {"l1": {"from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}}}
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "links-empty-object",
+    "note": "an empty object is not a list either",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": {}},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "links-number",
+    "note": "links must be a list",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": 5},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "links-text",
+    "note": "a string is not a list of links",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": "ab"},
+    "expect": {"exit": 1, "runError": "invalid-graph", "refused": true}
+  },
+  {
+    "name": "links-missing",
+    "note": "links can be left out",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}]},
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  },
+  {
+    "name": "links-null",
+    "note": "null links means none",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": null},
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  },
+  {
+    "name": "link-null",
+    "note": "an empty link record is a wire without ends",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": [null]},
+    "expect": {"exit": 1, "runError": "missing-wire-node", "refused": true}
+  },
+  {
+    "name": "no-nodes",
+    "note": "an empty list of nodes is a valid, empty workflow",
+    "graph": {"nodes": []},
+    "apiKey": null,
+    "expect": {"outputKeys": [], "errors": [], "costUsd": 0, "costExact": true}
+  },
+  {
+    "name": "node-null",
+    "note": "a step must be an object",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}, null]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "id-missing",
+    "note": "a step needs an id",
+    "graph": {"nodes": [{"type": "text", "fields": {}}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "id-blank",
+    "note": "a blank id is refused",
+    "graph": {"nodes": [{"id": "  ", "type": "text", "fields": {}}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "id-boolean",
+    "note": "true is not an id",
+    "graph": {"nodes": [{"id": true, "type": "text", "fields": {}}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "type-missing",
+    "note": "a step needs a type",
+    "graph": {"nodes": [{"id": "t", "fields": {}}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "type-number",
+    "note": "a type must be text",
+    "graph": {"nodes": [{"id": "t", "type": 5, "fields": {}}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "error-names-position",
+    "note": "the message says which record is broken",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}, {"id": "x"}]},
+    "expect": {"exit": 1, "runError": {"code": "invalid-node-record", "message": {"$contains": "position 2"}}, "refused": true}
+  },
+  {
+    "name": "fields-pairs",
+    "note": "a list of pairs is not fields: it must not become settings and be billed",
+    "graph": {"nodes": [{"id": "a", "type": "llm", "fields": [["model", "m"], ["prompt", "p"]]}]},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "fields-text",
+    "note": "fields must be an object",
+    "graph": {"nodes": [{"id": "a", "type": "text", "fields": "abc"}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "fields-number",
+    "note": "fields must be an object",
+    "graph": {"nodes": [{"id": "a", "type": "text", "fields": 7}]},
+    "expect": {"exit": 1, "runError": "invalid-node-record", "refused": true}
+  },
+  {
+    "name": "fields-null",
+    "note": "null or missing fields means none",
+    "graph": {"nodes": [{"id": "c", "type": "comment", "fields": null}, {"id": "j", "type": "join", "name": "Out"}]},
+    "expect": {"statuses": {"c": "skipped", "j": "done"}, "outputs": {"Out": ""}}
+  },
+  {
+    "name": "layout-ignored",
+    "note": "editor layout and unknown keys change nothing",
+    "graph": {
+      "v": 1,
+      "nid": 9,
+      "lid": 4,
+      "view": {"x": 1.5, "z": 0.5},
+      "sizes": {},
+      "future": [1],
+      "nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}, "x": -3, "y": 4.25, "w": 300, "future": {"a": 1}}],
+      "links": []
+    },
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  },
+  {
+    "name": "name-number",
+    "note": "a number as a name is used as text",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": 5, "fields": {"text": "hi"}}]},
+    "expect": {"outputs": {"5": "hi"}, "outputKeys": ["5"]}
+  },
+  {
+    "name": "name-object",
+    "note": "a name that is not text or a number is ignored",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": {"x": 1}, "fields": {"text": "hi"}}]},
+    "expect": {"outputs": {"Text": "hi"}, "outputKeys": ["Text"]}
+  },
+  {
+    "name": "name-boolean",
+    "note": "true is not a name either",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": true, "fields": {"text": "hi"}}]},
+    "expect": {"outputs": {"Text": "hi"}, "outputKeys": ["Text"]}
+  },
+  {
+    "name": "name-blank",
+    "note": "a blank or null name falls back to the title of the type",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "  ", "fields": {"text": "hi"}}, {"id": "j", "type": "join", "name": null, "fields": {}}]},
+    "expect": {"outputKeys": ["Text", "Join"]}
+  }
+]

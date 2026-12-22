@@ -1,0 +1,304 @@
+[
+  {
+    "name": "tolerated-failure",
+    "note": "a failed step with onError skip is recorded and skipped, the rest runs and the run succeeds",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done", "j": "done"},
+      "nodes": {"a": {"skipReason": "error", "error": {"$re": "boom"}}},
+      "outputs": {"Join": "ok"},
+      "stderr": {"$not": {"$re": "undefined"}},
+      "costUsd": 0.01,
+      "costExact": false,
+      "errors": [{"nodeId": "a", "code": "http"}],
+      "runError": null,
+      "requests": [{"body": {"model": "m1"}}, {"body": {"model": "m2"}}]
+    }
+  },
+  {
+    "name": "only-the-exact-word-skip",
+    "note": "any other onError value leaves the failure a failure",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "ignore"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {"exit": 1, "statuses": {"a": "error", "j": "error"}}
+  },
+  {
+    "name": "all-inputs-skipped",
+    "note": "a step whose every wire comes from a skipped step has nothing to work with and fails",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "name": "Source", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {
+      "exit": 1, "runError": "http",
+      "statuses": {"a": "skipped", "j": "error"},
+      "nodes": {"j": {"error": {"$re": "Source"}}},
+      "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "j", "code": "inputs-skipped"}]
+    }
+  },
+  {
+    "name": "all-inputs-skipped-is-not-sent",
+    "note": "an image step whose only prompt was skipped is refused without a request",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "i", "type": "image", "fields": {"model": "im"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "i", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {
+      "exit": 1, "runError": "http",
+      "statuses": {"a": "skipped", "i": "error"},
+      "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "i", "code": "inputs-skipped"}],
+      "costUsd": 0,
+      "requests": [{"body": {"model": "m1"}}]
+    }
+  },
+  {
+    "name": "every-output-skipped",
+    "note": "skipping never makes a run succeed with nothing",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {"exit": 1, "statuses": {"a": "skipped"}, "outputs": {"LLM": {"$none": true}}, "errors": [{"nodeId": "a", "code": "http"}], "runError": "http"}
+  },
+  {
+    "name": "one-of-two-outputs-skipped",
+    "note": "one output left is enough for success",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "name": "Gone", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "b", "type": "llm", "name": "Kept", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"a": "skipped", "b": "done"}, "outputs": {"Gone": {"$none": true}, "Kept": "ok"}, "costUsd": 0.01, "runError": null}
+  },
+  {
+    "name": "skipped-wire-leaves-the-stored-field",
+    "note": "a wire from a skipped step supplies nothing, so the stored system prompt is used",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "s", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m2", "system": "SYS"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "3", "from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "system"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"LLM": "ok"},
+      "requests": [{"body": {"model": "m1"}}, {"body": {"model": "m2", "messages": [{"role": "system", "content": "SYS"}, {"role": "user", "content": "hi"}]}}]
+    }
+  },
+  {
+    "name": "chain-of-skips",
+    "note": "a step that fails because its input was skipped can itself be skipped",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "kept"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2", "onError": "skip"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "skipped", "j": "done"},
+      "outputs": {"Join": "kept"},
+      "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "b", "code": "inputs-skipped"}],
+      "requests": [{"body": {"model": "m1"}}]
+    }
+  },
+  {
+    "name": "upstream-failure-can-be-skipped",
+    "note": "onError skip also tolerates a failure further up",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "kept"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2", "onError": "skip"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {
+      "statuses": {"a": "error", "b": "skipped", "j": "done"},
+      "outputs": {"Join": "kept"},
+      "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "b", "code": "upstream-failed"}],
+      "runError": null
+    }
+  },
+  {
+    "name": "fallback-takes-over",
+    "note": "two steps may feed one input when the first has onError skip: the second is the fallback",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "z", "type": "llm", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "z", "port": "prompt"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "z", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "from b"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m3\"", "json": {"choices": [{"message": {"content": "end"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done", "z": "done"},
+      "costUsd": 0.02,
+      "requests": [
+        {"body": {"model": "m1"}},
+        {"body": {"model": "m2"}},
+        {"body": {"model": "m3", "messages": {"$contains": {"role": "user", "content": "from b"}}}}
+      ]
+    }
+  },
+  {
+    "name": "fallback-with-both-ok",
+    "note": "if both suppliers of one input succeed, the step fails instead of choosing one",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "z", "type": "llm", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "z", "port": "prompt"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "z", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "from a"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "from b"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "done", "b": "done", "z": "error"},
+      "costUsd": 0.02,
+      "costExact": true,
+      "errors": [{"nodeId": "z", "code": "competing-input-wires"}],
+      "requests": [{"body": {"model": "m1"}}, {"body": {"model": "m2"}}]
+    }
+  },
+  {
+    "name": "keeps-the-cost-of-a-failed-job",
+    "note": "a skipped video step keeps the submit price and job id it already has",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "vm", "prompt": "a cat", "onError": "skip"}},
+        {"id": "a", "type": "llm", "name": "Text", "fields": {"model": "m1", "prompt": "hi"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "/video/status", "json": {"data": {"status": "FAILED", "error": "nope"}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "skipped", "a": "done"},
+      "nodes": {"v": {"costUsd": 0.4, "runId": "r1"}},
+      "outputs": {"Text": "ok"},
+      "costUsd": 0.41,
+      "costExact": true,
+      "errors": [{"nodeId": "v", "code": "job-failed"}]
+    }
+  },
+  {
+    "name": "cannot-come-from-a-wire",
+    "note": "onError takes no wire, and the graph is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "skip"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "onError"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-target-port", "refused": true}
+  }
+]

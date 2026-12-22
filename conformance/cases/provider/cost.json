@@ -1,0 +1,195 @@
+[
+  {
+    "name": "none",
+    "note": "no price means the total is not exact, not that it was free",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }] } }],
+    "expect": { "costUsd": 0, "costExact": false, "nodes": { "n": { "costUsd": null } } }
+  },
+  {
+    "name": "zero",
+    "note": "a price of zero is known",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0 } }],
+    "expect": { "costUsd": 0, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0 } } } }
+  },
+  {
+    "name": "body",
+    "note": "cost in the body",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.5 } }],
+    "expect": { "costUsd": 0.5, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.5 } } } }
+  },
+  {
+    "name": "body-beats-header",
+    "note": "a positive body cost wins over the header",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "headers": { "x-cost": "0.2" }, "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.5 } }],
+    "expect": { "costUsd": 0.5, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.5 } } } }
+  },
+  {
+    "name": "x-cost",
+    "note": "x-cost is read",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "headers": { "x-cost": "0.5" }, "json": { "choices": [{ "message": { "content": "ok" } }] } }],
+    "expect": { "costUsd": 0.5, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.5 } } } }
+  },
+  {
+    "name": "x-nano-cost",
+    "note": "x-nano-cost is read",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "headers": { "x-nano-cost": "0.5" }, "json": { "choices": [{ "message": { "content": "ok" } }] } }],
+    "expect": { "costUsd": 0.5, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.5 } } } }
+  },
+  {
+    "name": "x-cost-first",
+    "note": "x-cost comes before x-nano-cost",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "headers": { "x-cost": "0.2", "x-nano-cost": "0.5" },
+        "json": { "choices": [{ "message": { "content": "ok" } }] }
+      }
+    ],
+    "expect": { "costUsd": 0.2, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.2 } } } }
+  },
+  {
+    "name": "x-cost-invalid",
+    "note": "an unreadable x-cost falls through to the next header",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "headers": { "x-cost": "12abc", "x-nano-cost": "0.5" },
+        "json": { "choices": [{ "message": { "content": "ok" } }] }
+      }
+    ],
+    "expect": { "costUsd": 0.5, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.5 } } } }
+  },
+  {
+    "name": "pricing-header",
+    "note": "x-nanogpt-pricing is read when no other price came",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "headers": { "x-nanogpt-pricing": "{\"costUsd\":0.7}" },
+        "json": { "choices": [{ "message": { "content": "ok" } }] }
+      }
+    ],
+    "expect": { "costUsd": 0.7, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.7 } } } }
+  },
+  {
+    "name": "pricing-header-last",
+    "note": "x-nanogpt-pricing comes after x-cost",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "headers": { "x-nanogpt-pricing": "{\"costUsd\":0.7}", "x-cost": "0.2" },
+        "json": { "choices": [{ "message": { "content": "ok" } }] }
+      }
+    ],
+    "expect": { "costUsd": 0.2, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.2 } } } }
+  },
+  {
+    "name": "pricing-body",
+    "note": "a pricing object beats a zero cost",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0, "x_nanogpt_pricing": { "costUsd": "0.4", "cost": 9 } }
+      }
+    ],
+    "expect": { "costUsd": 0.4, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.4 } } } }
+  },
+  {
+    "name": "pricing-body-zero",
+    "note": "a zero in the pricing object is a price",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": { "choices": [{ "message": { "content": "ok" } }], "x_nanogpt_pricing": { "costUsd": 0, "cost": 9 } }
+      }
+    ],
+    "expect": { "costUsd": 0, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0 } } } }
+  },
+  {
+    "name": "metadata",
+    "note": "metadata.cost is read, also as text",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "metadata": { "cost": "0.3" } } }],
+    "expect": { "costUsd": 0.3, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.3 } } } }
+  },
+  {
+    "name": "cost-beats-metadata",
+    "note": "a positive cost beats metadata.cost",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1, "metadata": { "cost": 0.3 } } }],
+    "expect": { "costUsd": 0.1, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.1 } } } }
+  },
+  {
+    "name": "negative-is-not-a-price",
+    "note": "a negative figure is ignored and the next source is read",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "headers": { "x-cost": "0.2" }, "json": { "choices": [{ "message": { "content": "ok" } }], "cost": -1 } }],
+    "expect": { "costUsd": 0.2, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.2 } } } }
+  },
+  {
+    "name": "text-cost-ignored",
+    "note": "cost as text is not a price",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": "0.5" } }],
+    "expect": { "costUsd": 0, "costExact": false, "nodes": { "n": { "costUsd": null } } }
+  },
+  {
+    "name": "chat-usage-ignored",
+    "note": "usage.cost counts for decisions only",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "usage": { "cost": 0.2 } } }],
+    "expect": { "costUsd": 0, "costExact": false, "nodes": { "n": { "costUsd": null } } }
+  },
+  {
+    "name": "balance-from-body",
+    "note": "the remaining balance is reported",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1, "remainingBalance": 4.5 } }],
+    "expect": { "costUsd": 0.1, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.1 } } }, "report": { "remainingBalance": 4.5 } }
+  },
+  {
+    "name": "balance-header-wins",
+    "note": "the balance header beats the body",
+    "graph": { "nodes": [{ "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "headers": { "x-remaining-balance": "3.5" },
+        "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1, "remainingBalance": 4.5 }
+      }
+    ],
+    "expect": { "costUsd": 0.1, "costExact": true, "nodes": { "n": { "costUsd": { "$near": 0.1 } } }, "report": { "remainingBalance": 3.5 } }
+  },
+  {
+    "name": "sum-with-one-unknown",
+    "note": "known prices are added up even when one is missing",
+    "graph": {
+      "nodes": [{ "id": "a", "type": "llm", "fields": { "model": "a", "prompt": "hi" } }, { "id": "b", "type": "llm", "fields": { "model": "b", "prompt": "hi" } }],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "match": "\"model\":\\s*\"a\"", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } },
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }] } }
+    ],
+    "expect": { "costUsd": 0.1, "costExact": false, "nodes": { "a": { "costUsd": 0.1 }, "b": { "costUsd": null } } }
+  }
+]

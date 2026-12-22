@@ -1,0 +1,183 @@
+[
+  {
+    "name": "stops-what-depends-on-it",
+    "note": "a failure travels down the chain, nothing below it is sent, and the independent output is still returned with its cost",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "a", "type": "llm", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "name": "Mid", "fields": { "model": "m2" } },
+        { "id": "c", "type": "llm", "name": "End", "fields": { "model": "m3" } },
+        { "id": "d", "type": "llm", "name": "Other", "fields": { "model": "m4" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "2", "from": { "node": "a", "port": "text" }, "to": { "node": "b", "port": "prompt" } },
+        { "id": "3", "from": { "node": "b", "port": "text" }, "to": { "node": "c", "port": "prompt" } },
+        { "id": "4", "from": { "node": "t", "port": "text" }, "to": { "node": "d", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": { "error": { "message": "boom" } } },
+      { "path": "/chat/completions$", "match": "\"m4\"", "json": { "choices": [{ "message": { "content": "fine" } }], "cost": 0.05 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "t": "done", "a": "error", "b": "error", "c": "error", "d": "done" },
+      "nodes": { "a": { "error": { "$re": "boom" } }, "b": { "costUsd": null }, "c": { "error": { "$re": "Mid" }, "costUsd": null } },
+      "outputs": { "End": { "$none": true }, "Other": "fine" },
+      "costUsd": 0.05,
+      "costExact": false,
+      "errors": [{ "nodeId": "a", "code": "http" }, { "nodeId": "b", "code": "upstream-failed" }, { "nodeId": "c", "code": "upstream-failed" }],
+      "requests": [{ "body": { "model": "m1" } }, { "body": { "model": "m4" } }]
+    }
+  },
+  {
+    "name": "running-siblings-finish",
+    "note": "a failure does not cancel a step that is already running, so its paid result and cost are kept",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "a", "type": "llm", "name": "Bad", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "name": "Slow", "fields": { "model": "m2" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "b", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": { "error": { "message": "boom" } } },
+      { "path": "/chat/completions$", "match": "\"m2\"", "delayMs": 500, "json": { "choices": [{ "message": { "content": "paid" } }], "cost": 0.5 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "a": "error", "b": "done" },
+      "outputs": { "Bad": { "$none": true }, "Slow": "paid" },
+      "costUsd": 0.5,
+      "costExact": false,
+      "errors": [{ "nodeId": "a", "code": "http" }],
+      "requests": [{ "body": { "model": "m1" } }, { "body": { "model": "m2" } }]
+    }
+  },
+  {
+    "name": "later-steps-of-a-healthy-lane-still-run",
+    "note": "a failure in one lane does not stop steps of another lane that have not started yet",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "bad", "type": "llm", "name": "Bad", "fields": { "model": "m0" } },
+        { "id": "a", "type": "llm", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "name": "Good", "fields": { "model": "m2" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "bad", "port": "prompt" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "3", "from": { "node": "a", "port": "text" }, "to": { "node": "b", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "/chat/completions$", "match": "\"m0\"", "status": 500, "json": { "error": { "message": "boom" } } },
+      { "path": "/chat/completions$", "match": "\"m1\"", "delayMs": 300, "json": { "choices": [{ "message": { "content": "one" } }], "cost": 0.01 } },
+      { "path": "/chat/completions$", "match": "\"m2\"", "json": { "choices": [{ "message": { "content": "two" } }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "bad": "error", "a": "done", "b": "done" },
+      "outputs": { "Good": "two" },
+      "costUsd": 0.03,
+      "requests": [{ "body": { "model": "m0" } }, { "body": { "model": "m1" } }, { "body": { "model": "m2" } }]
+    }
+  },
+  {
+    "name": "one-failed-input-of-two",
+    "note": "one failed input is enough to stop a step, even if its other input arrived",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "a", "type": "llm", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "fields": { "model": "m2" } },
+        { "id": "j", "type": "join", "fields": {} }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "b", "port": "prompt" } },
+        { "id": "3", "from": { "node": "a", "port": "text" }, "to": { "node": "j", "port": "a" } },
+        { "id": "4", "from": { "node": "b", "port": "text" }, "to": { "node": "j", "port": "b" } }
+      ]
+    },
+    "routes": [
+      { "path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": { "error": { "message": "boom" } } },
+      { "path": "/chat/completions$", "match": "\"m2\"", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.01 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "a": "error", "b": "done", "j": "error" },
+      "outputs": { "Join": { "$none": true } },
+      "costUsd": 0.01,
+      "costExact": false,
+      "errors": [{ "nodeId": "a", "code": "http" }, { "nodeId": "j", "code": "upstream-failed" }]
+    }
+  },
+  {
+    "name": "single-output-key-names-stay-stable",
+    "note": "when two outputs share a name, the surviving one keeps its own key and the failed one does not take it",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "a", "type": "llm", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "fields": { "model": "m2" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "b", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": { "error": { "message": "boom" } } },
+      { "path": "/chat/completions$", "match": "\"m2\"", "json": { "choices": [{ "message": { "content": "second" } }], "cost": 0.01 } }
+    ],
+    "expect": { "exit": 1, "outputs": { "LLM": { "$none": true }, "LLM 2": "second" }, "runError": { "message": { "$re": "\"LLM\"" } } }
+  },
+  {
+    "name": "run-error-names-the-root-cause",
+    "note": "the run error says which step really broke, not only the output below it",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "a", "type": "llm", "name": "Writer", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "name": "Final", "fields": { "model": "m2" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "2", "from": { "node": "a", "port": "text" }, "to": { "node": "b", "port": "prompt" } }
+      ]
+    },
+    "routes": [{ "path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": { "error": { "message": "boom" } } }],
+    "expect": { "exit": 1, "runError": { "message": { "$contains": ["Final", "Writer", "boom"] } } }
+  },
+  {
+    "name": "every-failed-output-is-named",
+    "note": "with several failed outputs the run error lists all of them",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "hi" } },
+        { "id": "a", "type": "llm", "name": "First", "fields": { "model": "m1" } },
+        { "id": "b", "type": "llm", "name": "Second", "fields": { "model": "m2" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "prompt" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "b", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": { "error": { "message": "boom" } } },
+      { "path": "/chat/completions$", "match": "\"m2\"", "status": 500, "json": { "error": { "message": "boom" } } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": { "message": { "$contains": ["First", "Second"] } },
+      "errors": [{ "nodeId": "a", "code": "http" }, { "nodeId": "b", "code": "http" }]
+    }
+  }
+]

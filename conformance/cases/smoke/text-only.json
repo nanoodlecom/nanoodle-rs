@@ -1,0 +1,26 @@
+{
+  "note": "local steps need no key and send nothing",
+  "apiKey": null,
+  "graph": {
+    "nodes": [
+      { "id": "g", "type": "text", "name": "Greeting", "fields": { "text": "Hello" } },
+      { "id": "w", "type": "text", "name": "Who", "fields": { "text": "nobody" } },
+      { "id": "j", "type": "join", "name": "Line", "fields": { "sep": " " } }
+    ],
+    "links": [
+      { "id": "1", "from": { "node": "g", "port": "text" }, "to": { "node": "j", "port": "a" } },
+      { "id": "2", "from": { "node": "w", "port": "text" }, "to": { "node": "j", "port": "b" } }
+    ]
+  },
+  "inputs": { "Who": "reader!" },
+  "settings": { "j.sep": ", " },
+  "expect": {
+    "statuses": { "g": "done", "w": "done", "j": "done" },
+    "outputs": { "Line": "Hello, reader!" },
+    "costUsd": 0,
+    "costExact": true,
+    "errors": [],
+    "warnings": 0,
+    "requests": []
+  }
+}

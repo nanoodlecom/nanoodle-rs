@@ -1,0 +1,209 @@
+# How the Rust executor works
+
+For people who change this crate or build it into a program. How to use it is in the [README](../README.md). What all three executors must do is in the specs: [file format](SPEC-format.md), [inputs and settings](SPEC-io.md), [running](SPEC-engine.md), [command line and report](SPEC-report.md).
+
+## Follow one run
+
+Use [greeting.json](../examples/greeting.json). It needs no key and costs nothing.
+
+```sh
+nanoodle-rs inspect greeting.json
+nanoodle-rs run greeting.json --input "n2.text=reader!" --json
+```
+
+| Stage | What happens | Code |
+| --- | --- | --- |
+| Load | Read the file or link, turn old forms into new ones, check the wires, collect warnings. | [`share.rs`](../src/share.rs), [`graph.rs`](../src/graph.rs), [`spec.rs`](../src/spec.rs) |
+| List | Work out inputs, outputs and settings: `n1.text`, `n2.text`, `n3.sep` and the output `Greeting`. | [`io.rs`](../src/io.rs) |
+| Prepare | Put the values in, order the steps, and refuse what is certain to fail. | [`workflow.rs`](../src/workflow.rs), [`preflight.rs`](../src/preflight.rs), [`requirements.rs`](../src/requirements.rs) |
+| Run | Start each step when everything it depends on has settled, at most 32 at a time, on threads. | [`engine.rs`](../src/engine.rs), [`branches.rs`](../src/branches.rs) |
+| Work | `dispatch` calls the runner of the step type. Join puts the two words together in `basic.rs`. | [`nodes/mod.rs`](../src/nodes/mod.rs), [`nodes/basic.rs`](../src/nodes/basic.rs) |
+| Result | Collect outputs, errors and cost, and decide whether the run failed. | [`result.rs`](../src/result.rs) |
+| Report | Save files and print JSON (command line only). | [`cli/save.rs`](../src/cli/save.rs), [`cli/report.rs`](../src/cli/report.rs) |
+
+## Use it in a program
+
+```sh
+cargo add nanoodle
+```
+
+Building needs Rust 1.95 or newer and a C compiler. The library blocks the calling thread until the run is over. In an async program, call it from a blocking task.
+
+This is a whole program. It is also in [examples/embed.rs](../examples/embed.rs). Start it in the folder with `greeting.json`.
+
+```rust
+use nanoodle::{CancelToken, RunOptions, Workflow};
+use std::{error::Error, process::exit, time::Duration};
+
+fn main() -> Result<(), Box<dyn Error>> {
+    let path = std::env::args().nth(1).unwrap_or("greeting.json".into());
+    let workflow = Workflow::load(path)?;
+    for input in workflow.inputs() {
+        println!("input {:?} is {}.{}", input.key, input.node_id, input.field);
+    }
+
+    let stop = CancelToken::new(); // clone it into another thread and call cancel()
+    let options = RunOptions::new()
+        .input("n2.text", "reader!")
+        .setting("n3.sep", " — ")
+        .timeout(Duration::from_secs(600))
+        .cancel(&stop)
+        .on_progress(|progress| eprintln!("{} {}", progress.event.kind(), progress.node_id));
+
+    match workflow.run(options) {
+        Ok(result) => {
+            println!("{}", result.text("Greeting")?);
+            println!("cost: ${}{}", result.cost_usd, if result.cost_exact { "" } else { " or more" });
+        }
+        Err(failure) => {
+            eprintln!("{}: {failure}", failure.code.map_or("error", |code| code.as_str()));
+            if let Some(result) = failure.result {
+                eprintln!("cost so far: ${}", result.cost_usd);
+                for (id, step) in &result.nodes {
+                    if let Some(job) = &step.run_id {
+                        eprintln!("{id}: look for job {job} before you run this again");
+                    }
+                }
+            }
+            exit(1);
+        }
+    }
+    Ok(())
+}
+```
+
+It prints this on stdout, and one line per event on stderr:
+
+```text
+input "Text" is n1.text
+input "Text 2" is n2.text
+Hello — reader!
+cost: $0
+```
+
+### Load a workflow
+
+| Call | Takes |
+| --- | --- |
+| `Workflow::load(source)` | A path or a share link. Following a short link sends a request to the address in it. |
+| `Workflow::from_file(path)` | A path only. Use it when strangers choose the name. |
+| `Workflow::from_json(text)` | JSON text |
+| `Workflow::from_graph(graph)` | A graph from `materialize` |
+
+`warnings()`, `inputs()`, `outputs()` and `settings()` describe it. `find_input(name)` and `find_setting(name)` look up one name.
+
+### Client options
+
+`Workflow` uses the key in `NANOGPT_API_KEY` and the address `https://nano-gpt.com`. The command line reads `NANOGPT_BASE_URL`; the library does not. `workflow.api_key(key)` changes only the key. For the rest, make a `Ctx` and pass it with `workflow.with_ctx(ctx)`:
+
+```rust,ignore
+let mut ctx = Ctx::new("https://nano-gpt.com", "my key"); // an empty key is no key
+ctx.polling.video_timeout = None;
+let workflow = Workflow::load("film.json")?.with_ctx(ctx);
+```
+
+| Field of `Ctx` | Default | Meaning |
+| --- | --- | --- |
+| `base_url`, `api_key` | the arguments of `Ctx::new` | Provider address and key |
+| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). Never downloaded for you. |
+| `request_timeout` | 30 minutes | Longest wait for the answer to one request that can bill, or to a custom endpoint |
+| `polling.video_interval` | 5 s | Wait between two status checks of a video or 3D job |
+| `polling.video_timeout` | 60 minutes | Longest wait for a video job. `None` is no limit. |
+| `polling.model3d_timeout` | 25 minutes | Longest wait for a 3D job |
+| `polling.audio_interval` | 3 s | Wait between two status checks of an audio job |
+| `polling.audio_timeout` | 5 minutes | Longest wait for an audio job |
+| `polling.max_failed_polls` | 60 | Status checks in a row that may fail before a job is given up |
+
+A job that is given up goes on at the provider and is billed.
+
+### Run options
+
+Methods of `RunOptions`. All are optional.
+
+| Method | Default | Meaning |
+| --- | --- | --- |
+| `input(name, value)` | the saved values | Set an [input](SPEC-io.md#input-names): text, a number, a link, or `media_from_file(path)?`. |
+| `setting(name, value)` | the saved values | Change a [setting](SPEC-io.md#setting-names). |
+| `timeout(duration)` | no limit | For the whole run. Zero is no limit. |
+| `cancel(&token)` | none | A `CancelToken` that can stop the run from another thread. |
+| `max_concurrency(n)` | 32 | Steps that work at the same time. |
+| `on_progress(function)` | none | Gets [events](SPEC-report.md#progress-events), one at a time. The steps wait for it, so return quickly. |
+| `defaults(bool)` | `true` | `false` uses the graph's fields as they are, without filling in defaults. |
+
+### The result
+
+| Part of `RunResult` | Meaning |
+| --- | --- |
+| `text(name)?`, `media(name)?`, `get(name)?` | One output, by name or step id |
+| `outputs` | All outputs, by name and by step id. Files are `data:` URLs or links. |
+| `nodes` | Every step by id: `status`, `out` (values by port), `error`, `code`, `cost`, `ms`, `run_id`, `skip_reason`, `gated_by`, `gate`, `unfetched`, `salvaged` |
+| `errors`, `gated`, `prompt_trims`, `warnings`, `cost_usd`, `cost_exact`, `remaining_balance` | As in [the report](SPEC-report.md#the-run-report) |
+
+`warnings` is what the run went ahead without. Warnings about the graph itself are in `workflow.warnings()`.
+
+`media` returns a `MediaRef` with `url()`, `mime()`, `bytes()?`, `read()?` and `save(path)?`. `save` adds the file ending when the path has none, replaces a file that is there, and returns the path it used. A link is downloaded first.
+
+`unfetched` has the links of results that were paid for but could not be downloaded, and `salvaged` the pictures that a stopped run already had. Such links can be signed, so keep them private.
+
+### When it fails
+
+`run` returns a `RunFailure`:
+
+- `result` is `None`: the run was refused. Nothing was sent and nothing was billed. `node_id` names the step, when one is to blame.
+- `result` is `Some`: an output failed or the run was stopped. It has what finished, what it cost and the ids of jobs that are still going.
+
+`code` is an `ErrorCode`. `code.as_str()` is the word from [this list](SPEC-report.md#error-codes). Rust has no `short-link`, `x402`, `x402-expired` and `aborted`. A failure without a more exact code is `None`, and the report writes `error`.
+
+`?` can turn a `RunFailure` into a `NanoodleError`. That drops the result, so look at it first when the workflow costs money.
+
+### Effects on your build
+
+- The crate turns on the features `preserve_order`, `unbounded_depth` and `float_roundtrip` of `serde_json` for your whole program. A `serde_json::Map` then keeps the order of insertion instead of sorting its keys.
+- `default-features = false` leaves out the feature `cli`, which only the command needs.
+
+All types are on [docs.rs](https://docs.rs/nanoodle).
+
+## Files
+
+Source, by task:
+
+| Files in `src/` | Task |
+| --- | --- |
+| `lib`, `main` | What the crate exports, and the program |
+| `workflow`, `preflight`, `engine`, `branches`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes and gates, results, events, time limits |
+| `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
+| `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
+| `requirements`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `nodes/` | Text, choice, join, chat, pictures and Decide |
+| `audio`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
+| `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
+| `media`, `local_media`, `local_media/` | Files, and the local steps for pictures, sound, video and sprites |
+| `render3d`, `render3d/`, `render3d-assets/` | Render 3D, which drives Chromium |
+| `provider_tests` | Tests that need private parts |
+
+In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.
+
+[`model_rules.rs`](../src/model_rules.rs) and [`prompt_caps.rs`](../src/prompt_caps.rs) carry the same tables as nanoodle-js. `vendor/avif/` is the C source of the AVIF decoder, which `build.rs` compiles.
+
+## Money and keys in the code
+
+- `Step::send_billed` in [`step.rs`](../src/step.rs) sends every request that can bill. It counts the request before it leaves, and from then on a missing price makes `cost_exact` false. A new paid request must go through it, or through `post` and `post_json`, which use it.
+- Nothing sends such a request twice. Only status checks and downloads are repeated.
+- [`client.rs`](../src/client.rs) follows redirects by hand, so that the key stays on the provider's address.
+- `Step::poll_job` records a job id before the first status check. It must survive every later failure.
+- A step that has to stop finds out from [`stop.rs`](../src/stop.rs). Long local work asks `stop::current().check()` now and then.
+
+## Add a step type
+
+The step must exist in nanoodle-js first, because the specs, the node table and the conformance cases come from there. [Its guide](https://github.com/nanoodlecom/nanoodle-js/blob/main/docs/DESIGN.md#add-a-step-type) lists the work. Then, here:
+
+1. Copy the shared files: in nanoodle-js, run `node conformance/sync.mjs --to ../nanoodle-rs`. [`spec.rs`](../src/spec.rs) reads [`conformance/nodes.json`](../conformance/nodes.json) when it compiles. Loading, `inspect`, inputs, settings, defaults, number limits, wire checks and the need for a model or key now work.
+2. `cargo test --locked --lib spec::` fails until lists in the code agree with the table. The number of types and the programs of local steps are in the tests of `spec.rs`. Media ports are named in [`inputs.rs`](../src/inputs.rs), ports that can stay empty in [`wires.rs`](../src/wires.rs).
+3. [`requirements.rs`](../src/requirements.rs): what must be there. Ports that must carry a value go into `required_ports`, the rest into `check_requirements`. The check runs before anything is paid for, and again when the step's wires have delivered.
+4. For a local step, [`local_media.rs`](../src/local_media.rs): `needed_tools` for the programs it cannot do without, and `settings_check` when settings alone can make it fail.
+5. The runner, in the file of its closest relative. It gets the `Node`, whose `fields` already have inputs, settings and wired fields, and `Inputs`, the values on its ports. A step that calls the provider also gets the `Step`, and sends only through that. It returns `NodeOutcome::Done` with the values by port name.
+6. Its line in `dispatch` in [`nodes/mod.rs`](../src/nodes/mod.rs). Without one, the step fails with "is not implemented in nanoodle-rs".
+7. The kit: `node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate --filter THE_NAME`, then all of it. A missing case goes into nanoodle-js, not here. It should have the request that the step sends, the output, a missing input and a failure. [How to write one](../conformance/README.md#a-case).
+8. A test in `tests/`, when something is special to Rust, and a line in the [changelog](../CHANGELOG.md).
+
+Media that a model returns needs no extra code. `resolve_outputs` in [`provider_media.rs`](../src/provider_media.rs) downloads what only the key can open.

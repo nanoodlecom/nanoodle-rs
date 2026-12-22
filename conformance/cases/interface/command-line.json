@@ -1,0 +1,155 @@
+[
+  {
+    "name": "no-graph",
+    "note": "run needs a graph",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "--json"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "unknown-flag",
+    "note": "an unknown flag is a usage error",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--bogus"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "extra-argument",
+    "note": "a second graph is a usage error",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "other.json"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "flag-without-value",
+    "note": "a flag at the end needs its value",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--input"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "input-without-equals",
+    "note": "--input needs key=value",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--input", "Out"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "input-without-key",
+    "note": "--input needs a key",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--input", "=x"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "set-without-equals",
+    "note": "--set needs key=value",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--set", "a"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "bad-timeout",
+    "note": "--timeout-ms needs a number",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--timeout-ms", "soon"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "bad-submit-timeout",
+    "note": "--submit-timeout-ms needs a number",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--submit-timeout-ms", "soon"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "negative-timeout",
+    "note": "--timeout-ms cannot be negative",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--timeout-ms", "-5"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "bad-concurrency",
+    "note": "--max-concurrency needs a number above 0",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--max-concurrency", "0"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "bad-poll-interval",
+    "note": "--poll-interval-ms needs a number",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--json", "--out", "{{out}}", "--poll-interval-ms", "x"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "unknown-command",
+    "note": "an unknown command is a usage error",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["frobnicate", "{{graph}}"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {
+    "name": "short-flag-names",
+    "note": "flags cannot be shortened",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "argv": ["run", "{{graph}}", "--jso"],
+    "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}
+  },
+  {"name": "no-command", "note": "no command at all is a usage error", "argv": [], "expect": {"exit": 2, "requests": [], "stderr": {"$re": "\\S"}}},
+  {
+    "name": "equals-form",
+    "note": "--flag=value works for every flag",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Glue", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "argv": [
+      "run",
+      "{{graph}}",
+      "--json",
+      "--out={{out}}",
+      "--input=a.text=x=y",
+      "--set=j.sep=-",
+      "--timeout-ms=0",
+      "--max-concurrency=2",
+      "--submit-timeout-ms=60000"
+    ],
+    "expect": {"outputs": {"Glue": "x=y-2"}}
+  },
+  {
+    "name": "flags-before-graph",
+    "note": "flags can come before the graph",
+    "argv": ["run", "--json", "--input", "Out=x", "{{graph}}"],
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "expect": {"outputs": {"Out": "x"}}
+  },
+  {
+    "name": "help",
+    "note": "--help succeeds",
+    "argv": ["--help"],
+    "expect": {
+      "stdoutText": {"$contains": ["run", "inspect", "--timeout-ms", "--submit-timeout-ms", "--max-concurrency", "--catalog"], "$re": "https?://[^\\n]*\\n?$"}
+    }
+  },
+  {
+    "name": "version",
+    "note": "--version succeeds",
+    "argv": ["--version"],
+    "expect": {"stdoutText": {"$re": "^[^\\n]*\\d+\\.\\d+\\.\\d+[^\\n]*\\n?$"}}
+  },
+  {
+    "name": "text-only-writes-nothing",
+    "note": "a run without files does not make the output folder",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []},
+    "expect": {"files": [], "outputs": {"Out": "hi"}}
+  }
+]

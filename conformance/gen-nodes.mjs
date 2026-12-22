@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+// Writes nodes.json, the shared node table, from the JavaScript tables in ../src.
+//   node conformance/gen-nodes.mjs           write it
+//   node conformance/gen-nodes.mjs --check   exit 1 if it is out of date
+// Runs in nanoodle-js only. The other repos read the finished nodes.json.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const at = (p) => new URL(p, import.meta.url);
+if (!existsSync(at("../src/graph.mjs"))) {
+  console.error("gen-nodes.mjs needs the nanoodle-js source. Run it there, then copy nodes.json with sync.mjs.");
+  process.exit(2);
+}
+const { NODE_TYPES, MAX_FRAMES, isInputPort, materialize, wireIssue } = await import("../src/graph.mjs");
+const { INPUT_SPECS, SETTING_SPECS } = await import("../src/io-specs.mjs");
+const { MODEL3D_IMAGE_DEFAULT } = await import("../src/catalog.mjs");
+const { CLEANVOICE_DEFAULT_MODEL } = await import("../src/cleanvoice.mjs");
+const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
+
+/* ---------- facts the JS tables do not hold ---------- */
+
+// What a step must be given before it can run. Each entry is one requirement:
+//   ports    any of these input ports, wired (a name ending in * is a numbered family)
+//   fields   or any of these stored fields
+//   count    how many of them (default 1)
+//   when     only in this case
+// "no wire and no field" for a requirement is a certain failure, so it is refused before any request.
+const REQUIRED = {
+  upload: [{ ports: ["image"], fields: ["image"], unless: "optional" }],
+  aupload: [{ ports: ["audio"], fields: ["audio"], unless: "optional" }],
+  vupload: [{ ports: ["video"], fields: ["video"], unless: "optional" }],
+  mupload: [{ ports: ["model"], fields: ["model"], unless: "optional" }],
+  resize: [{ ports: ["image"] }],
+  vision: [{ ports: ["image"] }],
+  edit: [{ ports: ["image*"] }],
+  inpaint: [{ ports: ["image"], fields: ["image"] }, { ports: ["mask"], fields: ["mask"] }],
+  composite: [{ ports: ["image*"], count: 2 }],
+  decide: [{ ports: ["img*"], count: 2, when: "mode is pick" }],
+  ivideo: [{ ports: ["image"] }],
+  vedit: [{ ports: ["video"] }],
+  lipsync: [{ ports: ["audio"] }, { ports: ["image"], when: "the catalog does not say the model works without a portrait" }],
+  model3d: [
+    { ports: ["model"], when: "the model needs a mesh. A wire from a text port picks the model and does not count" },
+    { ports: ["image"], fields: ["image"], when: "the model takes only an image" },
+  ],
+  remix: [{ ports: ["audio"] }],
+  transcribe: [{ ports: ["audio"] }],
+  cleanvoice: [{ ports: ["audio", "video", "url"], fields: ["url"] }],
+  trim: [{ ports: ["audio"] }],
+  extractaudio: [{ ports: ["video"] }],
+  vframes: [{ ports: ["video"] }],
+  combine: [{ ports: ["vid*", "clip*"], count: 2 }],
+  soundtrack: [{ ports: ["video"] }, { ports: ["audio"] }],
+  depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
+  render3d: [{ ports: ["model"] }],
+  "slice-3d": [{ ports: ["model"] }],
+  "sprite-stack-render": [{ ports: ["sheet"] }],
+};
+
+// Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
+const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"] };
+
+// The same, but only in one case.
+const NEEDS_WHEN = { combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }] };
+
+// Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
+const NEVER_WIRED = ["onError", "branch"];
+
+// Used when the model field is blank. Every other paid step without a model is refused (no-model).
+const DEFAULT_MODEL = { model3d: MODEL3D_IMAGE_DEFAULT, cleanvoice: CLEANVOICE_DEFAULT_MODEL };
+
+const ALIASES = { tts: [{ type: "audio" }], decide: [{ type: "decide-branch", sets: { branch: true } }] };
+const PORT_ALIASES = { tts: { text: "prompt" }, music: { text: "prompt" } };
+
+// Places where the contract (docs/SPEC-*.md) differs from the JS tables. Each one prints a
+// notice when JS has caught up, so it can be removed.
+const OVERRIDES = [
+  {
+    why: "The JS runner uses an image stored on a 3D step, but its input list hides that field for models that also take text. The key nodeId.image is accepted either way.",
+    path: ["model3d", "inputs"],
+    value: [
+      { field: "prompt", label: "3D prompt", kind: "textarea", optional: true },
+      { field: "image", label: "Image", kind: "image", optional: true, listed: "when the model takes images and no text, or a catalog or stored image is present" },
+    ],
+  },
+  {
+    why: "The JS input list builds these in code, not in INPUT_SPECS.",
+    path: ["inpaint", "inputs"],
+    value: [
+      { field: "prompt", label: "What to paint in", kind: "textarea" },
+      { field: "image", label: "Image — the picture to repaint", labelWhenMaskWired: "Image", kind: "image" },
+      { field: "mask", label: "Mask (white = repaint)", kind: "image" },
+    ],
+  },
+  {
+    why: "The JS input list builds this in code, not in INPUT_SPECS.",
+    path: ["choice", "inputs"],
+    value: [{ field: "selected", label: "Choice", kind: "choice", default: "the first option" }],
+  },
+  {
+    why: "The JS setting list adds this in code, not in SETTING_SPECS.",
+    path: ["image", "conditionalSettings"],
+    value: [{ field: "customCivitaiAir", label: "CivitAI model", kind: "text", default: "", when: "model is custom-civitai" }],
+  },
+];
+
+/* ---------- reading the JS tables ---------- */
+
+const FAMILIES = [
+  (b) => ({ pattern: `^${b}\\d*$` }),
+  (b) => ({ pattern: `^${b}(?:[2-9]|[1-9]\\d+)$` }),
+  (b) => ({ pattern: `^${b}[1-9]\\d*$` }),
+  (b) => ({ pattern: `^${b}[1-9]\\d*$`, max: MAX_FRAMES }), // the table gives maxFrames once, at the top
+];
+const SUFFIXES = ["", "0", "1", "2", "9", "10", "19", "20", "01", "48", "49", "123"];
+
+/** Split the names a check accepts into plain names and numbered families. */
+function namesAndFamilies(candidates, accepts, type) {
+  const bases = new Set([...candidates].map((c) => c.replace(/\d+$/, "")).filter(Boolean)), names = [], families = [];
+  for (const b of bases) {
+    const taken = SUFFIXES.filter((s) => accepts(b + s));
+    if (!taken.some((s) => Number(s) > 1)) { names.push(...taken.map((s) => b + s)); continue; }
+    const plain = taken.includes("") ? [b] : [];
+    const family = FAMILIES.map((f) => f(b)).find((f) => SUFFIXES.every((s) => ((new RegExp(f.pattern).test(b + s) && Number(s) <= (f.max ?? Infinity)) || (s === "" && plain.length > 0)) === taken.includes(s)));
+    if (!family) throw new Error(`${type}: cannot describe the ports ${taken.map((s) => b + s).join(", ")}`);
+    if (plain.length && !new RegExp(family.pattern).test(b)) names.push(b);
+    families.push(family.pattern);
+  }
+  return { names: names.sort(), families: families.sort() };
+}
+
+// Every quoted word in the port code is a possible port name, so new ones are found without a list here.
+const words = new Set(["graph.mjs", "io-specs.mjs"].flatMap((f) =>
+  [...readFileSync(at(`../src/${f}`), "utf8").matchAll(/"([A-Za-z_][\w]*)"|\/\^([a-z]+)/g)].map((m) => m[1] ?? m[2])));
+
+const wire = (from, fromPort, to, toPort) => wireIssue(
+  { from: { node: "s", port: fromPort }, to: { node: "t", port: toPort } },
+  new Map([["s", { id: "s", type: from, fields: {} }], ["t", { id: "t", type: to, fields: {} }]]))?.code;
+
+const spec = ({ f, def, ...rest }) => ({ field: f, ...rest, ...(def !== undefined ? { default: def } : {}) });
+
+function describe(type) {
+  const t = NODE_TYPES[type], node = { type };
+  const inputs = namesAndFamilies(words, (p) => !!isInputPort(node, p), type);
+  const target = namesAndFamilies(words, (p) => !NEVER_WIRED.includes(p) && wire("text", "text", type, p) !== "invalid-target-port", type);
+  const sources = namesAndFamilies(words, (p) => wire(type, p, "join", "a") !== "invalid-source-port", type);
+  const main = (t.outputs || []).map((o) => ({ ...o }));
+  return {
+    title: t.title,
+    runs: t.note ? "never" : t.network ? "network" : type === "endpoint" ? "endpoint" : "local",
+    aliases: ALIASES[type] ?? [],
+    portAliases: PORT_ALIASES[type] ?? {},
+    inputPorts: inputs.names,
+    inputPortFamilies: inputs.families,
+    unsupportedInputPorts: inputs.names.filter((p) => wire("text", "text", type, p) === "unsupported-target-port"),
+    wireableFields: target.names.filter((p) => !inputs.names.includes(p)),
+    outputs: main,
+    extraOutputPorts: sources.names.filter((p) => !main.some((o) => o.name === p) && !sources.families.some((f) => new RegExp(f).test(p))),
+    outputPortFamilies: sources.families,
+    required: REQUIRED[type] ?? [],
+    needs: NEEDS[type] ?? [],
+    ...(NEEDS_WHEN[type] ? { needsWhen: NEEDS_WHEN[type] } : {}),
+    ...(DEFAULT_MODEL[type] ? { defaultModel: DEFAULT_MODEL[type] } : {}),
+    inputs: (INPUT_SPECS[type] ?? []).map(spec),
+    settings: (SETTING_SPECS[type] ?? []).map(spec),
+  };
+}
+
+// The hand-written facts must name real types and ports.
+function verify(nodes) {
+  for (const [table, name] of [[REQUIRED, "REQUIRED"], [NEEDS, "NEEDS"], [NEEDS_WHEN, "NEEDS_WHEN"], [ALIASES, "ALIASES"], [PORT_ALIASES, "PORT_ALIASES"]]) {
+    for (const type of Object.keys(table)) if (!nodes[type]) throw new Error(`${name} names an unknown type: ${type}`);
+  }
+  for (const [type, list] of Object.entries(REQUIRED)) for (const r of list) for (const p of r.ports) {
+    const n = nodes[type], sample = p.endsWith("*") ? p.slice(0, -1) + "2" : p;
+    const ok = [...n.inputPorts, ...n.wireableFields].includes(sample) || n.inputPortFamilies.some((f) => new RegExp(f).test(sample));
+    if (!ok) throw new Error(`REQUIRED.${type}: no port ${p}`);
+  }
+  for (const [type, list] of Object.entries(ALIASES)) for (const a of list) {
+    const [n] = materialize({ nodes: [{ id: "x", type: a.type, fields: {} }], links: [] }).nodes;
+    if (n.type !== type || Object.entries(a.sets ?? {}).some(([k, v]) => n.fields[k] !== v)) throw new Error(`alias ${a.type} no longer loads as ${type}`);
+  }
+  for (const [type, ports] of Object.entries(PORT_ALIASES)) for (const [old, now] of Object.entries(ports)) {
+    const g = materialize({ nodes: [{ id: "s", type: "text", fields: {} }, { id: "t", type, fields: {} }], links: [{ from: { node: "s", port: "text" }, to: { node: "t", port: old } }] });
+    if (g.links[0].to.port !== now) throw new Error(`port ${type}.${old} no longer loads as ${now}`);
+  }
+}
+
+const nodes = Object.fromEntries(Object.keys(NODE_TYPES).sort().map((t) => [t, describe(t)]));
+nodes["slice-3d"].presetDefaults = { character: CHARACTER_SLICE_DEFAULTS };
+for (const o of OVERRIDES) {
+  const [type, key] = o.path;
+  if (JSON.stringify(nodes[type][key]) === JSON.stringify(o.value)) console.error(`override ${o.path.join(".")} is no longer needed`);
+  nodes[type][key] = o.value;
+}
+verify(nodes);
+
+const text = JSON.stringify({
+  about: "Node types shared by the JavaScript, Python and Rust executors. Written by conformance/gen-nodes.mjs in nanoodle-js. Do not edit.",
+  commonFields: ["name", "optional", "locked", "timeoutMs", "onError"],
+  neverWired: NEVER_WIRED,
+  maxFrames: MAX_FRAMES,
+  nodes,
+}, null, 1) + "\n";
+const file = at("nodes.json");
+if (process.argv.includes("--check")) {
+  const now = existsSync(file) ? readFileSync(file, "utf8").replaceAll("\r\n", "\n") : "";
+  if (now !== text) { console.error("nodes.json is out of date. Run: node conformance/gen-nodes.mjs"); process.exitCode = 1; }
+  else console.log("nodes.json is up to date");
+} else { writeFileSync(file, text); console.log(`wrote ${fileURLToPath(file)}`); }

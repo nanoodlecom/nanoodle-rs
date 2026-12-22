@@ -1,0 +1,84 @@
+[
+  {
+    "name": "failure-keeps-the-rest",
+    "note": "one failed output loses neither the others, their files nor the cost",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Keep", "fields": {"text": "kept"}},
+        {"id": "a", "type": "llm", "name": "Good", "fields": {"model": "m", "prompt": "fine"}},
+        {"id": "b", "type": "llm", "name": "Bad", "fields": {"model": "m", "prompt": "boom"}},
+        {"id": "u", "type": "upload", "name": "Pic", "fields": {"image": "{{data:pic}}"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions", "match": "boom", "status": 500, "json": {"error": {"message": "broken pipe"}}},
+      {"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "outputs": {"Keep": "kept", "Good": "ok", "Bad": {"$none": true}, "Pic": {"$media": "image/png"}},
+      "files": [{"$media": "image/png"}],
+      "errors": [{"nodeId": "b", "code": "http"}],
+      "costUsd": 0.01,
+      "costExact": false,
+      "runError": {"message": {"$contains": ["Bad", "broken pipe"]}}
+    }
+  },
+  {
+    "name": "load-failure",
+    "note": "a graph that cannot load still gives the whole report",
+    "graphText": "{",
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-json",
+      "outputKeys": [],
+      "gated": [],
+      "promptTrims": [],
+      "report": {"payments": [], "remainingBalance": null},
+      "refused": true
+    }
+  },
+  {
+    "name": "interrupt-sigterm",
+    "note": "SIGTERM still reports finished outputs, the cost and the job id, and exits 130",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "mv", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "/chat/completions", "delayMs": 0, "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "job-123", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "IN_PROGRESS"}}}
+    ],
+    "interrupt": {"requests": 5, "delayMs": 50, "signal": "SIGTERM"},
+    "expect": {
+      "exit": 130,
+      "outputs": {"Out": "ok", "Clip": {"$none": true}},
+      "statuses": {"w": "done", "v": "error"},
+      "nodes": {"v": {"runId": "job-123", "costUsd": 0.5}},
+      "costUsd": 0.51,
+      "costExact": true,
+      "runError": "cancelled",
+      "errors": [{"nodeId": "v", "code": "cancelled"}],
+      "requestCount": {"min": 4}
+    }
+  },
+  {
+    "name": "balance-that-is-no-number",
+    "note": "a balance or price too large for a number is unknown: a report never holds Infinity",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "text": "{\"choices\":[{\"message\":{\"content\":\"ok\"}}],\"cost\":1e999,\"remainingBalance\":1e999}",
+        "headers": { "content-type": "application/json" }
+      }
+    ],
+    "expect": { "outputs": { "Out": "ok" }, "costUsd": 0, "costExact": false, "report": { "remainingBalance": null } }
+  }
+]

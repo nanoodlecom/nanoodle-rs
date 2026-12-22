@@ -1,12 +1,12 @@
 //! Slice posed triangles and oriented Gaussian splats onto a shared world grid.
 //! The PNG strip orders square tiles from ground to top, left to right.
 use super::{
-    err,
+    bad_setting, err,
     sprite_sequence::SequenceWriter,
     sprite_stack::{flag, number},
     PngImage,
 };
-use crate::Result;
+use crate::{stop, Result};
 use serde_json::{json, Map, Value};
 use std::rc::Rc;
 mod gltf;
@@ -101,7 +101,7 @@ impl Grid {
             "x" => ([1, 2, 0], -1.),
             "y" => ([0, 2, 1], 1.),
             "z" => ([0, 1, 2], -1.),
-            _ => return Err(err("Up axis must be auto, x, y or z.")),
+            _ => return Err(bad_setting("Up axis must be auto, x, y or z.")),
         };
         let Bounds { min, max } = bounds;
         let span = (0..3).map(|k| max[k] - min[k]).fold(0., f64::max);
@@ -272,7 +272,11 @@ fn scan(
     }
 }
 
-fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) {
+/// Shapes painted between two looks at the clock.
+const BATCH: usize = 4096;
+
+fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) -> Result<()> {
+    let stop = stop::current();
     let dims = [grid.size, grid.size, grid.layers];
     let mut rays = vec![Vec::<Hit>::new(); grid.size * grid.size];
     for m in meshes {
@@ -287,7 +291,10 @@ fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) {
         } else {
             None
         };
-        for n in (0..count - 2).step_by(if m.mode == 4 { 3 } else { 1 }) {
+        for (done, n) in (0..count - 2).step_by(if m.mode == 4 { 3 } else { 1 }).enumerate() {
+            if done % BATCH == 0 {
+                stop.check()?;
+            }
             let corners = match m.mode {
                 6 => [0, n + 1, n + 2],
                 5 if n % 2 == 1 => [n + 1, n, n + 2],
@@ -393,12 +400,17 @@ fn paint_mesh(grid: &Grid, meshes: &[Mesh], img: &mut PngImage) {
             }
         }
     }
+    Ok(())
 }
 
-fn paint_splats(grid: &Grid, splats: &[Splat], img: &mut PngImage) {
+fn paint_splats(grid: &Grid, splats: &[Splat], img: &mut PngImage) -> Result<()> {
+    let stop = stop::current();
     let dims = [grid.size, grid.size, grid.layers];
     let mut weights = vec![0_f32; img.rgba.len() / 4];
-    for s in splats {
+    for (done, s) in splats.iter().enumerate() {
+        if done % BATCH == 0 {
+            stop.check()?;
+        }
         let center = grid.project(s.center);
         let [u, v, h] = grid.axis;
         let radius = [
@@ -448,6 +460,7 @@ fn paint_splats(grid: &Grid, splats: &[Splat], img: &mut PngImage) {
             }
         }
     }
+    Ok(())
 }
 
 pub(super) struct SliceSettings {
@@ -455,6 +468,7 @@ pub(super) struct SliceSettings {
     layers: usize,
     pub(super) colors: usize,
     outline: bool,
+    frames: usize,
 }
 
 impl SliceSettings {
@@ -486,6 +500,7 @@ impl SliceSettings {
                 true,
             )? as usize,
             outline: flag(fields, "outline", true),
+            frames: number(fields, "frames", 1., 1., 64., true)? as usize,
         })
     }
 }
@@ -505,7 +520,7 @@ fn rasterize(
     match model {
         Model::Mesh(meshes) => paint_mesh(grid, meshes, &mut img),
         Model::Splat(splats) => paint_splats(grid, splats, &mut img),
-    }
+    }?;
     palette::finish(
         &mut img,
         grid.size,
@@ -529,7 +544,7 @@ pub(super) fn slice_model(
     palette: Option<&PngImage>,
     decode: &dyn Fn(&[u8]) -> Result<PngImage>,
 ) -> Result<Sliced> {
-    let count = number(fields, "frames", 1., 1., 64., true)? as usize;
+    let count = settings.frames;
     let clip = fields.get("clip").and_then(Value::as_str).unwrap_or("");
     let (first_pose, scene, source, default_axis) = if raw.starts_with(b"ply") {
         if count > 1 || !clip.is_empty() {
@@ -564,10 +579,10 @@ pub(super) fn slice_model(
     let animation = if count > 1 {
         let scene = scene
             .as_ref()
-            .ok_or_else(|| err("No animation clip. Use frames=1."))?;
+            .ok_or_else(|| bad_setting("No animation clip. Use frames=1."))?;
         let (name, start, duration) = scene
             .clip()
-            .ok_or_else(|| err("No animation clip. Use frames=1."))?;
+            .ok_or_else(|| bad_setting("No animation clip. Use frames=1."))?;
         let times: Vec<_> = (0..count)
             .map(|i| start + duration * i as f64 / count as f64)
             .collect();
@@ -635,7 +650,7 @@ mod tests {
         let bytes: Vec<_> = positions.into_iter().flat_map(f32::to_le_bytes).collect();
         let mesh = json!({
             "asset":{"version":"2.0"},
-            "buffers":[{"byteLength":bytes.len(),"uri":super::super::bytes_to_data_url(&bytes,None)}],
+            "buffers":[{"byteLength":bytes.len(),"uri":crate::media::bytes_to_data_url(&bytes,None)}],
             "bufferViews":[{"buffer":0,"byteLength":bytes.len()}],
             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
             "materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],

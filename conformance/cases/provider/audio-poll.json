@@ -1,0 +1,463 @@
+[
+  {
+    "name": "completed",
+    "note": "a queued job is polled until it is done, with its billing details for a refund",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "status": 202,
+        "json": {"runId": "r 1/é", "cost": 0.1, "paymentSource": "USD", "isApiRequest": true}
+      },
+      {"path": "^/api/tts/status\\?", "times": 1, "json": {"status": "processing"}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "nodes": {"n": {"runId": "r 1/é", "costUsd": 0.1}},
+      "requests": [
+        {"path": "/api/v1/audio/speech"},
+        {"method": "GET", "path": "/api/tts/status?runId=r+1%2F%C3%A9&model=m&cost=0.1&paymentSource=USD&isApiRequest=true", "auth": true, "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "numeric-id",
+    "note": "id is used when there is no runId",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"id": 77, "cost": 0}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0,
+      "costExact": true,
+      "nodes": {"n": {"runId": "77"}},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=77&model=m&cost=0", "auth": true}]
+    }
+  },
+  {
+    "name": "null-run-id-first",
+    "note": "a null runId is passed over",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": null, "id": "i2", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=i2&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "empty-billing-details",
+    "note": "blank billing details are left out",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "status": 202,
+        "json": {"runId": "r", "cost": 0.1, "paymentSource": "", "isApiRequest": null}
+      },
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "whole-cost",
+    "note": "a whole price is written without a fraction",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "status": 202,
+        "text": "{\"runId\":\"r\",\"cost\":1.0}",
+        "headers": {"content-type": "application/json"}
+      },
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=1", "auth": true}]
+    }
+  },
+  {
+    "name": "small-cost",
+    "note": "a small price is not written with an exponent",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 1e-05}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 1e-05,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.00001", "auth": true}]
+    }
+  },
+  {
+    "name": "nested-url",
+    "note": "status in any case, link under data",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "SUCCEEDED", "data": {"url": "{{other}}/a.mp3"}}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "null-url-first",
+    "note": "a null link is passed over",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": null, "url": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "completed-without-url",
+    "note": "done without a link is an error; bill and job id stay",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "completed but no audio url"}, "code": "empty-result"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "nodes": {"n": {"runId": "r"}},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "failed",
+    "note": "a failed job ends the step with the provider's reason",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "error", "error": "boom"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "job-failed", "message": {"$contains": "boom"}}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "nodes": {"n": {"runId": "r"}},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "failed-null-error",
+    "note": "a null error falls back to the message",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "failed", "error": null, "message": "mm"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "job-failed", "message": {"$contains": "mm"}}],
+      "costUsd": 0.1,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "failed-error-object",
+    "note": "a reason inside an object is readable",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "failed", "error": {"message": "deep"}}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "job-failed", "message": {"$contains": "deep"}}],
+      "costUsd": 0.1,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "retry-408",
+    "note": "a passing error on a status check does not lose a paid job",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "status": 408, "json": {}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-409",
+    "note": "a passing error on a status check does not lose a paid job",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "status": 409, "json": {}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-425",
+    "note": "a passing error on a status check does not lose a paid job",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "status": 425, "json": {}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-429",
+    "note": "a passing error on a status check does not lose a paid job",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "status": 429, "json": {}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-503",
+    "note": "a passing error on a status check does not lose a paid job",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "status": 503, "json": {}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-dropped-connection",
+    "note": "a dropped status check is tried again",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "reset": true},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-html",
+    "note": "a status that is not JSON is a failed check",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "text": "<x>"},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-list",
+    "note": "a status that is not an object is a failed check",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "json": [1]},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "retry-redirect",
+    "note": "a status check sent to another host is a failed check and is not followed",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "times": 1, "status": 302, "redirect": "{{other}}/x"},
+      {"path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/a.mp3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.1,
+      "costExact": true,
+      "noCredentialsAtOther": true,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true, "times": 2}]
+    }
+  },
+  {
+    "name": "404-is-final",
+    "note": "an unknown job ends the step and names the job",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "status": 404, "json": {"error": "gone"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "nodes": {"n": {"runId": "r"}},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "402-is-final",
+    "note": "out of balance ends the step",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "r", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "status": 402, "json": {}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "funds"}],
+      "costUsd": 0.1,
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=r&model=m&cost=0.1", "auth": true}]
+    }
+  },
+  {
+    "name": "gives-up-after-60-failures",
+    "note": "sixty failed checks in a row end the wait; the error names the job",
+    "pollIntervalMs": 5,
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "job-7", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "status": 503, "json": {}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "job-7"}, "code": "poll-timeout"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "nodes": {"n": {"runId": "job-7"}},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=job-7&model=m&cost=0.1", "auth": true, "times": 60}]
+    }
+  },
+  {
+    "name": "gives-up-after-60-unknown-statuses",
+    "note": "sixty unknown statuses in a row end the wait too; the error names the job",
+    "pollIntervalMs": 5,
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 202, "json": {"runId": "job-7", "cost": 0.1}},
+      {"path": "^/api/tts/status\\?", "json": {"status": "daydreaming"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "job-7"}, "code": "poll-timeout"}],
+      "costUsd": 0.1,
+      "costExact": true,
+      "nodes": {"n": {"runId": "job-7"}},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"method": "GET", "path": "/api/tts/status?runId=job-7&model=m&cost=0.1", "auth": true, "times": 60}]
+    }
+  }
+]

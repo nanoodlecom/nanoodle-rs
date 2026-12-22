@@ -1,0 +1,515 @@
+[
+  {
+    "name": "redirect-to-the-file",
+    "note": "a content link is asked for with the key, and the file host it points to never sees the key",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "redirect": "{{other}}/v.mp4" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "direct-answer",
+    "note": "a content link that answers with the file itself works",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "asset": "clip" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "absolute-link",
+    "note": "a content link with the provider's full address is treated the same as a relative one",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{base}}/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "redirect": "{{other}}/v.mp4" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "v1-media-content",
+    "note": "/v1/media/content is a content link too",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{base}}/v1/media/content?rid=abc" } } } }
+      },
+      { "path": "^/v1/media/content\\?rid=abc$", "redirect": "{{other}}/v.mp4" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "path": "/v1/media/content?rid=abc", "auth": true }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "busy-twice",
+    "note": "a content link that is busy twice is tried a third time",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "status": 503, "text": "busy", "times": 1 },
+      { "path": "^/api/generate-video/content\\?id=1$", "status": 429, "text": "slow down", "times": 1 },
+      { "path": "^/api/generate-video/content\\?id=1$", "redirect": "{{other}}/v.mp4" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 3 }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "temporary-failures",
+    "note": "408, 409, 425, 5xx and a lost connection on a content link are each tried again",
+    "graph": {
+      "nodes": [
+        { "id": "c408", "type": "tvideo", "name": "c408", "fields": { "model": "m-408", "prompt": "p" } },
+        { "id": "c409", "type": "tvideo", "name": "c409", "fields": { "model": "m-409", "prompt": "p" } },
+        { "id": "c425", "type": "tvideo", "name": "c425", "fields": { "model": "m-425", "prompt": "p" } },
+        { "id": "c500", "type": "tvideo", "name": "c500", "fields": { "model": "m-500", "prompt": "p" } },
+        { "id": "creset", "type": "tvideo", "name": "creset", "fields": { "model": "m-reset", "prompt": "p" } }
+      ],
+      "links": []
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m-408\"", "json": { "runId": "run-408", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-408$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=408" } } } }
+      },
+      { "path": "/content\\?id=408$", "times": 1, "status": 408 },
+      { "path": "/content\\?id=408$", "redirect": "{{other}}/v.mp4" },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m-409\"", "json": { "runId": "run-409", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-409$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=409" } } } }
+      },
+      { "path": "/content\\?id=409$", "times": 1, "status": 409 },
+      { "path": "/content\\?id=409$", "redirect": "{{other}}/v.mp4" },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m-425\"", "json": { "runId": "run-425", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-425$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=425" } } } }
+      },
+      { "path": "/content\\?id=425$", "times": 1, "status": 425 },
+      { "path": "/content\\?id=425$", "redirect": "{{other}}/v.mp4" },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m-500\"", "json": { "runId": "run-500", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-500$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=500" } } } }
+      },
+      { "path": "/content\\?id=500$", "times": 1, "status": 500 },
+      { "path": "/content\\?id=500$", "redirect": "{{other}}/v.mp4" },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m-reset\"", "json": { "runId": "run-reset", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-reset$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=reset" } } } }
+      },
+      { "path": "/content\\?id=reset$", "times": 1, "reset": true },
+      { "path": "/content\\?id=reset$", "redirect": "{{other}}/v.mp4" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "outputs": {
+        "c408": { "$media": "video/mp4", "same": "{{data:clip}}" },
+        "c409": { "$media": "video/mp4", "same": "{{data:clip}}" },
+        "c425": { "$media": "video/mp4", "same": "{{data:clip}}" },
+        "c500": { "$media": "video/mp4", "same": "{{data:clip}}" },
+        "creset": { "$media": "video/mp4", "same": "{{data:clip}}" }
+      },
+      "costUsd": 2.5,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true, "times": 5 },
+        { "method": "GET", "path": "/api/video/status?requestId=run-408", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-409", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-425", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-500", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-reset", "auth": true },
+        { "path": "/api/generate-video/content?id=408", "auth": true, "times": 2 },
+        { "path": "/api/generate-video/content?id=409", "auth": true, "times": 2 },
+        { "path": "/api/generate-video/content?id=425", "auth": true, "times": 2 },
+        { "path": "/api/generate-video/content?id=500", "auth": true, "times": 2 },
+        { "path": "/api/generate-video/content?id=reset", "auth": true, "times": 2 }
+      ]
+    }
+  },
+  {
+    "name": "still-busy-after-three",
+    "note": "after three failed tries the error names the job, so the paid file can be fetched by hand",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "status": 503, "text": "busy" }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 3 }
+      ]
+    }
+  },
+  {
+    "name": "missing-file",
+    "note": "a 404 on a content link is not tried again, and the error names the job",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "status": 404, "json": { "error": "gone" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "web-page-instead-of-a-file",
+    "note": "a web page is not a video",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "text": "<html>login", "headers": { "content-type": "text/html" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "empty-file",
+    "note": "an empty answer is not a video",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "text": "", "headers": { "content-type": "video/mp4" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "redirect-loop",
+    "note": "a content link that keeps pointing at itself stops after five requests",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "redirect": "/api/generate-video/content?id=1" }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 5 }
+      ]
+    }
+  },
+  {
+    "name": "redirect-to-a-local-file",
+    "note": "a content link that points at a file: address is an error, never an output",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "redirect": "file:///etc/passwd" }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ],
+      "outputs": { "Clip": { "$none": true } },
+      "files": []
+    }
+  },
+  {
+    "name": "redirect-to-the-api",
+    "note": "a content link that points at another API address is not followed with the key",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "redirect": "/api/v1/models" }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "other-api-address",
+    "note": "a result that points at another API address is not fetched, and the error names it and the job",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{base}}/api/v1/models" } } } } }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "/api/v1/models.*run-1|run-1.*/api/v1/models" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "path-below-content",
+    "note": "only the exact content path is fetched, not a path below it",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content/extra" } } } }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "path-tricks",
+    "note": "dots in a link do not turn a content path into another API address that is fetched",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content/../../v1/models" } } } }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "v": { "status": "error", "runId": "run-1", "costUsd": 0.5 } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [{ "nodeId": "v", "code": "download", "message": { "$re": "run-1" } }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "large-file",
+    "note": "a 5 MB file that is only an output is delivered; the request size limit does not apply",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "bytes": 5000000, "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "asset": "clip" },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "*", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 }
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "large-file-into-a-paid-step",
+    "note": "a 5 MB file that would have to go into a request stops the next step before it is paid for",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "tvideo", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "e", "type": "vedit", "name": "Clip", "fields": { "model": "m2", "prompt": "q" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "v", "port": "video" }, "to": { "node": "e", "port": "video" } }]
+    },
+    "assets": { "clip": { "bytes": 5000000, "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      { "path": "^/api/generate-video/content\\?id=1$", "asset": "clip" }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "v": "done", "e": "error" },
+      "costUsd": 0.5,
+      "errors": [{ "nodeId": "e", "code": "body-too-large" }],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": { "min": 1, "max": 2 } }
+      ]
+    }
+  }
+]

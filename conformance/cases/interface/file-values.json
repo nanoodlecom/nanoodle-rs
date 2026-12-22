@@ -1,0 +1,217 @@
+[
+  {
+    "name": "text-any-extension",
+    "note": "a text input reads the file as text, whatever its extension",
+    "assets": {"note": {"text": "line 1\nü 🍜", "ext": "yaml"}},
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "@{{file:note}}"},
+    "expect": {"outputs": {"Out": "line 1\nü 🍜"}}
+  },
+  {
+    "name": "text-no-extension-rule",
+    "note": "a .png name does not make a text file a picture",
+    "assets": {"note": {"text": "plain", "ext": "png"}},
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "@{{file:note}}"},
+    "expect": {"outputs": {"Out": "plain"}}
+  },
+  {
+    "name": "text-from-picture",
+    "note": "a picture is not text: refused before anything is billed",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "name": "Out", "fields": {}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": "@{{file:pic}}"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "t"}
+  },
+  {
+    "name": "picture",
+    "note": "a file input reads the file",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "u", "type": "upload", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "@{{file:pic}}"},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "same": "{{data:pic}}"}}, "files": [{"$media": "image/png", "filename": {"$re": "\\.png$"}}]}
+  },
+  {
+    "name": "picture-sniffed",
+    "note": "a picture without an extension is recognised by its first bytes",
+    "assets": {"raw": {"png": [4, 4, "#ff0000"], "ext": "dat"}},
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "fields": {}}, {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "w", "port": "img1"}}]
+    },
+    "inputs": {"u.image": "@{{file:raw}}"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"bodyText": {"$contains": "data:image/png;base64"}}]}
+  },
+  {
+    "name": "gif-sniffed",
+    "note": "GIF is recognised by its first bytes",
+    "assets": {"raw": {"base64": "R0lGODhhAQABAA==", "ext": "dat"}},
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "fields": {}}, {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "w", "port": "img1"}}]
+    },
+    "inputs": {"u.image": "@{{file:raw}}"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"bodyText": {"$contains": "data:image/gif;base64"}}]}
+  },
+  {
+    "name": "mp3-sniffed",
+    "note": "every MPEG audio header is recognised",
+    "assets": {"raw": {"base64": "//qQZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", "ext": "dat"}},
+    "graph": {
+      "nodes": [{"id": "u", "type": "aupload", "fields": {}}, {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "w", "port": "audio"}}]
+    },
+    "inputs": {"u.audio": "@{{file:raw}}"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"bodyText": {"$contains": "\"format\":\"mp3\""}}]}
+  },
+  {
+    "name": "setting",
+    "note": "--set reads a file too",
+    "assets": {"sep": {"text": " + "}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Glue", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "settings": {"j.sep": "@{{file:sep}}"},
+    "expect": {"outputs": {"Glue": "1 + 2"}}
+  },
+  {
+    "name": "input-escape",
+    "note": "@@x is the text @x",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "@@home"},
+    "expect": {"outputs": {"Out": "@home"}}
+  },
+  {
+    "name": "setting-escape",
+    "note": "@@x is the text @x for --set too",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "1"}},
+        {"id": "b", "type": "text", "fields": {"text": "2"}},
+        {"id": "j", "type": "join", "name": "Glue", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "settings": {"j.sep": "@@"},
+    "expect": {"outputs": {"Glue": "1@2"}}
+  },
+  {
+    "name": "at-inside",
+    "note": "an @ later in the text is just text",
+    "graph": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "me@example.com"},
+    "expect": {"outputs": {"Out": "me@example.com"}}
+  },
+  {
+    "name": "input-file-missing",
+    "note": "a missing file is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "name": "Out", "fields": {}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": "@{{files}}/gone.txt"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "file-not-found", "refused": true}
+  },
+  {
+    "name": "input-folder",
+    "note": "a folder as an input file is refused before anything is billed",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "name": "Out", "fields": {}}
+      ],
+      "links": []
+    },
+    "inputs": {"Out": "@{{files}}"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "file-unreadable", "refused": true}
+  },
+  {
+    "name": "setting-file-missing",
+    "note": "a missing file for --set is refused before anything is billed",
+    "graph": {"nodes": [{"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}}], "links": []},
+    "settings": {"p.model": "@{{files}}/gone.txt"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "file-not-found", "refused": true}
+  },
+  {
+    "name": "setting-folder",
+    "note": "a folder for --set is refused before anything is billed",
+    "graph": {"nodes": [{"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}}], "links": []},
+    "settings": {"p.model": "@{{files}}"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "file-unreadable", "refused": true}
+  },
+  {
+    "name": "data-url",
+    "note": "a file input accepts a data: URL",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {"nodes": [{"id": "u", "type": "upload", "name": "Out", "fields": {}}], "links": []},
+    "inputs": {"Out": "{{data:pic}}"},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "same": "{{data:pic}}"}}}
+  },
+  {
+    "name": "web-link",
+    "note": "a file input accepts a web link and sends it as it is",
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "name": "Pic", "fields": {}}, {"id": "v", "type": "vision", "name": "Out", "fields": {"model": "m", "q": "?"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "inputs": {"Pic": "https://example.invalid/a.png"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"bodyText": {"$contains": "https://example.invalid/a.png"}}]}
+  },
+  {
+    "name": "path-without-at",
+    "note": "text that is not a file, data: URL or web link is refused for a file input",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "u", "type": "upload", "name": "Pic", "fields": {}}
+      ],
+      "links": []
+    },
+    "inputs": {"Pic": "cat.png"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "u"}
+  },
+  {
+    "name": "ftp-link",
+    "note": "text that is not a file, data: URL or web link is refused for a file input",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "u", "type": "upload", "name": "Pic", "fields": {}}
+      ],
+      "links": []
+    },
+    "inputs": {"Pic": "ftp://example.invalid/a.png"},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "u"}
+  }
+]

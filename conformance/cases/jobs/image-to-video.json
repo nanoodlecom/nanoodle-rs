@@ -1,0 +1,188 @@
+[
+  {
+    "name": "start-image",
+    "note": "the wired image goes out as imageDataUrl, and a hosted one stays a link",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "ivideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "duration": "5"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "duration": "5", "imageDataUrl": "https://cdn.example/i.png"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "end-frame",
+    "note": "a wired end frame goes out as last_image",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "e", "type": "text", "fields": {"text": "https://cdn.example/end.png"}},
+        {"id": "v", "type": "ivideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "endframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/i.png", "last_image": "https://cdn.example/end.png"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "blank-prompt",
+    "note": "a blank motion prompt is allowed and sent as an empty text",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "ivideo", "name": "Clip", "fields": {"model": "m1", "prompt": "  "}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": {"model": "m1", "prompt": "", "imageDataUrl": "https://cdn.example/i.png"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "inline-image",
+    "note": "a small stored picture is sent unchanged as a data URL",
+    "graph": {
+      "nodes": [{"id": "i", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "v", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}}],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "{{data:pic}}"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "large-image-is-shrunk",
+    "note": "a photo over the size limit of one request is made smaller and sent once",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "name": "Photo", "fields": {"image": ""}},
+        {"id": "v", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "inputs": {"Photo": "@{{file:photo}}"},
+    "assets": {"photo": {"png": [1300, 1200, "noise"]}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "costUsd": 0.5,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyText": {"$len": {"min": 100000, "max": 4613734}},
+          "body": {"imageDataUrl": {"$media": "image/*", "width": {"min": 400, "max": 1299}}}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "no-image",
+    "note": "a missing start image is refused before anything is sent",
+    "graph": {"nodes": [{"id": "v", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "no-image-after-a-paid-step",
+    "note": "a missing start image is noticed before the step that writes the prompt is paid for",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "m2", "prompt": "q"}}, {"id": "v", "type": "ivideo", "fields": {"model": "m1"}}],
+      "links": [{"id": "l1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions", "json": {"choices": [{"message": {"content": "x"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "reference-wire-is-refused",
+    "note": "image-to-video has no reference port, so a wire to it stops the run",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "r", "type": "text", "fields": {"text": "https://cdn.example/r.png"}},
+        {"id": "v", "type": "ivideo", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "r", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  }
+]

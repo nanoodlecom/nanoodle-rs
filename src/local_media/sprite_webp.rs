@@ -78,7 +78,7 @@ unsafe fn decode_frame(width: u32, height: u32, frame: &webp::WebPIterator) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_media::crc32;
+    use crate::local_media::png::crc32;
 
     // Independently decoded RGBA, including the transparent area outside
     // the first animation rectangle and odd-width chroma interpolation.

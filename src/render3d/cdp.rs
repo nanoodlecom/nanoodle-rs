@@ -1,22 +1,25 @@
 //! Drive one local Chromium process through its loopback DevTools endpoint.
 
 use super::{err, TIMEOUT_MESSAGE};
+use crate::local_media::ffmpeg::{command, Program};
 use crate::{NanoodleError, Result};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 
 const MAX_MESSAGE: usize = 32 * 1024 * 1024;
 const STARTUP_LIMIT: Duration = Duration::from_secs(30);
+/// A socket path holds 107 bytes, and Chromium adds up to 47 to its folder.
+const MAX_TEMP_PATH: usize = 60;
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {
     let time = deadline.saturating_duration_since(Instant::now());
-    if time.is_zero() {
+    if time.is_zero() || crate::stop::current().check().is_err() {
         return Err(io::Error::from(io::ErrorKind::TimedOut));
     }
     Ok(time)
@@ -38,10 +41,11 @@ struct DeadlineSocket {
 // A process signal can interrupt a socket operation before it transfers
 // any bytes. Retry that operation only, with the original command deadline.
 // Resending the entire DevTools command could duplicate a completed write.
+// Waiting in short turns lets a cancelled run end while Chrome is silent.
 fn socket_io<T>(deadline: Instant, mut operation: impl FnMut(Duration) -> io::Result<T>) -> io::Result<T> {
     loop {
-        match operation(remaining(deadline)?) {
-            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+        match operation(remaining(deadline)?.min(Duration::from_millis(100))) {
+            Err(e) if matches!(e.kind(), io::ErrorKind::Interrupted | io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => continue,
             result => return result,
         }
     }
@@ -152,7 +156,7 @@ impl Cdp {
 }
 
 pub(super) struct Chromium {
-    child: Child,
+    program: Program,
     cdp: Option<Cdp>,
     session: String,
 }
@@ -171,7 +175,14 @@ impl Chromium {
         };
         let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
         profile_arg.push(profile);
-        let child = Command::new(exe)
+        let mut start = command(exe);
+        // Chromium makes folders of its own, and leaves them when it is
+        // killed. Beside the profile they go with it. On Linux only: its
+        // socket in there needs a short path.
+        if let Some(folder) = profile.parent().filter(|folder| cfg!(target_os = "linux") && folder.as_os_str().len() <= MAX_TEMP_PATH) {
+            start.env("TMPDIR", folder);
+        }
+        start
             .args([
                 "--headless=new",
                 "--remote-debugging-port=0",
@@ -187,13 +198,12 @@ impl Chromium {
             ])
             .arg(profile_arg)
             .arg("about:blank")
-            .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
+            .stderr(Stdio::null());
+        let program = Program::start(&mut start)
             .map_err(|error| err(format!("render3d: could not launch Chromium: {error}")))?;
         let mut browser = Self {
-            child,
+            program,
             cdp: None,
             session: String::new(),
         };
@@ -285,10 +295,9 @@ impl Chromium {
                 }
             }
             if self
-                .child
-                .try_wait()
+                .program
+                .has_ended()
                 .map_err(|error| err(format!("render3d: {error}")))?
-                .is_some()
             {
                 return Err(err("render3d: Chromium exited during startup"));
             }
@@ -352,7 +361,7 @@ impl Chromium {
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    let text = error.0.to_ascii_lowercase();
+                    let text = error.message.to_ascii_lowercase();
                     if !text.contains("execution context was destroyed")
                         && !text.contains("cannot find context")
                         && !text.contains("cannot find default execution context")
@@ -385,18 +394,12 @@ impl Drop for Chromium {
             let _ = cdp
                 .socket
                 .send(Message::text(r#"{"id":0,"method":"Browser.close"}"#));
-            loop {
-                match self.child.try_wait() {
-                    Ok(Some(_)) => return,
-                    Ok(None) if Instant::now() < limit => {
-                        std::thread::sleep(Duration::from_millis(10))
-                    }
-                    _ => break,
-                }
+            while matches!(self.program.has_ended(), Ok(false)) && Instant::now() < limit {
+                std::thread::sleep(Duration::from_millis(10));
             }
         }
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        // Helpers can outlive it.
+        let _ = self.program.finish();
     }
 }
 
@@ -461,7 +464,7 @@ mod tests {
                 startup_limited,
             };
             let error = cdp.send(method, json!({}), None).unwrap_err();
-            assert_eq!(error.0, expected);
+            assert_eq!(error.message, expected);
         }
     }
 }

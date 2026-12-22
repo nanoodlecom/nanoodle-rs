@@ -1,0 +1,30 @@
+//! Steps that only pass on or join stored values.
+
+use crate::inputs::Inputs;
+use crate::io::choice_options;
+use crate::nodes::NodeOutcome;
+use crate::values::{object, value_text};
+use crate::{Node, Result};
+
+pub(crate) fn run(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
+    let (port, value) = match node.ty.as_str() {
+        "upload" => ("image", node.field_str("image").unwrap_or_default()),
+        "aupload" => ("audio", node.field_str("audio").unwrap_or_default()),
+        "vupload" => ("video", node.field_str("video").unwrap_or_default()),
+        "mupload" => ("model", node.field_str("model").unwrap_or_default()),
+        "choice" => {
+            let options = choice_options(node.fields.get("options"));
+            let selected = node.field_str("selected").filter(|selected| options.contains(selected));
+            ("text", selected.or_else(|| options.into_iter().next()).unwrap_or_default())
+        }
+        "join" => {
+            // Written in a one-line field, so a line break arrives as "\n".
+            let separator = node.field_str("sep").unwrap_or_else(|| " ".into()).replace("\\n", "\n");
+            let parts: Vec<String> = ["a", "b"].iter().filter_map(|port| inputs.get(port)).map(value_text)
+                .filter(|part| !part.is_empty()).collect();
+            ("text", parts.join(&separator))
+        }
+        _ => ("text", node.field_str("text").unwrap_or_default()),
+    };
+    Ok(NodeOutcome::Done(object(port, value)))
+}

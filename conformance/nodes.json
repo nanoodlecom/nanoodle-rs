@@ -1,0 +1,2456 @@
+{
+ "about": "Node types shared by the JavaScript, Python and Rust executors. Written by conformance/gen-nodes.mjs in nanoodle-js. Do not edit.",
+ "commonFields": [
+  "name",
+  "optional",
+  "locked",
+  "timeoutMs",
+  "onError"
+ ],
+ "neverWired": [
+  "onError",
+  "branch"
+ ],
+ "maxFrames": 48,
+ "nodes": {
+  "aupload": {
+   "title": "Audio input",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "audio",
+    "optional",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ],
+     "fields": [
+      "audio"
+     ],
+     "unless": "optional"
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "audio",
+     "label": "Audio",
+     "kind": "audio"
+    }
+   ],
+   "settings": []
+  },
+  "choice": {
+   "title": "Choice",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "options",
+    "selected",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "selected",
+     "label": "Choice",
+     "kind": "choice",
+     "default": "the first option"
+    }
+   ],
+   "settings": []
+  },
+  "cleanvoice": {
+   "title": "Clean voice",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "timeoutMs",
+    "url"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio",
+      "video",
+      "url"
+     ],
+     "fields": [
+      "url"
+     ]
+    }
+   ],
+   "needs": [],
+   "defaultModel": "elevenlabs/audio-isolation",
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "url",
+     "label": "Public link (when nothing is wired)",
+     "kind": "text"
+    }
+   ]
+  },
+  "combine": {
+   "title": "Combine videos",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [
+    "^clip\\d*$",
+    "^vid\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "dedup",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "vid*",
+      "clip*"
+     ],
+     "count": 2
+    }
+   ],
+   "needs": [],
+   "needsWhen": [
+    {
+     "program": "ffmpeg",
+     "when": "dedup is on, which is the default"
+    }
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "dedup",
+     "label": "Trim duplicate seam frame",
+     "kind": "boolean",
+     "default": true
+    }
+   ]
+  },
+  "comment": {
+   "title": "Comment",
+   "runs": "never",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [],
+   "outputs": [],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": []
+  },
+  "composite": {
+   "title": "Composite images",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "background",
+    "gap",
+    "layout",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image*"
+     ],
+     "count": 2
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "layout",
+     "label": "Layout",
+     "kind": "select",
+     "options": [
+      "over",
+      "row",
+      "grid"
+     ],
+     "default": "over"
+    },
+    {
+     "field": "gap",
+     "label": "Gap (px)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "background",
+     "label": "Background",
+     "kind": "select",
+     "options": [
+      "transparent",
+      "dark",
+      "light"
+     ],
+     "default": "transparent"
+    }
+   ]
+  },
+  "decide": {
+   "title": "Decide",
+   "runs": "network",
+   "aliases": [
+    {
+     "type": "decide-branch",
+     "sets": {
+      "branch": true
+     }
+    }
+   ],
+   "portAliases": {},
+   "inputPorts": [
+    "text"
+   ],
+   "inputPortFamilies": [
+    "^img\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "gate",
+    "levels",
+    "mode",
+    "model",
+    "options",
+    "question",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [
+    "decision",
+    "no",
+    "yes"
+   ],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "img*"
+     ],
+     "count": 2,
+     "when": "mode is pick"
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "mode",
+     "label": "Decide",
+     "kind": "select",
+     "options": [
+      "pick",
+      "choose",
+      "score",
+      "yesno"
+     ],
+     "default": "pick"
+    },
+    {
+     "field": "question",
+     "label": "Question",
+     "kind": "textarea"
+    },
+    {
+     "field": "options",
+     "label": "Labels (one per line)",
+     "kind": "textarea"
+    },
+    {
+     "field": "levels",
+     "label": "Scale (worst → best, one per line)",
+     "kind": "textarea",
+     "default": "poor\nokay\ngood\ngreat"
+    },
+    {
+     "field": "gate",
+     "label": "Gate: stop downstream on no",
+     "kind": "boolean"
+    }
+   ]
+  },
+  "depthshift": {
+   "title": "Depth Shift",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "depth",
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "fps",
+    "frames",
+    "shiftX",
+    "shiftY",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ]
+    },
+    {
+     "ports": [
+      "depth"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "shiftX",
+     "label": "Horizontal shift (px at nearest depth)",
+     "kind": "number",
+     "default": "24"
+    },
+    {
+     "field": "shiftY",
+     "label": "Vertical shift (px at nearest depth)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "frames",
+     "label": "Frames (one seamless loop)",
+     "kind": "number",
+     "default": "24"
+    },
+    {
+     "field": "fps",
+     "label": "FPS",
+     "kind": "number",
+     "default": "24"
+    }
+   ]
+  },
+  "edit": {
+   "title": "Edit",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "customCivitaiAir",
+    "loraStrength",
+    "loraUrl",
+    "loras",
+    "model",
+    "modelOpts",
+    "negativePrompt",
+    "prompt",
+    "seed",
+    "size",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [
+    "images",
+    "layers"
+   ],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image*"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "prompt",
+     "label": "Edit instruction",
+     "kind": "textarea"
+    },
+    {
+     "field": "size",
+     "label": "Image size",
+     "kind": "select",
+     "options": [
+      "1024x1024",
+      "1024x1536",
+      "1536x1024",
+      "auto"
+     ],
+     "open": true,
+     "default": "1024x1024"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number"
+    }
+   ]
+  },
+  "endpoint": {
+   "title": "Custom endpoint",
+   "runs": "endpoint",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "image",
+    "text",
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "auth",
+    "mode",
+    "model",
+    "prompt",
+    "size",
+    "system",
+    "timeoutMs",
+    "url"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [
+    "audio",
+    "image",
+    "images",
+    "video"
+   ],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Prompt",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "url",
+     "label": "URL",
+     "kind": "text",
+     "default": "http://127.0.0.1:8787/v1/chat/completions"
+    },
+    {
+     "field": "mode",
+     "label": "Mode",
+     "kind": "select",
+     "options": [
+      "chat",
+      "image",
+      "video",
+      "audio",
+      "json"
+     ],
+     "open": true,
+     "default": "chat"
+    },
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "text",
+     "default": "local"
+    },
+    {
+     "field": "auth",
+     "label": "Authorization (optional)",
+     "kind": "text",
+     "default": ""
+    }
+   ]
+  },
+  "extractaudio": {
+   "title": "Extract audio",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "length",
+    "start",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "start",
+     "label": "Start (s)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "length",
+     "label": "Length (s)",
+     "kind": "number"
+    }
+   ]
+  },
+  "image": {
+   "title": "Image",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "customCivitaiAir",
+    "loraStrength",
+    "loraUrl",
+    "loras",
+    "model",
+    "modelOpts",
+    "negativePrompt",
+    "prompt",
+    "seed",
+    "sel",
+    "size",
+    "timeoutMs",
+    "variations"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [
+    "images"
+   ],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Image prompt",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "size",
+     "label": "Image size",
+     "kind": "select",
+     "options": [
+      "1024x1024",
+      "1024x1536",
+      "1536x1024",
+      "auto"
+     ],
+     "open": true,
+     "default": "1024x1024"
+    },
+    {
+     "field": "variations",
+     "label": "Variations",
+     "kind": "number",
+     "default": "1"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number"
+    }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "customCivitaiAir",
+     "label": "CivitAI model",
+     "kind": "text",
+     "default": "",
+     "when": "model is custom-civitai"
+    }
+   ]
+  },
+  "inpaint": {
+   "title": "Inpaint",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image",
+    "mask"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "customCivitaiAir",
+    "loraStrength",
+    "loraUrl",
+    "loras",
+    "model",
+    "modelOpts",
+    "negativePrompt",
+    "prompt",
+    "seed",
+    "size",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [
+    "images",
+    "layers"
+   ],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ],
+     "fields": [
+      "image"
+     ]
+    },
+    {
+     "ports": [
+      "mask"
+     ],
+     "fields": [
+      "mask"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "What to paint in",
+     "kind": "textarea"
+    },
+    {
+     "field": "image",
+     "label": "Image — the picture to repaint",
+     "labelWhenMaskWired": "Image",
+     "kind": "image"
+    },
+    {
+     "field": "mask",
+     "label": "Mask (white = repaint)",
+     "kind": "image"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "size",
+     "label": "Image size",
+     "kind": "select",
+     "options": [
+      "1024x1024",
+      "1024x1536",
+      "1536x1024",
+      "auto"
+     ],
+     "open": true,
+     "default": "1024x1024"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number"
+    }
+   ]
+  },
+  "ivideo": {
+   "title": "Image→Video",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "endframe",
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "duration",
+    "loraStrength",
+    "loraUrl",
+    "loras",
+    "model",
+    "modelOpts",
+    "prompt",
+    "resolution",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    },
+    {
+     "name": "matte",
+     "type": "video"
+    },
+    {
+     "name": "cutout",
+     "type": "video"
+    },
+    {
+     "name": "assets",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "prompt",
+     "label": "Motion prompt",
+     "kind": "textarea"
+    },
+    {
+     "field": "resolution",
+     "label": "Resolution",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true,
+     "default": "16:9"
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true,
+     "default": "5"
+    }
+   ]
+  },
+  "join": {
+   "title": "Join",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "a",
+    "b"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "sep",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "sep",
+     "label": "Separator (use \\n for a line break)",
+     "kind": "text",
+     "default": " "
+    }
+   ]
+  },
+  "lipsync": {
+   "title": "Avatar / lipsync",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "duration",
+    "model",
+    "modelOpts",
+    "prompt",
+    "resolution",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ]
+    },
+    {
+     "ports": [
+      "image"
+     ],
+     "when": "the catalog does not say the model works without a portrait"
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "prompt",
+     "label": "Guidance prompt",
+     "kind": "textarea"
+    },
+    {
+     "field": "resolution",
+     "label": "Resolution",
+     "kind": "select",
+     "default": ""
+    }
+   ]
+  },
+  "llm": {
+   "title": "LLM",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "video"
+   ],
+   "inputPortFamilies": [
+    "^img\\d*$"
+   ],
+   "unsupportedInputPorts": [
+    "video"
+   ],
+   "wireableFields": [
+    "format",
+    "maxTokens",
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "showThinking",
+    "system",
+    "temperature",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Prompt",
+     "kind": "textarea"
+    },
+    {
+     "field": "system",
+     "label": "System prompt",
+     "kind": "textarea",
+     "optional": true,
+     "default": "You are a helpful, concise assistant."
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "temperature",
+     "label": "Temperature",
+     "kind": "number",
+     "default": "0.8"
+    },
+    {
+     "field": "maxTokens",
+     "label": "Max tokens",
+     "kind": "number"
+    },
+    {
+     "field": "format",
+     "label": "Output format",
+     "kind": "select",
+     "options": [
+      "Text",
+      "JSON"
+     ],
+     "default": "Text"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "default"
+    },
+    {
+     "field": "showThinking",
+     "label": "Show thinking",
+     "kind": "boolean"
+    }
+   ]
+  },
+  "model3d": {
+   "title": "3D model",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image",
+    "model"
+   ],
+   "inputPortFamilies": [
+    "^image(?:[2-9]|[1-9]\\d+)$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "modelOpts",
+    "prompt",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "depth",
+     "type": "image"
+    },
+    {
+     "name": "normals",
+     "type": "image"
+    },
+    {
+     "name": "mask",
+     "type": "image"
+    },
+    {
+     "name": "points",
+     "type": "model3d"
+    },
+    {
+     "name": "assets",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [
+    "^model(?:[2-9]|[1-9]\\d+)$"
+   ],
+   "required": [
+    {
+     "ports": [
+      "model"
+     ],
+     "when": "the model needs a mesh. A wire from a text port picks the model and does not count"
+    },
+    {
+     "ports": [
+      "image"
+     ],
+     "fields": [
+      "image"
+     ],
+     "when": "the model takes only an image"
+    }
+   ],
+   "needs": [],
+   "defaultModel": "tripo3d/v2.5",
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "3D prompt",
+     "kind": "textarea",
+     "optional": true
+    },
+    {
+     "field": "image",
+     "label": "Image",
+     "kind": "image",
+     "optional": true,
+     "listed": "when the model takes images and no text, or a catalog or stored image is present"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    }
+   ]
+  },
+  "mupload": {
+   "title": "3D input",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "optional",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "model"
+     ],
+     "fields": [
+      "model"
+     ],
+     "unless": "optional"
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "model",
+     "label": "3D file",
+     "kind": "model3d"
+    }
+   ],
+   "settings": []
+  },
+  "music": {
+   "title": "Music",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {
+    "text": "prompt"
+   },
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "duration",
+    "extraJson",
+    "instrumental",
+    "lyrics",
+    "model",
+    "negative_prompt",
+    "prompt",
+    "response_format",
+    "seed",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Style / prompt",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "lyrics",
+     "label": "Lyrics",
+     "kind": "textarea"
+    },
+    {
+     "field": "instrumental",
+     "label": "Instrumental",
+     "kind": "boolean"
+    },
+    {
+     "field": "duration",
+     "label": "Duration (s)",
+     "kind": "number"
+    },
+    {
+     "field": "negative_prompt",
+     "label": "Negative prompt",
+     "kind": "textarea"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number"
+    }
+   ]
+  },
+  "remix": {
+   "title": "Remix audio",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "duration",
+    "extraJson",
+    "lyrics",
+    "model",
+    "prompt",
+    "response_format",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Style / direction",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "lyrics",
+     "label": "Lyrics",
+     "kind": "textarea"
+    },
+    {
+     "field": "duration",
+     "label": "Duration (s)",
+     "kind": "number"
+    }
+   ]
+  },
+  "render3d": {
+   "title": "Render 3D",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "model"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "animClip",
+    "animTime",
+    "azimuth",
+    "background",
+    "clipAxis",
+    "clipPos",
+    "clipSweep",
+    "distance",
+    "duration",
+    "elevation",
+    "explode",
+    "fps",
+    "height",
+    "isolate",
+    "mode",
+    "timeoutMs",
+    "turntable",
+    "width"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "model"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "mode",
+     "label": "Output",
+     "kind": "select",
+     "options": [
+      "image",
+      "video"
+     ],
+     "default": "image"
+    },
+    {
+     "field": "azimuth",
+     "label": "Azimuth (deg)",
+     "kind": "number",
+     "default": "35"
+    },
+    {
+     "field": "elevation",
+     "label": "Elevation (deg)",
+     "kind": "number",
+     "default": "18"
+    },
+    {
+     "field": "distance",
+     "label": "Distance (× size)",
+     "kind": "number",
+     "default": "1.9"
+    },
+    {
+     "field": "width",
+     "label": "Width",
+     "kind": "number",
+     "default": "800"
+    },
+    {
+     "field": "height",
+     "label": "Height",
+     "kind": "number",
+     "default": "600"
+    },
+    {
+     "field": "background",
+     "label": "Background",
+     "kind": "select",
+     "options": [
+      "dark",
+      "light",
+      "transparent"
+     ],
+     "default": "dark"
+    },
+    {
+     "field": "clipAxis",
+     "label": "Slice axis",
+     "kind": "select",
+     "options": [
+      "none",
+      "x",
+      "y",
+      "z"
+     ],
+     "default": "none"
+    },
+    {
+     "field": "clipPos",
+     "label": "Slice position (-1..1)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "clipSweep",
+     "label": "Video: sweep the slice",
+     "kind": "boolean"
+    },
+    {
+     "field": "explode",
+     "label": "Explode parts (0..1)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "isolate",
+     "label": "Isolate part (index, name, or largest)",
+     "kind": "text"
+    },
+    {
+     "field": "animClip",
+     "label": "Animation clip (name or index)",
+     "kind": "text"
+    },
+    {
+     "field": "animTime",
+     "label": "Animation time (s)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "turntable",
+     "label": "Video: turntable (deg)",
+     "kind": "number",
+     "default": "360"
+    },
+    {
+     "field": "duration",
+     "label": "Video: duration (s)",
+     "kind": "number",
+     "default": "2"
+    },
+    {
+     "field": "fps",
+     "label": "Video: fps",
+     "kind": "number",
+     "default": "24"
+    }
+   ]
+  },
+  "resize": {
+   "title": "Resize / crop",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "height",
+    "mode",
+    "timeoutMs",
+    "width"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "mode",
+     "label": "Mode",
+     "kind": "select",
+     "options": [
+      "fit",
+      "fill",
+      "exact"
+     ],
+     "default": "fit"
+    },
+    {
+     "field": "width",
+     "label": "Width",
+     "kind": "number"
+    },
+    {
+     "field": "height",
+     "label": "Height",
+     "kind": "number"
+    }
+   ]
+  },
+  "slice-3d": {
+   "title": "Slice 3D",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "model",
+    "paletteImage"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "clip",
+    "frames",
+    "outline",
+    "palette",
+    "preset",
+    "resolution",
+    "slices",
+    "timeoutMs",
+    "upAxis"
+   ],
+   "outputs": [
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "layout",
+     "type": "text"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "model"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "preset",
+     "label": "Preset",
+     "kind": "select",
+     "options": [
+      "default",
+      "character"
+     ],
+     "default": "default"
+    },
+    {
+     "field": "clip",
+     "label": "Animation clip",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "field": "frames",
+     "label": "Pose frames",
+     "kind": "number",
+     "min": 1,
+     "max": 64,
+     "default": "1"
+    },
+    {
+     "field": "slices",
+     "label": "Slices",
+     "kind": "number",
+     "min": 8,
+     "max": 128,
+     "default": "48"
+    },
+    {
+     "field": "resolution",
+     "label": "Tile resolution",
+     "kind": "number",
+     "min": 16,
+     "max": 128,
+     "default": "48"
+    },
+    {
+     "field": "palette",
+     "label": "Palette colors",
+     "kind": "number",
+     "min": 0,
+     "max": 64,
+     "default": "16"
+    },
+    {
+     "field": "outline",
+     "label": "Outline",
+     "kind": "boolean",
+     "default": true
+    },
+    {
+     "field": "upAxis",
+     "label": "Up axis",
+     "kind": "select",
+     "options": [
+      "auto",
+      "x",
+      "y",
+      "z"
+     ],
+     "default": "auto"
+    }
+   ],
+   "presetDefaults": {
+    "character": {
+     "resolution": 128,
+     "slices": 80,
+     "palette": 0,
+     "outline": true
+    }
+   }
+  },
+  "soundtrack": {
+   "title": "Soundtrack",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "loop",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    },
+    {
+     "ports": [
+      "audio"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "loop",
+     "label": "Loop audio to fill video",
+     "kind": "boolean",
+     "default": false
+    }
+   ]
+  },
+  "sprite-stack-render": {
+   "title": "Sprite stack render",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "sheet"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "duration",
+    "fps",
+    "pitch",
+    "scale",
+    "spacing",
+    "timeoutMs",
+    "turntable",
+    "yaw",
+    "yawEnd",
+    "yawStart"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "sheet"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "yaw",
+     "label": "Yaw (degrees)",
+     "kind": "number",
+     "default": "35"
+    },
+    {
+     "field": "pitch",
+     "label": "Pitch (degrees)",
+     "kind": "number",
+     "min": 0,
+     "max": 90,
+     "default": "30"
+    },
+    {
+     "field": "spacing",
+     "label": "Layer spacing",
+     "kind": "number",
+     "min": 0,
+     "max": 4,
+     "default": "1"
+    },
+    {
+     "field": "scale",
+     "label": "Pixel scale",
+     "kind": "number",
+     "min": 1,
+     "max": 8,
+     "default": "3"
+    },
+    {
+     "field": "turntable",
+     "label": "Record turntable",
+     "kind": "boolean",
+     "default": false
+    },
+    {
+     "field": "duration",
+     "label": "Duration (s)",
+     "kind": "number",
+     "min": 0.25,
+     "max": 30,
+     "default": "3"
+    },
+    {
+     "field": "fps",
+     "label": "Frames per second",
+     "kind": "number",
+     "min": 1,
+     "max": 60,
+     "default": "24"
+    },
+    {
+     "field": "yawStart",
+     "label": "Start yaw",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "yawEnd",
+     "label": "End yaw",
+     "kind": "number",
+     "default": "360"
+    }
+   ]
+  },
+  "text": {
+   "title": "Text",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Text",
+     "kind": "textarea"
+    }
+   ],
+   "settings": []
+  },
+  "transcribe": {
+   "title": "Transcribe",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "language",
+    "model",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "language",
+     "label": "Language",
+     "kind": "text",
+     "default": "auto"
+    }
+   ]
+  },
+  "trim": {
+   "title": "Trim audio",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "length",
+    "start",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "start",
+     "label": "Start (s)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "length",
+     "label": "Length (s)",
+     "kind": "number",
+     "default": "30"
+    }
+   ]
+  },
+  "tts": {
+   "title": "Speech",
+   "runs": "network",
+   "aliases": [
+    {
+     "type": "audio"
+    }
+   ],
+   "portAliases": {
+    "text": "prompt"
+   },
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "extraJson",
+    "instructions",
+    "model",
+    "prompt",
+    "response_format",
+    "speed",
+    "timeoutMs",
+    "voice"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Text to speak",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "voice",
+     "label": "Voice",
+     "kind": "text"
+    },
+    {
+     "field": "speed",
+     "label": "Speed",
+     "kind": "number",
+     "default": "1"
+    },
+    {
+     "field": "instructions",
+     "label": "Voice instructions",
+     "kind": "textarea"
+    }
+   ]
+  },
+  "tvideo": {
+   "title": "Text→Video",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [
+    "^ref\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "duration",
+    "loraStrength",
+    "loraUrl",
+    "loras",
+    "model",
+    "modelOpts",
+    "prompt",
+    "resolution",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    },
+    {
+     "name": "matte",
+     "type": "video"
+    },
+    {
+     "name": "cutout",
+     "type": "video"
+    },
+    {
+     "name": "assets",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Video prompt",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "resolution",
+     "label": "Resolution",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:3",
+      "3:4"
+     ],
+     "open": true,
+     "default": "16:9"
+    },
+    {
+     "field": "duration",
+     "label": "Duration",
+     "kind": "select",
+     "options": [
+      "5",
+      "10"
+     ],
+     "open": true,
+     "default": "5"
+    }
+   ]
+  },
+  "upload": {
+   "title": "Image input",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "image",
+    "optional",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ],
+     "fields": [
+      "image"
+     ],
+     "unless": "optional"
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "image",
+     "label": "Image",
+     "kind": "image"
+    }
+   ],
+   "settings": []
+  },
+  "vedit": {
+   "title": "Video edit",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background",
+    "image",
+    "keyframe",
+    "video"
+   ],
+   "inputPortFamilies": [
+    "^ref\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "duration",
+    "loraStrength",
+    "loraUrl",
+    "loras",
+    "model",
+    "modelOpts",
+    "prompt",
+    "resolution",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    },
+    {
+     "name": "matte",
+     "type": "video"
+    },
+    {
+     "name": "cutout",
+     "type": "video"
+    },
+    {
+     "name": "assets",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "prompt",
+     "label": "Edit instruction",
+     "kind": "textarea"
+    },
+    {
+     "field": "resolution",
+     "label": "Resolution",
+     "kind": "select",
+     "default": ""
+    }
+   ]
+  },
+  "vframes": {
+   "title": "Video → frames",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "dir",
+    "endSec",
+    "frames",
+    "gap",
+    "startSec",
+    "stride",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "frame1",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [
+    "^frame[1-9]\\d*$"
+   ],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "dir",
+     "label": "Start from",
+     "kind": "select",
+     "options": [
+      "end",
+      "start"
+     ],
+     "default": "end"
+    },
+    {
+     "field": "frames",
+     "label": "Frames",
+     "kind": "number",
+     "min": 1,
+     "max": 48,
+     "default": "1"
+    },
+    {
+     "field": "gap",
+     "label": "Gap (s)",
+     "kind": "number",
+     "default": "0.5"
+    },
+    {
+     "field": "stride",
+     "label": "Stride (every Nth frame)",
+     "kind": "number",
+     "min": 1
+    },
+    {
+     "field": "startSec",
+     "label": "Range start (s)",
+     "kind": "number"
+    },
+    {
+     "field": "endSec",
+     "label": "Range end (s)",
+     "kind": "number"
+    }
+   ]
+  },
+  "vision": {
+   "title": "Vision",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "q",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "q",
+     "label": "Question",
+     "kind": "textarea",
+     "default": "Describe this image."
+    }
+   ]
+  },
+  "vupload": {
+   "title": "Video input",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "optional",
+    "timeoutMs",
+    "video"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ],
+     "fields": [
+      "video"
+     ],
+     "unless": "optional"
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "video",
+     "label": "Video",
+     "kind": "video"
+    }
+   ],
+   "settings": []
+  }
+ }
+}

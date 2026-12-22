@@ -1,0 +1,549 @@
+[
+  {
+    "name": "music-defaults",
+    "note": "only the model and the prompt",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "music-all-settings",
+    "note": "every setting under its request name, numbers as numbers",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "music",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "sing",
+            "lyrics": "la",
+            "instrumental": "true",
+            "duration": "30",
+            "negative_prompt": "no",
+            "seed": "7",
+            "response_format": "flac"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {
+            "model": "m",
+            "input": "sing",
+            "lyrics": "la",
+            "instrumental": true,
+            "duration": 30,
+            "negative_prompt": "no",
+            "seed": 7,
+            "response_format": "flac"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "music-blank-settings",
+    "note": "settings of spaces are left out",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "music",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "sing",
+            "lyrics": " ",
+            "negative_prompt": " ",
+            "seed": " ",
+            "duration": " ",
+            "instrumental": "false",
+            "response_format": " "
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "music-invalid-numbers",
+    "note": "values that are not finite numbers are left out",
+    "graph": {
+      "nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing", "duration": "30s", "seed": "nan"}}],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "music-infinite-seed",
+    "note": "a seed must be finite; null is never sent",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing", "seed": "Infinity"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "music-hex-numbers",
+    "note": "numbers use JavaScript number syntax",
+    "graph": {
+      "nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing", "duration": "0x10", "seed": "0x10"}}],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "duration": 16, "seed": 16}}]
+    }
+  },
+  {
+    "name": "music-zero",
+    "note": "a zero length is unset, a zero seed is a seed",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing", "duration": 0, "seed": 0}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "seed": 0}}]
+    }
+  },
+  {
+    "name": "music-fraction",
+    "note": "a fractional length is kept",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "m", "prompt": "sing", "duration": "12.5"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "duration": 12.5}}]
+    }
+  },
+  {
+    "name": "prompt-model-minimax-music-3",
+    "note": "this model takes the direction as prompt, not input",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "minimax/music-3", "prompt": "sing", "lyrics": "la"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "minimax/music-3", "prompt": "sing", "lyrics": "la"}}]
+    }
+  },
+  {
+    "name": "prompt-model-mureka-ai-v8-generate-song",
+    "note": "this model takes the direction as prompt, not input",
+    "graph": {
+      "nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "mureka-ai/v8/generate-song", "prompt": "sing", "lyrics": "la"}}],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "mureka-ai/v8/generate-song", "prompt": "sing", "lyrics": "la"}}]
+    }
+  },
+  {
+    "name": "prompt-model-x-prompt-to-song",
+    "note": "this model takes the direction as prompt, not input",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "x/prompt-to-song", "prompt": "sing", "lyrics": "la"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "x/prompt-to-song", "prompt": "sing", "lyrics": "la"}}]
+    }
+  },
+  {
+    "name": "prompt-model-a-generate-bgm",
+    "note": "this model takes the direction as prompt, not input",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "a/generate-bgm", "prompt": "sing", "lyrics": "la"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "a/generate-bgm", "prompt": "sing", "lyrics": "la"}}]
+    }
+  },
+  {
+    "name": "prompt-model-lookalike",
+    "note": "the model name must match as a whole",
+    "graph": {"nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "myprompt-to-song", "prompt": "sing"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "myprompt-to-song", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "prompt-model-advanced-prompt",
+    "note": "a prompt given in the advanced parameters wins",
+    "graph": {
+      "nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "minimax/music-3", "prompt": "sing", "extraJson": "{\"prompt\":\"mine\"}"}}],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "minimax/music-3", "prompt": "mine"}}]
+    }
+  },
+  {
+    "name": "yue2-style",
+    "note": "Yue2 takes the direction as style",
+    "graph": {
+      "nodes": [{"id": "n", "type": "music", "name": "Out", "fields": {"model": "wavespeed-ai/yue2-3b/text-to-music", "prompt": "sing", "lyrics": "la"}}],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "wavespeed-ai/yue2-3b/text-to-music", "style": "sing", "lyrics": "la"}}]
+    }
+  },
+  {
+    "name": "yue2-remix-style",
+    "note": "Yue2 remix takes the direction as style too",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "wavespeed-ai/yue2-3b/music-to-music", "prompt": "sing"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{other}}/in.mp3", "model": "wavespeed-ai/yue2-3b/music-to-music", "style": "sing"}}]
+    }
+  },
+  {
+    "name": "speech-settings",
+    "note": "voice, speed and instructions",
+    "graph": {
+      "nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "voice": "nova", "instructions": "calm", "speed": "1.2"}}],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "voice": "nova", "instructions": "calm", "speed": 1.2}}]
+    }
+  },
+  {
+    "name": "speech-blank-settings",
+    "note": "settings of spaces are left out",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "tts",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "sing", "voice": " ", "instructions": " ", "speed": " ", "response_format": " "}
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "speech-normal-speed",
+    "note": "a speed of 1 is the default and left out",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "speed": "1"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "speech-hex-speed",
+    "note": "numbers use JavaScript number syntax",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "speed": "0x2"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing", "speed": 2}}]
+    }
+  },
+  {
+    "name": "speech-text-trimmed",
+    "note": "the text is trimmed",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "  hi  "}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "hi"}}]
+    }
+  },
+  {
+    "name": "format-default",
+    "note": "mp3 is the default and left out",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing", "response_format": "mp3"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "speech-wired-settings",
+    "note": "wires can set the voice and the advanced parameters",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "text", "fields": {"text": "nova"}},
+        {"id": "x", "type": "text", "fields": {"text": "{\"a\":1}"}},
+        {"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "text"}, "to": {"node": "n", "port": "voice"}},
+        {"id": "2", "from": {"node": "x", "port": "text"}, "to": {"node": "n", "port": "extraJson"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"requests": [{"bodyExact": {"model": "m", "input": "sing", "voice": "nova", "a": 1}}]}
+  },
+  {
+    "name": "remix-hosted",
+    "note": "a hosted source is passed on as a link",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "m", "prompt": "sing", "lyrics": "la", "duration": "20", "seed": 3}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{other}}/in.mp3", "model": "m", "input": "sing", "lyrics": "la", "duration": 20}}]
+    }
+  },
+  {
+    "name": "remix-inline",
+    "note": "an inline source is sent as a data URL",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{data:clip}}", "model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "remix-source-wins",
+    "note": "the wired source beats audio in the advanced parameters",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "m", "prompt": "sing", "extraJson": "{\"audio\":\"x\"}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{other}}/in.mp3", "model": "m", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "cover-hosted",
+    "note": "MiniMax Cover takes a hosted source as audio_url",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "MiniMax/Music-Cover", "prompt": "sing"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "MiniMax/Music-Cover", "input": "sing", "audio_url": "{{other}}/in.mp3"}}]
+    }
+  },
+  {
+    "name": "cover-saved-link",
+    "note": "a saved audio_url wins and only one source is sent",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": {"model": "MiniMax/Music-Cover", "prompt": "sing", "extraJson": "{\"audio_url\":\"https://my.example/x.mp3\"}"}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "MiniMax/Music-Cover", "input": "sing", "audio_url": "https://my.example/x.mp3"}}]
+    }
+  },
+  {
+    "name": "cover-inline",
+    "note": "an inline source stays in audio",
+    "assets": {"clip": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
+        {"id": "n", "type": "remix", "name": "Out", "fields": {"model": "MiniMax/Music-Cover", "prompt": "sing"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{data:clip}}", "model": "MiniMax/Music-Cover", "input": "sing"}}]
+    }
+  },
+  {
+    "name": "remix-no-audio",
+    "note": "a remix without a source is refused before paying",
+    "graph": {"nodes": [{"id": "n", "type": "remix", "name": "Out", "fields": {"model": "m", "prompt": "sing"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  }
+]

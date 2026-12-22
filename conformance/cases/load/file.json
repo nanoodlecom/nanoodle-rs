@@ -1,0 +1,35 @@
+[
+  {
+    "name": "missing",
+    "note": "a graph that does not exist fails cleanly",
+    "graphArg": "{{files}}/nope.json",
+    "expect": {"exit": 1, "runError": "file-not-found", "refused": true}
+  },
+  {
+    "name": "folder",
+    "note": "a folder instead of a file fails cleanly",
+    "graphArg": "{{files}}",
+    "expect": {"exit": 1, "runError": "file-unreadable", "refused": true}
+  },
+  {
+    "name": "missing-inspect",
+    "note": "inspect names a missing graph the same way",
+    "command": "inspect",
+    "graphArg": "{{files}}/nope.json",
+    "expect": {"exit": 1, "runError": "file-not-found", "requests": []}
+  },
+  {
+    "name": "folder-inspect",
+    "note": "inspect on a folder",
+    "command": "inspect",
+    "graphArg": "{{files}}",
+    "expect": {"exit": 1, "runError": "file-unreadable", "requests": []}
+  },
+  {
+    "name": "unicode-path",
+    "note": "a path with spaces and accents opens",
+    "assets": {"mon café 1": {"json": {"nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}], "links": []}}},
+    "graphArg": "{{files}}/mon café 1.json",
+    "expect": {"outputs": {"Out": "hi"}, "warnings": 0}
+  }
+]

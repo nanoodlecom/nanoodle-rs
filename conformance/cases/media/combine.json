@@ -1,0 +1,411 @@
+[
+  {
+    "name": "drops-seam-frame",
+    "note": "by default the first picture of each later clip is left out",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "fields": {}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At9", "fields": {"dir": "start", "stride": 1, "startSec": 0.85}},
+        {"id": "f2", "type": "vframes", "name": "At10", "fields": {"dir": "start", "stride": 1, "startSec": 0.95}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}},
+        {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f2", "port": "video"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 19, "seconds": 1.9, "tol": 0.06},
+        "At9": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#ddddddff", 12]]},
+        "At10": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#232323ff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "keeps-every-frame",
+    "note": "dedup off keeps every picture",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "fields": {"dedup": false}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At9", "fields": {"dir": "start", "stride": 1, "startSec": 0.85}},
+        {"id": "f2", "type": "vframes", "name": "At10", "fields": {"dir": "start", "stride": 1, "startSec": 0.95}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}},
+        {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f2", "port": "video"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 20, "seconds": 2.0, "tol": 0.06},
+        "At9": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#ddddddff", 12]]},
+        "At10": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#0c0c0cff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "matching-clips-without-ffmpeg",
+    "note": "matching MP4 files are joined without another program when dedup is off",
+    "requires": ["ffmpeg", "h264"],
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {"dedup": false}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 20, "seconds": 2.0, "tol": 0.06, "audio": false}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "dedup-yes-spelling",
+    "note": "the text TRUE turns dedup on",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {"dedup": "TRUE"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 19, "seconds": 1.9, "tol": 0.06}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "dedup-no-spelling",
+    "note": "the number 0 turns dedup off",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {"dedup": 0}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 20, "seconds": 2.0, "tol": 0.06}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "port-number-order",
+    "note": "clips play by port number: vid1, clip2, clip10",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:c}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "u3", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "fields": {"dedup": false}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At0", "fields": {"dir": "start", "stride": 1, "startSec": 0}},
+        {"id": "f2", "type": "vframes", "name": "At12", "fields": {"dir": "start", "stride": 1, "startSec": 1.15}},
+        {"id": "f3", "type": "vframes", "name": "At22", "fields": {"dir": "start", "stride": 1, "startSec": 2.15}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "clip10"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "clip2"}},
+        {"id": "3", "from": {"node": "u3", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}},
+        {"id": "6", "from": {"node": "x", "port": "video"}, "to": {"node": "f2", "port": "video"}},
+        {"id": "7", "from": {"node": "x", "port": "video"}, "to": {"node": "f3", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"mp4": {"width": 32, "height": 32, "color": "#ff0000"}},
+      "b": {"mp4": {"width": 32, "height": 32, "color": "#008000"}},
+      "c": {"mp4": {"width": 32, "height": 32, "color": "#0000ff"}}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 30, "seconds": 3.0, "tol": 0.06},
+        "At0": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#ff0000ff", 12]]},
+        "At12": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#008000ff", 12]]},
+        "At22": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#0000ffff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "first-clip-sets-size",
+    "note": "later clips are fitted into the first clip's size with black bars",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "x", "type": "combine", "fields": {"dedup": false}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At15", "fields": {"dir": "start", "stride": 1, "startSec": 1.45}},
+        {"id": "f2", "type": "vframes", "name": "At12", "fields": {"dir": "start", "stride": 1, "startSec": 1.15}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}},
+        {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f2", "port": "video"}}
+      ]
+    },
+    "assets": {"a": {"mp4": {"width": 32, "height": 32, "color": "#ff0000"}}, "b": {"mp4": {"width": 64, "height": 32, "color": "#0000ff"}}},
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 20, "seconds": 2.0, "tol": 0.06},
+        "At15": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 2, "#000000ff", 12]]},
+        "At12": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#0000ffff", 12]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "odd-size",
+    "note": "odd sizes grow by one pixel, as H.264 needs",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/odd.webm"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 34, "height": 32, "frames": 19, "seconds": 1.9, "tol": 0.06, "pixfmt": "yuv420p"}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "silent-clip-keeps-its-place",
+    "note": "one clip with sound gives the whole video sound",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {"dedup": false}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}, "b": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 32,
+          "height": 32,
+          "frames": 20,
+          "seconds": 2.0,
+          "tol": 0.06,
+          "audio": true,
+          "rate": 48000,
+          "channels": 2
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "different-frame-rates",
+    "note": "clips keep their own speed",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {"dedup": false}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"mp4": {"width": 32, "height": 32, "color": "#ff0000"}}, "b": {"mp4": {"width": 32, "height": 32, "fps": 5, "color": "#0000ff"}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 15, "seconds": 2, "tol": 0.06}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "one-picture-clip",
+    "note": "a clip with a single picture is not dropped",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}, "b": {"fixture": "fixtures/one-frame.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 11, "seconds": 1.1, "tol": 0.06}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "turned-phone-clips",
+    "note": "the rotation stored in a clip is applied",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/rotated.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 16, "height": 32, "frames": 19, "seconds": 1.9, "tol": 0.06}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "joined-clip-in-step",
+    "note": "joining without re-encoding must not delay the picture against the sound: the last picture is then found too early",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "fields": {"dedup": false}},
+        {"id": "f", "type": "vframes", "name": "Last", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "f", "port": "video"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Last": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#ddddddff", 9]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "picture-and-sound-start-together",
+    "note": "joining without encoding keeps the picture and the sound of the first clip together",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}}, {"id": "x", "type": "combine", "name": "Out", "fields": {"dedup": false}}],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Out": {"$media": "video/mp4", "audio": true, "lag": {"min": -0.05, "max": 0.05}}}}
+  },
+  {
+    "name": "one-download-each",
+    "note": "each hosted clip is fetched once",
+    "requires": ["ffmpeg", "h264"],
+    "routes": [{"path": "^/a\\.mp4$", "times": 1, "asset": "a"}, {"path": "^/b\\.mp4$", "times": 1, "asset": "a"}],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{base}}/a.mp4"}},
+        {"id": "u2", "type": "vupload", "fields": {"video": "{{base}}/b.mp4"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u2", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 19, "seconds": 1.9, "tol": 0.06}},
+      "costUsd": 0,
+      "requests": [{"path": "/a.mp4", "auth": false}, {"path": "/b.mp4", "auth": false}]
+    }
+  },
+  {
+    "name": "one-clip",
+    "note": "two clips are required",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:a}}"}}, {"id": "x", "type": "combine", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "vid1"}}]
+    },
+    "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

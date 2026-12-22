@@ -1,0 +1,472 @@
+[
+  {
+    "name": "join-takes-the-chosen-side",
+    "note": "a join after both routes runs with the chosen one",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "4", "from": {"node": "y", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "5", "from": {"node": "n", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "YES"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"y": "done", "n": "skipped", "j": "done"},
+      "nodes": {"n": {"skipReason": "branch", "costUsd": null}},
+      "outputs": {"Join": "YES"},
+      "stderr": {"$not": {"$re": "undefined"}},
+      "costUsd": 0.011,
+      "costExact": true,
+      "requests": [{"body": {"model": "d"}}, {"body": {"model": "m1"}}]
+    }
+  },
+  {
+    "name": "no-side",
+    "note": "a no answer runs the other route, and the unchosen output is absent without an error",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.2}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "NO"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"y": "skipped", "n": "done"},
+      "outputs": {"Y": {"$none": true}, "N": "NO"},
+      "errors": [],
+      "gated": [],
+      "costUsd": 0.011,
+      "nodes": {"y": {"skipReason": "branch"}}
+    }
+  },
+  {
+    "name": "routes-share-one-input",
+    "note": "both routes may feed the same input, because only one is active",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}},
+        {"id": "z", "type": "llm", "name": "End", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "4", "from": {"node": "y", "port": "text"}, "to": {"node": "z", "port": "prompt"}},
+        {"id": "5", "from": {"node": "n", "port": "text"}, "to": {"node": "z", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.2}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "NO"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m3\"", "json": {"choices": [{"message": {"content": "end"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"y": "skipped", "n": "done", "z": "done"},
+      "outputs": {"End": "end"},
+      "costUsd": 0.021,
+      "requests": [{"body": {"model": "d"}}, {"body": {"model": "m2"}}, {"body": {"model": "m3", "messages": {"$contains": {"role": "user", "content": "NO"}}}}]
+    }
+  },
+  {
+    "name": "passes-the-judged-text",
+    "note": "the chosen port carries the text that was judged, not the word yes",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "a long story"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "requests": [
+        {"body": {"model": "d", "state": "a long story"}},
+        {"body": {"model": "m1", "messages": {"$contains": {"role": "user", "content": "a long story"}}}}
+      ]
+    }
+  },
+  {
+    "name": "unreadable-answer-opens-neither",
+    "note": "an answer that is no number between 0 and 1 is an error that keeps its cost, and neither route runs",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": "x"}}, "usage": {"cost": 0.003}}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"g": "error", "y": "error", "n": "error"},
+      "errors": [{"nodeId": "g", "code": "decide-branch"}, {"nodeId": "y", "code": "upstream-failed"}, {"nodeId": "n", "code": "upstream-failed"}],
+      "costUsd": 0.003,
+      "costExact": true,
+      "requests": [{"body": {"model": "d"}}]
+    }
+  },
+  {
+    "name": "ignores-on-error-skip",
+    "note": "a failed branching Decide is always an error, because skipping it would open neither or both routes",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true, "onError": "skip"}},
+        {"id": "y", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "status": 500, "json": {}}],
+    "expect": {"exit": 1, "statuses": {"g": "error", "y": "error", "n": "error"}, "costExact": false, "requests": [{"body": {"model": "d"}}]}
+  },
+  {
+    "name": "chosen-route-fails",
+    "note": "a failure in the chosen route fails the join, and the other route stays closed",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "4", "from": {"node": "y", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "5", "from": {"node": "n", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"y": "error", "n": "skipped", "j": "error"},
+      "errors": [{"nodeId": "y", "code": "http"}, {"nodeId": "j", "code": "upstream-failed"}],
+      "costUsd": 0.001,
+      "requests": [{"body": {"model": "d"}}, {"body": {"model": "m1"}}]
+    }
+  },
+  {
+    "name": "nested-unchosen",
+    "note": "a Decide on an unchosen route is never asked",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "g2", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m2"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "g2", "port": "text"}},
+        {"id": "4", "from": {"node": "g2", "port": "yes"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "5", "from": {"node": "g2", "port": "no"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"g": "done", "y": "done", "g2": "skipped", "a": "skipped", "b": "skipped"},
+      "costUsd": 0.011,
+      "requests": [{"body": {"model": "d"}}, {"body": {"model": "m1"}}]
+    }
+  },
+  {
+    "name": "nested-chosen",
+    "note": "a second Decide on the chosen route picks its own side",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "g2", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m2"}},
+        {"id": "b", "type": "llm", "name": "B", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "g2", "port": "text"}},
+        {"id": "4", "from": {"node": "g2", "port": "yes"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "5", "from": {"node": "g2", "port": "no"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/decisions$", "match": "\"d2\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"y": "skipped", "g2": "done", "a": "done", "b": "skipped"},
+      "outputs": {"Y": {"$none": true}, "A": "ok", "B": {"$none": true}},
+      "costUsd": 0.012
+    }
+  },
+  {
+    "name": "shared-input-does-not-open-a-route",
+    "note": "an ordinary input that arrived does not start a step on the unchosen route",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "s", "type": "llm", "fields": {"model": "m0"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "3", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "4", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "5", "from": {"node": "s", "port": "text"}, "to": {"node": "y", "port": "system"}},
+        {"id": "6", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m0\"", "json": {"choices": [{"message": {"content": "sys"}}], "cost": 0.01}},
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"s": "done", "y": "done", "n": "skipped"},
+      "costUsd": 0.021,
+      "requests": [{"body": {"model": "m0"}}, {"body": {"model": "d"}}, {"body": {"model": "m1"}}]
+    }
+  },
+  {
+    "name": "failure-only-the-unchosen-route-needs",
+    "note": "a failed step used only by the unchosen route does not fail the run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "s", "type": "llm", "fields": {"model": "m0"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "3", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "4", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "5", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m0\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"s": "error", "y": "done", "n": "skipped"},
+      "outputs": {"Y": "ok"},
+      "errors": [{"nodeId": "s", "code": "http"}],
+      "runError": null,
+      "costUsd": 0.011,
+      "costExact": false
+    }
+  },
+  {
+    "name": "gate-on-an-unchosen-route",
+    "note": "a gate on an unchosen route is skipped by the branch and is not listed as closed",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "g2", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "gate": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "g2", "port": "text"}},
+        {"id": "3", "from": {"node": "g2", "port": "text"}, "to": {"node": "y", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "nodes": {"g2": {"status": "skipped", "skipReason": "branch"}, "y": {"status": "skipped", "skipReason": "branch"}},
+      "gated": [],
+      "costUsd": 0.001,
+      "runError": null,
+      "requests": [{"body": {"model": "d"}}]
+    }
+  },
+  {
+    "name": "branch-wins-over-gate",
+    "note": "with both switches on, a no answer opens the no route and closes nothing",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true, "gate": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}},
+        {"id": "n", "type": "llm", "name": "N", "fields": {"model": "m2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"g": "done", "y": "skipped", "n": "done"}, "gated": []}
+  },
+  {
+    "name": "yes-wire-without-branching",
+    "note": "a wire from the yes port needs branching switched on, and the graph is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?"}},
+        {"id": "y", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "decide-branch", "refused": true}
+  },
+  {
+    "name": "branch-switch-takes-no-wire",
+    "note": "branch cannot come from a wire, and the graph is refused before any request",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "true"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": false}},
+        {"id": "y", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "g", "port": "branch"}},
+        {"id": "3", "from": {"node": "g", "port": "text"}, "to": {"node": "y", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-target-port", "refused": true}
+  },
+  {
+    "name": "decision-port-is-compact-json",
+    "note": "the decision port carries its details as compact JSON text with the keys in this order",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "decision"}, "to": {"node": "y", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.75}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "requests": [
+        {"body": {"model": "d"}},
+        {
+          "body": {
+            "model": "m1",
+            "messages": {
+              "$contains": {
+                "role": "user",
+                "content": "{\"mode\":\"yesno\",\"model\":\"d\",\"cost\":0.001,\"rows\":[{\"label\":\"yes\",\"p\":0.75,\"win\":true},{\"label\":\"no\",\"p\":0.25,\"win\":false}],\"yes\":0.75,\"branch\":\"yes\"}"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "decision-port-without-branching",
+    "note": "the decision port also works on a Decide that does not branch, without the branch key",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?"}},
+        {"id": "y", "type": "llm", "name": "Y", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "decision"}, "to": {"node": "y", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.75}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "requests": [
+        {"body": {"model": "d"}},
+        {
+          "body": {
+            "model": "m1",
+            "messages": {
+              "$contains": {
+                "role": "user",
+                "content": "{\"mode\":\"yesno\",\"model\":\"d\",\"cost\":0.001,\"rows\":[{\"label\":\"yes\",\"p\":0.75,\"win\":true},{\"label\":\"no\",\"p\":0.25,\"win\":false}],\"yes\":0.75}"
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+]

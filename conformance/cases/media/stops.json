@@ -1,0 +1,84 @@
+[
+  {
+    "name": "step-timeout",
+    "note": "a stuck ffmpeg is stopped by the step's time limit and leaves no program or temporary folder behind",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in *\" -encoders \"*|*\" -version \"*) exec \"{{real:ffmpeg}}\" \"$@\";; esac\n: > \"{{files}}/started\"\nexec sleep 300\n"
+    },
+    "killAfterMs": 30000,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {"timeoutMs": 2000}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"exit": 1, "runError": "timeout", "errors": [{"nodeId": "x", "code": "timeout"}], "clean": true}
+  },
+  {
+    "name": "run-timeout",
+    "note": "the same with the limit of the whole run",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in *\" -encoders \"*|*\" -version \"*) exec \"{{real:ffmpeg}}\" \"$@\";; esac\n: > \"{{files}}/started\"\nexec sleep 300\n"
+    },
+    "timeoutMs": 4000,
+    "killAfterMs": 30000,
+    "graph": {
+      "nodes": [{"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"exit": 1, "runError": "timeout", "clean": true}
+  },
+  {
+    "name": "sigint",
+    "note": "SIGINT while ffmpeg runs stops it, cleans up and still reports",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in *\" -encoders \"*|*\" -version \"*) exec \"{{real:ffmpeg}}\" \"$@\";; esac\n: > \"{{files}}/started\"\nexec sleep 300\n"
+    },
+    "interrupt": {"file": "{{files}}/started", "signal": "SIGINT"},
+    "killAfterMs": 30000,
+    "graph": {
+      "nodes": [{"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"exit": 130, "runError": "cancelled", "errors": [{"nodeId": "x", "code": "cancelled"}], "costUsd": 0, "clean": true}
+  },
+  {
+    "name": "sigterm",
+    "note": "SIGTERM while ffmpeg runs stops it, cleans up and still reports",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in *\" -encoders \"*|*\" -version \"*) exec \"{{real:ffmpeg}}\" \"$@\";; esac\n: > \"{{files}}/started\"\nexec sleep 300\n"
+    },
+    "interrupt": {"file": "{{files}}/started", "signal": "SIGTERM"},
+    "killAfterMs": 30000,
+    "graph": {
+      "nodes": [{"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"exit": 130, "runError": "cancelled", "errors": [{"nodeId": "x", "code": "cancelled"}], "costUsd": 0, "clean": true}
+  },
+  {
+    "name": "finished",
+    "note": "a run that succeeds leaves nothing behind either",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/*"}}, "clean": true}
+  }
+]

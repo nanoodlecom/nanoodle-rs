@@ -1,0 +1,28 @@
+[
+  {
+    "name": "chat-steps-share-one",
+    "note": "steps one after another reuse the connection to the provider",
+    "graph": {
+      "nodes": [
+        {"id": "l0", "type": "llm", "fields": {"model": "m1", "prompt": "x"}},
+        {"$repeat": [1, 7], "id": "l{{n}}", "type": "llm", "fields": {"model": "m1"}}
+      ],
+      "links": [{"$repeat": [1, 7], "from": {"node": "l{{n-1}}", "port": "text"}, "to": {"node": "l{{n}}", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requestCount": 8, "costUsd": 0.08, "connections": {"max": 2}}
+  },
+  {
+    "name": "status-checks-share-one",
+    "note": "status checks reuse the connection too",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "x"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "times": 10, "json": {"data": {"status": "IN_PROGRESS"}}},
+      {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
+    ],
+    "expect": {"requestCount": 12, "connections": {"max": 2}}
+  }
+]

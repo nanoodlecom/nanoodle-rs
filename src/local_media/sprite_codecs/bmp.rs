@@ -417,7 +417,7 @@ mod tests {
             decode_icon(&icon(&dib, 2, 1, 32)).unwrap().rgba,
             [4, 5, 6, 99, 7, 8, 9, 0]
         );
-        let png = super::super::super::encode_png_rgba(&PngImage {
+        let png = crate::local_media::png::encode_png_rgba(&PngImage {
             width: 1,
             height: 1,
             rgba: vec![4, 5, 6, 7],

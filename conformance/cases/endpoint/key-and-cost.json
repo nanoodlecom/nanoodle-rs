@@ -1,0 +1,56 @@
+[
+  {
+    "name": "runs-without-a-key",
+    "note": "a graph with only custom endpoints needs no NanoGPT key",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}], "links": []},
+    "apiKey": null,
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {"outputs": {"Reply": "hi"}, "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]}
+  },
+  {
+    "name": "bearer-is-added",
+    "note": "a bare token in the auth field is sent as a bearer token, alone",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": " tok "}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "auth": true,
+          "headers": {"authorization": "Bearer tok", "x-api-key": {"$absent": true}, "content-type": {"$re": "^application/json"}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "own-scheme-is-kept",
+    "note": "an auth field with its own scheme is sent as written",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "auth": "Basic abc"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {"requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": true, "headers": {"authorization": "Basic abc"}}]}
+  },
+  {
+    "name": "no-key-even-at-the-provider-address",
+    "note": "the NanoGPT key is not added even when the endpoint has the provider's own address",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{base}}/x", "prompt": "p"}}], "links": []},
+    "routes": [{"path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {"outputs": {"Reply": "hi"}, "requests": [{"method": "POST", "path": "/x", "auth": false}]}
+  },
+  {
+    "name": "its-price-is-not-counted",
+    "note": "a price in the reply is not NanoGPT spending",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "headers": {"x-cost": "0.4"}, "json": {"choices": [{"message": {"content": "hi"}}], "cost": 0.4}}],
+    "expect": {"outputs": {"Reply": "hi"}, "costUsd": 0, "costExact": true}
+  },
+  {
+    "name": "a-failed-call-costs-nothing",
+    "note": "a failed custom call leaves the NanoGPT total exact",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "status": 500, "json": {}}],
+    "expect": {"exit": 1, "statuses": {"e": "error"}, "errors": [{"nodeId": "e", "code": "http"}], "costUsd": 0, "costExact": true}
+  }
+]

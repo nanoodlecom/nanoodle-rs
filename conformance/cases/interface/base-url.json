@@ -1,0 +1,69 @@
+[
+  {
+    "name": "environment",
+    "note": "NANOGPT_BASE_URL is used without a flag",
+    "baseUrl": null,
+    "env": { "NANOGPT_BASE_URL": "{{base}}" },
+    "graph": { "nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": [] },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": { "outputs": {"Out": "ok"}, "requests": [{"origin": "base", "path": "/api/v1/chat/completions"}] }
+  },
+  {
+    "name": "flag-first",
+    "note": "the flag beats the environment",
+    "baseUrl": "{{base}}",
+    "env": { "NANOGPT_BASE_URL": "{{closed}}" },
+    "graph": { "nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": [] },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": { "outputs": {"Out": "ok"}, "requests": [{"origin": "base", "path": "/api/v1/chat/completions"}] }
+  },
+  {
+    "name": "trailing-slash",
+    "note": "a slash at the end does not double",
+    "baseUrl": "{{base}}/",
+    "env": { "NANOGPT_BASE_URL": "" },
+    "graph": { "nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": [] },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": { "outputs": {"Out": "ok"}, "requests": [{"origin": "base", "path": "/api/v1/chat/completions"}] }
+  },
+  {
+    "name": "default",
+    "note": "without a flag the real address is used, also when the variable is blank (the test stops the request)",
+    "baseUrl": null,
+    "env": { "NANOGPT_BASE_URL": " " },
+    "graph": { "nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": [] },
+    "expect": { "exit": 1, "outside": ["nano-gpt.com:443"], "requests": [] }
+  },
+  {
+    "name": "trimmed",
+    "note": "spaces around the base URL do not count",
+    "baseUrl": "  {{base}} \n",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "routes": [{ "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }] } }],
+    "expect": { "outputs": { "Out": "ok" }, "requests": [{ "path": "/api/v1/chat/completions" }] }
+  },
+  {
+    "name": "not-http",
+    "note": "a base URL that is not http(s) is refused before the run and not repeated",
+    "baseUrl": "ftp://s3cret.example/x",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "expect": {
+      "exit": 1,
+      "refused": true,
+      "runError": { "code": "invalid-setting", "message": { "$not": { "$contains": "s3cret" } } },
+      "stderr": { "$not": { "$contains": "s3cret" } }
+    }
+  },
+  {
+    "name": "no-address",
+    "note": "a base URL that is not http(s) is refused before the run and not repeated",
+    "baseUrl": "s3cret-address",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "expect": {
+      "exit": 1,
+      "refused": true,
+      "runError": { "code": "invalid-setting", "message": { "$not": { "$contains": "s3cret" } } },
+      "stderr": { "$not": { "$contains": "s3cret" } }
+    }
+  }
+]

@@ -1,0 +1,166 @@
+[
+  {
+    "name": "audio-url",
+    "note": "audioUrl is read",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"audioUrl": "{{other}}/a.mp3", "cost": 0.1}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg"}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "nested-url",
+    "note": "data.url is read",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"data": {"url": "{{other}}/a.mp3"}, "cost": 0.1}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg"}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "null-url-first",
+    "note": "a null link is passed over",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": null, "audioUrl": "{{other}}/a.mp3", "cost": 0.1}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg"}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "empty-url-first",
+    "note": "an empty link is passed over",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "", "audioUrl": "{{other}}/a.mp3", "cost": 0.1}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg"}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "no-audio",
+    "note": "no link is an error; the bill stays",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"cost": 0.1}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "message": {"$contains": "no audio url in response"}, "code": "empty-result"}],
+      "costUsd": 0.1,
+      "costExact": true
+    }
+  },
+  {
+    "name": "broken-json",
+    "note": "unreadable JSON still counts the price in the headers",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "text": "{", "headers": {"content-type": "application/json", "x-cost": "0.3"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "empty-result"}], "costUsd": 0.3, "costExact": true}
+  },
+  {
+    "name": "json-type-any-case",
+    "note": "a JSON content type is recognised in any case",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "text": "{\"url\":\"{{other}}/a.mp3\",\"cost\":0.1}",
+        "headers": {"content-type": "Application/JSON; charset=utf-8"}
+      },
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg"}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "json-suffix-type",
+    "note": "+json types are JSON",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "text": "{\"url\":\"{{other}}/a.mp3\",\"cost\":0.1}",
+        "headers": {"content-type": "application/problem+json"}
+      },
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg"}}, "costUsd": 0.1, "costExact": true}
+  },
+  {
+    "name": "binary-generic-output-format",
+    "note": "output_format in the advanced parameters names the type",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tts", "fields": {"model": "m", "prompt": "hi", "extraJson": "{\"output_format\":\"flac\"}"}},
+        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"x-cost": "0.2"}},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "t", "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"Out": "t"},
+      "requests": [{"path": "/api/v1/audio/speech"}, {"path": "/api/v1/audio/transcriptions", "form": {"file": {"$media": "audio/flac"}}}]
+    }
+  },
+  {
+    "name": "binary",
+    "note": "raw audio is the result; its price is in the headers",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"content-type": "Audio/MPEG; x=1", "x-cost": "0.2"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg", "bytes": 3}}, "costUsd": 0.2, "costExact": true}
+  },
+  {
+    "name": "binary-without-price",
+    "note": "raw audio without a price makes the total inexact",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"content-type": "audio/mpeg"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg", "bytes": 3}}, "costUsd": 0, "costExact": false}
+  },
+  {
+    "name": "binary-generic",
+    "note": "unnamed bytes are mp3 by default",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"content-type": "application/octet-stream", "x-cost": "0.2"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg", "bytes": 3}}, "costUsd": 0.2, "costExact": true}
+  },
+  {
+    "name": "binary-no-type",
+    "note": "a missing content type is generic",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"content-type": null, "x-cost": "0.2"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/mpeg", "bytes": 3}}, "costUsd": 0.2, "costExact": true}
+  },
+  {
+    "name": "binary-generic-requested-format",
+    "note": "unnamed bytes have the format that was asked for",
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi", "response_format": "wav"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"content-type": "application/octet-stream", "x-cost": "0.2"}},
+      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/wav", "bytes": 3}}, "costUsd": 0.2, "costExact": true}
+  }
+]

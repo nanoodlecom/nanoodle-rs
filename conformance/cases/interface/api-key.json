@@ -1,0 +1,244 @@
+[
+  {
+    "name": "environment",
+    "note": "the key can come from the environment",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer env-key"}}]}
+  },
+  {
+    "name": "short-flag",
+    "note": "--key is the same as --api-key",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "args": ["--key", "flag-key"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer flag-key"}}]}
+  },
+  {
+    "name": "flag-first",
+    "note": "a flag beats the environment",
+    "apiKey": "flag-key",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer flag-key"}}]}
+  },
+  {
+    "name": "flag-before-file",
+    "note": "a flag beats the file",
+    "apiKey": "flag-key",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "NANOGPT_API_KEY=file-key\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer flag-key"}}]}
+  },
+  {
+    "name": "file-before-environment",
+    "note": "a file that was asked for beats the environment",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "NANOGPT_API_KEY=file-key\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer file-key"}}]}
+  },
+  {
+    "name": "trimmed",
+    "note": "spaces around the key are not sent",
+    "apiKey": " flag-key ",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer flag-key"}}]}
+  },
+  {
+    "name": "blank-flag",
+    "note": "a blank flag counts as not given",
+    "apiKey": "  ",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer env-key"}}]}
+  },
+  {
+    "name": "file-quotes",
+    "note": "quotes, export and a comment are not part of the key",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "# mine\nexport NANOGPT_API_KEY=\"file-key\" # c\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer file-key"}}]}
+  },
+  {
+    "name": "file-single-quotes",
+    "note": "single quotes work too",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "OTHER=1\nNANOGPT_API_KEY = 'file-key'\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer file-key"}}]}
+  },
+  {
+    "name": "file-comment",
+    "note": "a comment after a plain value is not part of the key",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "NANOGPT_API_KEY=file-key # note\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer file-key"}}]}
+  },
+  {
+    "name": "file-last-wins",
+    "note": "the last entry counts",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "NANOGPT_API_KEY=first-key\nNANOGPT_API_KEY=last-key\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer last-key"}}]}
+  },
+  {
+    "name": "file-windows-lines",
+    "note": "Windows line ends are not part of the key",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "A=1\r\nNANOGPT_API_KEY=file-key\r\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"headers": {"authorization": "Bearer file-key"}}]}
+  },
+  {
+    "name": "file-missing",
+    "note": "a missing --env-file is reported, not replaced by the environment",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "args": ["--env-file", "{{files}}/gone.env"],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"exit": 1, "runError": "file-not-found", "refused": true}
+  },
+  {
+    "name": "file-is-a-folder",
+    "note": "a folder as --env-file cannot be read, and is not replaced by the environment",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "args": ["--env-file", "{{files}}"],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"exit": 1, "runError": "file-unreadable", "refused": true}
+  },
+  {
+    "name": "file-without-entry",
+    "note": "a file without the entry is reported, not replaced by the environment",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "OTHER=1\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"exit": 1, "runError": "no-key", "refused": true}
+  },
+  {
+    "name": "file-empty-entry",
+    "note": "an empty entry is reported, not replaced by the environment",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "assets": {"env": {"text": "NANOGPT_API_KEY=\n", "ext": "env"}},
+    "args": ["--env-file", "{{file:env}}"],
+    "env": {"NANOGPT_API_KEY": "env-key"},
+    "expect": {"exit": 1, "runError": "no-key", "refused": true}
+  },
+  {
+    "name": "blank-everywhere",
+    "note": "a key of spaces is no key",
+    "apiKey": " ",
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "env": {"NANOGPT_API_KEY": "  "},
+    "expect": {"exit": 1, "runError": "no-key", "refused": true}
+  },
+  {
+    "name": "inspect-needs-none",
+    "note": "inspect needs no key",
+    "command": "inspect",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
+  },
+  {
+    "name": "two-lines",
+    "note": "a key with a line break inside is refused before the run, and never printed",
+    "apiKey": "sk-one\nsk-two",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "auth",
+      "refused": true,
+      "report": { "runError": { "message": { "$re": "^(?![\\s\\S]*sk-one)" } } },
+      "stderr": {
+        "$re": "^(?![\\s\\S]*sk-one)"
+      }
+    }
+  },
+  {
+    "name": "other-characters",
+    "note": "a pasted dash or another character that no header can carry is refused too",
+    "apiKey": "sk-one–two",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "auth",
+      "refused": true,
+      "report": { "runError": { "message": { "$re": "^(?![\\s\\S]*sk-one)" } } },
+      "stderr": {
+        "$re": "^(?![\\s\\S]*sk-one)"
+      }
+    }
+  },
+  {
+    "name": "control-character",
+    "note": "a key with a control character is refused before the run and not repeated",
+    "apiKey": "s3cret\u0007key",
+    "graph": { "nodes": [{ "id": "w", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "hi" } }], "links": [] },
+    "expect": {
+      "exit": 1,
+      "refused": true,
+      "runError": { "code": "auth", "message": { "$not": { "$contains": "s3cret" } } },
+      "stderr": { "$not": { "$contains": "s3cret" } }
+    }
+  }
+]

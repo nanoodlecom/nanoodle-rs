@@ -50,7 +50,8 @@ pub(super) fn dimensions(width: usize, height: usize, allow_strip: bool) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::local_media::{encode_png_rgba, parse_mp4, png_chunk, zlib_deflate};
+    use crate::local_media::mp4::parse_mp4;
+    use crate::local_media::png::{encode_png_rgba, png_chunk, zlib_deflate};
 
     #[test]
     fn widest_slice_sheet_round_trips() {

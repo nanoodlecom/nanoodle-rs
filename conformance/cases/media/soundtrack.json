@@ -1,0 +1,285 @@
+[
+  {
+    "name": "short-sound-keeps-picture",
+    "note": "sound shorter than the picture does not cut the picture",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"wav": {"seconds": 0.3}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 10, "seconds": 1.0, "tol": 0.06, "audio": true}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "long-sound-is-cut",
+    "note": "sound longer than the picture stops with it",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"wav": {"seconds": 3}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 10, "seconds": 1.0, "tol": 0.06, "audio": true}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "silence-after-the-sound",
+    "note": "without loop the rest is silent",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "requires": ["ffmpeg"],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s", "type": "soundtrack", "fields": {"loop": false}},
+        {"id": "x", "type": "extractaudio", "fields": {"start": 0.5, "length": 0.3}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "s", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "s", "port": "audio"}},
+        {"id": "3", "from": {"node": "s", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"wav": {"seconds": 0.2, "rate": 48000}}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "A{1000}"}}]}
+  },
+  {
+    "name": "loop-fills-the-video",
+    "note": "with loop the sound repeats to the end",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "requires": ["ffmpeg"],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s", "type": "soundtrack", "fields": {"loop": true}},
+        {"id": "x", "type": "extractaudio", "fields": {"start": 0.5, "length": 0.3}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "s", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "s", "port": "audio"}},
+        {"id": "3", "from": {"node": "s", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"wav": {"seconds": 0.2, "rate": 48000}}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$not": {"$re": "A{1000}"}}}]}
+  },
+  {
+    "name": "replaces-own-sound",
+    "note": "the clip's own sound is dropped",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "requires": ["ffmpeg"],
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s", "type": "soundtrack", "fields": {"loop": false}},
+        {"id": "x", "type": "extractaudio", "fields": {"start": 0.5, "length": 0.3}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "s", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "s", "port": "audio"}},
+        {"id": "3", "from": {"node": "s", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}, "a": {"wav": {"seconds": 0.2, "rate": 48000}}},
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "A{1000}"}}]}
+  },
+  {
+    "name": "mp3-sound",
+    "note": "an MP3 works as well as a WAV",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"loop": "true"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"fixture": "fixtures/tone.mp3"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 10, "seconds": 1.0, "tol": 0.06, "audio": true}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "webm-becomes-h264",
+    "note": "a format MP4 cannot hold is encoded as H.264",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/even.webm"}, "a": {"wav": {}}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 32,
+          "height": 32,
+          "frames": 10,
+          "seconds": 1.0,
+          "tol": 0.06,
+          "audio": true,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "odd-size-webm",
+    "note": "odd sizes grow by one pixel when encoding",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/odd.webm"}, "a": {"wav": {}}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 34,
+          "height": 32,
+          "frames": 10,
+          "seconds": 1.0,
+          "tol": 0.06,
+          "audio": true,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "video-without-length",
+    "note": "a streamed file with no stored length is measured",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"loop": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/no-duration.webm"}, "a": {"wav": {"seconds": 0.3}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 32, "frames": 10, "seconds": 1.0, "tol": 0.06, "audio": true}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "step-timeout",
+    "note": "a step's own time limit stops ffmpeg",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"timeoutMs": 1}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"wav": {}}},
+    "expect": {"exit": 1, "runError": "timeout", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "silent-video-as-sound",
+    "note": "a sound input without sound is an error",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "u2", "type": "aupload", "fields": {"audio": "{{data:v}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u2", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "no-sound-wired",
+    "note": "the sound is required",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

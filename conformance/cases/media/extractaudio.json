@@ -1,0 +1,102 @@
+[
+  {
+    "name": "whole-track",
+    "note": "no settings: the whole sound as 16 kHz mono WAV",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "start-and-length",
+    "note": "a piece of the sound",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {"start": 0.25, "length": 0.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "zero-length",
+    "note": "a length of 0 means to the end",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {"start": 0.5, "length": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.05}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "negative-start",
+    "note": "a start before 0 is 0",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {"start": -1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "silent-video",
+    "note": "a video without sound is an error",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "past-the-end",
+    "note": "a start after the end is an error",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {"start": 9}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "no-ffmpeg",
+    "note": "without ffmpeg the error names what is missing",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:v}}"}}, {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "ff(mpeg|probe)"}}, "refused": "x"}
+  },
+  {
+    "name": "nothing-wired",
+    "note": "the video is required",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

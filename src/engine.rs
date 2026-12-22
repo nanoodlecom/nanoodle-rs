@@ -1,0 +1,375 @@
+//! Runs a prepared graph. A step starts when every step wired into it has
+//! settled, so each reads only finished results, and the outcome does not
+//! depend on which of them was faster.
+
+use crate::graph::is_field_wire;
+use crate::inputs::{Inputs, Ports, Supplier};
+use crate::nodes::{run_node, NodeOutcome};
+use crate::preflight::{skips_failure, step_limit, with_changes, Changes, Plan};
+use crate::requirements::{check_requirements, stored_field, wired_field, Given};
+use crate::result::{Gate, NodeRecord, PromptTrim, Status};
+use crate::step::{Ledger, Step};
+use crate::stop::{self, Deadline, Stop};
+use crate::values::{json_number, whole_number};
+use crate::wires::competing_wires;
+use crate::{json_text, Ctx, ErrorCode, Event, NanoodleError, Node, Progress, Result, SkipReason};
+use serde_json::Value;
+use std::borrow::Cow;
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::thread::Scope;
+use std::time::Instant;
+
+/// Steps in flight at once unless the caller says otherwise. The same in
+/// every nanoodle executor.
+pub const DEFAULT_MAX_CONCURRENCY: usize = 32;
+
+/// Receives events. Calls never overlap.
+pub(crate) type Listener<'a> = Box<dyn FnMut(&Progress) + Send + 'a>;
+
+/// What happened to each step, by position in the graph.
+pub(crate) struct Outcome {
+    pub records: Vec<NodeRecord>,
+    pub cost_exact: bool,
+    pub balance: Option<f64>,
+}
+
+struct State {
+    /// None until the step has settled.
+    records: Vec<Option<NodeRecord>>,
+    /// Wires into each step whose source has not settled yet.
+    waiting: Vec<usize>,
+    ready: VecDeque<usize>,
+    workers: usize,
+    cost_exact: bool,
+    balance: Option<f64>,
+}
+
+struct Run<'a, 'g> {
+    plan: &'a Plan<'g>,
+    ctx: &'a Ctx,
+    stop: &'a Stop,
+    max_workers: usize,
+    listener: Option<Mutex<Listener<'a>>>,
+    state: Mutex<State>,
+}
+
+/// Run every step of the plan and return what happened. A failed step is part
+/// of the outcome; the caller decides what it means.
+pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, listener: Option<Listener>) -> Outcome {
+    let waiting: Vec<usize> = plan.wiring.inbound.iter().map(Vec::len).collect();
+    let ready = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
+    let records = waiting.iter().map(|_| None).collect();
+    let state = State { records, waiting, ready, workers: 1, cost_exact: true, balance: None };
+    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), state: Mutex::new(state) };
+    std::thread::scope(|scope| run.work(scope));
+    let state = run.state.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let records = state.records.into_iter().map(|record| record.expect("every step of an acyclic graph settles")).collect();
+    Outcome { records, cost_exact: state.cost_exact, balance: state.balance }
+}
+
+/// How a step's wires leave it.
+enum Gathered<'n> {
+    Ready(Cow<'n, Node>, Inputs),
+    Skipped(SkipReason, Option<usize>),
+}
+
+/// A finished step, and the event that announces it.
+type Settled = (NodeRecord, Option<Event>, Ledger);
+
+impl<'g> Run<'_, 'g> {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        // Steps run outside the lock, so a panic never leaves it half done.
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Take ready steps until there are none. Whoever settles the last step
+    /// that another one waits for makes that one ready, so nobody has to
+    /// wait, and starts more workers when there is more than it can do.
+    fn work<'s>(&'s self, scope: &'s Scope<'s, '_>) {
+        loop {
+            let (node, start_another) = {
+                let mut state = self.lock();
+                let Some(node) = state.ready.pop_front() else {
+                    state.workers -= 1;
+                    return;
+                };
+                let start_another = !state.ready.is_empty() && state.workers < self.max_workers;
+                state.workers += usize::from(start_another);
+                (node, start_another)
+            };
+            if start_another {
+                let started = std::thread::Builder::new().name("nanoodle-step".into()).spawn_scoped(scope, || self.work(scope));
+                if started.is_err() {
+                    // The system is out of threads. The running ones do the work.
+                    self.lock().workers -= 1;
+                }
+            }
+            let (record, event, ledger) = self.settle(node);
+            if let Some(event) = event {
+                self.emit(node, event);
+            }
+            let mut state = self.lock();
+            state.cost_exact &= ledger.unpriced == 0;
+            state.balance = ledger.balance.or(state.balance);
+            state.records[node] = Some(record);
+            for &link in &self.plan.wiring.outbound[node] {
+                let target = self.plan.wiring.target(&self.plan.graph.links[link]);
+                state.waiting[target] -= 1;
+                if state.waiting[target] == 0 {
+                    state.ready.push_back(target);
+                }
+            }
+        }
+    }
+
+    fn emit(&self, node: usize, event: Event) {
+        let Some(listener) = &self.listener else { return };
+        let node = &self.plan.graph.nodes[node];
+        let progress = Progress { node_id: node.id.clone(), name: node.display_name(), event };
+        let mut listener = listener.lock().unwrap_or_else(PoisonError::into_inner);
+        // A listener that fails never disturbs a run that may have been paid for.
+        let _ = catch_unwind(AssertUnwindSafe(|| listener(&progress)));
+    }
+
+    /// Bring one step to its end, whatever happens in it.
+    fn settle(&self, index: usize) -> Settled {
+        let node = &*self.plan.nodes[index];
+        let id = |index: usize| self.plan.graph.nodes[index].id.clone();
+        if node.ty == "comment" {
+            return (NodeRecord::new(Status::Skipped), None, Ledger::default());
+        }
+        let gathered = match self.stop.run_reason() {
+            Some(reason) => Err(reason),
+            None => self.gather(index),
+        };
+        match gathered {
+            Ok(Gathered::Ready(node, inputs)) => self.execute(index, &node, &inputs),
+            Ok(Gathered::Skipped(reason, gate)) => {
+                let gated_by = gate.map(id);
+                let record = NodeRecord { skip_reason: Some(reason), gated_by: gated_by.clone(), ..NodeRecord::new(Status::Skipped) };
+                (record, Some(Event::NodeSkipped { reason, gated_by, error: None, code: None }), Ledger::default())
+            }
+            Err(e) => self.failed(node, e, NodeRecord::new(Status::Error), Ledger::default()),
+        }
+    }
+
+    /// What the step's wires bring: its inputs and changed fields, or why it
+    /// does not run.
+    fn gather(&self, index: usize) -> Result<Gathered<'_>> {
+        let Plan { graph, wiring, branches, .. } = self.plan;
+        let node = &*self.plan.nodes[index];
+        let inbound = &wiring.inbound[index];
+        // Only the shared results are taken under the lock.
+        let sources: Vec<Source> = {
+            let state = self.lock();
+            inbound.iter().map(|&link| {
+                let record = state.records[wiring.source(&graph.links[link])].as_ref().expect("sources settle first");
+                Source::new(record)
+            }).collect()
+        };
+        let is_closed = |(&index, source): (&usize, &Source)| {
+            source.skip_reason == Some(SkipReason::Branch) || branches.answer_closes(index, &graph.links[index], source.branch())
+        };
+        let closed: Vec<bool> = inbound.iter().zip(&sources).map(is_closed).collect();
+        let place = |link: usize| inbound.binary_search(&link).expect("a control is an inbound wire");
+        if branches.is_closed(index, |link| closed[place(link)]) {
+            return Ok(Gathered::Skipped(SkipReason::Branch, None));
+        }
+        let active: Vec<_> = inbound.iter().zip(&sources).zip(&closed).filter(|(_, closed)| !**closed)
+            .map(|((&link, source), _)| (&graph.links[link], source)).collect();
+
+        let name = |source: usize| graph.nodes[source].display_name();
+        let named = |link| name(wiring.source(link));
+        // A real failure upstream wins over a gate: that is an error.
+        if let Some((link, _)) = active.iter().find(|(_, source)| source.status == Status::Error) {
+            return Err(NanoodleError::with_code(ErrorCode::UpstreamFailed, format!("upstream failed: {}", named(link))));
+        }
+        // A step that skips its failure leaves its ports empty. Without any
+        // other wire there is nothing left to work with.
+        let skipped = |source: &Source| source.skip_reason == Some(SkipReason::Error);
+        if !active.is_empty() && active.iter().all(|(_, source)| skipped(source)) {
+            let mut names: Vec<String> = Vec::new();
+            for (link, _) in &active {
+                let name = named(link);
+                if !names.contains(&name) {
+                    names.push(name);
+                }
+            }
+            return Err(NanoodleError::with_code(
+                ErrorCode::InputsSkipped, format!("all inputs were skipped after failing: {}", names.join(", ")),
+            ));
+        }
+        let gate = active.iter().find_map(|(link, source)| match source.status {
+            Status::Gated => Some(wiring.source(link)),
+            _ => source.gated_by.as_ref().map(|gate| wiring.by_id[gate.as_str()]),
+        });
+        if gate.is_some() {
+            return Ok(Gathered::Skipped(SkipReason::Gated, gate));
+        }
+
+        let supplied: Vec<_> = active.into_iter()
+            .filter(|(link, source)| source.out.get(&link.from_port).is_some_and(|value| !value.is_null())).collect();
+        if let Some(conflict) = competing_wires(supplied.iter().map(|(link, _)| *link)).into_iter().next() {
+            return Err(conflict);
+        }
+        let mut inputs = Inputs::default();
+        let mut changes = Changes::new();
+        // A wire that brought nothing leaves the stored value, read as if
+        // the wire were not there.
+        let brought: Vec<&str> = supplied.iter().map(|(link, _)| link.to_port.as_str()).collect();
+        let idle = inbound.iter().map(|&link| &graph.links[link])
+            .filter(|link| is_field_wire(node, link) && !brought.contains(&link.to_port.as_str()));
+        for link in idle {
+            if let Some(value) = stored_field(node, &link.to_port, self.plan.defaults) {
+                changes.insert(link.to_port.clone(), value);
+            }
+        }
+        for (link, source) in supplied {
+            let port = link.to_port.as_str();
+            // A Choice can name just the path of a custom endpoint, which the
+            // step joins onto the stored address.
+            let route = node.ty == "endpoint" && matches!(port, "url" | "mode");
+            if route || !is_field_wire(node, link) {
+                inputs.connect(&node.ty, port, &Supplier {
+                    ports: &source.out, port: &link.from_port, name: &|| named(link), foreign: self.plan.foreign[wiring.source(link)],
+                })?;
+            } else {
+                changes.insert(port.to_owned(), wired_field(node, port, &source.out[link.from_port.as_str()])?);
+            }
+        }
+        if node.ty == "vframes" {
+            // Applies to the final count, which a wire can set.
+            let floor = wiring.frame_floor(graph, index);
+            let frames = changes.get("frames").map_or(node.fields.get("frames"), Option::as_ref);
+            if floor > whole_number(frames, 1) {
+                changes.insert("frames".into(), Some(json_number(floor as f64)));
+            }
+        }
+        Ok(Gathered::Ready(with_changes(node, changes), inputs))
+    }
+
+    fn execute(&self, index: usize, node: &Node, inputs: &Inputs) -> Settled {
+        let name = node.display_name();
+        let trims = RefCell::new(Vec::new());
+        let report = |event: Event| {
+            if let Event::PromptTrimmed { from, to, cap } = event {
+                trims.borrow_mut().push(PromptTrim { node_id: node.id.clone(), name: name.clone(), from, to, cap });
+            }
+            self.emit(index, event);
+        };
+        let step = Step::new(self.ctx, &node.id, &name, &report);
+        let start = Instant::now();
+        // A wire can change the limit that the preflight checked.
+        let limit = step_limit(node);
+        let deadline = limit.as_ref().ok().copied().flatten().and_then(|limit| Deadline::after(limit, "node"));
+        let stop = self.stop.with_step_limit(deadline);
+        let result = limit.and_then(|_| {
+            let _current = stop::enter(stop.clone());
+            step.report(Event::NodeStart);
+            stop.check()?;
+            check_requirements(node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: self.ctx.catalog.as_ref() })?;
+            let outcome = guarded(|| run_node(node, inputs, &step))?;
+            // Local work can overrun its limit unnoticed. A result that was
+            // paid for is kept even when it came late.
+            let ledger = step.ledger();
+            if ledger.usd.is_none() && ledger.unpriced == 0 {
+                stop.check()?;
+            }
+            Ok(outcome)
+        });
+        let ledger = step.ledger();
+        let ms = start.elapsed().as_millis() as u64;
+        let unfetched = step.take_unfetched();
+        let link = unfetched.links.first().cloned();
+        let record = NodeRecord {
+            unfetched: unfetched.links, salvaged: unfetched.salvaged, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), ..NodeRecord::new(Status::Done)
+        };
+        match result {
+            Ok(NodeOutcome::Done(out)) => {
+                let event = Event::NodeDone { ms, cost_usd: record.cost };
+                (NodeRecord { out: out.into(), ..record }, Some(event), ledger)
+            }
+            Ok(NodeOutcome::Gated(out)) => {
+                let yes = out.get("decision").and_then(|decision| decision.get("yes")).and_then(Value::as_f64);
+                let percent = (yes.unwrap_or_default() * 100.0).round();
+                let message = format!("gate closed — the answer was no (yes {percent}%), so nothing downstream ran");
+                let event = Event::NodeGated { message: message.clone(), yes, cost_usd: record.cost };
+                (NodeRecord { status: Status::Gated, out: out.into(), gate: Some(Gate { yes, message }), ..record }, Some(event), ledger)
+            }
+            Err(e) => {
+                // Whatever broke while the step had to stop, the stop is why.
+                // An error that says so itself may also name a job.
+                let e = stop.check().err().filter(|reason| reason.code != e.code).unwrap_or(e);
+                self.failed(node, e, NodeRecord { url: link, ..record }, ledger)
+            }
+        }
+    }
+
+    fn failed(&self, node: &Node, e: NanoodleError, record: NodeRecord, ledger: Ledger) -> Settled {
+        let NanoodleError { message, code, url, .. } = e;
+        let error = json_text::readable(&message).into_owned();
+        // A stopped run is never skipped, and neither is a Decide that others
+        // wait for to choose their branch.
+        let skip = skips_failure(node) && !node.is_branch_decider() && self.stop.run_reason().is_none();
+        let record = NodeRecord { error: Some(error.clone()), code, url: url.or(record.url), ..record };
+        if skip {
+            let reason = SkipReason::Error;
+            let event = Event::NodeSkipped { reason, gated_by: None, error: Some(error), code };
+            (NodeRecord { status: Status::Skipped, skip_reason: Some(reason), ..record }, Some(event), ledger)
+        } else {
+            (NodeRecord { status: Status::Error, ..record }, Some(Event::NodeError { error, code }), ledger)
+        }
+    }
+}
+
+/// What a dependent needs from a settled step.
+struct Source {
+    status: Status,
+    skip_reason: Option<SkipReason>,
+    gated_by: Option<String>,
+    out: Ports,
+}
+
+impl Source {
+    fn new(record: &NodeRecord) -> Self {
+        Source { status: record.status, skip_reason: record.skip_reason, gated_by: record.gated_by.clone(), out: record.out.clone() }
+    }
+
+    /// The branch a Decide chose.
+    fn branch(&self) -> Option<&str> {
+        self.out.get("decision")?.get("branch")?.as_str()
+    }
+}
+
+/// A panic in one step is that step's error. The run goes on.
+fn guarded<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let text = panic.downcast_ref::<&str>().map(|text| (*text).to_owned())
+            .or_else(|| panic.downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "panic".into());
+        Err(NanoodleError::new(format!("the step stopped unexpectedly: {text}")))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{RunOptions, Workflow};
+
+    #[test]
+    fn a_panic_becomes_an_error() {
+        let index = 3;
+        let error = guarded(|| Ok([1, 2][index])).unwrap_err();
+        assert!(error.message.starts_with("the step stopped unexpectedly: index out of bounds"), "{error}");
+    }
+
+    #[test]
+    fn a_listener_that_panics_does_not_disturb_the_run() {
+        let workflow = Workflow::from_json(r#"{"nodes":[{"id":"t","type":"text","fields":{"text":"hi"}}]}"#).unwrap();
+        let result = workflow.run(RunOptions::new().on_progress(|_| panic!("listener"))).unwrap();
+        assert_eq!(result.outputs["t"], "hi");
+    }
+}

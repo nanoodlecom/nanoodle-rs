@@ -1,0 +1,133 @@
+[
+  {
+    "name": "ignores-finish-order",
+    "note": "steps that fail in the order c, b, a are listed as a, b, c",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "c", "type": "llm", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "delayMs": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "status": 500, "delayMs": 250, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m3\"", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "b", "code": "http"}, {"nodeId": "c", "code": "http"}]}
+  },
+  {
+    "name": "run-error-is-the-first-cause",
+    "note": "the run error has the code of the first failed step in topological order, not of the one that failed first",
+    "graph": {
+      "nodes": [{"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x"}}, {"id": "b", "type": "llm", "fields": {"model": "m2", "prompt": "x"}}],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 401, "holdFor": 2, "delayMs": 600, "json": {"error": "no"}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "auth"}, {"nodeId": "b", "code": "http"}], "runError": "auth"}
+  },
+  {
+    "name": "run-error-is-never-upstream-failed",
+    "note": "when only a later step is an output, the run error still has the code of the cause above it",
+    "graph": {
+      "nodes": [{"id": "b", "type": "llm", "fields": {"model": "m2"}}, {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 402, "json": {"error": "pay"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "funds"}, {"nodeId": "b", "code": "upstream-failed"}], "runError": "funds"}
+  },
+  {
+    "name": "upstream-before-downstream",
+    "note": "a cause is listed before its effects even when the file lists the nodes the other way round",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "llm", "fields": {"model": "m3"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "b", "code": "upstream-failed"}, {"nodeId": "c", "code": "upstream-failed"}]}
+  },
+  {
+    "name": "two-lanes",
+    "note": "errors of two lanes follow the topological order (breadth first, ties in file order), not which lane failed first",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2", "prompt": "x"}},
+        {"id": "a2", "type": "llm", "fields": {"model": "m3"}},
+        {"id": "b2", "type": "llm", "fields": {"model": "m4"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "a2", "port": "prompt"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "b2", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "delayMs": 400, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "status": 500, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {"nodeId": "a", "code": "http"},
+        {"nodeId": "b", "code": "http"},
+        {"nodeId": "a2", "code": "upstream-failed"},
+        {"nodeId": "b2", "code": "upstream-failed"}
+      ]
+    }
+  },
+  {
+    "name": "skipped-failures-too",
+    "note": "a tolerated failure keeps its place in the list",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "onError": "skip"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2", "onError": "skip"}},
+        {"id": "ok", "type": "llm", "fields": {"model": "m3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "ok", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "delayMs": 300, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m3\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "b", "code": "http"}], "runError": null}
+  },
+  {
+    "name": "tolerated-failure-is-not-the-cause",
+    "note": "a failure that onError skip tolerated is listed first but does not give the run its code",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x", "onError": "skip"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "/chat/completions$", "match": "\"m1\"", "status": 500, "json": {"error": {"message": "boom"}}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "status": 401, "json": {"error": "no"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "http"}, {"nodeId": "b", "code": "auth"}], "runError": "auth"}
+  }
+]

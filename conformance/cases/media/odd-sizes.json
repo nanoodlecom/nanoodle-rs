@@ -1,0 +1,78 @@
+[
+  {
+    "name": "jpeg-filled-to-an-odd-size",
+    "note": "a JPEG gets the exact size, also when a side is odd",
+    "assets": {"pic": {"ffmpeg": ["-f", "lavfi", "-i", "color=c=white:s=64x48:d=1", "-frames:v", "1"], "ext": "jpg"}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "r", "type": "resize", "name": "R", "fields": {"mode": "fill", "width": 41, "height": 31}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "expect": {"files": [{"$media": "image/jpeg", "width": 41, "height": 31}]}
+  },
+  {
+    "name": "jpeg-mask-of-an-odd-size",
+    "note": "the mask has the size of its source to the pixel",
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}], "cost": 0.3}}],
+    "assets": {
+      "red": {"png": [8, 6, "#ff0000"]},
+      "pic": {"ffmpeg": ["-f", "lavfi", "-i", "color=c=white:s=64x48:d=1", "-frames:v", "1"], "ext": "jpg"},
+      "src": {"png": [31, 17, "#00ff00"]}
+    },
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "p", "type": "inpaint", "name": "P", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "p", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "p", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {"maskDataUrl": {"$media": "image/png", "width": 31, "height": 17, "pixels": [[15, 8, "#ffffffff", 6]]}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "jpeg-mask-of-one-pixel",
+    "note": "a source one pixel wide works too",
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}], "cost": 0.3}}],
+    "assets": {
+      "red": {"png": [8, 6, "#ff0000"]},
+      "pic": {"ffmpeg": ["-f", "lavfi", "-i", "color=c=white:s=64x48:d=1", "-frames:v", "1"], "ext": "jpg"},
+      "src": {"png": [1, 7, "#00ff00"]}
+    },
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "p", "type": "inpaint", "name": "P", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "p", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "p", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {"maskDataUrl": {"$media": "image/png", "width": 1, "height": 7}}
+        }
+      ]
+    }
+  }
+]

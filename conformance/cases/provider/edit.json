@@ -1,0 +1,299 @@
+[
+  {
+    "name": "one-image",
+    "note": "one source is sent as text, not as a list",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "m", "prompt": "mix", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": "{{data:pic}}"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "three-images",
+    "note": "several sources are a list in port order; hosted ones stay links",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u3", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{other}}/2.png"}},
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u3", "port": "image"}, "to": {"node": "n", "port": "image3"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "3", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "mix",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": ["{{data:a}}", "{{other}}/2.png", "{{data:b}}"]
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "catalog-max-input",
+    "note": "sources past the model's limit are dropped. The report warns about what was left out",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 2}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u3", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u3", "port": "image"}, "to": {"node": "n", "port": "image3"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "3", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "m", "prompt": "mix", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": ["{{data:a}}", "{{data:b}}"]}
+        }
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "n"}}}
+    }
+  },
+  {
+    "name": "catalog-silent-on-input",
+    "note": "a listed model without a limit gets one source. The report warns about what was left out",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "catalog": {"image": [{"id": "m"}]},
+    "graph": {
+      "nodes": [
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u2", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "2", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "m", "prompt": "mix", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": "{{data:a}}"}
+        }
+      ],
+      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "n"}}}
+    }
+  },
+  {
+    "name": "upscaler-needs-no-prompt",
+    "note": "an upscaler runs without an instruction",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "clarity-upscaler", "prompt": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "clarity-upscaler", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": "{{data:pic}}"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "vector-convert-needs-no-prompt",
+    "note": "converting to vector needs no instruction",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "ideogram/vector", "prompt": "", "modelOpts": {"vector_operation": "convert"}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "ideogram/vector",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:pic}}",
+            "vector_operation": "convert"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "variations-ignored",
+    "note": "edit asks for one image whatever is stored",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix", "variations": 3}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "m", "prompt": "mix", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": "{{data:pic}}"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "result",
+    "note": "the edited image is the first one returned",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:a}}", "layer": {"z_index": 0}}, {"b64_json": "{{b64:b}}"}], "cost": 0.02}
+      }
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "m", "prompt": "mix", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": "{{data:pic}}"}
+        }
+      ],
+      "outputs": {"Out": {"$media": "image/png", "width": 60, "height": 40}},
+      "costUsd": 0.02
+    }
+  },
+  {
+    "name": "no-prompt",
+    "note": "an ordinary edit without an instruction is refused for free",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "no-image",
+    "note": "an edit without a source is refused before paying",
+    "graph": {"nodes": [{"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "try-on-without-person",
+    "note": "a model with fixed image roles is refused when one is empty; the other never moves into its place",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "flux-pro/v1/vto", "prompt": "try"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image2"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "try-on-without-garment",
+    "note": "a model with fixed image roles is refused when one is empty; the other never moves into its place",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "flux-pro/v1/vto", "prompt": "try"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "try-on",
+    "note": "person first, garment second",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "flux-pro/v1/vto", "prompt": "mix"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u2", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "2", "from": {"node": "u1", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "flux-pro/v1/vto",
+            "prompt": "mix",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": ["{{data:a}}", "{{data:b}}"]
+          }
+        }
+      ]
+    }
+  }
+]

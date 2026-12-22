@@ -1,0 +1,295 @@
+[
+  {
+    "name": "chat-content",
+    "note": "chat content may be empty or a list of parts",
+    "graph": {
+      "nodes": [
+        {"id": "empty", "type": "endpoint", "name": "empty", "fields": {"url": "{{other}}/empty", "prompt": "p", "mode": "chat"}},
+        {"id": "parts", "type": "endpoint", "name": "parts", "fields": {"url": "{{other}}/parts", "prompt": "p", "mode": "chat"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"origin": "other", "path": "^/empty$", "json": {"choices": [{"message": {"content": ""}}]}},
+      {"origin": "other", "path": "^/parts$", "json": {"choices": [{"message": {"content": [{"type": "text", "text": "a"}, {"text": "b"}]}}]}}
+    ],
+    "expect": {"outputs": {"empty": "", "parts": "ab"}, "requestCount": 2}
+  },
+  {
+    "name": "video-links",
+    "note": "the video link is found in each supported place, and an empty field does not hide the next one",
+    "graph": {
+      "nodes": [
+        {"id": "url", "type": "endpoint", "name": "url", "fields": {"url": "{{other}}/url", "prompt": "p", "mode": "video"}},
+        {"id": "nullurl", "type": "endpoint", "name": "nullurl", "fields": {"url": "{{other}}/nullurl", "prompt": "p", "mode": "video"}},
+        {"id": "blankurl", "type": "endpoint", "name": "blankurl", "fields": {"url": "{{other}}/blankurl", "prompt": "p", "mode": "video"}},
+        {"id": "nested", "type": "endpoint", "name": "nested", "fields": {"url": "{{other}}/nested", "prompt": "p", "mode": "video"}},
+        {"id": "list", "type": "endpoint", "name": "list", "fields": {"url": "{{other}}/list", "prompt": "p", "mode": "video"}},
+        {"id": "output", "type": "endpoint", "name": "output", "fields": {"url": "{{other}}/output", "prompt": "p", "mode": "video"}},
+        {"id": "data", "type": "endpoint", "name": "data", "fields": {"url": "{{other}}/data", "prompt": "p", "mode": "video"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/url$", "json": {"url": "{{other}}/v.mp4"}},
+      {"origin": "other", "path": "^/nullurl$", "json": {"url": null, "videoUrl": "{{other}}/v.mp4"}},
+      {"origin": "other", "path": "^/blankurl$", "json": {"url": "", "videoUrl": "{{other}}/v.mp4"}},
+      {"origin": "other", "path": "^/nested$", "json": {"output": {"video": {"url": "{{other}}/v.mp4"}}}},
+      {"origin": "other", "path": "^/list$", "json": {"output": {"video": [{"url": "{{other}}/v.mp4"}]}}},
+      {"origin": "other", "path": "^/output$", "json": {"data": {"output": {"url": "{{other}}/v.mp4"}}}},
+      {"origin": "other", "path": "^/data$", "json": {"data": {"output": null, "url": "{{other}}/v.mp4"}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {
+        "url": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "nullurl": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "blankurl": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "nested": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "list": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "output": {"$media": "video/mp4", "same": "{{data:clip}}"},
+        "data": {"$media": "video/mp4", "same": "{{data:clip}}"}
+      },
+      "requestCount": 7
+    }
+  },
+  {
+    "name": "audio-links",
+    "note": "the audio link is found in each supported place, and an empty field does not hide the next one",
+    "graph": {
+      "nodes": [
+        {"id": "url", "type": "endpoint", "name": "url", "fields": {"url": "{{other}}/url", "prompt": "p", "mode": "audio"}},
+        {"id": "nullurl", "type": "endpoint", "name": "nullurl", "fields": {"url": "{{other}}/nullurl", "prompt": "p", "mode": "audio"}},
+        {"id": "dataurl", "type": "endpoint", "name": "dataurl", "fields": {"url": "{{other}}/dataurl", "prompt": "p", "mode": "audio"}},
+        {"id": "dataaudio", "type": "endpoint", "name": "dataaudio", "fields": {"url": "{{other}}/dataaudio", "prompt": "p", "mode": "audio"}}
+      ],
+      "links": []
+    },
+    "assets": {"snd": {"wav": {"seconds": 0.05}}},
+    "routes": [
+      {"origin": "other", "path": "^/url$", "json": {"url": "{{other}}/a.wav"}},
+      {"origin": "other", "path": "^/nullurl$", "json": {"url": null, "audioUrl": "{{other}}/a.wav"}},
+      {"origin": "other", "path": "^/dataurl$", "json": {"data": {"url": "{{other}}/a.wav"}}},
+      {"origin": "other", "path": "^/dataaudio$", "json": {"data": {"audioUrl": "{{other}}/a.wav"}}},
+      {"origin": "other", "path": "^/a\\.wav$", "asset": "snd", "record": false}
+    ],
+    "expect": {
+      "outputs": {
+        "url": {"$media": "audio/*", "same": "{{data:snd}}"},
+        "nullurl": {"$media": "audio/*", "same": "{{data:snd}}"},
+        "dataurl": {"$media": "audio/*", "same": "{{data:snd}}"},
+        "dataaudio": {"$media": "audio/*", "same": "{{data:snd}}"}
+      },
+      "requestCount": 4
+    }
+  },
+  {
+    "name": "image-items",
+    "note": "an empty b64_json does not hide the url next to it, and items with neither are skipped",
+    "graph": {
+      "nodes": [
+        {"id": "blankb64", "type": "endpoint", "name": "blankb64", "fields": {"url": "{{other}}/blankb64", "prompt": "p", "mode": "image"}},
+        {"id": "second", "type": "endpoint", "name": "second", "fields": {"url": "{{other}}/second", "prompt": "p", "mode": "image"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [2, 2, "#ff0000"]}},
+    "routes": [
+      {"origin": "other", "path": "^/blankb64$", "json": {"data": [{"b64_json": "", "url": "{{other}}/i.png"}]}},
+      {"origin": "other", "path": "^/second$", "json": {"data": [{}, {"b64_json": "{{b64:pic}}"}]}},
+      {"origin": "other", "path": "^/i\\.png$", "asset": "pic", "record": false}
+    ],
+    "expect": {
+      "outputs": {"blankb64": {"$media": "image/png", "same": "{{data:pic}}"}, "second": {"$media": "image/png", "same": "{{data:pic}}"}},
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "binary-audio",
+    "note": "a plain sound file as the answer is the result, whatever its declared type",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "audio"}}], "links": []},
+    "assets": {"snd": {"wav": {"seconds": 0.05}}},
+    "routes": [{"origin": "other", "path": "^/x$", "asset": "snd", "headers": {"content-type": "application/octet-stream"}}],
+    "expect": {
+      "outputs": {"Reply": {"$media": "audio/*", "same": "{{data:snd}}"}},
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  },
+  {
+    "name": "json-text-values",
+    "note": "text and data values become text the way JavaScript writes them",
+    "graph": {
+      "nodes": [
+        {"id": "true", "type": "endpoint", "name": "true", "fields": {"url": "{{other}}/true", "prompt": "p", "mode": "json"}},
+        {"id": "whole", "type": "endpoint", "name": "whole", "fields": {"url": "{{other}}/whole", "prompt": "p", "mode": "json"}},
+        {"id": "false", "type": "endpoint", "name": "false", "fields": {"url": "{{other}}/false", "prompt": "p", "mode": "json"}},
+        {"id": "null", "type": "endpoint", "name": "null", "fields": {"url": "{{other}}/null", "prompt": "p", "mode": "json"}},
+        {"id": "zero", "type": "endpoint", "name": "zero", "fields": {"url": "{{other}}/zero", "prompt": "p", "mode": "json"}},
+        {"id": "empty", "type": "endpoint", "name": "empty", "fields": {"url": "{{other}}/empty", "prompt": "p", "mode": "json"}},
+        {"id": "plain", "type": "endpoint", "name": "plain", "fields": {"url": "{{other}}/plain", "prompt": "p", "mode": "json"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"origin": "other", "path": "^/true$", "json": {"text": true}},
+      {"origin": "other", "path": "^/whole$", "text": "{\"text\":1.0}"},
+      {"origin": "other", "path": "^/false$", "json": {"data": false}},
+      {"origin": "other", "path": "^/null$", "json": {"data": null}},
+      {"origin": "other", "path": "^/zero$", "json": {"data": 0}},
+      {"origin": "other", "path": "^/empty$", "json": {"text": ""}},
+      {"origin": "other", "path": "^/plain$", "json": {"data": "a b"}}
+    ],
+    "expect": {"outputs": {"true": "true", "whole": "1", "false": "false", "null": "", "zero": "0", "empty": "", "plain": "a b"}, "requestCount": 7}
+  },
+  {
+    "name": "json-objects",
+    "note": "an object or list becomes indented JSON with its own key order and plain letters",
+    "graph": {
+      "nodes": [
+        {"id": "object", "type": "endpoint", "name": "object", "fields": {"url": "{{other}}/object", "prompt": "p", "mode": "json"}},
+        {"id": "list", "type": "endpoint", "name": "list", "fields": {"url": "{{other}}/list", "prompt": "p", "mode": "json"}},
+        {"id": "textlist", "type": "endpoint", "name": "textlist", "fields": {"url": "{{other}}/textlist", "prompt": "p", "mode": "json"}},
+        {"id": "inner", "type": "endpoint", "name": "inner", "fields": {"url": "{{other}}/inner", "prompt": "p", "mode": "json"}},
+        {"id": "numbers", "type": "endpoint", "name": "numbers", "fields": {"url": "{{other}}/numbers", "prompt": "p", "mode": "json"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"origin": "other", "path": "^/object$", "text": "{\"data\":{\"z\":\"é\",\"a\":1.0,\"e\":[],\"o\":{}}}"},
+      {"origin": "other", "path": "^/list$", "json": {"data": [1, 2]}},
+      {"origin": "other", "path": "^/textlist$", "json": {"data": "[1,2]"}},
+      {"origin": "other", "path": "^/inner$", "json": {"data": {"text": "in"}}},
+      {"origin": "other", "path": "^/numbers$", "text": "{\"data\":{\"n\":1e21,\"m\":0.1,\"s\":1e-7}}"}
+    ],
+    "expect": {
+      "outputs": {
+        "object": "{\n  \"z\": \"é\",\n  \"a\": 1,\n  \"e\": [],\n  \"o\": {}\n}",
+        "list": "[\n  1,\n  2\n]",
+        "textlist": "[\n  1,\n  2\n]",
+        "inner": "in",
+        "numbers": "{\n  \"n\": 1e+21,\n  \"m\": 0.1,\n  \"s\": 1e-7\n}"
+      },
+      "requestCount": 5
+    }
+  },
+  {
+    "name": "json-text-with-structure",
+    "note": "a list or object under text is written as JSON too, not as [object Object]",
+    "graph": {
+      "nodes": [
+        {"id": "list", "type": "endpoint", "name": "list", "fields": {"url": "{{other}}/list", "prompt": "p", "mode": "json"}},
+        {"id": "object", "type": "endpoint", "name": "object", "fields": {"url": "{{other}}/object", "prompt": "p", "mode": "json"}}
+      ],
+      "links": []
+    },
+    "routes": [{"origin": "other", "path": "^/list$", "json": {"text": ["a", 1]}}, {"origin": "other", "path": "^/object$", "json": {"text": {"a": 1}}}],
+    "expect": {"outputs": {"list": "[\n  \"a\",\n  1\n]", "object": "{\n  \"a\": 1\n}"}, "requestCount": 2}
+  },
+  {
+    "name": "echo-services",
+    "note": "a service that echoes the request back gives the echoed text",
+    "graph": {
+      "nodes": [
+        {"id": "json", "type": "endpoint", "name": "json", "fields": {"url": "{{other}}/json", "prompt": "p", "mode": "json"}},
+        {"id": "data", "type": "endpoint", "name": "data", "fields": {"url": "{{other}}/data", "prompt": "p", "mode": "json"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"origin": "other", "path": "^/json$", "json": {"headers": {}, "url": "u", "data": "", "json": {"text": "hey"}}},
+      {"origin": "other", "path": "^/data$", "json": {"headers": {}, "origin": "o", "data": "{\"text\":\"hey\"}"}}
+    ],
+    "expect": {"outputs": {"json": "hey", "data": "hey"}, "requestCount": 2}
+  },
+  {
+    "name": "byte-order-mark",
+    "note": "a byte order mark before the JSON is ignored",
+    "graph": {"nodes": [{"id": "bom", "type": "endpoint", "name": "bom", "fields": {"url": "{{other}}/bom", "prompt": "p", "mode": "json"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/bom$", "text": "﻿{\"text\":\"x\"}"}],
+    "expect": {"outputs": {"bom": "x"}, "requestCount": 1}
+  },
+  {
+    "name": "relative-link",
+    "note": "a relative link is joined to the endpoint's own address",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "/files/v.mp4"}},
+      {"origin": "other", "path": "^/files/v.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "provider-path-stays-at-the-endpoint",
+    "note": "a link shaped like a NanoGPT content path is read from the endpoint, not from NanoGPT",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "/api/generate-video/content?id=1"}},
+      {"origin": "other", "path": "^/api/generate-video/content", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "full-provider-link-gets-no-key",
+    "note": "a full NanoGPT content link from an endpoint is never fetched with the user's key",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "{{base}}/api/generate-video/content?id=1"}},
+      {"origin": "base", "path": "^/api/generate-video/content", "asset": "clip"}
+    ],
+    "expect": {
+      "outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "forbidden": [{"path": {"$contains": "content"}, "auth": true}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "provider-link-wired-on-gets-no-key",
+    "note": "an endpoint cannot make a later step fetch a NanoGPT content link with the user's key",
+    "graph": {
+      "nodes": [
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "q"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "e", "port": "video"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"url": "{{base}}/api/generate-video/content?id=1"}},
+      {"origin": "base", "path": "^/api/generate-video/content", "redirect": "{{other}}/private.mp4"},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Clip": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "forbidden": [{"path": {"$contains": "content"}, "auth": true}],
+      "costUsd": 0.5
+    }
+  },
+  {
+    "name": "file-link",
+    "note": "a file: link from an endpoint is an error, never an output",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "video"}}], "links": []},
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"url": "file:///etc/passwd"}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "error"},
+      "errors": [{"nodeId": "e", "code": "download"}],
+      "outputs": {"Reply": {"$none": true}},
+      "files": [],
+      "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
+    }
+  }
+]

@@ -1,0 +1,365 @@
+[
+  {
+    "name": "width-keeps-shape",
+    "note": "one side given: the other follows the picture's shape",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 10}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 5}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "height-keeps-shape",
+    "note": "height alone works the same way",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"height": 10}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 20, "height": 10}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "fit-inside-box",
+    "note": "fit stays inside both limits",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 10, "height": 10}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 5}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "fit-never-enlarges",
+    "note": "fit leaves a smaller picture at its own size",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 100, "height": 100}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 8, "height": 6}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "exact-stretches",
+    "note": "exact ignores the shape",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 10, "height": 10}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 10}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "exact-one-side-enlarges",
+    "note": "exact with one side keeps the shape and may enlarge",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 16}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 4, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 16, "height": 8}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "fill-crops-the-middle",
+    "note": "fill covers the box and cuts equally from both sides",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "fill", "width": 10, "height": 10}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAB4AAAAKCAYAAACjd+4vAAAAIElEQVR42mP4z8DwnxhMNCTOOOJVjlo8avGoxaMWo2MAmptVx+bcla4AAAAASUVORK5CYII="}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 10, "height": 10, "pixels": [[0, 0, "#00ff00ff"], [9, 9, "#00ff00ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "half-rounds-up",
+    "note": "2.5 pixels becomes 3, not 2",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 2}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 10, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 2, "height": 3}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "smooth-sampling",
+    "note": "enlarging blends neighbouring pixels at pixel centres",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 4, "height": 1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAADklEQVR42mNgYGD4DwIADvoE/FjYU/0AAAAASUVORK5CYII="}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 4,
+          "height": 1,
+          "pixels": [[0, 0, "#000000ff"], [1, 0, "#404040ff"], [2, 0, "#bfbfbfff"], [3, 0, "#ffffffff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "keeps-transparency",
+    "note": "a PNG stays a PNG with its alpha",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 4}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff000080"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 4, "height": 4, "pixels": [[1, 1, "#ff000080"]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "palette-png",
+    "note": "palette colours and their transparency are read",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 4}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAMAAADO4v//AAAADFBMVEX/AAAA/wAAAP/////7AGD2AAAAA3RSTlP/gAB/bWh4AAAADUlEQVR42mNgYGRiBgAADwAHW9CLfQAAAABJRU5ErkJggg=="
+      }
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 4, "height": 1, "pixels": [[0, 0, "#ff0000ff"], [1, 0, "#00ff0080"], [3, 0, "#ffffffff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sixteen-bit-png",
+    "note": "16-bit samples keep their high byte",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 2}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACEAYAAAAiJtFnAAAAFklEQVR42mNo+O/wX+H///8wmgFdAACErxdtXMuKiAAAAABJRU5ErkJggg=="}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 2, "height": 2, "pixels": [[1, 1, "#804020ff"]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "png-without-ffmpeg",
+    "note": "a PNG needs no other program",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 10}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 5, "pixels": [[5, 2, "#ff0000ff"]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "jpeg-stays-jpeg",
+    "note": "other pictures come back as JPEG",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 5}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"fixture": "fixtures/two-tone.jpg"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 5, "height": 3, "pixels": [[0, 1, "#ff0000ff", 20], [4, 1, "#0000ffff", 20]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "jpeg-camera-rotation",
+    "note": "the camera's rotation tag counts before the size is worked out, as in a browser",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 5}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"fixture": "fixtures/turned.jpg"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 5, "height": 10, "pixels": [[2, 1, "#ff0000ff", 40], [2, 8, "#0000ffff", 40]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "one-download",
+    "note": "a hosted picture is fetched once, so a one-use link works",
+    "requires": ["ffmpeg"],
+    "routes": [{"path": "^/p\\.jpg$", "times": 1, "asset": "pic"}],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{base}}/p.jpg"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 5}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"fixture": "fixtures/two-tone.jpg"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 5, "height": 3, "pixels": [[0, 1, "#ff0000ff", 20], [4, 1, "#0000ffff", 20]]}},
+      "costUsd": 0,
+      "requests": [{"method": "GET", "path": "/p.jpg", "auth": false}]
+    }
+  },
+  {
+    "name": "format-from-bytes",
+    "note": "the bytes decide the format, not the name in the link",
+    "requires": ["ffmpeg"],
+    "routes": [{"path": "^/p\\.png$", "asset": "pic", "headers": {"content-type": "image/png"}, "record": false}],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{base}}/p.png"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 5}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"fixture": "fixtures/two-tone.jpg"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 5, "height": 3, "pixels": [[0, 1, "#ff0000ff", 20], [4, 1, "#0000ffff", 20]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "number-text",
+    "note": "numbers may be text, with spaces or an exponent",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": "1e1", "height": " 6 "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 6}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "bad-stored-number",
+    "note": "a stored width that is not a number counts as empty",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"width": "3px", "height": 5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 10, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 4, "height": 5}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "setting-override",
+    "note": "--set replaces a stored size",
+    "settings": {"x.width": "20"},
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 10}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [40, 20, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 20, "height": 10}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "no-size",
+    "note": "with neither side set there is nothing to do",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": ""}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "largest-side",
+    "note": "8192 pixels a side is allowed",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 8192, "height": 1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [2, 1, "#ff0000"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 8192, "height": 1}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "too-wide",
+    "note": "more than 8192 pixels a side is refused",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 8193, "height": 1}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [2, 1, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "x"}
+  },
+  {
+    "name": "large-result",
+    "note": "a finished picture may be over 4 MB; that limit is for request bodies",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 1100, "height": 1100}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [1200, 1200, "noise"]}},
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 1100, "height": 1100, "bytes": {"min": 3200000}}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "damaged-picture",
+    "note": "bytes that are not a picture are an error, without temporary paths in it",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 4}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"base64": "iVBORw0KGgpqdW5ranVua2p1bmtqdW5ranVua2p1bmtqdW5ranVuaw==", "mime": "image/png"}},
+    "expect": {"exit": 1, "runError": {"code": "media-failed", "message": {"$not": {"$re": "nanoodle-media"}}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "nothing-wired",
+    "note": "the picture is required",
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "resize", "name": "Out", "fields": {"width": 4}}], "links": []},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

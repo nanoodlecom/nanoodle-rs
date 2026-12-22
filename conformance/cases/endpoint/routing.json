@@ -1,0 +1,230 @@
+[
+  {
+    "name": "spaces-around-the-url",
+    "note": "spaces around the address are ignored",
+    "graph": { "nodes": [{ "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "  {{other}}/x  ", "prompt": "p" } }], "links": [] },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/x", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-path",
+    "note": "a wired path replaces the path and query of the stored address",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "/v2/chat" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/v2/chat", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-path-with-query",
+    "note": "a wired path brings its own query",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "/v2/chat?b=2" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/v2/chat?b=2", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-url",
+    "note": "a wired full address replaces the stored one",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "{{other}}/y?c=3" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{closed}}/x", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/y?c=3", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-path-in-other-letters",
+    "note": "letters outside ASCII are percent-encoded",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "/v1/é?q=ü" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/v1/%C3%A9?q=%C3%BC", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-path-with-dots-and-hash",
+    "note": "dot segments are resolved, and a # is part of the path",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "/a/../b#c" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/b%23c", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-path-stays-on-the-host",
+    "note": "a path that starts with two slashes cannot move the call to another host",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "//evil.example/y" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "choices": [{ "message": { "content": "hi" } }] } }],
+    "expect": {
+      "outputs": { "Reply": "hi" },
+      "requests": [{ "method": "POST", "origin": "other", "path": { "$re": "^/{1,2}evil\\.example/y$" }, "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-mode",
+    "note": "a wired mode is used",
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "text", "fields": { "text": "json" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "m", "port": "text" }, "to": { "node": "e", "port": "mode" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "text": "ok" } }],
+    "expect": {
+      "outputs": { "Reply": "ok" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/x?a=1", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "mode-and-path-in-one",
+    "note": "a choice such as 'json · /v3/run (fast)' sets mode and path together",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "json · /v3/run (fast)" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "text": "ok" } }],
+    "expect": {
+      "outputs": { "Reply": "ok" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/v3/run", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "mode-and-url-in-one",
+    "note": "a choice such as 'json: http://...' sets mode and address together",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "json: {{other}}/z" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "text": "ok" } }],
+    "expect": {
+      "outputs": { "Reply": "ok" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/z", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "url-in-the-mode",
+    "note": "a mode choice such as 'json | http://...' can carry the whole address",
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "text", "fields": { "text": "json | {{other}}/v4" } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "m", "port": "text" }, "to": { "node": "e", "port": "mode" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "text": "ok" } }],
+    "expect": {
+      "outputs": { "Reply": "ok" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/v4", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "mode-setting",
+    "note": "mode can be changed for one run",
+    "graph": {
+      "nodes": [{ "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x?a=1", "prompt": "p", "mode": "chat" } }],
+      "links": []
+    },
+    "settings": { "e.mode": "json" },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "text": "ok" } }],
+    "expect": {
+      "outputs": { "Reply": "ok" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/x?a=1", "auth": false }],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "wired-port-follows-the-mode",
+    "note": "an image from the endpoint can be wired into a paid step as a link",
+    "graph": {
+      "nodes": [
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x", "prompt": "p", "mode": "image" } },
+        { "id": "v", "type": "ivideo", "name": "Clip", "fields": { "model": "m1", "prompt": "q" } }
+      ],
+      "links": [{ "id": "l1", "from": { "node": "e", "port": "image" }, "to": { "node": "v", "port": "image" } }]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "origin": "other", "path": "^/x$", "json": { "data": [{ "url": "{{other}}/i.png" }] } },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "e": "done", "v": "done" },
+      "costUsd": 0.5,
+      "requests": [
+        { "method": "POST", "origin": "other", "path": "/x", "auth": false },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "m1", "prompt": "q", "imageDataUrl": "{{other}}/i.png" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
+      ]
+    }
+  }
+]

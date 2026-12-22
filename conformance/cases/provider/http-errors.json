@@ -1,0 +1,192 @@
+[
+  {
+    "name": "401-auth",
+    "note": "a rejected key says where to fix it. The provider refuses before it does any work, so nothing can have been billed",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 401, "json": {"error": "no"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "auth", "message": {"$contains": "NANOGPT_API_KEY"}}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "403-auth",
+    "note": "a plain 403 is a rejected key",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 403, "json": {"error": "no"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "auth", "message": {"$contains": "NANOGPT_API_KEY"}}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "403-challenge-header",
+    "note": "a traffic challenge is not a bad key",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 403, "text": "x", "headers": {"x-vercel-mitigated": "challenge"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "blocked"}], "costUsd": 0, "costExact": true, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "403-challenge-page",
+    "note": "the challenge page is recognised without its header",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 403,
+        "text": "<!doctype html><title>Vercel Security Checkpoint</title>",
+        "headers": {"content-type": "text/html"}
+      }
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "blocked"}], "costUsd": 0, "costExact": true, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "402-funds",
+    "note": "402 means out of balance, and nothing was billed",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 402, "json": {"error": "pay"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "funds"}], "costUsd": 0, "costExact": true, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "400-insufficient",
+    "note": "some models report an empty balance with 400. That status does not say that no work was done, so the total is not exact",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 400, "json": {"error": "Insufficient credits"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "funds"}], "costUsd": 0, "costExact": false, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "400-other",
+    "note": "any other rejection keeps the status and the provider's words",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 400, "json": {"error": "bad size"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": ["400", "bad size"]}}],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "404-costs-nothing",
+    "note": "a 404 is refused before any work, so the total stays exact",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 404, "json": {"error": "no such model"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": ["404", "no such model"]}}],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "429-not-retried",
+    "note": "a generation request is never sent twice",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 429, "headers": {"retry-after": "1"}, "json": {"error": "slow"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "429"}}],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "503-not-retried",
+    "note": "a busy server does not lead to a second paid request",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 503, "text": ""}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http", "message": {"$contains": "503"}}],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "500-long-body",
+    "note": "the quoted body is cut at 160 characters",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "status": 500,
+        "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "http", "message": {"$re": "é{20}", "$len": {"max": 400}}}],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "error-with-a-price",
+    "note": "a price in the headers of an error answer is money spent",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 500, "headers": {"x-cost": "0.5"}, "json": {"error": "x"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "costUsd": 0.5, "costExact": true, "nodes": {"n": {"costUsd": 0.5}}}
+  },
+  {
+    "name": "error-with-a-zero-price",
+    "note": "a price of zero on an error answer is known",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 500, "headers": {"x-cost": "0"}, "json": {"error": "x"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "costUsd": 0, "costExact": true, "nodes": {"n": {"status": "error"}}}
+  },
+  {
+    "name": "401-with-a-price",
+    "note": "the same for a status that normally costs nothing",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 401, "headers": {"x-cost": "0.5"}, "json": {"error": "x"}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "auth"}], "costUsd": 0.5, "costExact": true, "nodes": {"n": {"costUsd": 0.5}}}
+  },
+  {
+    "name": "redirect-cross-origin",
+    "note": "a request with the key does not follow a redirect to another host",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
+    "routes": [
+      {"path": "^/api/v1/chat/completions$", "status": 307, "redirect": "{{other}}/x"},
+      {"path": "^/x$", "json": {"choices": [{"message": {"content": "stolen"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "redirect"}],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [{"path": "/api/v1/chat/completions"}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "redirect-same-origin",
+    "note": "a hop on the same host is followed with method, body and key",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "system": " "}}], "links": []},
+    "routes": [
+      {"path": "^/api/v1/chat/completions$", "status": 307, "redirect": "{{base}}/moved"},
+      {"path": "^/moved$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "ordered": true,
+      "costUsd": 0.01,
+      "requests": [
+        {"path": "/api/v1/chat/completions"},
+        {"method": "POST", "path": "/moved", "auth": true, "body": {"model": "m", "messages": [{"role": "user", "content": "hi"}]}}
+      ]
+    }
+  }
+]

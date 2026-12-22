@@ -1,0 +1,67 @@
+[
+  {
+    "name": "name-is-the-prompt",
+    "note": "without a catalog the step name is the prompt",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "v", "type": "model3d", "name": "Statue", "fields": {"model": "tripo3d/h4"}}], "links": [] },
+    "expect": { "report": {"inputs": {"$contains": {"key": "Statue", "nodeId": "v", "field": "prompt", "optional": true}}} }
+  },
+  {
+    "name": "prompt-by-name",
+    "note": "the prompt can be given under the step name",
+    "assets": { "pic": {"png": [4, 4, "#ff0000"]}, "glb": {"base64": "Z2xURgIAAABtZXNo"} },
+    "graph": { "nodes": [{"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/h4"}}], "links": [] },
+    "inputs": { "Out": "a cat" },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.1} },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": {"status": "COMPLETED", "output": {"kind": "3d", "video": {"url": "{{other}}/m.glb"}}} }
+      },
+      { "origin": "other", "path": "^/m.glb$", "asset": "glb", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": {"$media": "model/gltf-binary"} },
+      "costUsd": 0.1,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "body": { "model": "tripo3d/h4", "prompt": "a cat", "imageDataUrl": {"$absent": true} }
+        },
+        { "path": "/api/video/status?requestId=r1" }
+      ]
+    }
+  },
+  {
+    "name": "image-by-address",
+    "note": "a picture can be given as id.image, listed or not",
+    "assets": { "pic": {"png": [4, 4, "#ff0000"]}, "glb": {"base64": "Z2xURgIAAABtZXNo"} },
+    "graph": { "nodes": [{"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/h4"}}], "links": [] },
+    "inputs": { "v.image": "@{{file:pic}}" },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.1} },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": {"status": "COMPLETED", "output": {"kind": "3d", "video": {"url": "{{other}}/m.glb"}}} }
+      },
+      { "origin": "other", "path": "^/m.glb$", "asset": "glb", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": {"$media": "model/gltf-binary"} },
+      "costUsd": 0.1,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": {"model": "tripo3d/h4", "imageDataUrl": "{{data:pic}}"} },
+        { "path": "/api/video/status?requestId=r1" }
+      ]
+    }
+  },
+  {
+    "name": "image-only-listed",
+    "note": "a model that takes only pictures requires one and has no prompt",
+    "command": "inspect",
+    "catalog": { "model3d": [{"id": "zz", "architecture": {"input_modalities": ["image"]}}] },
+    "graph": { "nodes": [{"id": "v", "type": "model3d", "fields": {"model": "zz"}}], "links": [] },
+    "expect": { "report": {"inputs": [{"key": "Image", "field": "image", "optional": false}]} }
+  }
+]

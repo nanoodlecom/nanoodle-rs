@@ -1,0 +1,291 @@
+[
+  {
+    "name": "defaults",
+    "note": "no settings: 24 pictures in one second",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJ0lEQVR42mNgYGD4TwomBEg1j2HUAaMOGHXAqANGHTDqgFEHDLQDAIEEfK71xFt8AAAAAElFTkSuQmCC"},
+      "depth": {"png": [8, 4, "#ffffff"]}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 24, "seconds": 1, "tol": 0.06, "pixfmt": "yuv420p"}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "frames-and-fps",
+    "note": "frames and fps set the length",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "name": "Out", "fields": {"frames": 6, "fps": 12}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJ0lEQVR42mNgYGD4TwomBEg1j2HUAaMOGHXAqANGHTDqgFEHDLQDAIEEfK71xFt8AAAAAElFTkSuQmCC"},
+      "depth": {"png": [8, 4, "#ffffff"]}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 6, "seconds": 0.5, "tol": 0.06, "pixfmt": "yuv420p"}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "odd-size",
+    "note": "odd sizes grow by one pixel, as H.264 needs",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "name": "Out", "fields": {"frames": 2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}}
+      ]
+    },
+    "assets": {"pic": {"png": [33, 31, "#ff0000"]}, "depth": {"png": [8, 4, "#ffffff"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "width": 34,
+          "height": 32,
+          "frames": 2,
+          "seconds": 0.08333333333333333,
+          "tol": 0.06,
+          "pixfmt": "yuv420p"
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "near-moves-with-the-shift",
+    "note": "at the top of the swing near content has moved by the full shift, and half a turn later the other way",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "fields": {"frames": 4, "fps": 10, "shiftX": 8}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f0", "type": "vframes", "name": "At0", "fields": {"dir": "start", "stride": 1, "startSec": 0}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.05}},
+        {"id": "f3", "type": "vframes", "name": "At3", "fields": {"dir": "start", "stride": 1, "startSec": 0.25}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f0", "port": "video"}},
+        {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}},
+        {"id": "6", "from": {"node": "x", "port": "video"}, "to": {"node": "f3", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJ0lEQVR42mNgYGD4TwomBEg1j2HUAaMOGHXAqANGHTDqgFEHDLQDAIEEfK71xFt8AAAAAElFTkSuQmCC"},
+      "depth": {"png": [8, 4, "#ffffff"]}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 4, "seconds": 0.4, "tol": 0.06, "pixfmt": "yuv420p"},
+        "At0": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[16, 8, "#ffffffff", 40], [24, 8, "#000000ff", 40]]},
+        "At1": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[14, 8, "#000000ff", 40], [24, 8, "#ffffffff", 40]]},
+        "At3": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[8, 8, "#ffffffff", 40], [17, 8, "#000000ff", 40]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "far-moves-the-other-way",
+    "note": "black depth is far and moves against the shift",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "fields": {"frames": 4, "fps": 10, "shiftX": 8}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.05}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJ0lEQVR42mNgYGD4TwomBEg1j2HUAaMOGHXAqANGHTDqgFEHDLQDAIEEfK71xFt8AAAAAElFTkSuQmCC"},
+      "depth": {"png": [8, 4, "#000000"]}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 4, "seconds": 0.4, "tol": 0.06, "pixfmt": "yuv420p"},
+        "At1": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[8, 8, "#ffffffff", 40], [17, 8, "#000000ff", 40]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "vertical-shift",
+    "note": "shiftY moves up and down",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "fields": {"frames": 4, "fps": 10, "shiftX": 0, "shiftY": 4}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.05}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJ0lEQVR42mNgYGD4P8B41AED7ID/AwxGHTDwDhjNBaMOGHXAiHcAABSifK5PemrJAAAAAElFTkSuQmCC"},
+      "depth": {"png": [8, 4, "#ffffff"]}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 4, "seconds": 0.4, "tol": 0.06, "pixfmt": "yuv420p"},
+        "At1": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[16, 2, "#000000ff", 40], [16, 9, "#ffffffff", 40]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "two-frames",
+    "note": "two pictures show both ends of the swing",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "fields": {"frames": 2, "fps": 10, "shiftX": 8}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f0", "type": "vframes", "name": "At0", "fields": {"dir": "start", "stride": 1, "startSec": 0}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.05}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f0", "port": "video"}},
+        {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJ0lEQVR42mNgYGD4TwomBEg1j2HUAaMOGHXAqANGHTDqgFEHDLQDAIEEfK71xFt8AAAAAElFTkSuQmCC"},
+      "depth": {"png": [8, 4, "#ffffff"]}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 2, "seconds": 0.2, "tol": 0.06, "pixfmt": "yuv420p"},
+        "At0": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[24, 8, "#ffffffff", 40], [14, 8, "#000000ff", 40]]},
+        "At1": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[8, 8, "#ffffffff", 40], [17, 8, "#000000ff", 40]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-shift",
+    "note": "an empty shift means the default of 24",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "fields": {"shiftX": "", "frames": 4, "fps": 10}},
+        {"id": "v", "type": "vupload", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.05}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "v", "port": "video"}},
+        {"id": "4", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAYAAAB3AH1ZAAAAJUlEQVR42mNgYGD4TwqmNmAYdcCoA0YdMOqAUQeMOmDUAQPtAABqQ7qM9ZVUoQAAAABJRU5ErkJggg=="},
+      "depth": {"png": [8, 4, "#ffffff"]}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "width": 32, "height": 16, "frames": 4, "seconds": 0.4, "tol": 0.06, "pixfmt": "yuv420p"},
+        "At1": {"$media": "image/jpeg", "width": 32, "height": 16, "pixels": [[16, 8, "#000000ff", 40]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "no-shift",
+    "note": "with both shifts 0 nothing would move",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}},
+        {"id": "x", "type": "depthshift", "name": "Out", "fields": {"shiftX": 0, "shiftY": 0}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "depth": {"png": [8, 8, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "invalid-setting", "costUsd": 0, "requests": [], "errors": [{"nodeId": "x", "code": "invalid-setting"}]}
+  },
+  {
+    "name": "no-depth-wired",
+    "note": "the depth picture is required",
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "x", "type": "depthshift", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  }
+]

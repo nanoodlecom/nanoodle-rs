@@ -1,0 +1,4 @@
+# Checked by hash in every repo, so git must not change line endings.
+conformance/** -text
+docs/SPEC-*.md -text
+docs/report.schema.json -text
