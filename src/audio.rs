@@ -13,10 +13,10 @@
 
 use crate::local_media::MEDIA_INLINE_MAX;
 use crate::unset::{js_number, js_trim};
-use crate::{
-    decode_billed_json, http_error, input_text, is_unset, model_of, read_billed_json, value_text, Ctx,
-    NanoodleError, Node, NodeError, NodeOutcome, NodeResult, PollStep, Result,
-};
+use crate::client::{decode_billed_json, http_error, read_billed_json, read_body, Job};
+use crate::errors::NodeResult;
+use crate::unset::is_unset;
+use crate::{input_text, model_of, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
 use base64::{engine::general_purpose::{STANDARD, STANDARD_NO_PAD}, Engine as _};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -300,7 +300,7 @@ fn poll_audio(ctx: &Ctx, node: &Node, model: &str, j: &Value) -> Result<String> 
         &path,
         ctx.polling.audio_interval,
         Some(ctx.polling.audio_timeout),
-        &crate::Job { node: &node.display_name(), label: "audio", id: &run_id },
+        &Job { node: &node.display_name(), label: "audio", id: &run_id },
         |s| {
             let st = s
                 .get("status")
@@ -581,7 +581,7 @@ fn transcribe(
                         .next()
                         .unwrap_or("audio/mpeg")
                         .to_string();
-                    let data = crate::read_body(resp.body_mut())
+                    let data = read_body(resp.body_mut())
                         .map_err(|e| NanoodleError(format!("response read failed: {}", e)))?;
                     got = Some((data, ct));
                     break;

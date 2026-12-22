@@ -10,7 +10,9 @@
 //! - Poll cadence and deadlines come from `Ctx::polling`: every 5 s, as in
 //!   JS, up to 1 h for video (JS sets no deadline) and 25 min for 3D.
 
-use crate::{cat_item, input_text, is_unset, value_text, Job, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
+use crate::client::Job;
+use crate::unset::is_unset;
+use crate::{cat_item, input_text, value_text, Ctx, NanoodleError, Node, NodeError, NodeOutcome, PollStep, Result};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 

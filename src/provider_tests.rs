@@ -1,4 +1,6 @@
-use super::{materialize, poll_loop, run, run_node, Ctx, PollStep, Polling, RunResult};
+use crate::client::{cost_of, reported_usd_text, Job};
+use crate::nodes::run_node;
+use crate::{materialize, poll_loop, run, Ctx, PollStep, Polling, RunResult};
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
@@ -599,7 +601,7 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
                 "/status",
                 Duration::ZERO,
                 Some(Duration::from_millis(150)),
-                &super::Job { node: "Clip", label: "video", id: "job" },
+                &Job { node: "Clip", label: "video", id: "job" },
                 |_| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
@@ -1366,7 +1368,6 @@ fn an_empty_llm_token_cap_sends_none() {
 
 #[test]
 fn a_reported_cost_that_is_not_money_is_unknown_and_the_next_source_is_read() {
-    use super::cost_of;
     // Negative, infinite and blank figures are unknown, not money.
     for j in [
         json!({"x_nanogpt_pricing":{"costUsd":-0.005}}),
@@ -1400,7 +1401,6 @@ fn a_reported_cost_that_is_not_money_is_unknown_and_the_next_source_is_read() {
 #[test]
 fn a_long_cost_string_is_read_in_linear_time() {
     // Only the sizes are built here; a failure prints none of the strings.
-    use super::{cost_of, reported_usd_text};
     let digits = "9".repeat(40_000);
     let start = Instant::now();
     assert_eq!(reported_usd_text(&(digits.clone() + "x")), None);

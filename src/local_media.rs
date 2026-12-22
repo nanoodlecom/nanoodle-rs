@@ -13,9 +13,12 @@
 //! through the API like their JS twins.
 
 use crate::{
-    cat_item, input_text, mdl, model_of, multi_image_out, prompt_of, value_text, Ctx, NanoodleError,
-    Node, NodeError, NodeOutcome, NodeResult, PollStep, Result,
+    cat_item, input_text, mdl, model_of, prompt_of, value_text, Ctx, NanoodleError,
+    Node, NodeError, NodeOutcome, PollStep, Result,
 };
+use crate::client::Job;
+use crate::errors::NodeResult;
+use crate::nodes::image::{image_size, img_extra, multi_image_out};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::io::{self, Read};
@@ -225,7 +228,7 @@ fn url_bytes(url: &str) -> Result<Vec<u8>> {
         let mut resp = ureq::get(url)
             .call()
             .map_err(|e| err(format!("can't download media: {}", e)))?;
-        return crate::read_body(resp.body_mut())
+        return crate::client::read_body(resp.body_mut())
             .map_err(|e| err(format!("can't download media: {}", e)));
     }
     Err(err("media must be a data: or http(s) URL"))
@@ -2644,7 +2647,7 @@ fn gen_image_local(
     let model = mdl(node)?;
     let mut body = Map::new();
     body.insert("model".into(), json!(model));
-    body.insert("size".into(), crate::image_size(node));
+    body.insert("size".into(), image_size(node));
     body.insert("n".into(), json!(1));
     body.insert("response_format".into(), json!("b64_json"));
     if !prompt.is_empty() {
@@ -2656,7 +2659,7 @@ fn gen_image_local(
     if let Some(u) = mask_data_url {
         body.insert("maskDataUrl".into(), json!(u));
     }
-    body.extend(crate::img_extra(node));
+    body.extend(img_extra(node));
     let (j, cost) = ctx.post_billed_json("/v1/images/generations", &Value::Object(body))?;
     let mut urls: Vec<String> = Vec::new();
     let mut layers: Vec<Value> = Vec::new();
@@ -2759,7 +2762,7 @@ fn gen_video_local(
         &path,
         ctx.polling.video_interval,
         cap,
-        &crate::Job { node: &node.display_name(), label: "video", id: &run_id },
+        &Job { node: &node.display_name(), label: "video", id: &run_id },
         |sj| {
             let data = sj.get("data").filter(|d| d.is_object()).unwrap_or(&sj);
             let st = data

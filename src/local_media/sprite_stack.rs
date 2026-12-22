@@ -33,7 +33,7 @@ pub(super) fn number(
 pub(super) fn flag(fields: &Map<String, Value>, key: &str, default: bool) -> bool {
     match fields.get(key) {
         None | Some(Value::Null) => default,
-        Some(v) => crate::flag_is_true(Some(v)),
+        Some(v) => crate::io::flag_is_true(Some(v)),
     }
 }
 
