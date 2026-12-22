@@ -477,6 +477,8 @@ This is the only list. Anything else that differs is a bug.
 | Pay per run without an account (x402, `--pay`) | yes, with a QR code | yes | no |
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
+| Pixels after a picture was decoded or resized | ffmpeg's | Pillow's. A few levels apart | its own. A few levels apart |
+| A video wired where a picture belongs, in a local step | its first picture is used | `media-failed` | its first picture is used |
 | Longest wait for a video job | none | none | 60 minutes |
 | Extra commands | `init` writes a starter workflow | none | `load` counts steps and lists problems |
 | Names in the library | `costUsd` | `cost_usd` | `cost_usd` |

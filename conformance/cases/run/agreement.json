@@ -448,6 +448,87 @@
     }
   },
   {
+    "name": "an-empty-file-step-brings-nothing",
+    "note": "a step that needs the picture is refused before another one is paid",
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.1}}],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "name": "La", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "u", "type": "upload", "fields": {"optional": true}},
+        {"id": "r", "type": "resize", "name": "R", "fields": {"width": 4}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "r"}
+  },
+  {
+    "name": "lost-sound-for-an-endpoint",
+    "note": "the link of a recording that could not be read is in the error",
+    "routes": [{"origin": "other", "path": "^/gone", "status": 404, "record": false}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{other}}/gone.wav?sig=s3cret"}},
+        {"id": "e", "type": "endpoint", "name": "E", "fields": {"url": "{{other}}/x", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": "download", "errors": [{"nodeId": "e", "code": "download", "url": "{{other}}/gone.wav?sig=s3cret"}]}
+  },
+  {
+    "name": "a-page-instead-of-sound-for-a-transcript",
+    "note": "a link that answers with a web page holds no sound, so nothing is sent",
+    "routes": [{"origin": "other", "path": "^/page", "text": "<html>no</html>", "headers": {"content-type": "text/html"}, "record": false}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{other}}/page.wav?sig=s3cret"}},
+        {"id": "e", "type": "transcribe", "name": "E", "fields": {"model": "m1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "errors": [{"nodeId": "e", "code": "download", "url": "{{other}}/page.wav?sig=s3cret"}],
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "a-page-instead-of-sound-for-a-chat",
+    "note": "a link that answers with a web page holds no sound, so nothing is sent",
+    "routes": [{"origin": "other", "path": "^/page", "text": "<html>no</html>", "headers": {"content-type": "text/html"}, "record": false}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{other}}/page.wav?sig=s3cret"}},
+        {"id": "e", "type": "llm", "name": "E", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "errors": [{"nodeId": "e", "code": "download", "url": "{{other}}/page.wav?sig=s3cret"}],
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "a-page-instead-of-sound-for-an-endpoint",
+    "note": "a link that answers with a web page holds no sound, so nothing is sent",
+    "routes": [{"origin": "other", "path": "^/page", "text": "<html>no</html>", "headers": {"content-type": "text/html"}, "record": false}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{other}}/page.wav?sig=s3cret"}},
+        {"id": "e", "type": "endpoint", "name": "E", "fields": {"url": "{{other}}/x", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "errors": [{"nodeId": "e", "code": "download", "url": "{{other}}/page.wav?sig=s3cret"}],
+      "requestCount": 0
+    }
+  },
+  {
     "name": "a-bad-wire-closes-no-loop",
     "note": "a wire from a port that does not exist is one warning, not a loop as well",
     "command": "inspect",
