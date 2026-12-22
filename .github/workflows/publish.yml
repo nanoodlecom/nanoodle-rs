@@ -68,9 +68,84 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: python3 .github/scripts/check_release.py
 
+  conformance:
+    name: Shared conformance kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      # nanoodle-js holds the originals. Its conformance/sync.mjs writes the copies here.
+      - name: Check that the copied kit and specs were not edited
+        run: node conformance/sync.mjs --check
+      - name: Install the Rust toolchain
+        run: rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Build the command line
+        run: cargo +"$RUST_TOOLCHAIN" build --release --locked
+      # The same build as in nanoodle-js, so that all executors meet the same FFmpeg.
+      - name: Restore the pinned FFmpeg archive
+        id: ffmpeg-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 1
+        with:
+          path: ${{ runner.temp }}/nanoodle-ffmpeg.tar.xz
+          key: ffmpeg-7.0.2-linux-amd64-abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
+      - name: Install the pinned FFmpeg and ffprobe
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/nanoodle-ffmpeg.tar.xz"
+          build=ffmpeg-7.0.2-amd64-static
+          url="https://johnvansickle.com/ffmpeg/releases/$build.tar.xz"
+          verify_archive() {
+            printf '%s  %s\n' abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67 "$archive" | sha256sum --check --status
+          }
+          if [[ ! -f $archive ]] || ! verify_archive; then
+            for attempt in 1 2; do
+              if curl --fail --silent --show-error --location --connect-timeout 10 --max-time 45 \
+                --header 'Cache-Control: no-cache' --output "$archive" "$url" && verify_archive; then
+                break
+              fi
+            done
+          fi
+          if ! verify_archive; then
+            echo 'Unable to verify the pinned FFmpeg archive' >&2
+            exit 1
+          fi
+          tar -xJf "$archive" -C "$RUNNER_TEMP" "$build/ffmpeg" "$build/ffprobe"
+          printf '%s\n' "$RUNNER_TEMP/$build" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/$build/ffmpeg" -hide_banner -version
+          "$RUNNER_TEMP/$build/ffprobe" -hide_banner -version
+      - name: Cache the verified FFmpeg archive
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/nanoodle-ffmpeg.tar.xz
+          key: ffmpeg-7.0.2-linux-amd64-abda8d77ce8309141f83ab8edf0596834087c52467f6badf376a6a2a4c87cf67
+      # The same cases run in nanoodle-js and nanoodle-py. All of them use a local mock.
+      - name: Run the kit against the command line
+        timeout-minutes: 20
+        run: |
+          if ! NANOODLE_CHROME="$(command -v google-chrome)"; then
+            echo "::error::Google Chrome is required for the Render 3D cases"
+            exit 1
+          fi
+          export NANOODLE_CHROME
+          node conformance/run.mjs --cmd "$GITHUB_WORKSPACE/target/release/nanoodle-rs" --name rs --lacks x402,estimate
+
   publish:
     name: Publish to crates.io
-    needs: [check, native-codecs]
+    needs: [check, native-codecs, conformance]
     if: >-
       github.repository == 'nanoodlecom/nanoodle-rs' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
