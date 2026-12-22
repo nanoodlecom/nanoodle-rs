@@ -275,7 +275,11 @@ fn transcribe(step: &Step, model: &str, audio: &str, language: &str) -> Result<S
     let (bytes, mime) = if has_prefix(audio, "data:") {
         data_url_bytes(audio)?
     } else {
-        download(audio)?
+        let (bytes, mime) = download(audio)?;
+        if bytes.is_empty() || is_page(&mime) {
+            return Err(NanoodleError::with_code(ErrorCode::Download, "the link to the sound answered with a page or nothing instead of a file").with_url(audio));
+        }
+        (bytes, mime)
     };
     if bytes.len() > TRANSCRIBE_MAX {
         return Err(too_long_to_transcribe());

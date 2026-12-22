@@ -225,6 +225,11 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
 /// Chat accepts inline audio only. Download a hosted track without any
 /// provider credentials, even if the file redirects onto the API origin.
 pub(super) fn download_recording(raw: &str) -> Result<String> {
+    // The link can be signed, so it is no part of the message.
+    fetch_recording(raw).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
+}
+
+fn fetch_recording(raw: &str) -> Result<String> {
     let mut current = Url::parse(raw).map_err(|_| refused("expected a hosted recording or an audio data URL"))?;
     for _ in 0..MAX_HOPS {
         check_file_url(&current)?;
