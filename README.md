@@ -18,16 +18,8 @@ Install the `nanoodle-rs` command from [crates.io](https://crates.io/crates/nano
 cargo install nanoodle --locked
 ```
 
-Use the current source for the video, SVG and song cover examples below.
-It handles animated sprites, clips with different audio sample rates and
-video extension. It also sends the background image for the
-[fox on the beach](https://nanoodle.com/#field=fox-beach), the selected
-size for the [music video](https://nanoodle.com/#field=vibemv-kid) and the
-original track for a [song cover](https://nanoodle.com/#field=remix-song).
-
-```sh
-cargo install --git https://github.com/nanoodlecom/nanoodle-rs.git --locked
-```
+Then run `nanoodle-rs --version`. The commands and examples on this page need
+0.4.0 or newer. [What changed](CHANGELOG.md).
 
 To use the library in a Rust project, see the
 [complete Rust example](https://nanoodle.com/guide/run-headless#rust).
@@ -52,6 +44,41 @@ nanoodle-rs run greeting.json
 3. **Make one change.** In `greeting.json`, replace `world!` in node `n2` with
    `reader!`. Save the file and run the second command again. You should get
    `Hello, reader!`.
+
+## Command line
+
+```sh
+nanoodle-rs inspect greeting.json
+nanoodle-rs run greeting.json --input "n2.text=reader!"
+```
+
+`inspect` lists what a workflow asks for, what it makes and which settings
+you can change. Those names go into `--input name=value` and
+`--set name=value`. Write `@photo.png` as the value to read a file, and `@@`
+for text that starts with `@`. A quoted nanoodle share link works in place
+of the file.
+
+| Option of `run` | What it does |
+| --- | --- |
+| `--json` | Print the report that the JavaScript and Python command lines print too. Media is saved and listed by path |
+| `--out dir` | Folder for media. Files that are there already are never replaced. With `--json` the default is `./noodle-out` |
+| `--save-step ID` | Also keep the result of this step |
+| `--env-file file` | Read `NANOGPT_API_KEY` from a file |
+| `--catalog file` | Model lists, so that each model gets what it supports |
+| `--timeout-ms N` | Stop the run after this time |
+| `--submit-timeout-ms N` | How long one paid request may take to answer, 30 minutes unless you set it |
+| `--max-concurrency N` | How many steps work at once, 32 unless you set it |
+| `--poll-interval-ms N` | Wait between two status checks of a job |
+
+`nanoodle-rs --help` lists everything. Without `--json`, `run` prints an
+older report that holds media as `data:` URLs. The examples below use it.
+
+| Exit code | Meaning |
+| --- | --- |
+| 0 | The run finished |
+| 1 | The graph or the run failed. The report says why |
+| 2 | The command was typed wrong. Nothing on stdout |
+| 130 | Stopped with Ctrl-C. The report holds what was finished |
 
 ## Run a workflow from Rust
 
@@ -111,7 +138,7 @@ To repeat a shot, connect it to another numbered video port. The first
 frame of each later shot is trimmed only when **Trim duplicate seam frame**
 is on. This example has it off so you keep every frame.
 
-The CLI returns the finished movie as a data URL. In Bash with `jq` and
+Without `--json`, the CLI returns the finished movie as a data URL. In Bash with `jq` and
 `base64` installed, save the report and extract the MP4.
 
 ```sh
@@ -158,7 +185,7 @@ before and after the cat turns on the light. To change the interval,
 ### Watch a fox walk
 
 Save the [fox workflow](https://nanoodle.com/examples/gallery/slice-3d/graph.json)
-as `fox-walk.json`. Use the [source install](#install). The runner fetches the
+as `fox-walk.json`. The runner fetches the
 public Fox model and renders the poses locally, without an API key. Use Bash
 with `jq` and `base64` to save the video.
 
@@ -226,9 +253,7 @@ in a row that get no answer or an error status. When a job is submitted it
 prints `nanoodle: <node> submitted <kind> job <request ID>` on stderr. A job
 keeps running at NanoGPT after the runner stops waiting, so that error
 names its request ID too. In the library, change these limits with
-`Ctx::polling` (a `video_timeout` of `None` waits until the job ends). Load and run failures exit
-with status 1 and still write a JSON report to stdout. Invalid arguments or
-catalog files exit with status 2 and write a diagnostic to stderr. Use
+`Ctx::polling` (a `video_timeout` of `None` waits until the job ends). Use
 `--base-url` for a compatible provider. A catalog can also contain arrays
 such as `chat`, `image` and `audio`.
 

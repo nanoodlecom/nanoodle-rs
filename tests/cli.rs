@@ -282,3 +282,19 @@ fn wrong_usage_exits_with_2_and_prints_no_report() {
         assert!(errors.starts_with(message) && errors.contains("usage: nanoodle-rs run"), "{args:?}: {errors}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn an_interrupt_while_the_graph_loads_still_gives_a_report() {
+    let folder = Folder::new("loading");
+    // Nobody writes to this pipe, so reading it takes as long as a short
+    // link whose lookup hangs.
+    assert!(Command::new("mkfifo").arg(folder.0.join("graph.json")).status().unwrap().success());
+    let child = folder.command(&["run", "graph.json", "--json"])
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert!(Command::new("kill").args(["-INT", &child.id().to_string()]).status().unwrap().success());
+    let output = child.wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(130));
+    assert_eq!(report(&output)["runError"]["code"], "cancelled");
+}
