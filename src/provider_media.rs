@@ -16,7 +16,8 @@ use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
-/// Fetch what a finished step made when only the provider's key opens it.
+/// Fetch what a finished step made, or what an input step holds, when only the
+/// provider's key opens it.
 ///
 /// All of it was paid for, so what can be fetched is kept. A picture of a
 /// batch or a file beside the result that cannot is left out with a warning,
@@ -26,10 +27,10 @@ use url::Url;
 /// stay in the step's record, and so do pictures that were there when the run
 /// was stopped.
 pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
-    let Some(spec) = node_spec(ty).filter(|spec| spec.runs == Runs::Network) else { return Ok(()) };
-    if ty == "decide" {
-        return Ok(()); // it hands on pictures it was given
-    }
+    // A Decide step hands on pictures it was given. An input step can hold a
+    // link of the provider.
+    let has_links = |runs| runs == Runs::Network && ty != "decide" || ty.ends_with("upload");
+    let Some(spec) = node_spec(ty).filter(|spec| has_links(spec.runs)) else { return Ok(()) };
     let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
     ports.sort_by_key(|port| spec.outputs.iter().position(|output| output.name == *port).unwrap_or(usize::MAX));
     let main = Some(spec.outputs[0].name.as_str()).filter(|main| ty != "model3d" || out.contains_key(*main));

@@ -97,6 +97,9 @@
 - Reference pictures of a video are made smaller when the request would be too large. The step was refused before.
 - **3D files whose link does not say what they are, such as NanoGPT's own links, reach the right output.** Before, a depth map or a mesh could be left out without a word.
 - A file of a 3D model that cannot be downloaded no longer costs you the others. A step that needs it stops before it is paid for.
+- **A NanoGPT link to a finished file works in an image, audio, video or 3D input.** It is opened once, with your key. Saving it used to fail with 401, and each step that used it downloaded it again.
+- A Decide step in `score` mode reads the chances of its levels also when the answer lists them without names. They all showed as 0. A `pick` whose answers have no chances fails with `empty-result`. It used to choose the first picture.
+- An Image step takes pictures only from `data` in the answer, as the other executors do, and no longer hands on `layers`.
 - When a request is too large, the message names what takes the room: the 3D file, video, sound, pictures or text.
 - Signed links to finished files are used as they are, without your key, and without a download when it is known what they are.
 - `render3d` and `slice-3d` say what kind of file they were given and which kinds they open, and say when the file behind a link cannot be read.

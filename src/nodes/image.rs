@@ -82,8 +82,9 @@ fn is_base64(text: &str) -> bool {
     start.next().is_some_and(is_digit) && start.next().is_some_and(is_digit)
 }
 
-/// Ask for pictures. Returns `image` (the one at `selected`), `images`, and
-/// `layers` when the model describes them: one entry for each picture.
+/// Ask for pictures. Returns `image` (the one at `selected`) and `images`. An
+/// edit has `layers` too when the model describes them: one entry for each
+/// picture.
 fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result<NodeOutcome> {
     let mut body = json!({ "model": model_of(node), "n": picture.count, "response_format": "b64_json" });
     let mut put = |key: &str, value: Option<Value>| {
@@ -108,15 +109,12 @@ fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result
             layers.push(item["layer"].clone());
         }
     }
-    if urls.is_empty() {
-        urls.extend(text(&answer["url"]).or_else(|| text(&answer["image_url"])));
-    }
     let Some(last) = urls.len().checked_sub(1) else {
         return Err(empty_result("no image in response"));
     };
     let selected = usize::try_from(selected).unwrap_or(0).min(last);
     let mut out = Map::from_iter([("image".to_owned(), json!(urls[selected])), ("images".to_owned(), json!(urls))]);
-    if layers.iter().any(|layer| !layer.is_null()) {
+    if node.ty != "image" && layers.iter().any(|layer| !layer.is_null()) {
         out.insert("layers".into(), Value::Array(layers));
     }
     Ok(NodeOutcome::Done(out))

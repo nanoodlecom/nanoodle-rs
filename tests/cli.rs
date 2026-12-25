@@ -137,6 +137,44 @@ fn a_result_that_cannot_be_saved_stays_in_the_report() {
 }
 
 #[test]
+fn a_provider_link_in_an_input_step_is_opened_once_with_the_key() {
+    let folder = Folder::new("input-link");
+    let provider = Provider::start(|request| match request.header("authorization") {
+        _ if request.method == "POST" => chat("a dot", 0.01).into(),
+        Some(_) => Reply::file("image/png", PIXEL),
+        None => Reply::status(401),
+    });
+    let load = |path: &str| {
+        let link = format!("{}{path}", provider.url);
+        let vision = |id: &str| node(id, "vision", json!({ "model": "m", "q": "What is it?" }));
+        folder.graph(&graph(&[named("u", "upload", "Photo", json!({ "image": link })), vision("v"), vision("w")], &["u.image > v.image", "u.image > w.image"]));
+        let (exit, report, _) = folder.run(&provider, &["--save-step", "u"]);
+        (exit, report, link)
+    };
+    let (exit, report, _) = load("/api/images/content?id=7");
+    assert_eq!((exit, folder.list("noodle-out")), (0, vec!["step-u.png".to_owned()]), "{report}");
+    assert_eq!(provider.routes(), ["GET /api/images/content?id=7", "POST /api/v1/chat/completions", "POST /api/v1/chat/completions"]);
+    assert!(provider.requests()[1].body.to_string().contains("data:image/png;base64,"));
+
+    let (exit, report, link) = load("/api/v1/models");
+    assert_eq!((exit, &report["errors"][0]["code"], &report["errors"][0]["url"]), (1, &json!("download"), &json!(link)), "{report}");
+    assert_eq!(provider.requests().len(), 3, "no other address of the provider is asked");
+}
+
+#[test]
+fn a_transcription_job_is_not_called_a_video_job() {
+    let folder = Folder::new("job-line");
+    let provider = Provider::start(|request| match request.path.as_str() {
+        "/api/v1/audio/transcriptions" => Reply { status: 202, body: json!({ "runId": "tr-7", "status": "pending", "cost": 0.01 }), ..Reply::default() },
+        _ => json!({ "status": "completed", "text": "Good morning." }).into(),
+    });
+    folder.graph(&graph(&[named("s", "transcribe", "Notes", json!({ "model": "m", "url": "https://files.example/talk.mp3" }))], &[]));
+    let (exit, report, errors) = folder.run(&provider, &[]);
+    assert_eq!((exit, &report["outputs"]["Notes"]), (0, &json!("Good morning.")), "{report}");
+    assert_eq!(errors.trim(), "nanoodle: Notes submitted transcription job tr-7");
+}
+
+#[test]
 fn what_cannot_work_is_refused_before_anything_is_paid_for() {
     let (folder, provider) = (Folder::new("refused"), studio());
     folder.file("blocker", "a file").file("empty.env", "NANOGPT_API_KEY=\n").file("latin1.txt", b"caf\xe9").file("list.json", "[1]");

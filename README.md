@@ -313,3 +313,6 @@ In a checkout, `cargo test --locked` runs everything against a local mock. No ke
 MIT, see [LICENSE](https://github.com/nanoodlecom/nanoodle-rs/blob/main/LICENSE). Not affiliated with NanoGPT. The packaged AVIF decoder includes
 libavif, dav1d and libyuv with their own licenses. See
 [codec notices and revisions](https://github.com/nanoodlecom/nanoodle-rs/blob/main/vendor/avif/README.md).
+The pages for Chromium include [three.js](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/render3d-assets/LICENSE.three)
+and [Patchling](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/makers/LICENSE.patchling), both MIT, and
+[fonts and drawing code with their own licenses](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/page-assets/README.md#licences).

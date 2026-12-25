@@ -244,7 +244,10 @@ impl<'a> Step<'a> {
             let free = !redirected && job.is_none() && !price.is_some_and(|usd| usd > 0.0);
             self.refusal.replace(Refusal { free: Some(response.status).filter(|_| free), job: job.map(str::to_owned) });
             match price {
-                Some(usd) => self.paid(usd),
+                Some(usd) => {
+                    self.told_balance(headers, Some(&answer));
+                    self.paid(usd);
+                }
                 // The provider checks these before it starts any work. After
                 // a redirect the status is about another address.
                 None if !redirected && matches!(response.status, 401..=404) => self.settled(),
