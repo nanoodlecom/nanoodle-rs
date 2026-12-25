@@ -23,7 +23,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. Step
 
 | Step | Inputs |
 | --- | --- |
-| `text`, `lettering` | `text` |
+| `text`, `lettering`, `vlettering` | `text` |
 | `choice` | `selected`: one of the lines in `options` |
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model` |
 | `llm` | `prompt`, and `system`, which is optional |
@@ -262,6 +262,16 @@ The aspect of a picture, `negativePrompt`, `steps`, `guidance`, `promptExpansion
 | `vframes` | startSec | number | — | — |
 | `vframes` | endSec | number | — | — |
 | `vision` | q | textarea | `Describe this image.` | — |
+| `vlettering` | finish | select | `patch` | suggested: patch, thread, inlay, neon, marquee, lightpen, fireflies, fire, fireworks, stardust, aurora, cloud, snow, koi, petals, train, candycane, swings, tiles, chrome, gold, glitch |
+| `vlettering` | font | select | blank | rounded, varsity, slab, serif, script, western, blackletter, retro |
+| `vlettering` | place | select | `middle` | top, middle, bottom |
+| `vlettering` | ending | select | `leave` | leave, stay, loop |
+| `vlettering` | size | select | `medium` | large, medium, small |
+| `vlettering` | start | select | `arrive` | arrive, there |
+| `vlettering` | aspect | select | blank | 16:9, 9:16, 1:1, 4:5 |
+| `vlettering` | duration | number | — | — |
+| `vlettering` | color | color | `#efe6d2` | — |
+| `vlettering` | backgroundColor | color | `#101522` | — |
 
 With `preset` set to `character`, `slice-3d` uses resolution 128, 80 slices, palette 0 (all source colours) and an outline. Values that you set still win over the preset.
 

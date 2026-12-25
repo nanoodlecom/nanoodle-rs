@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- Runs the editor's own Lettering and Texture maker modules for the executors, in a headless Chromium: lettering/ and
-     texture/ are byte-identical copies of nanoodle's vendor/ folders. It also turns an SVG into a PNG or JPEG. -->
+<!-- Runs the editor's own Lettering, Video lettering and Texture maker modules for the executors, in a headless Chromium:
+     lettering/ and texture/ are byte-identical copies of nanoodle's vendor/ folders. It also turns an SVG into a PNG or JPEG. -->
 <meta charset="utf-8"><title>nanoodle page steps</title>
 <input type="file" id="material"><input type="file" id="background">
 <script type="module">
@@ -19,6 +19,8 @@
       return letter({ ...fields, material: picked("material") || fields.material, background: picked("background") || fields.background });
     },
     async texture(recipe) { return (await import("./texture/recipe.mjs")).recipePicture(recipe); },
+    async vlettering(input) { return (await import("./vlettering.mjs")).makeFilm(input); },
+    async vletteringCheck(input) { return (await import("./vlettering.mjs")).checkCard(input); },
     async svgSize({ svg }) { const image = await loaded(svg); return [image.naturalWidth, image.naturalHeight]; },
     async svgPicture({ svg, type, canvas: [width, height], place }) {
       const image = await loaded(svg), canvas = Object.assign(document.createElement("canvas"), { width, height });
@@ -26,6 +28,7 @@
       return canvas.toDataURL(type, 0.92);
     },
   };
-  // Resolves to { value } or { error }, so that a failure crosses to the executor as plain text.
-  window.__nanoodle = { ready: true, run: (job, input) => jobs[job](input).then(value => ({ value }), error => ({ error: String(error?.message || error) })) };
+  // Resolves to { value } or { error }, so that a failure crosses to the executor as plain text. Some errors bring their code.
+  const failure = error => ({ error: String(error?.message || error), ...(typeof error?.code === "string" ? { code: error.code } : {}) });
+  window.__nanoodle = { ready: true, run: (job, input) => jobs[job](input).then(value => ({ value }), failure) };
 </script>

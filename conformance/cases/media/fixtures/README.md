@@ -7,6 +7,7 @@ Small files the media cases need and the runner cannot make itself.
 - `recorded.webm`: the same 10 greys, recorded by Chrome (VP8) at 0, 0.175, 0.226, 0.439, 0.499, 0.533, 0.628, 0.778, 0.82 and 0.895 s. It states no frame rate, and a length that ends where the last picture starts.
 - `screen.mp4`: black, a picture a second for 4 s and then 15 more at 30 per second. The last one (4.467 s) is white and the one 0.1 s before it is grey, luma 126. `slow-end.mp4`: black, 15 pictures at 30 per second and then one a second. The last one, at 5 s, is white. The file states 3.1 s.
 - `stream.mkv`: 10 pictures at 10 per second and a tone, written to a stream, so no length is stated. The last picture is white, the others are black.
+- `unknown-sound.mp4`: 2 grey pictures at 10 per second, and AAC sound under the made-up name `zzzz`, which no program can read.
 - `one-frame.mp4`: one white picture. `rotated.mp4`: stored 32x16, shown 16x32.
 - `even.webm` (32x32), `odd.webm` (33x31), `no-duration.webm` (no length in the header): VP8, 1 s, orange.
 - `level-f64.wav`, `level-s24.wav`, `level-extensible.wav`: 0.1 s at 16 kHz, every sample -0.125. As 16-bit samples in base64 that is `APAA8ADw` over and over.

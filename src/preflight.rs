@@ -8,14 +8,15 @@ use crate::io::{derive_settings, input_entries, input_value, setting_value, Inpu
 use crate::local_media::Tool;
 use crate::media::{is_svg_url, MEDIA_INLINE_MAX};
 use crate::model_rules::SVG_MODELS;
+use crate::nodes::basic::chosen_option;
 use crate::nodes::pictures::inline_length;
-use crate::requirements::{check_requirements, held_media, normal_field, sound_too_long, Given, Portrait};
+use crate::requirements::{check_requirements, held_media, normal_field, sound_too_long, wired_field, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::saved_picture;
 use crate::values::{is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
-use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
-use serde_json::Value;
+use crate::{lettering, local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
+use serde_json::{Map, Value};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -163,9 +164,12 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     // when it runs.
     let certain: Vec<bool> = nodes.iter().zip(&conditional).map(|(node, conditional)| !conditional && !skips_failure(node)).collect();
     let known = Known { graph, wiring: &wiring, nodes: &nodes, pending: &pending, certain: &certain };
-    let tools = known.check_requirements(catalog)?;
+    let (tools, films) = known.check_requirements(catalog)?;
     known.check_avatar_sounds(&supplied_nodes)?;
     check_tools(tools)?;
+    for Film { node, fields, wired } in films {
+        local_media::vlettering::check(fields, wired).map_err(|e| e.at_node(node))?;
+    }
     if has_network {
         ctx.check()?;
     }
@@ -319,6 +323,19 @@ fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
     Ok(())
 }
 
+/// The programs that a run takes, each with a step that needs it.
+type Tools<'n> = Vec<(Tool, &'n Node)>;
+
+/// A film whose words have times, so that all of them may come after its end.
+struct Film<'n> {
+    /// The id of its step.
+    node: &'n str,
+    /// The settings that are known by now.
+    fields: Map<String, Value>,
+    /// The ports that a wire fills later.
+    wired: Vec<String>,
+}
+
 /// What is known about the steps before any of them runs.
 struct Known<'a, 'g> {
     graph: &'a Graph,
@@ -357,9 +374,29 @@ impl Known<'_, '_> {
         }
     }
 
-    /// Check what each certain step needs, and return the programs it takes.
-    fn check_requirements(&self, catalog: Option<&Value>) -> Result<Vec<(Tool, &Node)>> {
-        let mut tools = Vec::new();
+    /// What Text and Choice steps without a wire of their own will bring to
+    /// the settings of a step.
+    fn brought(&self, index: usize) -> Result<Changes> {
+        let node = &*self.nodes[index];
+        let mut changes = Changes::new();
+        for link in self.wires(index).filter(|link| is_field_wire(node, link)) {
+            let source = self.wiring.source(link);
+            let from = &*self.nodes[source];
+            let text = match from.ty.as_str() {
+                _ if !self.wiring.inbound[source].is_empty() => continue,
+                "text" => from.field_str("text").unwrap_or_default(),
+                "choice" => chosen_option(from),
+                _ => continue,
+            };
+            changes.insert(link.to_port.clone(), wired_field(node, &link.to_port, &text.into())?);
+        }
+        Ok(changes)
+    }
+
+    /// Check what each certain step needs. Returns the programs it takes, and
+    /// the films that only the page can check.
+    fn check_requirements(&self, catalog: Option<&Value>) -> Result<(Tools<'_>, Vec<Film<'_>>)> {
+        let (mut tools, mut films) = (Vec::new(), Vec::new());
         for (index, node) in self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index]) {
             // Data ports count as filled: only the run can tell what they
             // carry. One port with several suppliers counts once.
@@ -368,10 +405,30 @@ impl Known<'_, '_> {
             let ports: HashMap<&str, Option<&str>> = wires().map(|link| (link.to_port.as_str(), self.held(link))).collect();
             let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
             let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
-            check_requirements(node, &Given { ports: &filled, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))?;
+            let check = |node: &Node, pending: &[&str]| {
+                check_requirements(node, &Given { ports: &filled, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))
+            };
+            if node.ty == "vlettering" {
+                // The editor looks this far ahead for a film, which may stand
+                // behind steps that cost money.
+                let brought = self.brought(index).map_err(|e| e.at_node(&node.id))?;
+                let later: Vec<&str> = pending.iter().copied().filter(|field| !brought.contains_key(*field)).collect();
+                let film = with_changes(node, brought);
+                check(&film, &later)?;
+                if !later.contains(&"text") && film.field_str("text").is_some_and(|text| lettering::has_times(&text)) {
+                    let fields = film.fields.iter().filter(|(field, _)| !later.contains(&field.as_str()));
+                    films.push(Film {
+                        node: &node.id,
+                        fields: fields.map(|(field, value)| (field.clone(), value.clone())).collect(),
+                        wired: ports.keys().chain(&later).map(|port| (*port).to_owned()).collect(),
+                    });
+                }
+            } else {
+                check(node, pending)?;
+            }
 
-            let has_picture = filled.iter().any(|(port, filled)| *filled && port_number(port, "img").is_some());
-            let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has_picture);
+            let has = |family: &str| filled.iter().any(|(port, filled)| *filled && port_number(port, family).is_some());
+            let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has);
             tools.extend(needed.iter().map(|tool| (*tool, node)));
             let own = ["image", "mask"].into_iter().filter(|port| node.ty == "inpaint" && !ports.contains_key(port));
             if wires().any(|link| local_media::draws(&node.ty, &link.to_port) && self.brings_svg(link))
@@ -380,7 +437,7 @@ impl Known<'_, '_> {
                 tools.push((Tool::Chromium, node));
             }
         }
-        Ok(tools)
+        Ok((tools, films))
     }
 
     /// Refuse an avatar whose sound is over the limit of a request by itself.
@@ -404,7 +461,7 @@ impl Known<'_, '_> {
 }
 
 /// The first of these programs that is missing is the error.
-fn check_tools(tools: Vec<(Tool, &Node)>) -> Result<()> {
+fn check_tools(tools: Tools) -> Result<()> {
     let mut found = HashSet::new();
     for (tool, node) in tools {
         if found.insert(tool) {

@@ -1,7 +1,7 @@
 //! ffmpeg and ffprobe: finding them, running them on private files, and
 //! choosing an H.264 encoder. What they are asked to do is in `picture`,
-//! `sound`, `clip`, `frames`, `combine`, `soundtrack`, `depthshift` and
-//! `render3d`.
+//! `sound`, `clip`, `frames`, `combine`, `soundtrack`, `depthshift`,
+//! `vlettering` and `render3d`.
 
 use super::media_failed;
 use crate::media::{extension_for, sniff_mime};
@@ -15,6 +15,7 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 const PROGRAM_LIMIT: Duration = Duration::from_secs(120);
@@ -238,17 +239,77 @@ impl Drop for Program {
     }
 }
 
+/// A program at work, whose last words are kept. It ends when this is dropped.
+pub(super) struct Work {
+    name: &'static str,
+    pub program: Program,
+    said: Option<JoinHandle<Vec<u8>>>,
+}
+
+impl Work {
+    fn start(name: &'static str, args: Args, input: Stdio, output: Stdio) -> Result<Work> {
+        stop::current().check()?;
+        let mut program = Program::start(command(name).args(args.0).stdin(input).stdout(output).stderr(Stdio::piped()))
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::NotFound => missing_program(name),
+                _ => NanoodleError::with_code(ErrorCode::MissingTool, format!("could not start {name} ({e})")),
+            })?;
+        let mut err = program.child.stderr.take().expect("piped");
+        let said = std::thread::spawn(move || {
+            let mut tail = Vec::new();
+            let mut chunk = [0; 8192];
+            loop {
+                match err.read(&mut chunk) {
+                    Ok(0) => return tail,
+                    Ok(n) => tail.extend_from_slice(&chunk[..n]),
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => return tail,
+                }
+                let extra = tail.len().saturating_sub(STDERR_TAIL);
+                tail.drain(..extra);
+            }
+        });
+        Ok(Work { name, program, said: Some(said) })
+    }
+
+    /// An ffmpeg that works on a stream.
+    pub fn ffmpeg(args: Args, input: Stdio, output: Stdio) -> Result<Work> {
+        Work::start("ffmpeg", Args::new(QUIET).args(args), input, output)
+    }
+
+    /// Is it done? A failure comes with its own words.
+    pub fn is_done(&mut self) -> Result<bool> {
+        let name = self.name;
+        let failed = |e: io::Error| media_failed(format!("{name} failed: {e}"));
+        // A program it started may still hold the pipe.
+        if self.said.as_ref().is_some_and(|said| !said.is_finished()) || !self.program.has_ended().map_err(failed)? {
+            return Ok(false);
+        }
+        let status = self.program.finish().map_err(failed)?;
+        if status.success() {
+            return Ok(true);
+        }
+        let said = self.said.take().and_then(|said| said.join().ok()).unwrap_or_default();
+        let said = without_temp_paths(&String::from_utf8_lossy(&said));
+        let said = said.trim();
+        let tail = said.char_indices().rev().nth(399).map_or(said, |(at, _)| &said[at..]);
+        let exit = status.code().map_or_else(|| "by a signal".into(), |code| code.to_string());
+        Err(media_failed(format!("{name} failed (exit {exit}): {}", if tail.is_empty() { "no message" } else { tail })))
+    }
+
+    pub fn wait(&mut self) -> Result<()> {
+        while !self.is_done()? {
+            stop::current().sleep(POLL)?;
+        }
+        Ok(())
+    }
+}
+
 /// Run a program to its end and return what it printed. It is killed when
 /// the step has to stop or the time is up.
-fn run_program(name: &str, args: Args, limit: Duration) -> Result<String> {
-    let stop = stop::current();
-    stop.check()?;
-    let mut program = Program::start(command(name).args(args.0).stdout(Stdio::piped()).stderr(Stdio::piped()))
-        .map_err(|e| match e.kind() {
-            io::ErrorKind::NotFound => missing_program(name),
-            _ => NanoodleError::with_code(ErrorCode::MissingTool, format!("could not start {name} ({e})")),
-        })?;
-    let (mut out, mut err) = (program.child.stdout.take().expect("piped"), program.child.stderr.take().expect("piped"));
+fn run_program(name: &'static str, args: Args, limit: Duration) -> Result<String> {
+    let mut work = Work::start(name, args, Stdio::null(), Stdio::piped())?;
+    let mut out = work.program.child.stdout.take().expect("piped");
     let out = std::thread::spawn(move || {
         let mut text = Vec::new();
         let _ = out.by_ref().take(STDOUT_MAX).read_to_end(&mut text);
@@ -256,43 +317,14 @@ fn run_program(name: &str, args: Args, limit: Duration) -> Result<String> {
         let _ = io::copy(&mut out, &mut io::sink());
         text
     });
-    let err = std::thread::spawn(move || {
-        let mut tail = Vec::new();
-        let mut chunk = [0; 8192];
-        loop {
-            match err.read(&mut chunk) {
-                Ok(0) => return tail,
-                Ok(n) => tail.extend_from_slice(&chunk[..n]),
-                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                Err(_) => return tail,
-            }
-            let extra = tail.len().saturating_sub(STDERR_TAIL);
-            tail.drain(..extra);
-        }
-    });
     let start = Instant::now();
-    let failed = |e: io::Error| media_failed(format!("{name} failed: {e}"));
-    loop {
-        // A program it started may still hold the pipes.
-        if out.is_finished() && err.is_finished() && program.has_ended().map_err(failed)? {
-            break;
-        }
-        stop.check()?;
+    while !(out.is_finished() && work.is_done()?) {
         if start.elapsed() >= limit {
             return Err(NanoodleError::with_code(ErrorCode::Timeout, format!("{name} timed out after {}ms", limit.as_millis())));
         }
-        std::thread::sleep(POLL);
+        stop::current().sleep(POLL)?;
     }
-    let status = program.finish().map_err(failed)?;
-    let text = |reader: std::thread::JoinHandle<Vec<u8>>| String::from_utf8_lossy(&reader.join().unwrap_or_default()).into_owned();
-    if status.success() {
-        return Ok(text(out));
-    }
-    let said = without_temp_paths(&text(err));
-    let said = said.trim();
-    let tail = said.char_indices().rev().nth(399).map_or(said, |(at, _)| &said[at..]);
-    let exit = status.code().map_or_else(|| "by a signal".into(), |code| code.to_string());
-    Err(media_failed(format!("{name} failed (exit {exit}): {}", if tail.is_empty() { "no message" } else { tail })))
+    Ok(String::from_utf8_lossy(&out.join().unwrap_or_default()).into_owned())
 }
 
 /// Temporary folders have a new name every time and mean nothing to a
@@ -314,8 +346,10 @@ fn without_temp_paths(text: &str) -> String {
     out + rest
 }
 
-/// Run ffmpeg. Only errors are printed, so the message holds the cause and
-/// not the build banner.
+/// Only errors are printed, so the message holds the cause and not the build
+/// banner.
+const QUIET: &str = "-hide_banner -loglevel error -y";
+
 pub(crate) fn ffmpeg(args: Args) -> Result<String> {
     let older = args.0.iter().map(|arg| if arg == "-fps_mode" { "-vsync".into() } else { arg.clone() }).collect();
     ffmpeg_or_older(args, Args(older))
@@ -331,7 +365,7 @@ pub(super) fn ffmpeg_or_older(args: Args, older: Args) -> Result<String> {
 }
 
 pub(crate) fn ffmpeg_within(args: Args, limit: Duration) -> Result<String> {
-    run_program("ffmpeg", Args::new("-hide_banner -loglevel error -y").args(args), limit)
+    run_program("ffmpeg", Args::new(QUIET).args(args), limit)
 }
 
 /// Ask ffprobe about a file: its JSON answer.

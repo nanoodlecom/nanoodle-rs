@@ -177,9 +177,9 @@ Source, by task:
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `audio_params`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
-| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture small enough for a request |
+| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video, Video lettering and sprites, and making a picture small enough for a request |
 | `render3d`, `render3d-assets/` | Render 3D |
-| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
+| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `provider_tests` | Tests that need private parts |
 

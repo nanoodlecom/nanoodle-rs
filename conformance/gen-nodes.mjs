@@ -54,13 +54,17 @@ const REQUIRED = {
   depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
   render3d: [{ ports: ["model"] }],
   lettering: [{ ports: ["text"], fields: ["text"] }],
+  vlettering: [{ ports: ["text"], fields: ["text"] }],
   "slice-3d": [{ ports: ["model"] }],
   "sprite-stack-render": [{ ports: ["sheet"] }],
   endpoint: [{ ports: ["text", "image", "audio", "video"], fields: ["prompt"] }],
 };
 
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
-const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"], lettering: ["chrome"] };
+const NEEDS = {
+  vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"],
+  render3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
+};
 
 // The same, but only in one case.
 const SVG = [{ program: "chrome", when: "a picture is an SVG" }];

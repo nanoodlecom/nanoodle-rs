@@ -182,6 +182,7 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
 | `composite` | Composite images | image, image2… | image | layout, gap, background | two pictures |
 | `lettering` | Lettering | material, background | image | text, font, finish, color, backgroundColor | text |
+| `vlettering` | Video lettering | video, background, audio, material | video | text, finish, font, color, backgroundColor, size, place, start, ending, aspect, duration | text |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
 

@@ -1,8 +1,9 @@
 //! What `page-assets/page.html` makes in Chromium. With the website's own
 //! drawing modules: the words of a Lettering step cut from cloth, and the
-//! picture of a Texture maker recipe. By itself: an SVG as pixels.
+//! picture of a Texture maker recipe. By itself: an SVG as pixels. The films of
+//! Video lettering are in [`crate::local_media::vlettering`].
 
-use crate::chromium::{assets, with_chromium, File, Page, Session, Site};
+use crate::chromium::{assets, with_chromium, Answer, File, Page, Session, Site};
 use crate::inputs::Inputs;
 use crate::lettering::{NO_WORDS, TOO_MANY_LETTERS};
 use crate::local_media::TempDir;
@@ -17,7 +18,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 static PAGE: Site = Site {
     assets: assets!("page-assets":
-        "page.html", "lettering/lettering.mjs", "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json",
+        "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs",
+        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json",
+        "lettering/film/aurora.json", "lettering/film/candycane.json", "lettering/film/chrome.json", "lettering/film/cloud.json",
+        "lettering/film/fire.json", "lettering/film/fireflies.json", "lettering/film/fireworks.json", "lettering/film/glitch.json",
+        "lettering/film/gold.json", "lettering/film/koi.json", "lettering/film/lightpen.json", "lettering/film/marquee.json",
+        "lettering/film/neon.json", "lettering/film/notices.json", "lettering/film/petals.json", "lettering/film/snow.json",
+        "lettering/film/stardust.json", "lettering/film/swings.json", "lettering/film/tiles.json", "lettering/film/train.json",
         "lettering/fonts/abril-fatface-latin.woff2", "lettering/fonts/abril-fatface-latin-ext.woff2",
         "lettering/fonts/alfa-slab-one-latin.woff2", "lettering/fonts/alfa-slab-one-latin-ext.woff2",
         "lettering/fonts/fredoka-latin.woff2", "lettering/fonts/fredoka-latin-ext.woff2", "lettering/fonts/graduate-latin.woff2",
@@ -32,26 +39,27 @@ static PAGE: Site = Site {
 };
 
 /// The page, open for one step after another. Its folder goes after it.
-struct Drawer {
+pub(crate) struct Drawer {
     page: Page,
     _folder: TempDir,
 }
 
 impl Drawer {
-    fn open(session: &Session, files: Vec<File>) -> Result<Drawer> {
+    pub(crate) fn open(session: &Session, files: Vec<File>, answer: Option<Answer>) -> Result<Drawer> {
         let folder = TempDir::new()?;
-        Ok(Drawer { page: session.open(&folder, &PAGE, files)?, _folder: folder })
+        Ok(Drawer { page: session.open(&folder, &PAGE, files, answer)?, _folder: folder })
     }
 
-    fn run(&mut self, job: &str, input: impl Into<Value>) -> Result<Value> {
+    pub(crate) fn run(&mut self, job: &str, input: impl Into<Value>) -> Result<Value> {
         let call = format!("window.__nanoodle.run({}, {})", Value::from(job), compact_json(&input.into()));
         let mut answer = self.page.evaluate_promise(&call)?;
         let Some(why) = answer["error"].as_str() else { return Ok(answer["value"].take()) };
-        let code = match why {
+        let named = ErrorCode::ALL.iter().copied().find(|code| answer["code"] == code.as_str());
+        let code = named.unwrap_or(match why {
             NO_WORDS => ErrorCode::MissingInput,
             TOO_MANY_LETTERS => ErrorCode::InvalidInput,
             _ => ErrorCode::MediaFailed,
-        };
+        });
         Err(NanoodleError::with_code(code, why))
     }
 
@@ -69,15 +77,33 @@ impl Drawer {
 /// picture, and where on it the SVG goes: left, top, width and height.
 pub(crate) fn draw_svg(bytes: &[u8], mime: &str, plan: impl FnOnce((u32, u32)) -> Result<((u32, u32), [f64; 4])>) -> Result<String> {
     with_chromium("SVG drawing", |session| {
-        // With HTML inside, an SVG from another address makes the canvas
-        // unreadable.
         let svg = bytes_to_data_url(bytes, Some("image/svg+xml"));
-        let mut drawer = Drawer::open(session, Vec::new())?;
+        let mut drawer = Drawer::open(session, Vec::new(), None)?;
         let own = drawer.run("svgSize", json!({ "svg": svg }))?;
         let side = |at: usize| own[at].as_u64().and_then(|side| u32::try_from(side).ok()).unwrap_or(u32::MAX);
         let ((width, height), place) = plan((side(0), side(1)))?;
         drawer.draw("svgPicture", json!({ "svg": svg, "type": mime, "canvas": [width, height], "place": place }))
     })
+}
+
+/// Put the pictures on these ports among the `files` of the page, and where
+/// they are into its `input`.
+pub(crate) fn pictures_for(session: &Session, inputs: &Inputs, ports: &[&str], files: &mut Vec<File>, input: &mut Map<String, Value>) -> Result<()> {
+    for port in ports {
+        let Some(url) = inputs.text(port) else { continue };
+        let bytes = url_bytes_within(url, &format!("the {port} picture"), session.time_left())?;
+        // Chromium looks at the bytes of every picture but an SVG. From an
+        // address, an SVG with HTML inside makes the drawing unreadable.
+        let at = match sniff_mime(&bytes) {
+            svg @ "image/svg+xml" => bytes_to_data_url(&bytes, Some(svg)),
+            mime => {
+                files.push((format!("/{port}"), mime, bytes));
+                format!("/{port}")
+            }
+        };
+        input.insert((*port).into(), at.into());
+    }
+    Ok(())
 }
 
 /// The words, cut from the picture on `material` and sewn on the one on
@@ -91,14 +117,8 @@ pub(crate) fn run_lettering(node: &Node, inputs: &Inputs) -> Result<NodeOutcome>
     }
     let picture = with_chromium("lettering", |session| {
         let mut files = Vec::new();
-        for port in ["material", "background"] {
-            let Some(url) = inputs.text(port) else { continue };
-            let bytes = url_bytes_within(url, &format!("the {port} picture"), session.time_left())?;
-            input.insert(port.into(), format!("/{port}").into());
-            // Chromium looks at the bytes of every picture but an SVG.
-            files.push((format!("/{port}"), sniff_mime(&bytes), bytes));
-        }
-        Drawer::open(session, files)?.draw("lettering", input)
+        pictures_for(session, inputs, &["material", "background"], &mut files, &mut input)?;
+        Drawer::open(session, files, None)?.draw("lettering", input)
     })?;
     Ok(NodeOutcome::Done(object("image", picture)))
 }
@@ -119,7 +139,7 @@ impl Drawings {
         if let Some(done) = &*picture {
             return done.clone();
         }
-        let drawn = with_chromium("texture recipe", |session| Drawer::open(session, Vec::new())?.draw("texture", recipe));
+        let drawn = with_chromium("texture recipe", |session| Drawer::open(session, Vec::new(), None)?.draw("texture", recipe));
         if stop::current().check().is_ok() {
             *picture = Some(drawn.clone());
         }
@@ -183,7 +203,7 @@ mod tests {
         }
         let read = with_chromium("test", |session| {
             let folder = TempDir::new()?;
-            session.open(&folder, &PAGE, Vec::new())?.evaluate_promise(&format!(
+            session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
                 "fetch('./texture/recipe.mjs').then(file => file.text()).then(code => {{
                     const [source] = /function textureRecipe[\\s\\S]*?\\n}}\\n/.exec(code);
                     return {}.map(new Function(source + '; return textureRecipe')()).map(recipe => JSON.stringify(recipe));
@@ -205,7 +225,7 @@ mod tests {
         let reached = |host: &str| {
             with_chromium("lettering", |session| {
                 let folder = TempDir::new()?;
-                session.open(&folder, &PAGE, Vec::new())?.evaluate_promise(&format!(
+                session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
                     "fetch('http://{host}:' + location.port + '/page.html', {{ mode: 'no-cors' }}).then(() => true, () => false)"))
             }).unwrap()
         };

@@ -13,8 +13,10 @@ pub(super) const MP4: &str = "video/mp4";
 pub(super) const AAC: &str = "-c:a aac -b:a 128k";
 
 /// A clip as a join needs it.
-struct Part {
-    clip: Clip,
+pub(super) struct Part {
+    pub(super) clip: Clip,
+    /// Pictures a second, on average.
+    pub(super) fps: f64,
     /// Seconds its first picture stays, 0 when there is no other.
     first: f64,
     /// Seconds its last picture stays.
@@ -24,13 +26,13 @@ struct Part {
 impl Part {
     /// Only a clip that may be uneven, or does not state its length, is read
     /// for this.
-    fn measure(file: &Path) -> Result<Part> {
+    pub(super) fn measure(file: &Path) -> Result<Part> {
         let clip = Clip::probe(file)?;
         let frame = clip.frame;
         let pictures = if clip.even { None } else { Some(Pictures::read(file)?).filter(|pictures| !pictures.times.is_empty()) };
         let Some(Pictures { times, end, .. }) = pictures else {
             let first = if clip.duration.is_some_and(|duration| duration > frame) { frame } else { 0.0 };
-            return Ok(Part { clip, first, last: frame });
+            return Ok(Part { clip, fps: frame.recip(), first, last: frame });
         };
         let begin = times[0];
         // An uneven MP4 with B-frames can state a length that ends before its
@@ -40,6 +42,7 @@ impl Part {
         let even = times.iter().enumerate().all(|(i, time)| (time - begin - i as f64 * frame).abs() < 3.0 * SLACK);
         Ok(Part {
             clip: Clip { duration: Some(length).filter(|length| *length > 0.0), even, ..clip },
+            fps: if length > 0.0 { times.len() as f64 / length } else { frame.recip() },
             first: times.get(1).map_or(0.0, |second| second - begin),
             last: if last > 0.0 { last } else { frame },
         })

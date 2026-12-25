@@ -455,5 +455,114 @@
     },
     "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "film-without-words",
+    "note": "the words of Video lettering come from a Text step, and that is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "Words", "type": "text", "name": "Words", "fields": {"text": " \n "}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "Words", "port": "text"}, "to": {"node": "broken", "port": "text"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "film-with-an-unknown-finish",
+    "note": "the finish comes from a Choice step",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "pick", "type": "choice", "name": "Pick", "fields": {"options": "Gold\nVelvet", "selected": "Velvet"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "pick", "port": "text"}, "to": {"node": "broken", "port": "finish"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "film-with-a-length-that-is-no-number",
+    "note": "a wired number that cannot be read is known before the run too, when a Text step brings it",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "length", "type": "text", "name": "Length", "fields": {"text": "5 seconds"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "length", "port": "text"}, "to": {"node": "broken", "port": "duration"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "broken"}
+  },
+  {
+    "name": "film-with-all-words-too-late",
+    "note": "every page starts after the five seconds that the author asked for",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "[0:05] Hi\n[0:06] there", "duration": "5"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
+    "name": "film-with-all-words-after-its-length",
+    "note": "the length that the author asked for holds, also with a song",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "song", "type": "aupload", "fields": {"audio": "{{data:song}}"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "[0:05] Hi", "duration": "5"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "song", "port": "audio"}, "to": {"node": "broken", "port": "audio"}}
+      ]
+    },
+    "assets": {"song": {"wav": {"seconds": 8}}},
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
+    "name": "film-with-all-words-after-three-minutes",
+    "note": "no film is longer, whatever clip arrives",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "tvideo", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "[3:00] Hi"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "paid", "port": "video"}, "to": {"node": "broken", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
+    "name": "film-with-a-time-and-no-words",
+    "note": "a time alone is no word",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "[0:01]"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
   }
 ]

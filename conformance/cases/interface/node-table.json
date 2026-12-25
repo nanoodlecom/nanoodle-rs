@@ -38,6 +38,7 @@
         { "id": "x-upload", "type": "upload", "fields": {} },
         { "id": "x-vedit", "type": "vedit", "fields": {} },
         { "id": "x-vframes", "type": "vframes", "fields": {} },
+        { "id": "x-vlettering", "type": "vlettering", "fields": {} },
         { "id": "x-vision", "type": "vision", "fields": {} },
         { "id": "x-vupload", "type": "vupload", "fields": {} }
       ],
@@ -120,6 +121,7 @@
             "def": { "$none": true }
           },
           { "nodeId": "x-upload", "field": "image", "label": "Image", "kind": "image", "optional": false, "def": {"$none": true} },
+          { "nodeId": "x-vlettering", "field": "text", "label": "Words", "kind": "textarea", "optional": false, "def": {"$none": true} },
           { "nodeId": "x-vupload", "field": "video", "label": "Video", "kind": "video", "optional": false, "def": {"$none": true} }
         ]
       }
@@ -165,6 +167,7 @@
         { "id": "x-upload", "type": "upload", "fields": {} },
         { "id": "x-vedit", "type": "vedit", "fields": {} },
         { "id": "x-vframes", "type": "vframes", "fields": {} },
+        { "id": "x-vlettering", "type": "vlettering", "fields": {} },
         { "id": "x-vision", "type": "vision", "fields": {} },
         { "id": "x-vupload", "type": "vupload", "fields": {} }
       ],
@@ -253,6 +256,7 @@
             ]
           },
           { "nodeId": "x-vframes", "type": "vframes", "ports": [{"name": "frame1", "type": "image"}] },
+          { "nodeId": "x-vlettering", "type": "vlettering", "ports": [{"name": "video", "type": "video"}] },
           { "nodeId": "x-vision", "type": "vision", "ports": [{"name": "text", "type": "text"}] },
           { "nodeId": "x-vupload", "type": "vupload", "ports": [{"name": "video", "type": "video"}] }
         ]
@@ -277,7 +281,8 @@
         { "id": "x-soundtrack", "type": "soundtrack", "fields": {} },
         { "id": "x-sprite-stack-render", "type": "sprite-stack-render", "fields": {} },
         { "id": "x-trim", "type": "trim", "fields": {} },
-        { "id": "x-vframes", "type": "vframes", "fields": {} }
+        { "id": "x-vframes", "type": "vframes", "fields": {} },
+        { "id": "x-vlettering", "type": "vlettering", "fields": {} }
       ],
       "links": []
     },
@@ -478,7 +483,88 @@
             "def": { "$none": true }
           },
           { "key": "x-vframes.startSec", "field": "startSec", "label": "Range start (s)", "kind": "number", "def": {"$none": true} },
-          { "key": "x-vframes.endSec", "field": "endSec", "label": "Range end (s)", "kind": "number", "def": {"$none": true} }
+          { "key": "x-vframes.endSec", "field": "endSec", "label": "Range end (s)", "kind": "number", "def": {"$none": true} },
+          {
+            "key": "x-vlettering.finish",
+            "field": "finish",
+            "label": "Finish",
+            "kind": "select",
+            "open": true,
+            "options": [
+              "patch", "thread", "inlay", "neon", "marquee", "lightpen", "fireflies", "fire", "fireworks", "stardust", "aurora",
+              "cloud", "snow", "koi", "petals", "train", "candycane", "swings", "tiles", "chrome", "gold", "glitch"
+            ],
+            "def": "patch"
+          },
+          {
+            "key": "x-vlettering.font",
+            "field": "font",
+            "label": "Font",
+            "kind": "select",
+            "options": ["rounded", "varsity", "slab", "serif", "script", "western", "blackletter", "retro"],
+            "def": ""
+          },
+          {
+            "key": "x-vlettering.place",
+            "field": "place",
+            "label": "Place",
+            "kind": "select",
+            "options": ["top", "middle", "bottom"],
+            "def": "middle"
+          },
+          {
+            "key": "x-vlettering.ending",
+            "field": "ending",
+            "label": "At the end",
+            "kind": "select",
+            "options": ["leave", "stay", "loop"],
+            "def": "leave"
+          },
+          {
+            "key": "x-vlettering.size",
+            "field": "size",
+            "label": "Letter size",
+            "kind": "select",
+            "options": ["large", "medium", "small"],
+            "def": "medium"
+          },
+          {
+            "key": "x-vlettering.start",
+            "field": "start",
+            "label": "Start",
+            "kind": "select",
+            "options": ["arrive", "there"],
+            "def": "arrive"
+          },
+          {
+            "key": "x-vlettering.aspect",
+            "field": "aspect",
+            "label": "Shape",
+            "kind": "select",
+            "options": ["16:9", "9:16", "1:1", "4:5"],
+            "def": ""
+          },
+          {
+            "key": "x-vlettering.duration",
+            "field": "duration",
+            "label": "Length (s, when no video is wired)",
+            "kind": "number",
+            "def": {"$none": true}
+          },
+          {
+            "key": "x-vlettering.color",
+            "field": "color",
+            "label": "Letter color (cloth finishes, when no material is wired)",
+            "kind": "color",
+            "def": "#efe6d2"
+          },
+          {
+            "key": "x-vlettering.backgroundColor",
+            "field": "backgroundColor",
+            "label": "Background color (when no video or background is wired)",
+            "kind": "color",
+            "def": "#101522"
+          }
         ]
       }
     }
