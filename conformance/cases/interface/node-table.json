@@ -601,6 +601,7 @@
           { "key": "x-inpaint.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
           { "key": "x-ivideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-ivideo.prompt", "field": "prompt", "label": "Motion prompt", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-ivideo.size", "field": "size", "label": "Size", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           {
             "key": "x-ivideo.resolution",
             "field": "resolution",
@@ -691,6 +692,7 @@
             "def": { "$none": true }
           },
           { "key": "x-tvideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
+          { "key": "x-tvideo.size", "field": "size", "label": "Size", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           {
             "key": "x-tvideo.resolution",
             "field": "resolution",

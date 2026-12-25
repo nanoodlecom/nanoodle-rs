@@ -8,6 +8,7 @@ The originals live in nanoodle-js. The other repos hold byte-identical copies.
 | --- | --- |
 | `run.mjs` | The runner. Node 22 or newer, no packages. |
 | `cases/**/*.json` | The cases. |
+| `estimates/*.json` | Prices that a cost estimate has to give. The command line does not print one, so each repo with an estimate has a small test that reads them. |
 | `nodes.json` | Every node type with its ports, wireable fields, defaults, limits, required inputs and the programs it needs. |
 | `gen-nodes.mjs` | Writes `nodes.json` from the JavaScript source (nanoodle-js only). `--check` says if it is out of date. |
 | `sync.mjs` | Writes `MANIFEST.sha256`, copies the shared files to another repo, checks copies. |
@@ -225,6 +226,16 @@ A plain value must be equal. Numbers compare by value, and `1` is not `"1"`. An 
 Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1) and `lag` (seconds the picture starts after the sound). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
 
 An output that does not exist is null in one executor and missing in another. Use `{ "$none": true }`.
+
+## Prices
+
+A file in `estimates/` is a list for one kind of model. Each entry has a `name`, a `note`, the catalog row in `model`, and `steps`:
+
+```json
+{ "type": "vedit", "fields": { "model": "m1", "prompt": "p", "duration": "6" }, "wires": { "video": "vupload" }, "usd": 1.2, "basis": "catalog" }
+```
+
+`wires` gives, for each input port, the type of an upload step to connect to it (`upload`, `vupload` or `aupload`). The step is empty and has `optional: true`, and still counts as filled. `usd` and `basis` are what the estimate says for the step when the catalog has only that row. `tests/estimate-cases.test.mjs` runs them for JavaScript.
 
 ## Add a case
 

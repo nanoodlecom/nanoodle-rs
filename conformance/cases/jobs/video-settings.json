@@ -174,6 +174,113 @@
     }
   },
   {
+    "name": "list-under-enum",
+    "note": "a list can also stand in enum. One in options comes before it",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "a", "resolution": "720p", "aspect": "9:16", "duration": "10"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"resolution": {"type": "string", "default": "1080p", "enum": ["480p", "1080p"]}, "aspect_ratio": {"default": "16:9", "enum": ["16:9", "9:16"], "options": []}, "duration": {"default": "5", "enum": [5, 10], "options": [{"value": "5"}]}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a", "resolution": "1080p", "aspect_ratio": "9:16", "duration": "5"}}
+      ],
+      "warnings": ["setting-dropped", "setting-dropped"]
+    }
+  },
+  {
+    "name": "shape-in-a-size",
+    "note": "some models have the shape, and some the resolution too, in one list of sizes. A size in the list goes out, any other one and the aspect of a step without a size find the size of their shape. There is no aspect_ratio beside it",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "tiers", "prompt": "a", "size": "720p_9:16", "aspect": "16:9", "modelOpts": {"size": "720p_1:1"}}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "tiers", "prompt": "b", "aspect": "9:16"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "tiers", "prompt": "c", "size": "540x960"}},
+        {"id": "d", "type": "tvideo", "fields": {"model": "tiers", "prompt": "d", "aspect": "21:9"}},
+        {"id": "e", "type": "tvideo", "fields": {"model": "tiers", "prompt": "e"}},
+        {"id": "f", "type": "tvideo", "fields": {"model": "tiers", "prompt": "f", "modelOpts": {"size": "720p_9:16"}}},
+        {"id": "g", "type": "tvideo", "fields": {"model": "pixels", "prompt": "g", "aspect": "9:16"}},
+        {"id": "h", "type": "tvideo", "fields": {"model": "pixels", "prompt": "h", "aspect": "portrait"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {"id": "tiers", "supported_parameters": {"parameters": {"size": {"default": "1080p_16:9", "options": [{"value": "720p_16:9"}, {"value": "720p_9:16"}, {"value": "720p_1:1"}, {"value": "1080p_16:9"}, {"value": "1080p_9:16"}]}}}},
+        {"id": "pixels", "supported_parameters": {"parameters": {"size": {"default": "1280*720", "options": [{"value": "1280*720"}, {"value": "480*854"}, {"value": "1080*1920"}, {"value": "720*1280"}]}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done", "e": "done", "f": "done", "g": "done", "h": "done"},
+      "requests": [
+        {"path": "/api/generate-video", "bodyExact": {"model": "tiers", "prompt": "a", "size": "720p_9:16"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "tiers", "prompt": "b", "size": "1080p_9:16"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "tiers", "prompt": "c", "size": "1080p_9:16"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "tiers", "prompt": "d", "size": "1080p_16:9"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "tiers", "prompt": "e", "size": "1080p_16:9"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "tiers", "prompt": "f", "size": "720p_9:16"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "pixels", "prompt": "g", "size": "720*1280"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "pixels", "prompt": "h", "size": "720*1280"}}
+      ],
+      "report": {"warnings": {"$unordered": [
+        {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "size.*720p_1:1.*modelOpts.*720p_9:16"}},
+        {"nodeId": "c", "code": "setting-dropped", "message": {"$re": "size.*540x960.*1080p_9:16"}},
+        {"nodeId": "d", "code": "setting-dropped", "message": {"$re": "aspect.*21:9.*1080p_16:9"}}
+      ]}}
+    }
+  },
+  {
+    "name": "length-of-some-sizes",
+    "note": "a length that the entry shows for some sizes only is not offered for the others",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "a", "size": "720p_16:9", "duration": "8"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m1", "prompt": "b", "duration": "8"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "m1", "prompt": "c", "duration": "8", "modelOpts": {"size": "720p_16:9"}}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"size": {"default": "1080p_16:9", "options": [{"value": "720p_16:9"}, {"value": "1080p_16:9"}]}, "duration": {"default": "5", "options": [{"value": "5"}, {"value": "8", "showWhen": {"size": ["720p_16:9"]}}]}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a", "size": "720p_16:9", "duration": "8"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "b", "size": "1080p_16:9", "duration": "5"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "c", "size": "720p_16:9", "duration": "8"}}
+      ],
+      "report": {"warnings": [{"nodeId": "b", "code": "setting-dropped", "message": {"$re": "duration.*8.*5"}}]}
+    }
+  },
+  {
     "name": "spaces-around-a-value",
     "note": "spaces around a value are no difference. They go out where nothing lists the values, and there is no warning in either case",
     "graph": {
@@ -507,11 +614,12 @@
   },
   {
     "name": "not-listed",
-    "note": "a model whose row does not list them gets none, without a warning",
+    "note": "a model whose row does not list them gets none, without a warning. Only a length goes out unlisted from a text-to-video step",
     "graph": {
       "nodes": [
         {"id": "src", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
-        {"id": "a", "type": "vedit", "fields": {"model": "bare", "prompt": "a", "resolution": "4k", "fps": "60", "num_samples": "3", "aspect": "9:16", "duration": "8"}}
+        {"id": "a", "type": "vedit", "fields": {"model": "bare", "prompt": "a", "resolution": "4k", "fps": "60", "num_samples": "3", "aspect": "9:16", "duration": "8"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "bare", "prompt": "b", "aspect": "9:16", "duration": "8"}}
       ],
       "links": [
         {"id": "1", "from": {"node": "src", "port": "text"}, "to": {"node": "a", "port": "video"}}
@@ -529,9 +637,10 @@
       ]
     },
     "expect": {
-      "statuses": {"a": "done"},
+      "statuses": {"a": "done", "b": "done"},
       "requests": [
-        {"path": "/api/generate-video", "bodyExact": {"model": "bare", "prompt": "a", "videoUrl": "https://cdn.example/in.mp4"}}
+        {"path": "/api/generate-video", "bodyExact": {"model": "bare", "prompt": "a", "videoUrl": "https://cdn.example/in.mp4"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "bare", "prompt": "b", "duration": "8"}}
       ],
       "warnings": []
     }

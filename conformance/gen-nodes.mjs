@@ -37,8 +37,12 @@ const REQUIRED = {
   composite: [{ ports: ["image*"], count: 2 }],
   decide: [{ ports: ["img*"], count: 2, when: "mode is pick" }],
   ivideo: [{ ports: ["image"] }],
-  vedit: [{ ports: ["video"] }],
-  lipsync: [{ ports: ["audio"] }, { ports: ["image"], when: "the catalog does not say the model works without a portrait" }],
+  vedit: [{ ports: ["video"] }, { ports: ["audio"], when: "the catalog says the model needs a sound: a lip-sync model does" }],
+  lipsync: [
+    { ports: ["audio"] },
+    { ports: ["image"], when: "the catalog does not say the model works without a portrait" },
+    { ports: ["audio2"], when: "the catalog lists left_audio and right_audio, and the options do not ask for a single speaker" },
+  ],
   model3d: [
     { ports: ["model"], when: "the model needs a mesh. A wire from a text port picks the model and does not count" },
     { ports: ["image"], fields: ["image"], when: "the model takes only an image" },
@@ -121,12 +125,12 @@ const FAMILIES = [
 ];
 const SUFFIXES = ["", "0", "1", "2", "9", "10", "19", "20", "01", "48", "49", "123"];
 
-/** Split the names a check accepts into plain names and numbered families. */
+/** Split the names a check accepts into plain names and numbered families. A lone second port (audio2) is a plain name. */
 function namesAndFamilies(candidates, accepts, type) {
   const bases = new Set([...candidates].map((c) => c.replace(/\d+$/, "")).filter(Boolean)), names = [], families = [];
   for (const b of bases) {
     const taken = SUFFIXES.filter((s) => accepts(b + s));
-    if (!taken.some((s) => Number(s) > 1)) { names.push(...taken.map((s) => b + s)); continue; }
+    if (!taken.some((s) => Number(s) > 2)) { names.push(...taken.map((s) => b + s)); continue; }
     const plain = taken.includes("") ? [b] : [];
     const family = FAMILIES.map((f) => f(b)).find((f) => SUFFIXES.every((s) => ((new RegExp(f.pattern).test(b + s) && Number(s) <= (f.max ?? Infinity)) || (s === "" && plain.length > 0)) === taken.includes(s)));
     if (!family) throw new Error(`${type}: cannot describe the ports ${taken.map((s) => b + s).join(", ")}`);

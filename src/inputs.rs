@@ -36,8 +36,9 @@ pub(crate) struct Inputs {
 pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
-        "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-    ) || ["img", "image", "vid", "clip", "ref", "frame"].iter().any(|family| port_number(port, family).is_some())
+        "video" | "audio" | "audio2" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
+            | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
+    ) || ["img", "image", "vid", "clip", "ref", "refvideo", "refaudio", "frame"].iter().any(|family| port_number(port, family).is_some())
 }
 
 /// Do these ports of a step take a list of pictures on one wire? The others
@@ -145,6 +146,14 @@ impl Inputs {
     /// The port's text or media URL, unless it is empty.
     pub fn text(&self, port: &str) -> Option<&str> {
         self.get(port)?.as_str().filter(|text| !text.is_empty())
+    }
+
+    /// The ports with text or a media URL that is not empty, in the order of
+    /// their wires.
+    pub fn filled(&self) -> Vec<(&str, &str)> {
+        let mut filled: Vec<_> = self.ports.keys().filter_map(|port| Some((port.as_str(), self.text(port)?))).collect();
+        filled.sort_by_key(|(port, _)| self.order.iter().position(|wired| wired == port));
+        filled
     }
 
     /// The media on the ports `prefix`, `prefix2`, `prefix3`, … by number, then by wire,

@@ -131,7 +131,7 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 
 `blank` is an empty text. "Suggested" lists are open: the model decides which values work. A `—` under Default means that nothing is set.
 
-The aspect of a picture, `negativePrompt`, `steps`, `guidance`, `promptExpansion`, `resolution`, `fps`, `num_samples` and `language` of `tts` go out only to a model that is known to take them. The catalog also holds their real defaults and limits. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). `promptExpansion` is read as yes/no wherever it comes from, so a wired `false` turns it off, although the editor ignores a wired text there.
+The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidance`, `promptExpansion`, `resolution`, `fps`, `num_samples` and `language` of `tts` go out only to a model that is known to take them. The catalog also holds their real defaults and limits. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). `promptExpansion` is read as yes/no wherever it comes from, so a wired `false` turns it off, although the editor ignores a wired text there.
 
 `model` has no default, except `tripo3d/v2.5` for `model3d`, `elevenlabs/audio-isolation` for `cleanvoice` and `local` for `endpoint`.
 
@@ -174,6 +174,7 @@ The aspect of a picture, `negativePrompt`, `steps`, `guidance`, `promptExpansion
 | `inpaint` | aspect | select | blank | — |
 | `inpaint` | seed | number | — | — |
 | `ivideo` | prompt | textarea | — | — |
+| `ivideo` | size | select | blank | — |
 | `ivideo` | resolution | select | blank | — |
 | `ivideo` | aspect | select | `16:9` | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
 | `ivideo` | duration | select | `5` | suggested: 5, 10 |
@@ -246,6 +247,7 @@ The aspect of a picture, `negativePrompt`, `steps`, `guidance`, `promptExpansion
 | `tts` | language | text | — | — |
 | `tts` | speed | number | `1` | — |
 | `tts` | instructions | textarea | — | — |
+| `tvideo` | size | select | blank | — |
 | `tvideo` | resolution | select | blank | — |
 | `tvideo` | aspect | select | `16:9` | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
 | `tvideo` | duration | select | `5` | suggested: 5, 10 |

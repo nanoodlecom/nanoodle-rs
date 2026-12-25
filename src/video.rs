@@ -12,107 +12,42 @@ use crate::requirements::{needs_portrait, sound_too_long, Portrait};
 use crate::step::{empty_result, job_id, Step};
 use crate::unset::js_trim;
 use crate::values::{is_hosted, json_number, number, value_text};
-use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, Result};
+use crate::video_reference::{port_name, sound_key, VideoModel, Wire};
+use crate::{cat_item, Ctx, ErrorCode, Event, Kind, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::cell::RefCell;
 
-fn model_opts(node: &Node) -> Map<String, Value> {
+/// A step's own options for its model.
+pub(crate) fn model_opts(node: &Node) -> Map<String, Value> {
     match node.fields.get("modelOpts") {
         Some(Value::Object(m)) => m.clone(),
         _ => Map::new(),
     }
 }
 
-/// How a model takes reference pictures: the parameter, and how many.
-struct RefSpec {
-    key: &'static str,
-    max: usize,
-}
-
 /// The parameters a catalog row lists for a model.
-fn parameters(item: &Value) -> &Value {
+pub(crate) fn parameters(item: &Value) -> &Value {
     let supported = &item["supported_parameters"];
     supported.get("parameters").unwrap_or(supported)
-}
-
-/// The most reference pictures of a model whose parameters do not say: what
-/// its family takes, or the number its price includes.
-fn ref_limit(model: &str, pricing: &Value) -> usize {
-    let id = model.to_ascii_lowercase();
-    if id.contains("seedance") || id.contains("minimax-h3") {
-        return 9;
-    }
-    if id.contains("gemini-omni-flash/v1.2") {
-        return 6;
-    }
-    if id.contains("luma") || id.contains("ray") {
-        return 4;
-    }
-    number(&pricing["included_reference_images"]).filter(|included| *included >= 1.0).map_or(4, |included| included as usize)
-}
-
-/// Does the price list charge for reference pictures? Some models name them
-/// nowhere else. A model that ignores them would still charge for them, so
-/// without any sign nothing is sent.
-fn prices_refs(pricing: &Value) -> bool {
-    let states = |pointer: &str| pricing.pointer(pointer).is_some_and(|price| !price.is_null());
-    ["/included_reference_images", "/extra_reference_image", "/per_second_by_mode/reference_to_video",
-        "/per_second_by_mode_and_resolution/reference_to_video"].into_iter().any(states)
-}
-
-/// None when the catalog knows the model and nothing says it takes any.
-/// Without a catalog row, the most common spelling goes out.
-fn ref_spec(ctx: &Ctx, model: &str) -> Option<RefSpec> {
-    const KEY: &str = "reference_images";
-    let Some(item) = ctx.cat_item("video", model) else { return Some(RefSpec { key: KEY, max: ref_limit(model, &Value::Null) }) };
-    let (parameters, pricing) = (parameters(item), &item["pricing"]);
-    let has_reference_mode = || parameters["mode"]["options"].as_array().is_some_and(|options| options.iter().any(|option| {
-        let mode = value_text(&option["value"]).to_ascii_lowercase();
-        mode.strip_prefix("reference").is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
-    }));
-    let key = [KEY, "reference_image_urls", "referenceImages"].into_iter().find(|key| parameters.get(*key).is_some())
-        .or_else(|| (has_reference_mode() || prices_refs(pricing)).then_some(KEY))?;
-    let stated = ["max", "maxItems", "max_items"].iter().map(|name| &parameters[key][*name]).find(|max| !max.is_null())
-        .and_then(number).filter(|max| *max >= 1.0);
-    Some(RefSpec { key, max: stated.map_or_else(|| ref_limit(model, pricing), |max| max as usize) })
-}
-
-/// The reference pictures to send, and the parameter that takes them.
-fn references<'a>(step: &Step, model: &str, inputs: &'a Inputs) -> Option<(&'static str, Vec<&'a str>)> {
-    let mut refs = inputs.numbered("ref");
-    if refs.is_empty() {
-        return None;
-    }
-    let Some(spec) = ref_spec(step, model) else {
-        step.dropped("reference image(s) ignored — this model doesn't support them");
-        return None;
-    };
-    if refs.len() > spec.max {
-        step.dropped(format!("dropped {} reference image(s) over this model's limit of {}", refs.len() - spec.max, spec.max));
-        refs.truncate(spec.max);
-    }
-    Some((spec.key, refs))
 }
 
 // ---------------------------------------------------------------- submit + poll
 
 /// The parts of a video request that differ between steps.
 #[derive(Clone, Default)]
-struct VideoJob<'a> {
+struct VideoJob {
     model: String,
     prompt: String,
     settings: Map<String, Value>,
     lora: Map<String, Value>,
+    /// The options of modelOpts, with the job that the wires ask for.
     extra: Map<String, Value>,
-    image: Option<Cow<'a, str>>,
-    /// The end frame.
-    last_image: Option<Cow<'a, str>>,
-    /// The source clip or sound: `videoUrl`, `videoDataUrl` and so on.
-    source: Option<(&'static str, &'a str)>,
-    refs: Option<(&'static str, Vec<&'a str>)>,
-    keyframes: Option<Value>,
+    /// What the wires bring, under its names in the request.
+    wires: Vec<(&'static str, Value)>,
     is3d: bool,
+    /// The step has no ports for the files that can come with a video.
+    only_video: bool,
 }
 
 pub(crate) fn url_encode(s: &str) -> String {
@@ -320,24 +255,16 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
     if !(job.is3d && job.prompt.is_empty()) {
         body.insert("prompt".into(), json!(job.prompt));
     }
-    if let Some(url) = job.image {
-        body.insert("imageDataUrl".into(), json!(url));
-    }
-    if let Some((key, url)) = job.source {
-        body.insert(key.into(), json!(url));
-    }
     body.extend(job.lora);
     body.extend(job.extra);
     // The step's own settings and wires win over stale copies in modelOpts.
     body.extend(job.settings);
-    if let Some(url) = job.last_image {
-        body.insert("last_image".into(), json!(url));
-    }
-    if let Some((key, refs)) = job.refs {
-        body.insert(key.into(), json!(refs));
-    }
-    if let Some(keyframes) = job.keyframes {
-        body.insert("keyframes".into(), keyframes);
+    for (key, value) in job.wires {
+        // A link and a file are two names for one thing.
+        for pair in [["videoUrl", "videoDataUrl"], ["audioUrl", "audioDataUrl"]].iter().filter(|pair| pair.contains(&key)) {
+            pair.iter().for_each(|name| drop(body.shift_remove(*name)));
+        }
+        body.insert(key.into(), value);
     }
     let submitted = step.post_json("/api/generate-video", &Value::Object(body))?;
     let id = job_id(&submitted).ok_or_else(|| empty_result("no runId returned"))?;
@@ -357,44 +284,78 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
 }
 
 fn run_job(port: &str, step: &Step, job: VideoJob) -> Result<NodeOutcome> {
+    let only_video = job.only_video;
     let (url, mut out) = gen_video(step, job)?;
+    if only_video {
+        out.clear();
+    }
     out.insert(port.into(), json!(url));
     Ok(NodeOutcome::Done(out))
 }
 
-/// The fields every video step reads.
-fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
+/// What every video step sends.
+fn video_job(node: &Node, inputs: &Inputs, step: &Step) -> Result<VideoJob> {
     let model = model_of(node);
+    let wired = inputs.filled().into_iter().map(|(port, _)| port);
+    let extra = VideoModel::new(&node.ty, step.catalog.as_ref(), &model).options_for(model_opts(node), wired);
     Ok(VideoJob {
-        settings: video_settings(node, step.cat_item("video", &model)).send(step),
+        settings: video_settings(node, step.cat_item("video", &model), &extra).send(step),
         lora: lora_params(node, step.catalog.as_ref())?,
-        extra: model_opts(node),
+        extra,
         prompt: prompt_of(node),
+        only_video: node.ty == "lipsync",
         model,
         ..VideoJob::default()
     })
 }
 
-// ---------------------------------------------------------------- runners
-
-pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let job = video_job(node, step)?;
-    run_job("video", step, VideoJob { refs: references(step, &job.model, inputs), ..job })
+/// The wires that only some models take, as this one takes them. Says what is
+/// left out.
+fn extra_wires<'a>(node: &Node, inputs: &'a Inputs, step: &Step, job: &VideoJob) -> Result<Vec<Wire<'a>>> {
+    let model = VideoModel::new(&node.ty, step.catalog.as_ref(), &job.model);
+    model.wires(&job.extra, &inputs.filled(), &|message| step.dropped(message))
 }
 
-pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let job = video_job(node, step)?;
-    let pictures = [(inputs.text("image"), "source image"), (inputs.text("endframe"), "end frame")];
-    send_pictures(step, &pictures, 0, |images| {
-        let [image, last_image] = pair(images);
-        run_job("video", step, VideoJob { image, last_image, ..job.clone() })
+// ---------------------------------------------------------------- runners
+
+/// Post a video request with its extra wires. All its pictures are made to
+/// fit beside its clips and sounds. `image` is the picture that the step
+/// always sends, `keyframe` a still for one moment of a clip, and that moment.
+fn send_video(step: &Step, job: VideoJob, image: Named, keyframe: Option<(&str, Value)>, wires: Vec<Wire>) -> Result<NodeOutcome> {
+    let (stills, others): (Vec<Wire>, Vec<Wire>) = wires.into_iter().partition(|wire| wire.kind == Kind::Image);
+    let names: Vec<String> = stills.iter().map(|wire| port_name(wire.port)).collect();
+    let stills_named = stills.iter().zip(&names).map(|(wire, name)| (Some(&*wire.value), name.as_str()));
+    let (still, time) = keyframe.unzip();
+    let pictures: Vec<Named> = [image, (still, "keyframe image")].into_iter().chain(stills_named).collect();
+    let beside = job.wires.iter().filter_map(|(_, value)| value.as_str()).chain(others.iter().map(|wire| &*wire.value));
+    let other = beside.map(inline_length).sum();
+    send_pictures(step, &pictures, other, |urls| {
+        let mut urls = urls.into_iter();
+        let mut job = job.clone();
+        job.wires.extend(urls.next().flatten().map(|url| ("imageDataUrl", json!(url))));
+        job.wires.extend(urls.next().flatten().map(|url| ("keyframes", json!([{ "time": time, "image_url": url }]))));
+        let sent = others.iter().map(|wire| (wire, json!(wire.value))).chain(stills.iter().zip(urls.map(|url| json!(url))));
+        for (wire, value) in sent {
+            // The files of a list go out under one name.
+            match job.wires.iter_mut().find(|(key, _)| wire.is_list && *key == wire.key) {
+                Some((_, Value::Array(list))) => list.push(value),
+                _ => job.wires.push((wire.key, if wire.is_list { json!([value]) } else { value })),
+            }
+        }
+        run_job("video", step, job)
     }, |_| None)
 }
 
-/// The two pictures that were asked for.
-fn pair<T>(pictures: Vec<Option<T>>) -> [Option<T>; 2] {
-    let mut pictures = pictures.into_iter();
-    std::array::from_fn(|_| pictures.next().flatten())
+pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let job = video_job(node, inputs, step)?;
+    let wires = extra_wires(node, inputs, step, &job)?;
+    send_video(step, job, (None, ""), None, wires)
+}
+
+pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let job = video_job(node, inputs, step)?;
+    let wires = extra_wires(node, inputs, step, &job)?;
+    send_video(step, job, (inputs.text("image"), "source image"), None, wires)
 }
 
 /// Does this edit model take keyframes? A wire to one that is not in the
@@ -429,22 +390,8 @@ fn keyframe_time(node: &Node) -> Value {
 
 pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let ctx: &Ctx = step;
-    let mut job = video_job(node, step)?;
+    let mut job = video_job(node, inputs, step)?;
     let video = inputs.text("video").unwrap_or_default();
-    // Some models require a keyframe. Its wire wins over a stored list, and a
-    // model known to take none gets neither.
-    let mut still = inputs.text("keyframe");
-    if !takes_keyframes(ctx, &job.model) {
-        job.extra.shift_remove("keyframes");
-        if still.take().is_some() {
-            step.dropped("keyframe image ignored — this model doesn't take keyframes");
-        }
-    }
-    let mut character = inputs.text("image");
-    if character.is_some() && !takes_character(ctx, &job.model) {
-        step.dropped("character image ignored — this model would make a new video from it instead of editing the clip");
-        character = None;
-    }
     // A wired background takes precedence over saved model options. A known
     // model that lacks this input must receive neither value after a switch.
     let accepts_background = ctx.cat_item("video", &job.model)
@@ -467,14 +414,23 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
         }
         job.extra.insert("background_image".into(), json!(url));
     }
-    job.source = Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video));
-    job.refs = references(step, &job.model, inputs);
-    let other = inline_length(video) + job.refs.iter().flat_map(|(_, refs)| refs).map(|url| inline_length(url)).sum::<usize>();
-    send_pictures(step, &[(character, "character image"), (still, "keyframe image")], other, |images| {
-        let [image, still] = pair(images);
-        let keyframes = still.map(|url| json!([{ "time": keyframe_time(node), "image_url": url }]));
-        run_job("video", step, VideoJob { image, keyframes, ..job.clone() })
-    }, |_| None)
+    let mut character = inputs.text("image");
+    if character.is_some() && !takes_character(ctx, &job.model) {
+        step.dropped("character image ignored — this model would make a new video from it instead of editing the clip");
+        character = None;
+    }
+    // Some models require a keyframe. Its wire wins over a stored list, and a
+    // model known to take none gets neither.
+    let mut still = inputs.text("keyframe");
+    if !takes_keyframes(ctx, &job.model) {
+        job.extra.shift_remove("keyframes");
+        if still.take().is_some() {
+            step.dropped("keyframe image ignored — this model doesn't take keyframes");
+        }
+    }
+    let wires = extra_wires(node, inputs, step, &job)?;
+    job.wires.push((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, json!(video)));
+    send_video(step, job, (character, "character image"), still.map(|url| (url, keyframe_time(node))), wires)
 }
 
 /// The model a 3D step uses. A blank field means the default, as in the
@@ -572,15 +528,11 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     }
     let prompt = if takes_text { prompt } else { String::new() };
     send_pictures(step, &pictures, mesh.map_or(0, inline_length), |mut images| {
-        let mut extra = extra.clone();
-        let image = match views_key {
-            Some(key) => {
-                extra.insert(key.into(), json!(images));
-                None
-            }
-            None => images.remove(0),
+        let wires = match views_key {
+            Some(key) => vec![(key, json!(images))],
+            None => images.remove(0).map(|url| ("imageDataUrl", json!(url))).into_iter().collect(),
         };
-        run_job("model", step, VideoJob { model: model.clone(), prompt: prompt.clone(), extra, image, is3d: true, ..VideoJob::default() })
+        run_job("model", step, VideoJob { model: model.clone(), prompt: prompt.clone(), extra: extra.clone(), wires, is3d: true, ..VideoJob::default() })
     }, |_| None)
 }
 
@@ -630,14 +582,18 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         step.dropped("portrait image ignored — the catalog doesn't say this model animates one");
     }
     let audio = inputs.text("audio").unwrap_or_default();
-    let job = video_job(node, step)?;
+    let job = video_job(node, inputs, step)?;
+    let wires = extra_wires(node, inputs, step, &job)?;
+    if !wires.is_empty() {
+        // Two people: each voice goes out under its own name, and neither is cut.
+        return send_video(step, job, (picture, "portrait image"), None, wires);
+    }
     // The picture as it went out last.
     let portrait = RefCell::new(None);
     let post = |audio: &str| -> Result<NodeOutcome> {
-        let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
-        let image = portrait.borrow().as_deref().map(|url: &str| Cow::Owned(url.to_owned()));
-        let (url, _) = gen_video(step, VideoJob { image, source, ..job.clone() })?;
-        Ok(NodeOutcome::Done(crate::values::object("video", url)))
+        let mut wires = vec![(sound_key(audio), json!(audio))];
+        wires.extend(portrait.borrow().as_deref().map(|url: &str| ("imageDataUrl", json!(url))));
+        run_job("video", step, VideoJob { wires, ..job.clone() })
     };
     let submit = |audio: &str, refused: &dyn Fn(Option<NanoodleError>) -> Option<NanoodleError>| {
         send_pictures(step, &[(picture, "portrait image")], inline_length(audio), |images| {
@@ -657,7 +613,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         return Err(if is_about_two_voices(&said) {
             NanoodleError::with_code(
                 ErrorCode::UnsupportedModelInput,
-                "This avatar model needs two separate audio tracks (multi-speaker). Pick a single-speaker avatar model.",
+                "This avatar model needs two separate audio tracks. Wire the second one into the audio2 port (right voice), or pick a single-speaker avatar model.",
             )
         } else {
             refusal

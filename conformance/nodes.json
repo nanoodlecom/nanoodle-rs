@@ -905,10 +905,17 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
+    "element_list",
     "endframe",
-    "image"
+    "image",
+    "keyframes",
+    "multi_prompt"
    ],
-   "inputPortFamilies": [],
+   "inputPortFamilies": [
+    "^ref\\d*$",
+    "^refaudio\\d*$",
+    "^refvideo\\d*$"
+   ],
    "unsupportedInputPorts": [],
    "wireableFields": [
     "aspect",
@@ -922,6 +929,7 @@
     "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -963,6 +971,12 @@
      "field": "prompt",
      "label": "Motion prompt",
      "kind": "textarea"
+    },
+    {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
     },
     {
      "field": "resolution",
@@ -1139,6 +1153,7 @@
    "portAliases": {},
    "inputPorts": [
     "audio",
+    "audio2",
     "image"
    ],
    "inputPortFamilies": [],
@@ -1152,6 +1167,7 @@
     "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -1173,6 +1189,12 @@
       "image"
      ],
      "when": "the catalog does not say the model works without a portrait"
+    },
+    {
+     "ports": [
+      "audio2"
+     ],
+     "when": "the catalog lists left_audio and right_audio, and the options do not ask for a single speaker"
     }
    ],
    "needs": [],
@@ -2287,9 +2309,18 @@
    "runs": "network",
    "aliases": [],
    "portAliases": {},
-   "inputPorts": [],
+   "inputPorts": [
+    "guest_audio",
+    "guest_image",
+    "keyframes",
+    "multi_prompt",
+    "presenter_audio",
+    "presenter_image"
+   ],
    "inputPortFamilies": [
-    "^ref\\d*$"
+    "^ref\\d*$",
+    "^refaudio\\d*$",
+    "^refvideo\\d*$"
    ],
    "unsupportedInputPorts": [],
    "wireableFields": [
@@ -2304,6 +2335,7 @@
     "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -2340,6 +2372,12 @@
      "field": "model",
      "label": "Model",
      "kind": "model"
+    },
+    {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
     },
     {
      "field": "resolution",
@@ -2440,13 +2478,21 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
+    "audio",
     "background",
+    "endframe",
+    "guest_audio",
+    "guest_image",
     "image",
     "keyframe",
+    "presenter_audio",
+    "presenter_image",
     "video"
    ],
    "inputPortFamilies": [
-    "^ref\\d*$"
+    "^ref\\d*$",
+    "^refaudio\\d*$",
+    "^refvideo\\d*$"
    ],
    "unsupportedInputPorts": [],
    "wireableFields": [
@@ -2461,6 +2507,7 @@
     "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -2488,6 +2535,12 @@
      "ports": [
       "video"
      ]
+    },
+    {
+     "ports": [
+      "audio"
+     ],
+     "when": "the catalog says the model needs a sound: a lip-sync model does"
     }
    ],
    "needs": [],

@@ -64,9 +64,9 @@ impl Settings {
     }
 
     /// Values in modelOpts give way to what the step itself has put so far.
-    fn overrule(&mut self, copies: Option<&Map<String, Value>>) {
+    fn overrule(&mut self, copies: &Map<String, Value>) {
         for (key, used) in &self.keys {
-            let Some(copy) = copies.and_then(|copies| copies.get(key)).filter(|copy| !is_unset(Some(copy))) else { continue };
+            let Some(copy) = copies.get(key).filter(|copy| !is_unset(Some(copy))) else { continue };
             let (copy, used) = (value_text(copy), value_text(used));
             if !is_same(&copy, &used) {
                 self.warnings.push(format!(
@@ -119,7 +119,8 @@ fn range_of(listed: &Value) -> Option<Range> {
     Some((number(&listed["min"])?, number(&listed["max"])?)).filter(|(min, max)| min < max)
 }
 
-fn digits(text: &str) -> usize {
+/// How many digits the text starts with.
+pub(crate) fn digits(text: &str) -> usize {
     text.bytes().take_while(u8::is_ascii_digit).count()
 }
 
@@ -176,6 +177,15 @@ fn from_list(value: &Value, options: &[String], default: Option<&str>) -> Value 
     json!(same_shape.or_else(|| find(&|option| Some(option) == default)).or_else(|| closest(text, options)))
 }
 
+/// The values that a video parameter lists, in `options` or else in `enum`.
+/// Some are only there for some sizes.
+fn listed_values(parameter: &Value, size: Option<&Value>) -> Vec<String> {
+    let listed = ["options", "enum"].iter().filter_map(|key| parameter[*key].as_array()).find(|listed| !listed.is_empty());
+    let is_there = |option: &&Value| option["showWhen"]["size"].as_array().is_none_or(|sizes| size.is_some_and(|size| sizes.contains(size)));
+    listed.into_iter().flatten().filter(is_there).map(|option| if option.is_object() { &option["value"] } else { option })
+        .filter(|value| !value.is_null() && **value != "").map(value_text).collect()
+}
+
 /// How a video parameter of the catalog is chosen.
 struct Choice {
     default: Option<Value>,
@@ -191,13 +201,12 @@ enum Offered {
 }
 
 impl Choice {
-    fn of(parameter: &Value) -> Choice {
+    /// `size` is the one that goes out: some values are only there for some.
+    fn of(parameter: &Value, size: Option<&Value>) -> Choice {
         /// More steps than this in a range are too many for a list.
         const LIST_STEPS: f64 = 120.0;
         let default = Some(&parameter["default"]).filter(|default| !default.is_null());
-        let options = parameter["options"].as_array().into_iter().flatten();
-        let mut listed: Vec<String> = options.map(|option| if option.is_object() { &option["value"] } else { option })
-            .filter(|value| !value.is_null() && **value != "").map(value_text).collect();
+        let mut listed = listed_values(parameter, size);
         if listed.is_empty() {
             let Some(range) = range_of(parameter) else { return Choice { default: default.cloned(), offered: Offered::Any } };
             let step = number(&parameter["step"]).filter(|step| *step > 0.0).unwrap_or(1.0);
@@ -303,7 +312,7 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
         (Some(aspect), None, None) if supported.is_none() && !copied => out.left_out("aspect", aspect),
         _ => {}
     }
-    out.overrule(Some(taken));
+    out.overrule(taken);
 
     // What goes out for a chosen value when the row lists its key like this.
     type Offer = fn(&Value, &Value) -> Option<Value>;
@@ -342,20 +351,80 @@ const VIDEO_KEYS: [(&str, &[&str]); 4] = [
     ("fps", &["fps", "frames_per_second"]),
 ];
 
-/// For a video step: tvideo, ivideo, vedit or lipsync.
-pub(crate) fn video_settings(node: &Node, row: Option<&Value>) -> Settings {
+/// A size in parts: `1080p_9:16`, `720*1280` or `portrait`.
+struct Size<'t> {
+    /// `1080p`, or nothing.
+    tier: &'t str,
+    /// Width times height. 0 where no pixels are named.
+    area: f64,
+    shape: Option<f64>,
+}
+
+impl<'t> Size<'t> {
+    fn of(text: &'t str) -> Self {
+        const NAMED: &[(&str, &str)] = &[("landscape", "16:9"), ("portrait", "9:16"), ("square", "1:1")];
+        let text = js_trim(text);
+        let tier = digits(text);
+        let (tier, rest) = text.split_at(if tier > 0 && text[tier..].starts_with('p') { tier + 1 } else { 0 });
+        let rest = rest.strip_prefix('_').unwrap_or(rest);
+        let shape = shape_of(lookup(NAMED, &rest.to_lowercase()).unwrap_or(rest));
+        let sides = rest.split_once(['x', 'X', '×', '*']).filter(|_| shape.is_some());
+        let area = sides.and_then(|(width, height)| Some(text_number(width)? * text_number(height)?)).unwrap_or(0.0);
+        Size { tier, area, shape }
+    }
+}
+
+/// The listed size with the shape of `value`, a size or an aspect, that is
+/// otherwise as large as the default.
+fn size_in_shape<'o>(value: &str, sizes: &'o [String], default: &str) -> Option<&'o String> {
+    let (shape, like) = (Size::of(value).shape?, Size::of(default));
+    sizes.iter().find(|size| {
+        let size = Size::of(size);
+        size.shape == Some(shape) && size.tier == like.tier && size.area == like.area
+    })
+}
+
+/// For a video step: tvideo, ivideo, vedit or lipsync. `copies` are its
+/// modelOpts, with the job that its wires ask for (`video_reference.rs`).
+pub(crate) fn video_settings(node: &Node, row: Option<&Value>, copies: &Map<String, Value>) -> Settings {
     let mut out = Settings::new(node);
     let supported = supported(row);
-    let copies = node.fields.get("modelOpts").and_then(Value::as_object);
-    let copy = |key: &str| copies.and_then(|copies| copies.get(key));
+    let copy = |key: &str| copies.get(key);
     let parameter = |key: &str| supported?.get("parameters")?.get(key).filter(|listed| is_yes(listed));
-    // Text→Video and Image→Video always show an aspect and a length, so
-    // those go out unlisted too.
+    let chosen = |field: &str| node.fields.get(field).filter(|value| !is_unset(Some(value)));
+    // One list of sizes can hold the shape, and the resolution too. It takes
+    // the place of an aspect.
+    let sizes = parameter("size").map(|listed| listed_values(listed, None)).unwrap_or_default();
+    match (sizes.first(), chosen("size"), chosen("aspect")) {
+        (Some(first), size, aspect) => {
+            let default = parameter("size").map(|listed| &listed["default"]).filter(|default| !default.is_null()).map_or_else(|| first.clone(), value_text);
+            if let Some(value) = size.or(aspect) {
+                let text = value_text(value);
+                let same = sizes.iter().find(|size| is_same(&text, size)).or_else(|| size_in_shape(&text, &sizes, &default));
+                let used = json!(same.unwrap_or(&default));
+                if size.is_some() {
+                    out.choose("size", "size", value, used);
+                } else {
+                    if same.is_none() {
+                        out.replaced("aspect", value, Some(&default));
+                    }
+                    out.put("size", used);
+                }
+            } else if is_unset(copy("size")) {
+                out.put("size", default);
+            }
+        }
+        (None, Some(size), _) if supported.is_none() && copy("size").is_none() => out.left_out("size", size),
+        _ => {}
+    }
+    let size = out.keys.get("size").or(copy("size")).cloned();
+    // Text→Video and Image→Video always have a length, and an aspect when no
+    // row says anything. Those go out unlisted too.
     let makes_clip = matches!(node.ty.as_str(), "tvideo" | "ivideo");
     for (field, keys) in VIDEO_KEYS {
         let always = matches!(field, "aspect" | "duration");
-        let chosen = node.fields.get(field).filter(|value| !is_unset(Some(value)));
-        let listed = keys.iter().find_map(|key| Some((*key, Choice::of(parameter(key)?))));
+        let chosen = chosen(field);
+        let listed = keys.iter().find_map(|key| Some((*key, Choice::of(parameter(key)?, size.as_ref()))));
         match (chosen, listed) {
             (Some(value), Some((key, choice))) => out.choose(field, key, value, choice.fit(value)),
             (None, Some((key, choice))) => {
@@ -363,7 +432,7 @@ pub(crate) fn video_settings(node: &Node, row: Option<&Value>) -> Settings {
                     out.put(key, default);
                 }
             }
-            (Some(value), None) if always && makes_clip => out.put(keys[0], value.clone()),
+            (Some(value), None) if makes_clip && (field == "duration" || field == "aspect" && supported.is_none()) => out.put(keys[0], value.clone()),
             (Some(value), None) if supported.is_none() && !keys.iter().any(|key| copy(key).is_some()) => out.left_out(field, value),
             _ => {}
         }
@@ -431,7 +500,7 @@ mod tests {
 
     #[track_caller]
     fn check(parameter: Value, cases: &[(Value, Value)]) {
-        let choice = Choice::of(&parameter);
+        let choice = Choice::of(&parameter, None);
         for (chosen, used) in cases {
             assert_eq!(choice.fit(chosen), *used, "{chosen} of {parameter}");
         }

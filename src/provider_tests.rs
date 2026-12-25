@@ -1159,7 +1159,8 @@ fn video_node(ty: &str, model: &str) -> (Value, HashMap<String, Value>) {
     let node = json!({"id":"v","type":ty,"fields":{"model":model,"prompt":"a fox"}});
     let inputs = match ty {
         "ivideo" => inputs(&[("image", PNG)]),
-        "vedit" => inputs(&[("video", "https://media.invalid/in.mp4")]),
+        // Lip-sync models need a sound. The others leave it out.
+        "vedit" => inputs(&[("video", "https://media.invalid/in.mp4"), ("audio", "https://media.invalid/voice.mp3")]),
         "lipsync" => inputs(&[("image", PNG), ("audio", "https://media.invalid/voice.mp3")]),
         _ => HashMap::new(),
     };

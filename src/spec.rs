@@ -397,7 +397,7 @@ mod tests {
 #[cfg(test)]
 mod coverage {
     use super::*;
-    use crate::{inputs, local_media, wires, Graph};
+    use crate::{inputs, local_media, video_reference::JSON_PORTS, wires, Graph};
 
     fn specs() -> impl Iterator<Item = (&'static str, &'static NodeSpec)> {
         node_type_names().into_iter().map(|ty| (ty, node_spec(ty).unwrap()))
@@ -410,7 +410,7 @@ mod coverage {
                 assert_eq!(inputs::is_media_port(input.field), input.kind.is_media(), "{ty}.{}", input.field);
             }
             for port in &spec.input_ports {
-                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || spec.runs == Runs::Never;
+                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
                 assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
             }
         }

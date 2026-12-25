@@ -13,6 +13,7 @@ use crate::requirements::{check_requirements, held_media, normal_field, sound_to
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::saved_picture;
 use crate::values::{is_blank, number};
+use crate::video_reference::JSON_PORTS;
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
 use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -336,10 +337,17 @@ impl Known<'_, '_> {
     }
 
     /// What a wire will deliver, when that is known now: the file that an
-    /// input step holds, or nothing.
+    /// input step holds or nothing, or the list that a Text step holds for a
+    /// video step.
     fn held(&self, link: &Link) -> Option<&str> {
         let source = self.wiring.source(link);
-        let (field, _) = held_media(&self.nodes[source].ty).filter(|(field, _)| !self.pending[source].contains(field))?;
+        let field = match &*self.nodes[source].ty {
+            "text" if JSON_PORTS.contains(&&*link.to_port) => "text",
+            ty => held_media(ty)?.0,
+        };
+        if self.pending[source].contains(&field) {
+            return None;
+        }
         let value = self.nodes[source].fields.get(field);
         // Nobody has seen the picture of a recipe yet.
         (!value.is_some_and(Value::is_object)).then(|| value.and_then(Value::as_str).unwrap_or_default())
@@ -365,15 +373,24 @@ impl Known<'_, '_> {
             // carry. One port with several suppliers counts once.
             let pending = &self.pending[index];
             let wires = || self.wires(index).filter(|link| !is_field_wire(node, link));
-            let ports: HashMap<&str, Option<&str>> = wires().map(|link| (link.to_port.as_str(), self.held(link))).collect();
+            let mut ports: Vec<(&str, Option<&str>)> = Vec::new();
+            for link in wires() {
+                let held = self.held(link);
+                match ports.iter_mut().find(|(port, _)| *port == link.to_port) {
+                    Some(port) => port.1 = held,
+                    None => ports.push((&link.to_port, held)),
+                }
+            }
             let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
-            let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
+            // A blank list is no missing file, but one that is wrong.
+            let is_filled = |port: &str, held: &str| JSON_PORTS.contains(&port) || !held.trim().is_empty();
+            let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| is_filled(port, held)))).collect();
             check_requirements(node, &Given { ports: &filled, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))?;
 
             let has_picture = filled.iter().any(|(port, filled)| *filled && port_number(port, "img").is_some());
             let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has_picture);
             tools.extend(needed.iter().map(|tool| (*tool, node)));
-            let own = ["image", "mask"].into_iter().filter(|port| node.ty == "inpaint" && !ports.contains_key(port));
+            let own = ["image", "mask"].into_iter().filter(|port| node.ty == "inpaint" && ports.iter().all(|(wired, _)| wired != port));
             if wires().any(|link| local_media::draws(&node.ty, &link.to_port) && self.brings_svg(link))
                 || own.filter_map(|port| node.fields.get(port)?.as_str()).any(is_svg_url)
             {

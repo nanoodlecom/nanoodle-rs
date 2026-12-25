@@ -40,6 +40,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | A picture, sound or clip wired to a model that the [catalog](#catalogs) says cannot take it | `unsupported-model-input` |
 | Media in the graph that is [too large](#size) for `llm`, `remix`, `transcribe` or `inpaint` | `body-too-large` |
 | A sound or clip in the graph for `llm` whose [type](#sounds-and-clips-for-a-chat-model) is unknown | `invalid-input` |
+| Wires of a video step that its model cannot work with | [the codes for video steps](#the-extra-inputs-of-a-video-step) |
 | No API key, and a step calls the provider | `no-key` |
 | A program that a step always needs is not installed, or Chromium when an [SVG](#svg) is sure to come | `missing-tool` |
 | `--out` cannot be written | `output-save-failed` |
@@ -230,9 +231,9 @@ A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A p
 
 The pictures of a request go out as they are when each of their data URLs has at most 4,482,662 characters (the limit less 128 KiB for the rest of the request) and the whole request is within the limit. Otherwise they are made smaller. Links are never touched.
 
-**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip and the references of `vedit`, the sound of `lipsync`, the sound and the clip of `llm`, a mesh for `model3d`. The texts of `llm` and `vision` count too, in bytes as they stand in the JSON. Those can be whole documents.
+**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip of `vedit`, the reference clips and all sounds of a video step, the sound and the clip of `llm`, a mesh for `model3d`. The texts of `llm` and `vision` count too, in bytes as they stand in the JSON. Those can be whole documents.
 
-**The share of each picture.** Several pictures get equal shares of the room: the pictures of `edit` and `llm`, the first and last one of `ivideo`, the character and the keyframe of `vedit`, the views of `model3d`. A picture that needs less than an equal share stays as it is, and leaves the rest to the others. For example, with room for 4,400,000 characters and pictures of 400,000, 5,000,000 and 6,000,000, the first stays and each of the others gets 2,000,000. Every picture is made from its original, never from a version that was already made smaller.
+**The share of each picture.** Several pictures get equal shares of the room: the pictures of `edit` and `llm`, all the pictures of a video step (the first, the last, the character, the keyframe, the references that it sends, the presenter and the guest), the views of `model3d`. A picture that needs less than an equal share stays as it is, and leaves the rest to the others. For example, with room for 4,400,000 characters and pictures of 400,000, 5,000,000 and 6,000,000, the first stays and each of the others gets 2,000,000. Every picture is made from its original, never from a version that was already made smaller.
 
 **How one is made smaller.** The first result that is within its share is used. Any program that reads the picture may scale it here. The [exact rule](#how-pictures-are-drawn) is for the pictures that a local step makes.
 
@@ -243,7 +244,7 @@ The pictures of a request go out as they are when each of their data URLs has at
 
 Encoders differ a little, so near a limit two executors may end up with different sizes.
 
-When the size in pixels changed, the warning `image-resized` gives both sizes. When only the file changed, a progress remark says so. Some pictures are refused instead of made smaller: the one for `inpaint`, because it must match its mask, and references (`ref1…`). `decide` has limits of its own.
+When the size in pixels changed, the warning `image-resized` gives both sizes. When only the file changed, a progress remark says so. The picture for `inpaint` is refused instead of made smaller, because it must match its mask. `decide` has limits of its own.
 
 ### A sound that is too long for an avatar
 
@@ -270,7 +271,7 @@ A length, size, shape, frame rate, number of samples or token limit is empty whe
 | --- | --- |
 | `size` of a picture | `1024x1024` is sent. Where the model lists its sizes without that one, it is the first of them. |
 | `duration`, `aspect` of a video | the default in the catalog, or nothing |
-| `resolution`, `fps`, `num_samples` of a video | a value for the same key in `modelOpts`, else the default in the catalog, else nothing. The provider then picks one, which may cost more. |
+| `size`, `resolution`, `fps`, `num_samples` of a video | a value for the same key in `modelOpts`, else the default in the catalog, else nothing. The provider then picks one, which may cost more. |
 | `aspect` of a picture | a value for the same key in `modelOpts`, else the first shape that the catalog lists, or nothing |
 | `duration` and `num_samples` of music, `duration` of a remix, `maxTokens` | nothing |
 
@@ -300,13 +301,16 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 
 | Field | Keys |
 | --- | --- |
+| `size` | `size`, when the row lists its values |
 | `resolution` | `resolution` |
 | `aspect` | `aspect_ratio`, `orientation`, `resolution_ratio` |
 | `duration` | `duration`, `seconds` |
 | `fps` | `fps`, `frames_per_second` |
 
 - `tvideo`, `ivideo` and `vedit` send their LoRAs only when the row, if there is one, has a parameter whose name starts with `lora_url`, in any case. Otherwise the links are not checked either.
-- `tvideo` and `ivideo` send a chosen aspect and length even when the row lists none, as `aspect_ratio` and `duration`, just as they were saved.
+- `tvideo` and `ivideo` send a chosen length even when the row lists none, as `duration`, just as it was saved. An aspect goes out like that only without a row: a model whose row lists none has one fixed shape, or follows its picture.
+- A `size` holds the shape, and for some models the resolution too: `720*1280` or `720p_9:16`. A saved one that is not in the list, or the `aspect` of a step whose `size` is blank, becomes the first listed size of exactly that shape that is otherwise like the default: the same `720p` in front, and as many pixels where it names pixels. `landscape`, `portrait` and `square` are 16:9, 9:16 and 1:1 here. Without such a size the default goes out, or the first one in the list when there is no default.
+- An option of another setting whose `showWhen` names sizes is only in its list when one of them goes out.
 - A chosen value wins over the same key in `modelOpts`. A blank one is described [above](#empty-lengths-and-sizes).
 - `num_frames` is only sent from `modelOpts`.
 
@@ -333,15 +337,15 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 - The default is `multiplier_default`, or else the parameter's. A video step sends it when the field is blank and `modelOpts` does not have the key. `music` never sends it.
 - Without a row only models whose id starts with `mirelo-ai/sfx2` get a number: `num_samples`, 1 to 4, default 2.
 
-**Values from a list.** This holds for the size and aspect of a picture, whose default is the first in the list, for the effort above, and for the four settings in the video table.
+**Values from a list.** This holds for the size and aspect of a picture, whose default is the first in the list, for the effort above, and for the settings in the video table, but for `size` as described there.
 
-- The list is what `options` has as `value`, as text, without blank ones. Without options, a parameter with a `min` below its `max` lists `min`, `min + step` and so on up to `max`, rounded to three decimals. A missing `step` is 1.
+- The list is what `options` has as `value`, as text, without blank ones, or else the values in `enum`. Without either, a parameter with a `min` below its `max` lists `min`, `min + step` and so on up to `max`, rounded to three decimals. A missing `step` is 1.
 - A value in the list goes out: a saved number as a number, text in the spelling of the list. Spaces around it do not count, and `3.0` is `3`.
 - Any other value is replaced by the default. If the default is `auto`, pixels such as `1536x1024` become the listed ratio of exactly that shape, when there is one.
 - If the default is missing or not in the list, the listed shape closest to the value is taken: for the shapes a and b, each width ÷ height, the one with the smallest |ln(a ÷ b)|. `square`, `landscape` and `portrait`, in any case, are 1, 3 ÷ 2 and 2 ÷ 3. If there is no shape to compare, it is the listed value whose first number is closest to the first number in the value, else the first in the list. The earlier one wins a tie.
 - The default goes out as text, also when the catalog has a number.
 - A range of more than 120 steps, `(max − min) ÷ step`, is no list. The value then goes out as a number: the one that the text starts with, held to the range, moved to the nearest step from `min`, with as many decimals as `step` has. Text that starts with no number is the default, or `min` without one. The default goes out as a number too.
-- A parameter with neither options nor a range takes any value as it was saved, and its default as it is in the catalog.
+- A parameter with neither a list nor a range takes any value as it was saved, and its default as it is in the catalog.
 
 **Pictures and video without a row**, because there is no catalog or the model is not in it. Only this goes out:
 
@@ -429,14 +433,139 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 ### Video and 3D
 
 - All of them but `model3d` send the [settings that the model takes](#settings-that-only-some-models-take).
-- `tvideo` and `vedit` send `ref1…` as references in port order.
-- `ivideo` sends `image` as the first picture. `endframe`, when wired, is always sent as the last one, in place of a `last_image` in `modelOpts`.
+- `ivideo` sends `image` as the first picture.
 - `vedit` sends the clip, and `keyframe` with `keyframeTime` in seconds. `background` must be a public `https` link, with MP4 output.
 - `lipsync` sends the sound and a portrait. Some models need no portrait. The catalog says which. It sends no LoRA, so LoRA fields that are left over from another type are neither sent nor checked.
-- A `lipsync` answer that asks for a left and a right track ends the step with `unsupported-model-input`. The message says that the model wants two separate audio tracks, because a mono clip would not help.
+- The other ports of these four steps come and go with the model. [More below](#the-extra-inputs-of-a-video-step).
+- An answer to `lipsync` that asks for a left and a right track ends the step with `unsupported-model-input`. The message names the port `audio2`.
 - `model3d` sends a picture, a prompt or a mesh, depending on the model. Without a model it uses `tripo3d/v2.5`, which takes a picture only.
 - What a 3D model takes is in its catalog row: `3d` among the input kinds is a mesh. Without a row, or with one that names no input kinds, this is known: `hyper3d/rigging` takes a mesh or a picture, `hyper3d/lowpoly` all three, `tripo3d/segment` a mesh, `tripo3d/v2.5` a picture, and `wavespeed-ai/hunyuan-3d-v3.1-rapid` a prompt or a picture. Any other model may get a prompt, a picture and a wired mesh.
 - A wired mesh goes out as `model_url`. A model that takes one needs it, or the step ends with `missing-input`. Only `hyper3d/lowpoly` also builds from a prompt or a picture: it needs a mesh only when `modelOpts` has `input_mode` set to `mesh`. A wired mesh sets its `input_mode` to `mesh`, whatever is saved.
+
+### The extra inputs of a video step
+
+These ports take what only some models know: an end frame, references, a sound, a second voice, named people, a list of shots. The catalog entry of the model decides which of them count and under what name they go out. Below, *entry* is that catalog row, *lists* means that `supported_parameters.parameters` has the key, and *text* is the `description` of a key. Searches in a text ignore letter case. A port that the model does not take is left out with the warning `input-dropped`, one for each kind of port.
+
+An input counts as wired when it brings something. `null` and an empty text do not count: they change no job, are no reference, rule nothing out and do not fill a requirement.
+
+**Names in the request**
+
+| Port | Steps | Goes out as |
+| --- | --- | --- |
+| `ref1…` | `tvideo`, `ivideo`, `vedit` | A list under the first of `reference_images`, `reference_image_urls`, `referenceImages` that the entry lists. When it lists none but still takes pictures, `reference_images`. |
+| `refvideo1…` | the same | A list under the first of `reference_videos`, `reference_video_urls`, `referenceVideos` |
+| `refaudio1…` | the same | A list under the first of `reference_audios`, `reference_audio_urls`, `reference_audio`, `referenceAudios` |
+| `endframe` | `ivideo`, `vedit` | The first of `last_image`, `end_image`, `lastImageUrl`. `last_image` as well when `lastImageUrl` has that among its `aliases`, and when none is listed but the model takes an end frame. |
+| `audio` | `vedit` | The first of `audio`, `audioUrl`, `audio_url`. When that is `audioUrl`, has it among its `aliases`, or none is listed: `audioUrl` for a link and `audioDataUrl` for a file. |
+| `audio2` | `lipsync` | `right_audio`. The sound of the port `audio` then goes out as `left_audio` instead of `audioUrl` or `audioDataUrl`. A refusal is not followed by a cut and a second try. |
+| `presenter_image`, `presenter_audio`, `guest_image`, `guest_audio` | `tvideo`, `vedit` | The same name |
+| `multi_prompt`, `keyframes` | `tvideo`, `ivideo` | The same name, as JSON text |
+| `element_list` | `ivideo` | The same name, as JSON text |
+
+Lists are in port order.
+
+**A wire and a saved value.** When `modelOpts` has a value under the name in the table, the wire replaces it. The same holds for what every video step sends by itself: `imageDataUrl`, the clip and the sound. A link and a file are two names for one thing there: a wired sound replaces a saved `audioUrl` and a saved `audioDataUrl`, and a wired clip a saved `videoUrl` and a saved `videoDataUrl`. A saved value goes out when nothing is wired. Other names never replace each other.
+
+**When a model takes them**
+
+- *References.* The step needs one of these: the entry lists one of the ten names above, its `pricing` has `included_reference_images`, `extra_reference_image`, or `reference_to_video` under `per_second_by_mode` or `per_second_by_mode_and_resolution`, or a value of its setting `mode` starts with the word `reference` and it lists no address of a picture, clip or sound (`image_url`, `videoUrl`, `audio_data_url` and the like). Pictures without a listed name need the price or the mode. Clips and sounds need a listed name.
+- *References on `ivideo`.* Also needed: the entry lists a name for references and says no `text_to_video` in its `capabilities` (an entry that takes a clip but no picture counts as saying no), or the text of `imageUrl`, `image_url`, `start_image` or a list of references says what becomes of the start picture. It does when, in one sentence, a word with `first` or `start` in front comes before `reference`, `references`, `count` or `counts`, or a word with `includ` in front before one of those, or when it has `combined with reference`.
+- *Reference clips on `vedit`.* Not when `videoUrl` and the list are two names of the same key, because the reference would replace the clip.
+- *End frame on `ivideo`.* The entry lists a name for it, has `capabilities.start_end_frames`, or the model is one of `minimax-h3`, `minimax/h3-max`, `minimax/h3-max-turbo`, `alibaba/wan-3.0-prime`, `alibaba/wan-3.0/image-to-video`, `google/gemini-omni-flash/v1.1`, `google/gemini-omni-flash/v1.2`.
+- *End frame on `vedit`.* The entry lists a name for it. When the model takes text and pictures, the text of that key must also have a word that starts with `extend`, and the job must be one with `extend` in its name.
+- *Sound on `vedit`.* The entry lists a name for it, or it takes no pictures and is about lips: it takes sound and its own description does not mention `audio reference`, or its price `unit` has `input_audio`. Not beside sounds as references. The sound is required when its key says `required`, or, without a listed name, when the model takes no text.
+- *Second voice.* The entry lists `left_audio` and `right_audio`, and the settings do not ask for a `single` speaker in `people` or `generation_mode`. It is then required.
+- *Lists as text.* The `type` of the key is `text` or `string`, and its text does not have `either prompt or`.
+- *Settings.* `showWhen` names other settings and the values they may have. Each must have one of them now: the value in `modelOpts`, else the one in `supported_parameters.defaults`, else the `default` of the key, else the first of its options, else `false` for a switch. A setting without any of these hides nothing. This holds for every port but those of people.
+- *Jobs.* A text with `reference mode`, `image or extend mode`, `reference/edit mode` and the like limits an end frame or a list of references to these jobs. It fits a job whose name, without `video-` in front and `-to-video` behind, is in those words. Outside `vedit`, words with `reference` fit any job when the step takes references. Without a job, or with `auto`, everything fits.
+
+**How many.** For a list, the first number found counts: `maxItems`, `max_items` or `max` of the key or of one that has it as an alias (`max` of a text counts characters and is not used), then a number from the text (`up to 3 images`, `2-4 reference photos`, `one, two or three clips`), for pictures with a listed name then `up to N images` or `up to N reference images` in the description of the model. Without any it is 3 for clips and sounds. For pictures it is 9 when the model id has `seedance` or `minimax-h3`, 6 for `gemini-omni-flash/v1.2`, 4 with `luma` or `ray`, else `included_reference_images`, else 4. Some places are taken:
+
+- On `ivideo`, when the text says that images and start or end keyframes `share` the maximum: two when the model takes an end frame there, wired or not, else one.
+- On `ivideo`, else one when the text of the list says that the first or start picture is included or counts.
+- On `vedit`, one clip when the text of the list has `alongside source`.
+
+Files over the limit are left out, with one warning for each kind. The number in a text is the first match of this pattern. A sentence ends at a full stop.
+
+```
+(?:up to|[–-]|\bor)\s*(\d+|two|three|four|five|six|seven|eight|nine|ten)\s+(?:[\w/]+\s+){0,3}?(?:images?|photos?|videos?|clips?|files?|audios?|urls?)\b
+```
+
+**The job.** Some entries have a setting that picks the job. It is the first of `generation_mode` and `mode` with an option that ends in `-to-video` or is `reference`, `edit` or `extend`. `lipsync` has none. An option is possible for a step like this:
+
+| Option | Steps |
+| --- | --- |
+| `edit`, `video-edit`, `extend`, `video-extend`, `motion-control`, `hdr` | `vedit` |
+| `text-to-video` | `tvideo` |
+| `image-to-video` | `ivideo` |
+| `image` | `tvideo`, `ivideo` |
+| `reference`, `reference-to-video` | `tvideo` and `ivideo` when they take references. `vedit`, unless the entry lists `videoUrl` and, apart from it, a list of reference clips |
+| `two`, `multi`, `talking-avatar`, `lipsync`, `layout-to-render` | none of the three |
+| any other | all |
+
+The job is the first of these that applies:
+
+1. the one in `modelOpts`, when it is possible;
+2. the default of the entry, when it is possible or when no job is;
+3. with a `task` in `modelOpts`, the first possible one that ends in it (`extend` finds `video-extend`). For `generate` it is the first that does not end in `edit` or `extend`. When there is none, the default;
+4. the first possible one.
+
+Wired references then ask for the first possible job that starts with `reference`, unless the job starts with `auto` or `reference` already, or the step is `vedit`. A reference that the model does not take for that job either is not sent and asks for nothing. The job goes out under its key only when it differs from the one in `modelOpts`, or from the default when there is none there. It is decided first. The [settings](#settings-that-only-some-models-take) and the ports then go by it, in a run and in an estimate.
+
+**What is refused.** All of these stop before the request, and before the run when the graph already holds what is needed to know.
+
+| Case | Code |
+| --- | --- |
+| A sound or a second voice is required, and neither wired nor saved in `modelOpts`. A saved sound is one under `audio`, `audioUrl`, `audio_url` or `audioDataUrl`. For the second voice both `left_audio` and `right_audio` must be saved. They then go out as saved, beside the sound of the port `audio`. The message calls the second voice the right voice. | `missing-input` |
+| An end frame together with a reference that the model takes on this step, unless the text of `end_image` has `combined with reference` | `unsupported-model-input` |
+| A clip or a sound that is a file, for a key whose `label` or text has `https` or `public` and does not mention data URLs. For two voices the message says left voice or right voice. | `invalid-input` |
+| A list that is not a JSON list with something in it. A code fence around it is removed first. It goes out as compact JSON: no spaces between the parts, letters of all alphabets as they are, and numbers as JavaScript writes them, so `2.0` becomes `2`. | `invalid-input` |
+| Clips and sounds that are together over the [limit of a request](#size). Only the files that this step would send count, with the clip of `vedit` among them. Pictures do not count, because they can be made smaller. | `body-too-large` |
+
+**Without an entry.** A model that is not in the catalog gets every wire. The names are `last_image`, `reference_images`, `reference_videos`, `reference_audios`, `audioUrl` or `audioDataUrl`, `left_audio` and `right_audio`, and those of the ports themselves. The limits are the ones above, and no job is added.
+
+### What the inputs of a video step cost
+
+This is for executors with a cost estimate. The cases are in `conformance/estimates/video.json`. *Rate* means the price of one second, taken for the resolution of the run. A `size` such as `720p_9:16` names that resolution when the row has no `resolution` of its own. The estimate prices the job and the references that the rules above send, so references over the limit of the model cost nothing. An optional input that is still empty counts as filled: the estimate is made before a run, and the run can fill it.
+
+A source clip and each reference clip count as long as the new video, because their real length is seldom known before the run. Reference clips together count up to the seconds that the entry states: `max_reference_video_seconds`, `maximum_reference_video_seconds`, `max_reference_seconds` in `with_video_reference`, or `N s combined`, `N s total` or `capped at N` in its texts. A price that rests on such a length is a guess, and so is any price that a source clip changes, unless the entry says that only the new seconds are billed: `generated output seconds`, `only new seconds` or `rate x output seconds`.
+
+A `vedit` step that sends no length makes a video as long as its source clip, which is the `duration` of the step before. That is certain behind an upload, a `render3d`, or a step that sends the length to a model that takes one. Otherwise it is a guess, and so is a length that is not among those the model lists. With a sound for the lips the longer one of the two counts, the sound in whole seconds, and it is a guess unless both are equal. A rate for a number of frames makes the price a guess too.
+
+The first of these that the entry has gives the price. Where the table names two keys, both spellings are in use, and a value can be a number, a table by resolution, or an object with `per_second_by_resolution`.
+
+| The run | The entry has | Seconds billed at that rate |
+| --- | --- | --- |
+| Source clip, job with `motion` in its name | `motion_control`, `motion_control_per_second_by_resolution` | the new ones |
+| Source clip, job with `extend` | `video_extend`, `video_extend_per_second_by_resolution` | the new ones. Twice when its `billing` mentions the source |
+| Source clip, any other job but a reference one | `video_edit`, `video_edit_per_second_by_resolution`. With an `output_per_second` in the entry only when the job has `edit` in its name | the new ones. Twice when `video_edit_billing` has `input plus output` |
+| References, no `extend` job | `per_second` in `reference_mode` | the new ones |
+| References | `mode_billing.reference_to_video_with_video`, or `…_image_only` without a clip, with `N … seconds … plus` | the new ones plus N at `per_second_by_resolution`. With `up to`, N or the length of the new video, whichever is less |
+| A clip, no `extend` job | `video_input_per_counted_second_by_resolution` | the new ones, plus the clips but at least as many again |
+| A clip | `with_video_reference`, `video_reference_per_second_by_resolution` | the new ones plus the clips. For `with_video_reference` at least two thirds of the new ones, rounded up, are added |
+| A clip | an input rate and an output rate: `reference_video_input_per_second` or `input_video_per_second_by_resolution`, and `output_per_second` or `per_second_by_resolution`. The two can have `text_to_video_with_reference_video_` in front, with a `minimum_per_output_second` | each its own |
+
+*A clip* is a reference clip, and also the source clip of an entry without an edit rate or of a reference job. Without a match the new video is priced by the other rates of the entry.
+
+When the run has a LoRA and the entry has `lora`, only the first three rows apply. Beside an `output_per_second`, `lora` then also has the rate of the new video: `reference_per_second` with references, else `text_or_image_per_second`, for a length within its own `min_duration` and `max_duration`.
+
+Rates can also carry what they cover in their name: `reference_video`, `with_audio`, `fast`, `turbo`, `image_to_video`, as in `turbo_image_to_video_per_second`. The one that fits the run is used. `source_video_per_second` or `input_video_per_second` is added for a source clip. In `up_to_5s_by_resolution` and `over_5s_up_to_10s_by_resolution` the shortest that fits counts, and `reference_to_video.per_image_count` is a price for up to that many pictures.
+
+These are added to the seconds:
+
+- `fixed_per_request`;
+- for each reference picture `reference_image_price`, else `per_reference_image` in `reference_mode`, else `extra_reference_image` for those beyond `included_reference_images`. A reference clip or sound is no picture. With a LoRA, `extra_reference_image` is not charged;
+- with a LoRA, `reference_image_or_audio` in `lora` for each reference picture and each reference sound.
+
+`high_fps_multiplier` multiplies the seconds unless the frame rate of the run, or else the entry's `default_fps`, is at or below `high_fps_threshold`, or 30 when that is absent.
+
+Some prices are always guesses:
+
+- references, a source clip among them, when `reference_mode` has `per_1000_extra_reference_tokens`;
+- a FLUX.3 source clip. Its entry has rates by quality, `full_per_second_by_mode_and_resolution`, `draft_per_second_by_mode` and `enhance_per_second`. Those with modes have `standard` for a new video and `extend` for a source clip or a job with `extend`;
+- two voices in a `lipsync` step. Models bill the longer one or both, so the sum of both lengths is taken.
+
+An entry that fits nothing gets a guess from its numbers. Limits and counts, such as `maximum_seconds`, `supported_durations` and `outputs`, are no prices.
 
 ### Sound
 
@@ -454,8 +583,8 @@ Some picture, video and sound models limit the length of a prompt. The executors
 | Wired media | What happens |
 | --- | --- |
 | The catalog says that the model cannot take this kind: a picture for `llm`, `vision` or `decide`, a sound or clip for `llm`, a portrait for `lipsync`, a character image for `vedit`, a picture for `model3d` | Refused with `unsupported-model-input` before anything is paid |
-| Extras: references or a keyframe that the model does not list, pictures over its limit, a mesh for a model that builds from scratch | Left out, with the warning `input-dropped` |
-| The model is not in the catalog, or there is no catalog | Sent, also a mesh, unless the model is [known](#video-and-3d) to build from scratch. References go out in the way that is known for the model family. |
+| Extras: a keyframe or one of the [extra inputs of a video step](#the-extra-inputs-of-a-video-step) that the model does not list, files over its limit, a mesh for a model that builds from scratch | Left out, with the warning `input-dropped` |
+| The model is not in the catalog, or there is no catalog | Sent, each under its usual name. Also a mesh, unless the model is [known](#video-and-3d) to build from scratch. |
 
 ## Catalogs
 

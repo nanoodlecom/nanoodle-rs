@@ -176,6 +176,7 @@ Source, by task:
 | `requirements`, `model_settings`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `audio_params`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
+| `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture small enough for a request |
 | `render3d`, `render3d-assets/` | Render 3D |

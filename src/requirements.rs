@@ -13,7 +13,8 @@ use crate::spec::{port_number, Kind, Runs};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
-use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
+use crate::video::{model3d_input_mods, model3d_model, model_opts, video_input_mods};
+use crate::video_reference::VideoModel;
 use crate::air::air_params;
 use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -62,7 +63,8 @@ pub(crate) fn held_media(ty: &str) -> Option<(&'static str, &'static str)> {
 pub(crate) struct Given<'a> {
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
-    /// What a port will carry, where the graph already holds it.
+    /// The file or the list that a port will carry, where the graph already
+    /// holds it.
     pub media: &'a [(&'a str, &'a str)],
     /// Fields a wire decides later, so nothing about them is known yet.
     pub pending: &'a [&'a str],
@@ -104,6 +106,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         return Err(missing(*message));
     }
     match ty {
+        "tvideo" | "ivideo" | "vedit" | "lipsync" if check.known("model") && check.known("modelOpts") => check.video_wires()?,
         "combine" if check.count("clip") + check.count("vid") < 2 => return Err(missing("wire at least two clips to combine")),
         "composite" if check.count("image") < 2 => return Err(missing("composite: wire at least two images")),
         "inpaint" if !check.has_port_or_field("image") => return Err(missing("no image — supply the image to repaint")),
@@ -259,6 +262,12 @@ impl Check<'_> {
             }
             _ => Ok(()),
         }
+    }
+
+    /// The inputs that only some video models take.
+    fn video_wires(&self) -> Result<()> {
+        let wired: Vec<_> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| (*port, self.media(port))).collect();
+        VideoModel::new(&self.node.ty, self.given.catalog, &self.model()).check(model_opts(self.node), &wired)
     }
 
     fn has(&self, port: &str) -> bool {
