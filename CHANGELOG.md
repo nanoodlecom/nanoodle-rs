@@ -7,6 +7,9 @@
 - **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
 - **The Mask step runs.** `mask` makes a black and white picture of what is solid or bright in another one, for `inpaint`. It can swap the colors and grow or narrow the white. It is free and local. A picture that is sure to have no see-through parts is refused before anything is paid.
 - **The QR code step runs.** `qr` makes a code from a link or a text, alone or on a picture. Black and white needs no other program, except FFmpeg on a picture that is not a PNG. Six looks such as `snow` and `marble` need Chromium and about half a minute. A picture that is too small for the code is refused before anything is paid when its size is known.
+- **The Mix audio step runs.** `mixaudio` puts several sounds together or one after the other, each with its own volume and start.
+- **The Trim video step runs.** `trimvideo` takes a part of a clip and makes it small enough to send (at most 3 MB), or fits it into a size you choose. A clip that already fits comes back unchanged. The same clip and settings give the same file every time, so a paid step after it finds a job that is already running.
+- **`soundtrack` can keep the video's own sound** with `keepSound`, and has a volume for each of the two. A repeated sound then goes on without a gap. Without `keepSound` the result is the same as before.
 - `composite` has a new layout, `layer`: it lays the other pictures on the first one, with `scale`, `x` and `y` in percent.
 - **Image, audio and video inputs can hold a public `https` link in `url`**, as the editor saves it. It is used when no file is saved or given. A link that only your own computer or network can open is refused before the run.
 - Some settings matter only while another one has a certain value. `inspect` says so with `when: [field, value]`, and the library in `Setting::when`.
@@ -29,6 +32,7 @@
 - **A download that starts at a public address no longer follows a redirect to your own computer or network.** This applies to every download, also of links that were saved earlier. Downloads now follow up to 20 redirects.
 - A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file.
 - PNG pictures are smaller: a photo takes about a third less room.
+- A video that is too large to send can be given to an input that only feeds `trimvideo`, `extractaudio` or `vframes`, and a large sound to one that only feeds `mixaudio`, `trim` or `lipsync`. The message about any other file that is too large says which step helps.
 
 ### Fixed
 - **A picture that is made much smaller keeps its thin lines, and a cut-out gets no dark line at its edge.** Every pixel now counts in `resize`, `composite` and `inpaint`, and colors count by their opacity there and in `decide`. The pixels of such a picture differ from those of 0.4.

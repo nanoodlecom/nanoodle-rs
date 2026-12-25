@@ -217,7 +217,7 @@ fn soundtrack_preserves_frames_and_the_mp3_sample_clock() {
     let beat = bytes_to_data_url(include_bytes!("../../tests/fixtures/media/beat.mp3"), Some("audio/mpeg"));
     let dir = TempDir::new().unwrap();
     for repeat in [false, true] {
-        let url = soundtrack::replace(&clip, &beat, repeat).unwrap();
+        let url = soundtrack::replace(&clip, &beat, repeat, None).unwrap();
         let output = dir.path("soundtrack.mp4");
         std::fs::write(&output, data_url_bytes(&url).unwrap().0).unwrap();
         let probe = ffmpeg::ffprobe("-show_entries stream=duration,nb_frames:packet=stream_index,duration", &output).unwrap();
@@ -609,5 +609,51 @@ fn wav_formats_give_the_same_sound() {
         assert_eq!(got.len(), want.len(), "{codec}");
         let worst = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(worst < 0.02, "{codec} is off by {worst}");
+    }
+}
+
+#[test]
+fn a_mixed_sound_that_spans_several_blocks_has_no_seam() {
+    if !has_ffmpeg() {
+        return;
+    }
+    // 65,536 samples are added at a time. The second sound starts one sample
+    // before the end of a block.
+    let steady = |level: i16, seconds: usize| {
+        let mut wav = sound::wav_head(seconds * 44100, 1, 44100);
+        wav.extend(level.to_le_bytes().repeat(seconds * 44100));
+        bytes_to_data_url(&wav, Some(sound::WAV))
+    };
+    let fields = json!({ "volume2": 50, "start2": 65535.0 / 44100.0 });
+    let mixed = step("mixaudio", fields, &[("audio", &steady(100, 3)), ("audio2", &steady(1000, 2))]).unwrap();
+    let mixed: Vec<_> = data_url_bytes(&mixed).unwrap().0[44..].chunks_exact(2).map(|sample| i16::from_le_bytes([sample[0], sample[1]])).collect();
+    assert_eq!(mixed.len(), 65535 + 2 * 44100);
+    assert_eq!([65534, 65535, 65536, 131071, 131072].map(|at| mixed[at]), [100, 600, 600, 600, 600]);
+    assert_eq!([3 * 44100 - 1, 3 * 44100, mixed.len() - 1].map(|at| mixed[at]), [600, 500, 500]);
+}
+
+#[test]
+fn a_part_that_cannot_be_cut_says_why() {
+    if !has_ffmpeg() || ffmpeg::missing_encoder().unwrap().is_some() {
+        return;
+    }
+    let dir = TempDir::new().unwrap();
+    let why = |clip: &[u8], fields: Value| {
+        let error = step("trimvideo", fields, &[("video", &bytes_to_data_url(clip, Some("video/mp4")))]).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::MediaFailed));
+        error.message
+    };
+    // Sound of a kind that nobody knows.
+    let clip = make(&dir, "alac.mp4", "-f lavfi -i color=red:s=32x32:r=5:d=1 -f lavfi -i sine=440:d=1 -c:v mpeg4 -c:a alac");
+    let mut clip = ffmpeg::read_output(&clip).unwrap();
+    for at in 0..clip.len() - 4 {
+        if &clip[at..at + 4] == b"alac" {
+            clip[at..at + 4].copy_from_slice(b"zzzz");
+        }
+    }
+    assert_eq!(why(&clip, json!({ "start": 0.4 })), "Couldn’t read this video’s sound. Save it as an MP4 file and try again.");
+    let late = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("conformance/cases/media/fixtures/pictures-late.mp4")).unwrap();
+    for part in [json!({ "length": 0.3 }), json!({ "start": 1, "length": 0.0005 })] {
+        assert_eq!(why(&late, part), "There is no picture in this part of the video. Choose another start or a longer part.");
     }
 }

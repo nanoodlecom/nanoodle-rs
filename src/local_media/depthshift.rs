@@ -2,7 +2,7 @@
 //! and each pixel travels by its depth.
 
 use super::combine::MP4;
-use super::ffmpeg::{ffmpeg, h264_args, read_output, Args, Encode, TempDir};
+use super::ffmpeg::{ffmpeg, h264_args, read_output, Args, Bits, Encode, TempDir};
 use super::picture::{js_round, load_pixels};
 use super::png::{encode_png_fast, PngImage};
 use super::soundtrack::EVEN;
@@ -86,7 +86,7 @@ pub(super) fn render(image_url: &str, depth_url: &str, plan: &Plan) -> Result<St
         std::fs::write(dir.path(&format!("f{frame:04}.png")), encode_png_fast(&picture))
             .map_err(|e| media_failed(format!("couldn't write a temporary file: {e}")))?;
     }
-    let encoder = h264_args(&Encode { crf: 18, preset: None, size: (image.width, image.height), fps: plan.fps.into() })?;
+    let encoder = h264_args(&Encode { crf: 18, preset: None, size: (image.width, image.height), fps: plan.fps.into(), bits: Bits::Free })?;
     let out = dir.path("out.mp4");
     ffmpeg(Args::new("-framerate").arg(plan.fps.to_string()).opts("-i").arg(dir.path("f%04d.png")).opts("-vf").arg(EVEN)
         .args(encoder).opts("-pix_fmt yuv420p").arg(&out))?;

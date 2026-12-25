@@ -112,6 +112,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     }
     match ty {
         "combine" if check.count("clip") + check.count("vid") < 2 => return Err(missing("wire at least two clips to combine")),
+        "mixaudio" => {
+            let sure = given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port);
+            local_media::check_mix(node, sure, check.known("mode"))?;
+        }
         "composite" if check.count("image") < 2 => return Err(missing("composite: wire at least two images")),
         "inpaint" if !check.has_port_or_field("image") => return Err(missing("no image — supply the image to repaint")),
         "inpaint" if !check.has_port_or_field("mask") => return Err(missing("no mask — supply a B/W mask (white = repaint)")),

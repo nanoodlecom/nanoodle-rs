@@ -1,7 +1,7 @@
 //! Joining videos at the first clip's display size.
 
 use super::clip::{Clip, Pictures, SLACK, SQUARE};
-use super::ffmpeg::{ffmpeg, ffmpeg_or_older, h264_args, read_output, Args, Encode, TempDir};
+use super::ffmpeg::{ffmpeg, ffmpeg_or_older, h264_args, read_output, Args, Bits, Encode, TempDir, PROGRAM_LIMIT};
 use super::media_failed;
 use super::mp4::join_mp4;
 use crate::media::{bytes_to_data_url, media_bytes};
@@ -84,7 +84,7 @@ fn encode(files: &[PathBuf], drop_seams: bool, dir: &TempDir) -> Result<String> 
     let size = (even(first.size.0), even(first.size.1));
     let frame = first.frame;
     let audio = parts.iter().any(|part| part.clip.audio);
-    let encoder = h264_args(&Encode { crf: 18, preset: Some("ultrafast"), size, fps: frame.recip() })?;
+    let encoder = h264_args(&Encode { crf: 18, preset: Some("ultrafast"), size, fps: frame.recip(), bits: Bits::Free })?;
     let out = dir.path("out.mp4");
     let join = |filters: String, timing: Args| {
         let args = input.clone().opts("-filter_complex").arg(filters).opts("-map [v]").args(timing).args(encoder.clone()).opts("-threads 4");
@@ -104,7 +104,7 @@ fn encode(files: &[PathBuf], drop_seams: bool, dir: &TempDir) -> Result<String> 
         let twice = format!("tpad=stop=1:stop_mode=clone,setpts=PTS+eq(PTS\\,PREV_INPTS)*{last}/TB,");
         ffmpeg_or_older(
             join(filters(&parts, size, drop_seams, "")?, Args::new("-fps_mode vfr -bsf:v").arg(own_length)),
-            join(filters(&parts, size, drop_seams, &twice)?, Args::new("-vsync vfr -enc_time_base 1/90000")),
+            join(filters(&parts, size, drop_seams, &twice)?, Args::new("-vsync vfr -enc_time_base 1/90000")), PROGRAM_LIMIT,
         )?;
     }
     Ok(bytes_to_data_url(&read_output(&out)?, Some(MP4)))

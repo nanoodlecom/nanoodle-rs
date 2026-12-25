@@ -27,21 +27,40 @@ pub(super) struct Clip {
     pub(super) frame: f64,
     /// Are all pictures that far apart, for certain?
     pub(super) even: bool,
+    /// Seconds from the start of the file to the first picture.
+    pub(super) begins: f64,
+    pub(super) colors: Colors,
     pub(super) audio: bool,
+}
+
+/// How the colours of a clip are stored, in ffmpeg's words.
+pub(super) struct Colors {
+    /// What a browser takes for a name that the file leaves out. It goes by
+    /// the height the picture is stored with.
+    pub(super) usual: &'static str,
+    pub(super) matrix: Option<String>,
+    pub(super) primaries: Option<String>,
+    pub(super) transfer: Option<String>,
 }
 
 impl Clip {
     pub(super) fn probe(file: &Path) -> Result<Clip> {
         let found = ffprobe(concat!(
-            "-show_entries stream=codec_type,width,height,sample_aspect_ratio,duration,avg_frame_rate,r_frame_rate:",
+            "-show_entries stream=codec_type,width,height,sample_aspect_ratio,color_space,color_primaries,color_transfer,",
             // Before 5.1, "stream_side_data=rotation" is an error.
-            "stream_disposition=attached_pic:stream_side_data_list:format=duration"
+            "start_time,duration,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic:stream_side_data_list:",
+            "format=start_time,duration"
         ), file)?;
         let streams = found["streams"].as_array().map_or(&[][..], Vec::as_slice);
         let video = streams.iter().find(|stream| stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1);
         let side = |key: &str| video?[key].as_u64().and_then(|side| u32::try_from(side).ok()).filter(|side| *side > 0);
         let (Some(video), Some(width), Some(height)) = (video, side("width"), side("height")) else {
             return Err(media_failed("clip has no video track"));
+        };
+        let named = |key: &str| video[key].as_str().filter(|name| !["", "unknown", "reserved", "gbr"].contains(name)).map(str::to_owned);
+        let colors = Colors {
+            usual: if height < 720 { "smpte170m" } else { "bt709" },
+            matrix: named("color_space"), primaries: named("color_primaries"), transfer: named("color_transfer"),
         };
         let shape = fraction(&video["sample_aspect_ratio"]).map_or(1.0, |(across, down)| across / down);
         let width = js_round(f64::from(width) * shape.max(1.0)) as u32;
@@ -56,6 +75,8 @@ impl Clip {
             even: duration.is_some() && video["avg_frame_rate"] == video["r_frame_rate"],
             duration: duration.or_else(|| positive(&found["format"]["duration"])),
             frame: fraction(&video["avg_frame_rate"]).map_or(1.0 / 30.0, |(n, d)| d / n),
+            begins: number(&video["start_time"]).zip(number(&found["format"]["start_time"])).map_or(0.0, |(first, file)| first - file),
+            colors,
             audio: streams.iter().any(|stream| stream["codec_type"] == "audio"),
         })
     }
@@ -63,6 +84,7 @@ impl Clip {
 
 /// The pictures of a clip in order. There are none when one of them has no
 /// time, as in AVI files with B-frames.
+#[derive(Default)]
 pub(super) struct Pictures {
     /// Where the file's own clock starts.
     pub(super) start: f64,

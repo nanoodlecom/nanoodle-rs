@@ -1,9 +1,10 @@
 //! ffmpeg and ffprobe: finding them, running them on private files, and
 //! choosing an H.264 encoder. What they are asked to do is in `picture`,
-//! `sound`, `clip`, `frames`, `combine`, `soundtrack`, `depthshift` and
-//! `render3d`.
+//! `sound`, `mix`, `clip`, `frames`, `combine`, `soundtrack`, `trim_video`,
+//! `depthshift` and `render3d`.
 
 use super::media_failed;
+use super::picture::js_round;
 use crate::media::{extension_for, sniff_mime};
 use crate::values::{is_hosted, number_text};
 use crate::{stop, ErrorCode, NanoodleError, Result};
@@ -17,7 +18,7 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
-const PROGRAM_LIMIT: Duration = Duration::from_secs(120);
+pub(super) const PROGRAM_LIMIT: Duration = Duration::from_secs(120);
 const STDOUT_MAX: u64 = 32 * 1024 * 1024;
 const STDERR_TAIL: usize = 64 * 1024;
 const POLL: Duration = Duration::from_millis(5);
@@ -317,21 +318,23 @@ fn without_temp_paths(text: &str) -> String {
 /// Run ffmpeg. Only errors are printed, so the message holds the cause and
 /// not the build banner.
 pub(crate) fn ffmpeg(args: Args) -> Result<String> {
+    ffmpeg_within(args, PROGRAM_LIMIT)
+}
+
+/// The same for work that may take longer, or has less time.
+pub(crate) fn ffmpeg_within(args: Args, limit: Duration) -> Result<String> {
     let older = args.0.iter().map(|arg| if arg == "-fps_mode" { "-vsync".into() } else { arg.clone() }).collect();
-    ffmpeg_or_older(args, Args(older))
+    ffmpeg_or_older(args, Args(older), limit)
 }
 
 /// Run ffmpeg, with `older` arguments when it does not know -fps_mode. That
 /// is new in 5.1, and 9 dropped its old name, -vsync.
-pub(super) fn ffmpeg_or_older(args: Args, older: Args) -> Result<String> {
-    match ffmpeg_within(args, PROGRAM_LIMIT) {
-        Err(e) if !is_final(&e) && e.message.contains("Unrecognized option 'fps_mode'") => ffmpeg_within(older, PROGRAM_LIMIT),
+pub(super) fn ffmpeg_or_older(args: Args, older: Args, limit: Duration) -> Result<String> {
+    let run = |args| run_program("ffmpeg", Args::new("-hide_banner -loglevel error -y").args(args), limit);
+    match run(args) {
+        Err(e) if !is_final(&e) && e.message.contains("Unrecognized option 'fps_mode'") => run(older),
         done => done,
     }
-}
-
-pub(crate) fn ffmpeg_within(args: Args, limit: Duration) -> Result<String> {
-    run_program("ffmpeg", Args::new("-hide_banner -loglevel error -y").args(args), limit)
 }
 
 /// Ask ffprobe about a file: its JSON answer.
@@ -361,6 +364,19 @@ pub(crate) struct Encode {
     pub preset: Option<&'static str>,
     pub size: (u32, u32),
     pub fps: f64,
+    pub bits: Bits,
+}
+
+/// How many bits a second a result may take.
+#[derive(Clone, Copy)]
+pub(crate) enum Bits {
+    /// As many as the quality needs.
+    Free,
+    /// About this many, without B-frames.
+    About(f64),
+    /// No more than this many in a clip of so many seconds, without B-frames.
+    /// Only libx264 can: its buffer adds one second's worth.
+    AtMost(f64, f64),
 }
 
 #[derive(Clone, Copy)]
@@ -389,21 +405,41 @@ const TRY_LIMIT: Duration = Duration::from_secs(20);
 
 fn encoder_args((name, mode): (&str, Mode), want: &Encode) -> Args {
     let args = Args::new("-c:v").arg(name);
-    match mode {
-        Mode::Quality => match want.preset {
-            Some(preset) => args.opts("-preset").arg(preset),
-            None => args,
-        }.opts("-crf").arg(want.crf.to_string()),
-        Mode::Fixed => args.opts("-rc_mode off"),
-        Mode::BitRate => {
+    let rate = match want.bits {
+        Bits::Free => None,
+        Bits::About(rate) | Bits::AtMost(rate, _) => Some(rate),
+    };
+    match (mode, rate) {
+        (Mode::Quality, _) => {
+            let args = match want.preset {
+                Some(preset) => args.opts("-preset").arg(preset),
+                None => args,
+            };
+            let args = match want.bits {
+                Bits::Free => return args.opts("-crf").arg(want.crf.to_string()),
+                Bits::About(rate) => args.opts("-b:v").arg(number_text(rate)),
+                Bits::AtMost(rate, seconds) => {
+                    let limit = js_round(rate * seconds / (seconds + 1.0));
+                    args.opts(&format!("-crf {} -maxrate {limit} -bufsize {limit}", want.crf))
+                }
+            };
+            // A filter or an uneven clip can leave the rate of pictures out.
+            args.opts(&format!("-profile:v baseline -x264-params fps={}/1000", js_round(want.fps * 1000.0)))
+        }
+        (Mode::Fixed, None) => args.opts("-rc_mode off"),
+        (Mode::BitRate, None) => {
             let bits = f64::from(want.size.0) * f64::from(want.size.1) * want.fps * 0.5;
             args.opts("-b:v").arg(number_text(bits.max(1e6).round()))
+        }
+        (_, Some(rate)) => {
+            let args = args.opts("-b:v").arg(number_text(rate)).opts("-bf 0");
+            if let Mode::Fixed = mode { args.opts("-rc_mode bitrate") } else { args }
         }
     }
 }
 
 fn first_working_encoder() -> Result<(&'static str, Mode)> {
-    let want = Encode { crf: 18, preset: Some("ultrafast"), size: (1280, 720), fps: 30.0 };
+    let want = Encode { crf: 18, preset: Some("ultrafast"), size: (1280, 720), fps: 30.0, bits: Bits::Free };
     for encoder in H264_ENCODERS {
         let args = Args::new("-f lavfi -i color=s=256x256:d=0.1 -frames:v 1 -pix_fmt yuv420p").args(encoder_args(encoder, &want)).opts("-f null -");
         match ffmpeg_within(args, TRY_LIMIT) {
@@ -493,14 +529,23 @@ mod tests {
 
     #[test]
     fn encoders_without_a_quality_setting_get_a_rate_that_suits_the_picture() {
-        let args = |encoder, size, fps| {
-            let want = Encode { crf: 20, preset: None, size, fps };
+        let written = |encoder, want: Encode| {
             encoder_args(encoder, &want).0.into_iter().map(|a| a.into_string().unwrap()).collect::<Vec<_>>().join(" ")
         };
+        let args = |encoder, size, fps| written(encoder, Encode { crf: 20, preset: None, size, fps, bits: Bits::Free });
         assert_eq!(args(("libx264", Mode::Quality), (64, 64), 24.0), "-c:v libx264 -crf 20");
         assert_eq!(args(("libopenh264", Mode::Fixed), (64, 64), 24.0), "-c:v libopenh264 -rc_mode off");
         assert_eq!(args(("h264_mf", Mode::BitRate), (64, 64), 24.0), "-c:v h264_mf -b:v 1000000");
         assert_eq!(args(("h264_mf", Mode::BitRate), (1920, 1080), 60.0), "-c:v h264_mf -b:v 62208000");
+
+        let args = |encoder, bits| written(encoder, Encode { crf: 18, preset: Some("medium"), size: (64, 64), fps: 29.97, bits });
+        let (about, at_most) = (Bits::About(5e5), Bits::AtMost(5e5, 4.0));
+        assert_eq!(args(("libx264", Mode::Quality), about),
+            "-c:v libx264 -preset medium -b:v 500000 -profile:v baseline -x264-params fps=29970/1000");
+        assert_eq!(args(("libx264", Mode::Quality), at_most),
+            "-c:v libx264 -preset medium -crf 18 -maxrate 400000 -bufsize 400000 -profile:v baseline -x264-params fps=29970/1000");
+        assert_eq!(args(("libopenh264", Mode::Fixed), at_most), "-c:v libopenh264 -b:v 500000 -bf 0 -rc_mode bitrate");
+        assert_eq!(args(("h264_mf", Mode::BitRate), at_most), "-c:v h264_mf -b:v 500000 -bf 0");
     }
 
     #[test]

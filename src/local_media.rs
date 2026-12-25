@@ -14,6 +14,7 @@ mod fit;
 mod frames;
 mod jpeg;
 mod mask;
+mod mix;
 mod mp4;
 mod picture;
 mod png;
@@ -30,10 +31,12 @@ mod sprite_stack;
 mod sprite_webp;
 #[cfg(test)]
 mod tests;
+mod trim_video;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
 pub(crate) use fit::{fit_image_inline, smallest_inline, INLINE_IMAGE_BUDGET};
 pub(crate) use mask::check_source as check_mask_source;
+pub(crate) use mix::check_mix;
 pub(crate) use picture::{fit_image_jpeg, mask_to_source};
 #[cfg(test)]
 pub(crate) use png::decode_png;
@@ -192,7 +195,13 @@ pub(crate) fn run(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
             return Ok(NodeOutcome::Done(ports.collect()));
         }
         "combine" => ("video", combine::join(&clips(inputs), drops_seams(node))?),
-        "soundtrack" => ("video", soundtrack::replace(media(inputs, "video"), media(inputs, "audio"), is_on(node.fields.get("loop")))?),
+        "soundtrack" => {
+            let volume = |field: &str| mix::loudness(node.fields.get(field));
+            let volumes = is_on(node.fields.get("keepSound")).then(|| mix::Volumes { own: volume("videoVolume"), added: volume("audioVolume") });
+            ("video", soundtrack::replace(media(inputs, "video"), media(inputs, "audio"), is_on(node.fields.get("loop")), volumes)?)
+        }
+        "mixaudio" => ("audio", mix::mix(node, inputs)?),
+        "trimvideo" => ("video", trim_video::trim(media(inputs, "video"), &trim_video::Request::from_node(node))?),
         "depthshift" => ("video", depthshift::render(media(inputs, "image"), media(inputs, "depth"), &depthshift::Plan::from_node(node)?)?),
         "trim" | "extractaudio" => {
             let length = field_number(node, "length").filter(|length| *length > 0.0);

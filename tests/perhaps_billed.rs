@@ -112,6 +112,34 @@ fn a_stored_picture_too_large_to_repaint_is_refused_first_unless_a_wire_replaces
 }
 
 #[test]
+fn a_file_too_large_to_send_may_only_go_to_a_step_that_makes_it_smaller() {
+    let provider = Provider::echo();
+    let run = |input: &str, port: &str, mime: &str, steps: &[&str]| {
+        let mut nodes = vec![llm("paid"), node("i", input, json!({}))];
+        nodes.extend(steps.iter().map(|ty| node(ty, ty, json!({ "model": "m" }))));
+        let wires: Vec<_> = steps.iter().map(|ty| format!("i.{port} > {ty}.{port}{}", if *ty == "mixaudio" { "3" } else { "" })).collect();
+        let options = RunOptions::new().input("i", format!("data:{mime};base64,{}", "A".repeat(TOO_MUCH)));
+        provider.workflow(graph(&nodes, &wires.iter().map(String::as_str).collect::<Vec<_>>())).run(options).unwrap_err()
+    };
+    for (input, port, mime, steps, help) in [
+        ("vupload", "video", "video/mp4", &["vedit", "trimvideo"][..], "make it smaller with a Trim video step"),
+        ("aupload", "audio", "audio/mpeg", &["transcribe", "mixaudio"], "cut it with a Trim audio step"),
+        ("vupload", "video", "application/octet-stream", &["vedit"], "use a smaller file"),
+    ] {
+        let failure = run(input, port, mime, steps);
+        assert_eq!((failure.code, failure.result.is_none()), (Some(ErrorCode::BodyTooLarge), true), "{failure}");
+        assert!(failure.to_string().contains("too large to send inline") && failure.to_string().contains(help), "{failure}");
+    }
+    assert!(provider.requests().is_empty(), "nothing was paid for");
+    // These read it on this computer. It is no real file, so they fail.
+    for (input, port, mime, steps) in [
+        ("vupload", "video", "video/mp4", ["trimvideo", "extractaudio"]), ("aupload", "audio", "audio/mpeg", ["mixaudio", "trim"]),
+    ] {
+        assert_ne!(run(input, port, mime, &steps).code, Some(ErrorCode::BodyTooLarge));
+    }
+}
+
+#[test]
 fn decide_refuses_an_answer_that_lacks_what_its_mode_reads() {
     let (choose, score, yes) = (json!({ "mode": "choose", "options": "a\nb" }), json!({ "mode": "score" }), json!({ "mode": "yesno" }));
     let ask = |fields: &Value, answer: Value| {
