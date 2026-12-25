@@ -137,13 +137,23 @@ struct Part {
     to: f64,
 }
 
-/// One track of the result, and the file that its packets lie in.
+/// One track of the result.
 struct Cut {
     track: OutTrack,
+    /// The file that its packets lie in, when that is not the clip itself.
     file: Option<Vec<u8>>,
 }
 
+impl Cut {
+    /// A track as ffmpeg wrote it.
+    fn written(track: Track, file: Vec<u8>) -> Cut {
+        let start = track.edit.as_ref().ok().and_then(Option::as_ref).map_or(0.0, |edit| edit.start);
+        Cut { track: track.cut(start), file: Some(file) }
+    }
+}
+
 impl Track {
+    /// The same samples for a new file, playing from tick `start` on.
     fn cut(self, start: f64) -> OutTrack {
         let samples = self.samples.into_iter().map(|sample| OutSample {
             offset: sample.offset, size: sample.size, dur: sample.dur.into(), cts: sample.cts.into(), sync: sample.sync,
@@ -201,10 +211,7 @@ fn encoded_sound(file: &Path, part: Part, bits: f64, dir: &TempDir) -> Result<Op
         .arg(format!("aresample=48000:async=1:first_pts=0,aformat=channel_layouts={layout}"))
         .opts(&format!("-c:a aac -b:a {bits} -map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:a +bitexact")).arg(&out), ENCODE_LIMIT)?;
     let bytes = read_output(&out)?;
-    Ok(sound_track(&bytes).map(|track| {
-        let start = track.edit.as_ref().ok().and_then(|edit| edit.as_ref()).map_or(0.0, |edit| edit.start);
-        Cut { track: track.cut(start), file: Some(bytes) }
-    }))
+    Ok(sound_track(&bytes).map(|track| Cut::written(track, bytes)))
 }
 
 /// The sound of the part: its packets as they are, or encoded again when they
@@ -267,19 +274,18 @@ fn pictures_of(source: &Source, part: Part, plan: &Plan, send: bool, dir: &TempD
             -flags:v +bitexact -video_track_timescale {TICKS}")).arg(&out), ENCODE_LIMIT)?;
     let bytes = read_output(&out)?;
     let track = parse_mp4(&bytes).ok().and_then(|tracks| tracks.into_iter().next()).ok_or_else(|| media_failed("Couldn’t read this video."))?;
-    let start = track.edit.as_ref().ok().and_then(|edit| edit.as_ref()).map_or(0.0, |edit| edit.start);
-    let mut track = track.cut(start);
-    if let Some(name) = track.stsd_raw.get_mut(66..98) {
+    let mut cut = Cut::written(track, bytes);
+    if let Some(name) = cut.track.stsd_raw.get_mut(66..98) {
         name.fill(0); // of the encoder
     }
     // The first picture counts from the start of the part, and the last one
     // stays until its end.
-    let samples = &mut track.samples;
+    let samples = &mut cut.track.samples;
     samples[0].dur = (samples[0].dur - js_round((from - shown) * TICKS) as i64).max(1);
     let last = samples.len() - 1;
     let before: i64 = samples[..last].iter().map(|sample| sample.dur).sum();
     samples[last].dur = (js_round(seconds * TICKS) as i64 - before).max(TICKS as i64 / 1000);
-    Ok(Cut { track, file: Some(bytes) })
+    Ok(cut)
 }
 
 // ---------------------------------------------------------------- the step
