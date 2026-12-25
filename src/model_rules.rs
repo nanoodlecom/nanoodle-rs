@@ -10,6 +10,11 @@
 /// reasoning_effort are left out.
 pub(crate) const FIXED_SAMPLING_MODELS: &[&str] = &["google/gemini-4-carbon"];
 
+// ---- Decide ----
+
+/// Decision models NanoGPT took away, and the one that took over.
+pub(crate) const RETIRED_DECIDE_MODELS: &[(&str, &str)] = &[("perplexity/pplx-decider-v1.1-27b", "perplexity/pplx-decider-v1.2")];
+
 // ---- images ----
 
 /// Image models that take their shape as aspect_ratio beside a size in
@@ -23,6 +28,12 @@ pub(crate) const IMG_INPUT_ROLES: &[(&str, &[&str])] = &[("flux-pro/v1/vto", &["
 
 /// Models whose pictures are always SVG.
 pub(crate) const SVG_MODELS: &[&str] = &["ideogram/vector", "recraft-ai/recraft-vectorize/image-to-vector"];
+
+// ---- 3D models ----
+
+/// Mesh models that also build from scratch. A wired mesh goes with
+/// input_mode "mesh", and only that mode needs one.
+pub(crate) const MESH_MODE_MODELS: &[&str] = &["hyper3d/lowpoly"];
 
 // ---- LoRA ----
 

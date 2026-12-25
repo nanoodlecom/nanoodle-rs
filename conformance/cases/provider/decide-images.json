@@ -486,5 +486,33 @@
         }
       ]
     }
+  },
+  {
+    "name": "turned-png",
+    "note": "the rotation that a camera or program stored in a PNG counts, as in the other steps",
+    "assets": {"turned": {"base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAGmVYSWZNTQAqAAAACAABARIAAwAAAAEABgAAAAAAANZnS2kAAAA6SURBVHja7c6xDQAADIMw/n+6vSKbJWbkrkbNxhc0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NPQS/cf0Vyi6+9wRAAAAAElFTkSuQmCC"}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:turned}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "state": [
+              {
+                "type": "image_url",
+                "image_url": {"url": {"$media": "image/jpeg", "width": 40, "height": 60, "pixels": [[20, 10, "#ff0000ff", 12], [20, 50, "#0000ffff", 12]]}}
+              }
+            ]
+          }
+        }
+      ]
+    }
   }
 ]

@@ -979,11 +979,8 @@ fn chat_audio_carries_the_recording_after_the_image_without_forwarding_the_key()
 fn chat_audio_rejects_invalid_or_oversized_clips_before_the_chat_request() {
     let too_big = "data:audio/mp3;base64,".to_owned() + &"A".repeat(super::media::MEDIA_INLINE_MAX);
     for (url, issue) in [
-        ("data:audio/mp3;base64,", "empty"),
-        ("data:audio/mp3;base64,!?", "base64"),
-        ("data:image/png;base64,YWJj", "audio"),
+        ("data:image/png;base64,YWJj", "what kind of audio"),
         ("https://user:fixture@example.test/song", "HTTP"),
-        ("data:audio/mp3;base64,A", "base64"),
         (too_big.as_str(), "too large"),
     ] {
         let calls = with_provider(vec![Reply::json(500, "")], |ctx| {
@@ -1002,7 +999,7 @@ fn chat_audio_model_check_precedes_generation_and_respects_wired_overrides() {
     let requests = with_provider(vec![Reply::json(500, "")], |base| {
         let mut ctx = fixture_ctx(&base.base_url, "fixture");
         ctx.catalog = Some(json!({"chat":[
-            {"id":"listener", "capabilities":{"audio_input":false}},
+            {"id":"listener", "capabilities":{"audio_input":false,"vision":true}},
             {"id":"ears", "capabilities":{"audio_input":true,"vision":true}}
         ]}));
         let failure = run(&graph, &ctx).unwrap_err();

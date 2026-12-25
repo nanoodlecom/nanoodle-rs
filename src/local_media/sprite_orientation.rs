@@ -102,6 +102,10 @@ pub(super) fn apply(raw: &[u8], img: PngImage) -> PngImage {
     orient(img, orientation(raw).map_or(1, |tag| tag.value))
 }
 
+pub(super) fn is_upright(raw: &[u8]) -> bool {
+    orientation(raw).is_none_or(|tag| tag.value == 1)
+}
+
 /// Split a JPEG's orientation from its picture: the tag, and bytes that say
 /// "as stored". A program that reads those neither turns the picture itself
 /// nor copies the tag to its output, which ffmpeg versions do differently.

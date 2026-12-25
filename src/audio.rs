@@ -7,7 +7,7 @@
 
 use crate::client::Request;
 use crate::inputs::Inputs;
-use crate::media::{b64_encode, bytes_to_data_url, data_url_bytes, download, is_page, MEDIA_INLINE_MAX};
+use crate::media::{bytes_to_data_url, data_url_bytes, download, is_page, MEDIA_INLINE_MAX};
 use crate::model_rules::{orders_songs, takes_audio_prompt, takes_audio_style, AUDIO_URL_MODELS};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::step::{answer_text, empty_result, job_id, Content, Expect, Step};
@@ -198,10 +198,6 @@ pub(crate) fn source_too_large() -> NanoodleError {
     NanoodleError::with_code(ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip")
 }
 
-pub(crate) fn clip_too_large() -> NanoodleError {
-    NanoodleError::with_code(ErrorCode::BodyTooLarge, "audio clip is too large to inline. Use a shorter clip.")
-}
-
 /// The request fields an author wrote by hand.
 pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
     let refused = |why| NanoodleError::with_code(ErrorCode::InvalidSetting, format!("advanced params: {why}"));
@@ -214,36 +210,6 @@ pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
         Value::Object(extra) => Ok(extra),
         _ => Err(refused("extraJson must be a JSON object")),
     }
-}
-
-/// The recording as the inline part a chat request carries.
-pub(crate) fn chat_part(source: &str) -> Result<Value> {
-    let hosted;
-    let inline = if has_prefix(source, "data:") {
-        source
-    } else {
-        hosted = crate::provider_media::download_recording(source)?;
-        &hosted
-    };
-    if inline.len() > MEDIA_INLINE_MAX {
-        return Err(clip_too_large());
-    }
-    let (bytes, mime) = data_url_bytes(inline)?;
-    if bytes.is_empty() {
-        return Err(NanoodleError::new("the recording is empty"));
-    }
-    let mime = mime.to_ascii_lowercase();
-    let format = match mime.strip_prefix("audio/") {
-        Some("mpeg" | "mp3") => "mp3",
-        Some("x-wav" | "wave") => "wav",
-        Some(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"+.-".contains(&b)) => s,
-        _ => return Err(NanoodleError::new("the recording needs an audio file type")),
-    };
-    let data = b64_encode(&bytes);
-    if data.len() + mime.len() + "data:;base64,".len() > MEDIA_INLINE_MAX {
-        return Err(clip_too_large());
-    }
-    Ok(json!({"type":"input_audio","input_audio":{"data":data,"format":format}}))
 }
 
 // ------------------------------------------------------------- transcribe

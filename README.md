@@ -90,7 +90,7 @@ Without `--json` it prints an older report, with files as `data:` URLs inside it
 | `--set KEY=VALUE` | Change a setting, such as `n3.model=flux-pro`. |
 | `--json` | Print the shared report, and no progress lines. |
 | `--out DIR` | Where files go. With `--json` the default is `./noodle-out`. Nothing is ever overwritten. |
-| `--save-step ID` | Also keep the result of a step in the middle. |
+| `--save-step ID` | Also keep the results of a step in the middle. |
 | `--env-file FILE` | Read `NANOGPT_API_KEY` from a `.env` file. |
 | `--timeout-ms N` | Stop after this time. |
 | `--catalog FILE` | A saved list of models, for better checks. |
@@ -142,7 +142,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | local | text, upload (image/audio/video), mupload (3D asset), choice, join, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
 | local media† | resize, vframes, combine, soundtrack, trim, extractaudio |
-| NanoGPT | llm (incl. vision + audio input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§ |
+| NanoGPT | llm (incl. picture, sound and video input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** (several pictures into one), **depthshift** (a picture with a depth map

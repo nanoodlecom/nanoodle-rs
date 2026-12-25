@@ -69,7 +69,7 @@ fn poll_with_remaining<T>(
 }
 
 /// Look up a model in an opt-in catalog: the raw arrays the NanoGPT catalog
-/// endpoints return, keyed chat/image/video/audio.
+/// endpoints return, keyed chat/image/video/audio/model3d/decision.
 /// Permissive: no catalog, or a model absent from it, changes nothing.
 pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
     let id = unset::js_trim(id);
@@ -94,8 +94,9 @@ pub struct Ctx {
     pub base_url: String,
     /// The NanoGPT key. Empty is no key.
     pub api_key: String,
-    /// Opt-in model catalog ({chat, image, video, audio} raw arrays), never
-    /// fetched by the library: the caller supplies it, like the JS SDK.
+    /// Opt-in model catalog ({chat, image, video, audio, model3d, decision}
+    /// raw arrays), never fetched by the library: the caller supplies it,
+    /// like the JS SDK.
     pub catalog: Option<Value>,
     /// How often to ask about provider jobs and how long to wait for them.
     pub polling: Polling,

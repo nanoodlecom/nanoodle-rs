@@ -548,7 +548,7 @@ pub(super) fn slice_model(
     let clip = fields.get("clip").and_then(Value::as_str).unwrap_or("");
     let (first_pose, scene, source, default_axis) = if raw.starts_with(b"ply") {
         if count > 1 || !clip.is_empty() {
-            return Err(err(
+            return Err(bad_setting(
                 "Gaussian PLY has no animation clips. Use frames=1 and leave clip blank.",
             ));
         }

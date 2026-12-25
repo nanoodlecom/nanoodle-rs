@@ -4,7 +4,7 @@
 //! `render3d`.
 
 use super::media_failed;
-use crate::media::sniff_mime;
+use crate::media::{extension_for, sniff_mime};
 use crate::values::{is_hosted, number_text};
 use crate::{stop, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
@@ -54,20 +54,8 @@ impl TempDir {
     /// Write one input. The bytes decide the extension; `url` only helps
     /// with types they do not give away.
     pub(super) fn write(&self, name: &str, bytes: &[u8], url: &str) -> Result<PathBuf> {
-        let known = match sniff_mime(bytes) {
-            "image/png" => Some("png"),
-            "image/jpeg" => Some("jpg"),
-            "image/webp" => Some("webp"),
-            "image/gif" => Some("gif"),
-            "audio/wav" => Some("wav"),
-            "audio/mpeg" => Some("mp3"),
-            "audio/ogg" => Some("ogg"),
-            "audio/flac" => Some("flac"),
-            "video/mp4" => Some("mp4"),
-            "video/webm" => Some("webm"),
-            _ => None,
-        };
-        let extension = known.map(str::to_owned).or_else(|| url_extension(url)).unwrap_or_else(|| "bin".into());
+        let known = extension_for(sniff_mime(bytes));
+        let extension = url_extension(url).filter(|_| known == "bin").unwrap_or_else(|| known.into());
         let file = self.path(&format!("{name}.{extension}"));
         std::fs::write(&file, bytes).map_err(|e| media_failed(format!("couldn't write a temporary file: {e}")))?;
         Ok(file)

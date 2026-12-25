@@ -507,19 +507,15 @@ fn unsupported_llm_media_wires_are_inspectable_and_stop_before_a_provider_call()
         let file = GraphFile::new(port, &data.to_string());
         let (status, report) = file.invoke("load");
         assert_eq!(status, 0);
-        let unsupported = "wire source.video → chat.video uses unsupported LLM input \"video\" in the Rust executor";
-        assert_eq!(report["loadWarnings"], if port == "video" { json!([unsupported]) } else { json!([]) });
+        assert_eq!(report["loadWarnings"], json!([]));
 
         let request = with_chat_provider(|base_url| {
             let output = file.command("run").args(["--base-url", base_url, "--api-key", "fixture", "--catalog"])
                 .arg(&catalog.0).output().unwrap();
             let report: Value = serde_json::from_slice(&output.stdout).unwrap();
             assert_eq!(output.status.code(), Some(1), "{report}");
-            if port == "audio" {
-                assert!(report["runError"].as_str().unwrap().contains("fixture cannot hear audio"));
-            } else {
-                assert_eq!(report["runError"], unsupported);
-            }
+            let why = if port == "audio" { "fixture cannot hear audio" } else { "fixture cannot watch video" };
+            assert!(report["runError"].as_str().unwrap().contains(why));
             assert_eq!(report["nodes"], json!({}));
             assert_eq!(report["cost"], Value::Null);
         });

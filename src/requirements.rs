@@ -4,10 +4,11 @@
 
 use crate::client::chat_model_can;
 use crate::lora::lora_params;
-use crate::model_rules::{lookup, IMG_INPUT_ROLES};
+use crate::model_rules::{lookup, IMG_INPUT_ROLES, MESH_MODE_MODELS};
+use crate::nodes::model_of;
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Kind, Runs};
-use crate::media::MEDIA_INLINE_MAX;
+use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::values::{has_prefix, is_blank, number, number_text, reader, value_text};
 use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
 use crate::air::air_params;
@@ -17,7 +18,6 @@ use serde_json::Value;
 const IMAGE: &str = "no image input";
 const VIDEO: &str = "no video input";
 const AUDIO: &str = "no audio input";
-const CANNOT_SEE: &str = "cannot see images — pick a model that can, or remove the image wire";
 
 /// Ports that must carry a value, with the message when one does not.
 fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
@@ -119,32 +119,28 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         },
         // A wired address is checked when it arrives.
         "endpoint" if ["url", "mode"].iter().all(|field| check.known(field) && check.port(field).is_none()) => endpoint::check_stored(node)?,
-        "llm" if check.known("model") => {
-            if check.has("audio") {
-                check.chat_model("audio_input", "cannot hear audio — pick a model that can, or remove the audio wire")?;
-            }
-            if check.count("img") > 0 {
-                check.chat_model("vision", CANNOT_SEE)?;
-            }
-        }
-        "vision" if check.known("model") => check.chat_model("vision", CANNOT_SEE)?,
         "decide" => check.decide()?,
         "model3d" if check.known("model") => check.model3d()?,
         _ => {}
     }
     check.held_media()?;
-    check.limits()?;
-    check.request_settings()?;
-    local_media::check_settings(node, |field| check.known(field))?;
     let no_prompt = match ty {
         "llm" | "image" | "tvideo" => "no prompt",
         "inpaint" => "no prompt — say what to paint into the masked area",
         "music" => "no prompt — describe the track",
         "tts" => "no text — give the Speech node something to say",
         "remix" => "no prompt — describe the cover / extension first",
-        _ => return Ok(()),
+        _ => "",
     };
-    if check.has_port_or_field("prompt") { Ok(()) } else { Err(missing(no_prompt)) }
+    if !no_prompt.is_empty() && !check.has_port_or_field("prompt") {
+        return Err(missing(no_prompt));
+    }
+    if matches!(ty, "llm" | "vision") && check.known("model") {
+        check.chat_model()?;
+    }
+    check.request_settings()?;
+    check.limits()?;
+    local_media::check_settings(node, |field| check.known(field))
 }
 
 /// Does this lip-sync model need a portrait? True unless the catalog says
@@ -178,7 +174,7 @@ impl Check<'_> {
     }
 
     fn model(&self) -> String {
-        self.node.field_str("model").unwrap_or_default().trim().to_owned()
+        model_of(self.node)
     }
 
     fn port(&self, port: &str) -> Option<bool> {
@@ -200,7 +196,8 @@ impl Check<'_> {
                 let sends_link = audio::takes_audio_url(&self.model()) && !is_blank(audio::extra_json(self.node)?.get("audio_url"));
                 if sends_link { Ok(()) } else { Err(audio::source_too_large()) }
             }
-            "llm" if too_long("audio") => Err(audio::clip_too_large()),
+            "llm" => ["audio", "video"].into_iter().filter_map(|port| Some((port, inline(port)?)))
+                .try_for_each(|(port, clip)| check_inline_clip(clip, port)),
             "transcribe" => inline("audio").map_or(Ok(()), audio::check_transcribable),
             // Other steps make a picture smaller. This one's has to keep
             // the size of its mask.
@@ -234,12 +231,17 @@ impl Check<'_> {
 
     /// A chat model that cannot see or hear would be paid for an answer
     /// about nothing.
-    fn chat_model(&self, ability: &str, why: &str) -> Result<()> {
+    fn chat_model(&self) -> Result<()> {
         let model = self.model();
-        if chat_model_can(self.given.catalog, &model, ability) {
-            return Ok(());
+        let needs = [
+            (self.node.ty == "vision" || self.count("img") > 0, "vision", "cannot see images — pick a model that can, or remove the image wire"),
+            (self.has("audio"), "audio_input", "cannot hear audio — pick a model that can, or remove the audio wire"),
+            (self.has("video"), "video_input", "cannot watch video — pick a model that can, or remove the video wire"),
+        ];
+        match needs.iter().find(|(needed, ability, _)| *needed && !chat_model_can(self.given.catalog, &model, ability)) {
+            Some((_, _, why)) => Err(unsupported(format!("{model} {why}"))),
+            None => Ok(()),
         }
-        Err(unsupported(format!("{model} {why}")))
     }
 
     /// The limits every reader of the node table is told about.
@@ -306,7 +308,7 @@ impl Check<'_> {
         let images = self.count("img");
         if images > 0 && self.known("model") {
             match image_limits(self.given.catalog, &self.model()) {
-                None => return Err(unsupported("this decision model can't see images — pick one that can (e.g. PPLX Decider or Clef)")),
+                None => return Err(unsupported("this decision model can’t see images — pick one that can (e.g. PPLX Decider or Clef)")),
                 Some(limits) if images > limits.max_images => {
                     return Err(unsupported(format!("this decision model takes at most {} images — unwire the extras", limits.max_images)));
                 }
@@ -324,9 +326,15 @@ impl Check<'_> {
     }
 
     fn model3d(&self) -> Result<()> {
-        let (takes_image, takes_text, takes_mesh) = model3d_input_mods(self.given.catalog, &model3d_model(self.node));
-        if takes_mesh {
-            return if self.has("model") { Ok(()) } else { Err(missing("Connect a model first.")) };
+        let model = model3d_model(self.node);
+        let (takes_image, takes_text, takes_mesh) = model3d_input_mods(self.given.catalog, &model);
+        if takes_mesh != Some(false) && self.has("model") {
+            return Ok(());
+        }
+        let stored_mode = self.node.fields.get("modelOpts").and_then(|options| options.get("input_mode")).filter(|_| self.known("modelOpts"));
+        let from_scratch = MESH_MODE_MODELS.contains(&&*model) && stored_mode.is_none_or(|mode| mode != "mesh");
+        if takes_mesh == Some(true) && !from_scratch {
+            return Err(missing("Connect a model first."));
         }
         if !takes_image && self.count("image") > 0 {
             return Err(unsupported("this 3D model takes text only — remove the image wire, or pick a model that takes pictures"));

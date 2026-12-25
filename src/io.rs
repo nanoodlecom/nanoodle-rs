@@ -182,6 +182,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
             "model3d" => {
                 let (image, text, mesh) = model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default());
                 // A text-or-image model lists its picture only when there is a reason to expect one.
+                let mesh = mesh == Some(true);
                 let expected = mesh || !text || catalog.is_some() || node.fields.get("image").is_some_and(|v| !v.is_null() && v != "");
                 if image && expected && !fed("image") {
                     offer("image", "Image", Kind::Image, text || mesh, None);
@@ -208,7 +209,9 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
             ty => {
                 for input in spec.inputs.iter().filter(|input| !fed(input.field)) {
                     let label = if ty == "inpaint" && input.field == "image" && fed("mask") { "Image" } else { input.label };
-                    let optional = input.optional || (ty == "endpoint" && input.field == "prompt" && fed("text"));
+                    // An endpoint can be asked about a file alone.
+                    let asked = ty == "endpoint" && input.field == "prompt" && ["text", "image", "audio", "video"].into_iter().any(fed);
+                    let optional = input.optional || asked;
                     offer(input.field, label, input.kind, optional, input.default);
                 }
             }

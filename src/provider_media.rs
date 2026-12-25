@@ -222,15 +222,16 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
     Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
 }
 
-/// Chat accepts inline audio only. Download a hosted track without any
-/// provider credentials, even if the file redirects onto the API origin.
+/// A sound or clip as a `data:` URL, for a request that takes no link to it.
+/// It is downloaded without any provider credentials, even if the file
+/// redirects onto the API origin.
 pub(super) fn download_recording(raw: &str) -> Result<String> {
     // The link can be signed, so it is no part of the message.
     fetch_recording(raw).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
 }
 
 fn fetch_recording(raw: &str) -> Result<String> {
-    let mut current = Url::parse(raw).map_err(|_| refused("expected a hosted recording or an audio data URL"))?;
+    let mut current = Url::parse(raw).map_err(|_| refused("expected a link to a clip"))?;
     for _ in 0..MAX_HOPS {
         check_file_url(&current)?;
         let request = Request { redirects: Redirects::Manual, ..Request::get(current.as_str()) };

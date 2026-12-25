@@ -97,6 +97,11 @@ impl Plan {
         if !makes_video(node) {
             return Ok(Plan { scene, size, video: None });
         }
+        // A video has no transparency. Drawn on black, soft edges blend.
+        // Dropped later, they would keep their full colour.
+        if scene["background"] == "transparent" {
+            scene.insert("background".into(), json!("#000000"));
+        }
         let (fps, seconds) = ((field("fps", 24.0) + 0.5).floor(), field("duration", 2.0));
         let frames = (fps * seconds + 0.5).floor();
         if !(1.0..=60.0).contains(&fps) || !(0.1..=10.0).contains(&seconds) || frames > MAX_FRAMES

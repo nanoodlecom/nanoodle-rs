@@ -67,6 +67,7 @@ mod local_media;
 mod lora;
 mod media;
 mod model_rules;
+mod model_settings;
 mod nodes;
 mod page_drawing;
 mod preflight;

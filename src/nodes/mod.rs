@@ -10,6 +10,7 @@ use crate::inputs::Inputs;
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::media::MEDIA_INLINE_MAX;
+use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
 use crate::{audio, endpoint, local_media, page_drawing, prompt_caps, provider_media, render3d, video};
 use crate::{ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -94,7 +95,12 @@ pub(crate) fn check_total_size<T: AsRef<str>>(pictures: &[T]) -> Result<()> {
 /// The node's model. The engine refuses to run a step whose model is blank
 /// unless its type has a default.
 pub(crate) fn model_of(node: &Node) -> String {
-    trimmed(node, "model")
+    successor(node).map_or_else(|| trimmed(node, "model"), str::to_owned)
+}
+
+/// What took over from a retired model of a Decide step.
+pub(crate) fn successor(node: &Node) -> Option<&'static str> {
+    lookup(RETIRED_DECIDE_MODELS, &trimmed(node, "model")).filter(|_| node.ty == "decide")
 }
 
 /// The prompt to send. A wired prompt has replaced the stored one by now.

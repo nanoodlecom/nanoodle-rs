@@ -2,10 +2,11 @@
 //! `--json`. Programs read them, so their keys do not change. Media stays in
 //! them as `data:` URLs, and each output also goes by its step id.
 
-use super::save::{extra_outputs, Saved};
+use super::save::{step_results, Saved};
 use nanoodle::{ErrorCode, NanoodleError, Outputs, RunResult, Workflow};
 use serde::Serialize;
 use serde_json::{Map, Value};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::process::ExitCode;
 
@@ -53,7 +54,7 @@ struct RunReport<'a> {
     cost: Option<f64>,
     errors: Vec<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    extra_outputs: BTreeMap<&'a str, BTreeMap<String, &'a Value>>,
+    extra_outputs: BTreeMap<&'a str, BTreeMap<String, Cow<'a, Value>>>,
     load_warnings: Vec<String>,
     nodes: BTreeMap<&'a str, NodeReport<'a>>,
     outputs: Outputs,
@@ -127,9 +128,9 @@ pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: O
             error: record.error.as_deref(), lost_urls: &record.unfetched, salvaged: &record.salvaged, status: record.status.as_str(),
         });
         if !connected.contains(node.id.as_str()) && result.outputs.contains_key(&node.id) {
-            let extra = extra_outputs(&node.ty, record);
-            if !extra.is_empty() {
-                report.extra_outputs.insert(&node.id, extra.into_iter().collect());
+            let beside: BTreeMap<_, _> = step_results(node, record).into_iter().skip(1).map(|found| (found.port, found.value)).collect();
+            if !beside.is_empty() {
+                report.extra_outputs.insert(&node.id, beside);
             }
         }
     }

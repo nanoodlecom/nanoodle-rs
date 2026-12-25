@@ -32,6 +32,7 @@ pub(crate) use picture::{fit_image_inline, fit_image_jpeg, mask_to_source};
 #[cfg(test)]
 pub(crate) use png::decode_png;
 pub(crate) use sound::cut_sound;
+pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 
 use crate::inputs::Inputs;

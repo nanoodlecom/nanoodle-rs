@@ -83,7 +83,7 @@ struct Stored {
 
 impl Stored {
     fn write(dir: &TempDir, name: &str, bytes: &[u8], url: &str) -> Result<Stored> {
-        if sniff_mime(bytes) != PNG {
+        if sniff_mime(bytes) != PNG || !sprite_orientation::is_upright(bytes) {
             if let Some(image) = own_pixels(bytes, None)? {
                 return Ok(Stored { file: dir.write(name, &encode_png_fast(&image), "")?, size: (image.width, image.height), turn: "" });
             }

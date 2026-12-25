@@ -119,6 +119,9 @@ error_codes! {
     MediaPlaceholder = "media-placeholder",
     /// A warning: the chosen model takes no such input, so it was left out.
     InputDropped = "input-dropped",
+    /// A warning: a chosen setting did not go out as it is, because the model
+    /// does not take it.
+    SettingNotSent = "setting-not-sent",
 }
 
 impl fmt::Display for ErrorCode {

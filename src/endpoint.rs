@@ -9,6 +9,7 @@ mod target;
 
 use crate::client::{Redirects, Request};
 use crate::inputs::Inputs;
+use crate::media::sound_format;
 use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::spec::{Kind, Port};
@@ -86,7 +87,8 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
                 // first, without anybody's login.
                 let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound)?) } else { Cow::Borrowed(&*sound) };
                 let data = sound.strip_prefix("data:").and_then(|rest| rest.split_once(',')).map_or(&*sound, |(_, data)| data);
-                parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": "wav" } }));
+                let format = sound_format(&sound).unwrap_or_else(|| "wav".into());
+                parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": format } }));
             }
             let content = if parts.is_empty() {
                 json!(prompt)
