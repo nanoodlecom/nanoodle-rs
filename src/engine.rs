@@ -9,7 +9,7 @@ use crate::page_drawing::Drawings;
 use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
 use crate::requirements::{check_requirements, stored_field, wired_field, Given};
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
-use crate::step::{Ledger, Step};
+use crate::step::{latest, Balance, Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
 use crate::values::{json_number, whole_number};
 use crate::wires::competing_wires;
@@ -45,7 +45,7 @@ struct State {
     ready: VecDeque<usize>,
     workers: usize,
     cost_exact: bool,
-    balance: Option<f64>,
+    balance: Option<Balance>,
 }
 
 struct Run<'a, 'g> {
@@ -69,7 +69,7 @@ pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, l
     std::thread::scope(|scope| run.work(scope));
     let state = run.state.into_inner().unwrap_or_else(PoisonError::into_inner);
     let records = state.records.into_iter().map(|record| record.expect("every step of an acyclic graph settles")).collect();
-    Outcome { records, cost_exact: state.cost_exact, balance: state.balance }
+    Outcome { records, cost_exact: state.cost_exact, balance: state.balance.map(|(_, usd)| usd) }
 }
 
 /// How a step's wires leave it.
@@ -115,7 +115,7 @@ impl<'g> Run<'_, 'g> {
             }
             let mut state = self.lock();
             state.cost_exact &= ledger.unpriced == 0;
-            state.balance = ledger.balance.or(state.balance);
+            state.balance = latest(state.balance, ledger.balance);
             state.records[node] = Some(record);
             for &link in &self.plan.wiring.outbound[node] {
                 let target = self.plan.wiring.target(&self.plan.graph.links[link]);

@@ -45,6 +45,8 @@
 - `yes`, `on`, `no` and `off`, and a choice in another case such as `END`, now work in every step when they are saved or arrive by wire. Only `--set` read them. A blank one is the default.
 - `modelOpts` and `loras` take a wire: the text is read as JSON. It used to be ignored. Text that does not fit ends the step before its request.
 - A wired end frame wins over a `last_image` left in `modelOpts`.
+- `remaining_balance` is the last balance that the provider told. While a video was being made, it could miss what other steps had spent.
+- A result that is no web link is named in `url` of the error, and several bad settings of one step name that step.
 - On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.
 - `render3d` with full Chrome no longer connects to Google. Chrome did so by itself when it started.
 - A `NANOODLE_CHROME` that names a folder, or a file that is not a program, is reported before the run with `missing-tool`. The run used to start, and could pay for other steps first.

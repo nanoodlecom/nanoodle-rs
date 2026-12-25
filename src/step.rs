@@ -22,8 +22,16 @@ pub(crate) struct Ledger {
     pub usd: Option<f64>,
     /// Requests that may have billed without telling their price.
     pub unpriced: u32,
-    pub balance: Option<f64>,
+    pub balance: Option<Balance>,
     pub run_id: Option<String>,
+}
+
+/// A balance, and when the provider told it.
+pub(crate) type Balance = (Instant, f64);
+
+/// The newer one. The step that ends last may have heard its own long before.
+pub(crate) fn latest(a: Option<Balance>, b: Option<Balance>) -> Option<Balance> {
+    a.into_iter().chain(b).max_by_key(|(told, _)| *told)
 }
 
 /// One step at work. It reads like the [`Ctx`] it runs in.
@@ -246,8 +254,8 @@ impl<'a> Step<'a> {
         if let Some(usd) = usd {
             self.paid(usd);
         }
-        if balance.is_some() {
-            self.ledger.borrow_mut().balance = balance;
+        if let Some(usd) = balance {
+            self.ledger.borrow_mut().balance = Some((Instant::now(), usd));
         }
         Ok(Answer { mime, content: content? })
     }
@@ -322,7 +330,7 @@ impl<'a> Step<'a> {
                 (a, b) => a.or(b),
             };
             ledger.unpriced += side.unpriced;
-            ledger.balance = side.balance.or(ledger.balance);
+            ledger.balance = latest(ledger.balance, side.balance);
         }
         Ok((first?, second?))
     }
