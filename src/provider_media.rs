@@ -3,7 +3,8 @@
 //! provider can receive credentials, including after any redirect.
 
 use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, Response, MAX_HOPS};
-use crate::inputs::{Inputs, MediaLink};
+use crate::inputs::{is_provider_path, Inputs, Supplier};
+use crate::local_links::Origin;
 use crate::media::{bytes_to_data_url, is_generic, is_no_file};
 use crate::result_files::ResultFiles;
 use crate::values::{has_prefix, is_hosted};
@@ -12,7 +13,6 @@ use crate::step::Step;
 use crate::unset::js_number;
 use crate::{Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
-use std::borrow::Cow;
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
@@ -152,19 +152,26 @@ pub(crate) fn resolve_file(ctx: &Ctx, link: &str, json: bool) -> Result<String> 
     resolve_url(ctx, link, json)
 }
 
-/// Open the links on media wires that the step's request cannot carry: those
-/// that need the provider's key, such as one kept in a Text step, and those
-/// to this computer or its network.
-pub(super) fn resolve_inputs<'i>(step: &Step, ty: &str, inputs: &'i Inputs) -> Result<Cow<'i, Inputs>> {
-    let mut found = Cow::Borrowed(inputs);
-    for MediaLink { port, place, link, foreign } in inputs.media_links() {
-        let reachable = if foreign { link.into() } else { resolve_wired(step, link)?.into() };
-        let opened = step.local_files.open(step, ty, port, reachable, foreign)?;
-        if opened != link {
-            found.to_mut().replace(port, place, opened.into_owned());
+/// Take what a wire brings to this port of a step of type `ty`. Links that
+/// the step's request cannot carry are opened: those that need the provider's
+/// key, such as one kept in a Text step, and those to this computer or its
+/// network. None that an endpoint wrote is read with the key: the endpoint
+/// would choose what the key opens.
+pub(super) fn take_wired(step: &Step, ty: &str, port: &str, from: &Supplier, inputs: &mut Inputs) -> Result<()> {
+    inputs.connect(ty, port, from)?;
+    let mut opened = Vec::new();
+    for (place, link) in inputs.media(port).filter(|(_, link)| is_hosted(link) || is_provider_path(link)) {
+        let (reachable, origin) = match from.writers {
+            Some(writers) => (link.into(), writers.origin(link)),
+            None => (resolve_wired(step, link)?.into(), Origin::Step),
+        };
+        let file = step.local_files.open(step, ty, port, reachable, origin)?;
+        if file != link {
+            opened.push((place, file.into_owned()));
         }
     }
-    Ok(found)
+    opened.into_iter().for_each(|(place, file)| inputs.replace(port, place, file));
+    Ok(())
 }
 
 fn resolve_wired(ctx: &Ctx, link: &str) -> Result<String> {

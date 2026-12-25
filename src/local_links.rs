@@ -4,12 +4,15 @@
 //! Whoever wrote such a link chooses what is read on that network. So one is
 //! only opened when a custom endpoint returned it that is there itself, or
 //! when the user put it into an input step. Any other stops a paid step
-//! before it is paid for.
+//! before it is paid for, and one that an endpoint elsewhere may have written
+//! stops a local step too.
 
+use crate::inputs::Ports;
 use crate::media::{bytes_to_data_url, download, is_generic, is_no_file, sniff_mime};
 use crate::once::Once;
 use crate::spec::{node_spec, Runs};
 use crate::unset::js_trim;
+use crate::values::has_prefix;
 use crate::{client::redacted, stop, Ctx, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -50,10 +53,50 @@ pub(crate) struct LocalFiles {
     files: Once<Option<String>>,
 }
 
+/// The steps that take the link to a sound as a setting too, and the links
+/// that they take.
+const LINKED_SOUND_STEPS: [(&str, &[&str]); 2] = [("transcribe", &["https:"]), ("cleanvoice", &["https:", "http:"])];
+
+/// The link in such a step's `url`.
+pub(crate) fn linked_sound(node: &Node) -> Option<String> {
+    let (_, schemes) = LINKED_SOUND_STEPS.iter().find(|(ty, _)| node.ty == *ty)?;
+    let link = js_trim(&node.field_str("url")?).to_owned();
+    schemes.iter().any(|scheme| has_prefix(&link, scheme)).then_some(link)
+}
+
 /// The fields in which a user gives a step a link.
 fn link_fields(node: &Node) -> impl Iterator<Item = &str> {
-    let takes = |field: &str| node.ty.ends_with("upload") || matches!(node.ty.as_str(), "transcribe" | "cleanvoice") && field == "url";
-    node.fields.iter().filter(move |(field, _)| takes(field)).filter_map(|(_, value)| value.as_str())
+    let takes_sound = LINKED_SOUND_STEPS.iter().any(|(ty, _)| node.ty == *ty);
+    node.fields.iter().filter(move |(field, _)| node.ty.ends_with("upload") || takes_sound && *field == "url").filter_map(|(_, value)| value.as_str())
+}
+
+/// The custom endpoints that had a part in what a step puts out.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Writers {
+    /// What each of them on this computer or its network returned.
+    pub at_home: Vec<Ports>,
+    /// There is another one.
+    pub strangers: bool,
+}
+
+/// Whose rule a link to this computer or its network follows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Origin {
+    /// An endpoint that is there itself returned exactly this link as a file.
+    Home,
+    /// An endpoint elsewhere may have written it.
+    Stranger,
+    /// Another step. What an endpoint at home says in words counts as that
+    /// too, for a chat repeats what it is told.
+    Step,
+}
+
+impl Writers {
+    pub fn origin(&self, link: &str) -> Origin {
+        let holds = |value: &Value| value.as_array().map_or(std::slice::from_ref(value), Vec::as_slice).iter().any(|item| item == link);
+        let returned = self.at_home.iter().flat_map(|out| out.iter()).any(|(port, value)| port != "text" && holds(value));
+        if returned { Origin::Home } else if self.strangers { Origin::Stranger } else { Origin::Step }
+    }
 }
 
 fn refused(message: String, link: &str) -> NanoodleError {
@@ -76,23 +119,31 @@ impl LocalFiles {
     }
 
     /// What this port of a step of type `ty` gets for a link that a wire
-    /// brings: the link, or the file behind it. `foreign` says that a custom
-    /// endpoint on this computer or its network returned it.
-    pub fn open<'l>(&self, ctx: &Ctx, ty: &str, port: &str, link: Cow<'l, str>, foreign: bool) -> Result<Cow<'l, str>> {
-        let paid = node_spec(ty).is_some_and(|spec| spec.runs == Runs::Network);
-        let is_wanted = if foreign { paid || ty == "endpoint" } else { paid && !is_local_link(&ctx.base_url) };
-        if !is_wanted || !is_local_link(&link) {
+    /// brings: the link, or the file behind it.
+    pub fn open<'l>(&self, ctx: &Ctx, ty: &str, port: &str, link: Cow<'l, str>, origin: Origin) -> Result<Cow<'l, str>> {
+        if !is_local_link(&link) {
             return Ok(link);
         }
+        let paid = node_spec(ty).is_some_and(|spec| spec.runs == Runs::Network);
+        let is_wanted = match origin {
+            Origin::Home => paid || ty == "endpoint",
+            Origin::Stranger if ty != "endpoint" => return Err(strangers_link(&link)),
+            Origin::Stranger => false, // it gets the link as text
+            Origin::Step => paid && !is_local_link(&ctx.base_url),
+        };
+        if !is_wanted {
+            return Ok(link);
+        }
+        let from_home = origin == Origin::Home;
         let refuse = |why: &str, instead: &str| Err(refused(format!(
             "NanoGPT can't open {}, which is on your own computer or network, and {why}. {instead}, or use a public link", redacted(&link)
         ), &link));
-        if !foreign && !self.users.contains(js_trim(&link)) {
+        if !from_home && !self.users.contains(js_trim(&link)) {
             return refuse("only an input step or a custom endpoint may bring such a link", "Put the file into an input step");
         }
         let kind = kind_of(port);
         let mut file = self.files.get(format!("{kind} {link}"), || read_file_of_kind(&link, kind))?;
-        if file.is_none() && paid && foreign {
+        if file.is_none() && paid && from_home {
             // The server may still have been writing it, and without it the
             // step cannot be paid for.
             file = read_file_of_kind(&link, kind);
@@ -103,7 +154,7 @@ impl LocalFiles {
             None if !paid => Ok(link),
             None => refuse(
                 &format!("the {kind} could not be read there"),
-                if foreign { "Have your server return the file itself" } else { "Put the file itself into the input step" },
+                if from_home { "Have your server return the file itself" } else { "Put the file itself into the input step" },
             ),
         }
     }
@@ -133,14 +184,6 @@ fn read_file_of_kind(link: &str, kind: &str) -> Option<String> {
     };
     let mime = [stated.as_str(), sniff_mime(&bytes)].into_iter().find(fits).or(is_generic(&stated).then_some(usual))?;
     Some(bytes_to_data_url(&bytes, Some(mime)))
-}
-
-/// Is this exact link in one of these values, or in a list there?
-pub(crate) fn holds<'v>(values: impl IntoIterator<Item = &'v Value>, link: &str) -> bool {
-    values.into_iter().any(|value| match value {
-        Value::Array(items) => items.iter().any(|item| item == link),
-        value => value == link,
-    })
 }
 
 #[cfg(test)]

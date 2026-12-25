@@ -500,7 +500,7 @@ pub(crate) static STAND_IN: Mutex<String> = Mutex::new(String::new());
 #[cfg(test)]
 fn stand_in(url: &str) -> String {
     match url.split_once("://") {
-        Some((_, rest)) if !rest.starts_with("127.0.0.1") => format!("{}/{rest}", STAND_IN.lock().unwrap()),
+        Some((_, rest)) if !rest.starts_with("127.0.0.1:") => format!("{}/{rest}", STAND_IN.lock().unwrap()),
         _ => url.to_owned(),
     }
 }

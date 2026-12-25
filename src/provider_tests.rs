@@ -1,6 +1,5 @@
 use crate::client::{cost_of, reported_usd_text, Job};
 use crate::inputs::Inputs;
-use crate::requirements::{check_requirements, Given};
 use crate::step::Step;
 use crate::{materialize, poll_loop, run, Ctx, PollStep, Polling, RunResult};
 use serde_json::{json, Value};
@@ -27,11 +26,7 @@ fn run_node(node: &crate::Node, values: &HashMap<String, Value>, ctx: &Ctx) -> s
     let changes = fields.into_iter().map(|(field, value)| (field, Some(value))).collect();
     let node = crate::preflight::with_changes(node, changes);
     let inputs = Inputs::from(data);
-    let (ports, lists) = (inputs.ports(), inputs.lists());
-    let given = Given { ports: &ports, lists: &lists, media: &[], picture: &Default::default, pending: &[], catalog: ctx.catalog.as_ref() };
-    check_requirements(&node, &given)
-        .and_then(|()| crate::nodes::run_node(&node, &inputs, &step))
-        .map_err(|e| NodeFailure { message: e.message, cost: step.cost() })
+    crate::nodes::run_node(&node, &inputs, &step).map_err(|e| NodeFailure { message: e.message, cost: step.cost() })
 }
 
 struct Reply {

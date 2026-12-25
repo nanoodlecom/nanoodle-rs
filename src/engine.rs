@@ -2,27 +2,26 @@
 //! settled, so each reads only finished results, and the outcome does not
 //! depend on which of them was faster.
 
-use crate::endpoint::check_target;
+use crate::endpoint::{check_sound, is_at_home};
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
-use crate::known_picture::KnownPicture;
-use crate::local_links::{is_local_link, LocalFiles};
+use crate::local_links::{is_local_link, linked_sound, LocalFiles, Writers};
 use crate::missing_outputs::{check_missing_files, check_still_render};
 use crate::model3d::move_views;
 use crate::nodes::{run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
 use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
-use crate::requirements::{check_requirements, stored_field, wired_field, Given};
+use crate::provider_media::take_wired;
+use crate::requirements::{stored_field, wired_field};
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
 use crate::step::{latest, Balance, Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
-use crate::unset::js_trim;
-use crate::values::{has_prefix, json_number, object, whole_number};
+use crate::values::{json_number, object, whole_number};
 use crate::wires::competing_wires;
 use crate::{json_text, quiet_wires, wired_model, Ctx, ErrorCode, Event, Link, NanoodleError, Node, Progress, Result, SkipReason};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -90,12 +89,19 @@ enum Gathered<'n> {
 }
 
 struct Ready<'n> {
+    /// With the fields that its wires bring.
     node: Cow<'n, Node>,
-    inputs: Inputs,
+    /// The wires that bring something.
+    supplied: Vec<(&'n Link, Source<'n>)>,
     /// Says that a setting was left out for the model on a wire.
     note: Option<String>,
-    /// Set for a custom endpoint on this computer or its own network.
-    at_home: bool,
+}
+
+/// Does this wire bring an input, and not a value for a field? A Choice can
+/// name just the path of a custom endpoint, which the step joins onto the
+/// stored address.
+fn is_input(node: &Node, link: &Link) -> bool {
+    !is_field_wire(node, link) || node.ty == "endpoint" && matches!(link.to_port.as_str(), "url" | "mode")
 }
 
 /// A finished step, and the event that announces it.
@@ -179,8 +185,7 @@ impl<'g> Run<'_, 'g> {
         }
     }
 
-    /// What the step's wires bring: its inputs and changed fields, or why it
-    /// does not run.
+    /// What the step's wires bring, or why it does not run.
     fn gather(&self, index: usize) -> Result<Gathered<'_>> {
         let Plan { graph, wiring, branches, .. } = self.plan;
         let node = &*self.plan.nodes[index];
@@ -191,11 +196,10 @@ impl<'g> Run<'_, 'g> {
             inbound.iter().map(|&link| {
                 let source = wiring.source(&graph.links[link]);
                 let record = |index: usize| state.records[index].as_ref().expect("sources settle first");
-                let Some(writers) = Some(&self.plan.foreign[source]).filter(|writers| !writers.is_empty()) else {
-                    return Source::new(&graph.nodes[source], record(source), None);
-                };
-                let at_home = writers.iter().map(|&writer| record(writer)).filter(|writer| writer.at_home).map(|writer| writer.out.clone());
-                Source::new(&graph.nodes[source], record(source), Some(at_home.collect()))
+                let writers = &self.plan.foreign[source];
+                let at_home: Vec<Ports> = writers.iter().map(|&writer| record(writer)).filter(|writer| writer.at_home).map(|writer| writer.out.clone()).collect();
+                let writers = (!writers.is_empty()).then(|| Writers { strangers: at_home.len() < writers.len(), at_home });
+                Source::new(&graph.nodes[source], record(source), writers)
             }).collect()
         };
         let is_closed = |(&index, source): (&usize, &Source)| {
@@ -264,7 +268,6 @@ impl<'g> Run<'_, 'g> {
             return Err(conflict);
         }
         quiet_wires::leave_out(node, &mut supplied);
-        let mut inputs = Inputs::default();
         let mut changes = Changes::new();
         // A wire that brought nothing leaves the stored value, read as if
         // the wire were not there.
@@ -276,18 +279,8 @@ impl<'g> Run<'_, 'g> {
                 changes.insert(link.to_port.clone(), value);
             }
         }
-        for &(link, source) in &supplied {
-            let port = link.to_port.as_str();
-            // A Choice can name just the path of a custom endpoint, which the
-            // step joins onto the stored address.
-            let route = node.ty == "endpoint" && matches!(port, "url" | "mode");
-            if route || !is_field_wire(node, link) {
-                inputs.connect(&node.ty, port, &Supplier {
-                    ports: &source.out, port: &link.from_port, name: &|| named(link), foreign: source.foreign.as_deref(),
-                })?;
-            } else {
-                choose(&mut changes, port, wired_field(node, port, &source.out[link.from_port.as_str()])?);
-            }
+        for (link, source) in supplied.iter().filter(|(link, _)| !is_input(node, link)) {
+            choose(&mut changes, &link.to_port, wired_field(node, &link.to_port, &source.out[link.from_port.as_str()])?);
         }
         // Whether a Decide routes is fixed by the graph: the plan was built on it.
         let routes = graph.nodes[index].fields.get("branch");
@@ -302,33 +295,44 @@ impl<'g> Run<'_, 'g> {
                 changes.insert("frames".into(), Some(json_number(floor as f64)));
             }
         }
-        let mut ready = Ready { node: with_changes(node, changes), inputs, note: None, at_home: false };
+        let mut ready = Ready { node: with_changes(node, changes), supplied: Vec::new(), note: None };
         if brought.contains(&"model") {
             let (changes, note) = wired_model::fit(self.ctx, node, &ready.node, brought.contains(&"modelOpts"));
             ready.node = Cow::Owned(with_changes(&ready.node, changes).into_owned());
             ready.note = note;
-            if node.ty == "model3d" {
-                move_views(&mut ready.inputs, node, &ready.node, self.ctx.catalog.as_ref())?;
-            }
         }
-        // The link in the step stands in for a wired sound.
-        let link = ready.node.field_str("url").filter(|_| matches!(node.ty.as_str(), "transcribe" | "cleanvoice")).unwrap_or_default();
-        let link = js_trim(&link);
-        if has_prefix(link, "https:") && is_local_link(link) && !ready.inputs.ports().iter().any(|(port, filled)| *filled && matches!(*port, "audio" | "video")) {
-            let writer = supplied.iter().find(|(link, _)| link.to_port == "url");
-            ready.inputs.connect(&node.ty, "audio", &Supplier {
-                ports: &object("url", link).into(), port: "url", name: &|| node.display_name(), foreign: writer.and_then(|(_, source)| source.foreign.as_deref()),
-            })?;
-        }
-        if node.ty == "endpoint" {
-            ready.at_home = check_target(&ready.node, &ready.inputs)?;
-        }
+        ready.supplied = supplied.into_iter().map(|(link, source)| (link, source.clone())).collect();
         Ok(Gathered::Ready(ready))
     }
 
+    /// What the wires bring to the ports of a step. Opening files takes time,
+    /// which counts as the step's own.
+    fn inputs(&self, index: usize, Ready { node, supplied, .. }: &Ready, step: &Step) -> Result<Inputs> {
+        let mut inputs = Inputs::default();
+        for (link, source) in supplied.iter().filter(|(link, _)| is_input(node, link)) {
+            let from = Supplier { ports: &source.out, port: &link.from_port, name: &|| source.node.display_name(), writers: source.writers.as_ref() };
+            take_wired(step, &node.ty, &link.to_port, &from, &mut inputs)?;
+        }
+        let writers = |port: &str| supplied.iter().find(|(link, _)| link.to_port == port).and_then(|(_, source)| source.writers.as_ref());
+        if node.ty == "model3d" {
+            move_views(&mut inputs, &self.plan.nodes[index], node, self.ctx.catalog.as_ref())?;
+        }
+        // The link in the step stands in for a wired sound.
+        let is_wired = inputs.ports().iter().any(|(port, filled)| *filled && matches!(*port, "audio" | "video"));
+        if let Some(link) = linked_sound(node).filter(|link| !is_wired && is_local_link(link)) {
+            let from = Supplier { ports: &object("url", link).into(), port: "url", name: &|| node.display_name(), writers: writers("url") };
+            take_wired(step, &node.ty, "audio", &from, &mut inputs)?;
+        }
+        if let Some(writers) = writers("audio").filter(|_| node.ty == "endpoint") {
+            check_sound(node, &inputs, writers)?;
+        }
+        Ok(inputs)
+    }
+
     fn execute(&self, index: usize, ready: &Ready) -> Settled {
-        let Ready { node, inputs, note, at_home } = ready;
+        let Ready { node, note, .. } = ready;
         let node: &Node = node;
+        let at_home = Cell::new(false);
         let name = node.display_name();
         let trims = RefCell::new(Vec::new());
         let report = |event: Event| {
@@ -350,15 +354,14 @@ impl<'g> Run<'_, 'g> {
         let result = limit.and_then(|_| {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
+            stop.check()?;
+            let inputs = self.inputs(index, ready, &step)?;
+            at_home.set(node.ty == "endpoint" && is_at_home(node, &inputs));
             if let Some(note) = note {
                 step.warn(ErrorCode::SettingDropped, note.clone());
             }
             stop.check()?;
-            let given = Given {
-                ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: self.ctx.catalog.as_ref(),
-            };
-            check_requirements(node, &given)?;
-            let outcome = guarded(|| run_node(node, inputs, &step))?;
+            let outcome = guarded(|| run_node(node, &inputs, &step))?;
             // Local work can overrun its limit unnoticed. A result that was
             // paid for is kept even when it came late.
             let ledger = step.ledger();
@@ -372,7 +375,7 @@ impl<'g> Run<'_, 'g> {
         let unfetched = step.take_unfetched();
         let link = unfetched.links.first().cloned();
         let record = NodeRecord {
-            unfetched: unfetched.links, salvaged: unfetched.salvaged, lost: unfetched.ports, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), at_home: *at_home, ..NodeRecord::new(Status::Done)
+            unfetched: unfetched.links, salvaged: unfetched.salvaged, lost: unfetched.ports, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), at_home: at_home.get(), ..NodeRecord::new(Status::Done)
         };
         match result {
             Ok(NodeOutcome::Done(out)) => {
@@ -413,6 +416,7 @@ impl<'g> Run<'_, 'g> {
 }
 
 /// What a dependent needs from a settled step.
+#[derive(Clone)]
 pub(crate) struct Source<'g> {
     pub node: &'g Node,
     pub status: Status,
@@ -420,17 +424,16 @@ pub(crate) struct Source<'g> {
     gated_by: Option<String>,
     off_route: bool,
     pub out: Ports,
-    /// Set when custom endpoints wrote `out`: everything that those on this
-    /// computer or its network returned.
-    foreign: Option<Vec<Ports>>,
+    /// The custom endpoints that had a part in `out`.
+    writers: Option<Writers>,
     lost: Vec<(String, String)>,
 }
 
 impl<'g> Source<'g> {
-    fn new(node: &'g Node, record: &NodeRecord, foreign: Option<Vec<Ports>>) -> Self {
+    fn new(node: &'g Node, record: &NodeRecord, writers: Option<Writers>) -> Self {
         Source {
             node, status: record.status, skip_reason: record.skip_reason, gated_by: record.gated_by.clone(), off_route: record.off_route,
-            out: record.out.clone(), foreign, lost: record.lost.clone(),
+            out: record.out.clone(), writers, lost: record.lost.clone(),
         }
     }
 

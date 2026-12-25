@@ -9,7 +9,7 @@ mod target;
 
 use crate::client::{Redirects, Request};
 use crate::inputs::Inputs;
-use crate::local_links::{is_local_link, strangers_link};
+use crate::local_links::{is_local_link, strangers_link, Origin, Writers};
 use crate::media::sound_format;
 use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
@@ -49,13 +49,17 @@ pub(crate) fn takes_prompt(node: &Node, route: &Inputs) -> bool {
     target::resolve(node, route).1 != Mode::Json
 }
 
-/// Is the server on this computer or its own network? In a chat the sound
-/// itself goes out, so it must not come from a link that stays closed.
-pub(crate) fn check_target(node: &Node, inputs: &Inputs) -> Result<bool> {
-    let (address, mode) = target::resolve(node, inputs);
-    match inputs.closed_link("audio").filter(|_| mode == Mode::Chat) {
-        Some(link) => Err(strangers_link(link)),
-        None => Ok(is_local_link(&address)),
+/// Is the server on this computer or its own network?
+pub(crate) fn is_at_home(node: &Node, inputs: &Inputs) -> bool {
+    is_local_link(&target::resolve(node, inputs).0)
+}
+
+/// In a chat the sound itself goes out, so it must not come from a link that
+/// stays closed. `writers` had a part in it.
+pub(crate) fn check_sound(node: &Node, inputs: &Inputs, writers: &Writers) -> Result<()> {
+    match inputs.text("audio").filter(|link| is_local_link(link) && writers.origin(link) == Origin::Stranger) {
+        Some(link) if target::resolve(node, inputs).1 == Mode::Chat => Err(strangers_link(link)),
+        _ => Ok(()),
     }
 }
 

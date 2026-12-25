@@ -127,17 +127,36 @@ const LAN: &str = "http://192.168.1.10/camera.png";
 /// Stands for the address of the mock itself, which is on this computer.
 const AT_HOME: &str = "http://home/make";
 
+/// What a graph does with a link.
+type Passed = (Vec<String>, Vec<String>, Option<ErrorCode>);
+
 /// Run a graph in which every custom endpoint returns `link`. The links that
 /// were read; per request its address and "link", "file" or "nothing"; and
 /// the first error.
-fn pass(nodes: &[Value], wires: &[&str], link: &'static str) -> (Vec<String>, Vec<String>, Option<ErrorCode>) {
+fn pass(nodes: &[Value], wires: &[&str], link: &'static str) -> Passed {
+    pass_with(nodes, wires, link, false, &[], None)
+}
+
+/// With `words` the endpoints say the link in a text instead. The servers of
+/// the links in `moved` redirect to the ones beside them.
+fn pass_with(
+    nodes: &[Value], wires: &[&str], link: &'static str, words: bool, moved: &'static [(&str, &str)], catalog: Option<Value>,
+) -> Passed {
     let net = Net::new(move |request| match request.path.as_str() {
-        _ if request.method == "GET" => png(),
+        path if request.method == "GET" => match moved.iter().find(|(from, _)| *rest(from) == path[1..]) {
+            Some((_, to)) => Reply::redirect(302, *to),
+            None => png(),
+        },
         path if path[1..] == *CHAT => chat("ok", 0.0).into(),
+        "/nano-gpt.com/api/v1/decisions" => json!({ "answers": { "answer": { "type": "noul", "noul": 1 } }, "usage": { "cost": 0 } }).into(),
+        "/nano-gpt.com/v1/images/generations" => json!({ "data": [{ "b64_json": PNG_URL.split_once(',').unwrap().1 }], "cost": 0 }).into(),
+        _ if words => chat(link, 0.0).into(),
         _ => json!({ "data": [{ "url": link }], "images": [link], "url": link }).into(),
     });
     let graph = graph(nodes, wires).to_string().replace("http://home", &net.mock.url);
-    let result = net.run(serde_json::from_str(&graph).unwrap(), None);
+    let mut ctx = Ctx::new("https://nano-gpt.com", "test-key");
+    ctx.catalog = catalog;
+    let result = net.run_in(ctx, serde_json::from_str(&graph).unwrap());
     let mut opened = net.opened();
     opened.iter_mut().for_each(|path| path.insert_str(0, "http://"));
     let sent = net.posts().iter().map(|request| {
@@ -153,6 +172,10 @@ fn endpoint(id: &str, url: &str, mode: &str) -> Value {
     node(id, "endpoint", json!({ "url": url, "mode": mode, "prompt": "x" }))
 }
 
+fn resize() -> Value {
+    node("r", "resize", json!({ "width": "10" }))
+}
+
 fn vision() -> Value {
     node("v", "vision", json!({ "model": "m" }))
 }
@@ -161,7 +184,7 @@ const STRANGER: &str = "https://stranger.example/a";
 const ASKED: &str = "stranger.example/a: nothing";
 
 #[track_caller]
-fn check(found: (Vec<String>, Vec<String>, Option<ErrorCode>), opened: &[&str], sent: &[&str], code: Option<ErrorCode>) {
+fn check(found: Passed, opened: &[&str], sent: &[&str], code: Option<ErrorCode>) {
     assert_eq!((found.0, found.1, found.2), (opened.iter().map(|&link| link.to_owned()).collect(), sent.iter().map(|&line| line.to_owned()).collect(), code));
 }
 
@@ -182,7 +205,7 @@ fn another_endpoint_gets_that_link_as_text() {
 
 #[test]
 fn no_local_step_opens_it_either() {
-    let nodes = [endpoint("a", STRANGER, "image"), node("r", "resize", json!({ "width": "10" })), vision()];
+    let nodes = [endpoint("a", STRANGER, "image"), resize(), vision()];
     check(pass(&nodes, &["a.image > r.image", "r.image > v.image"], LAN), &[], &[ASKED], REFUSED);
 }
 
@@ -209,6 +232,106 @@ fn an_endpoint_on_this_computer_or_its_network_may_return_one_also_when_its_addr
     );
     check(wired(AT_HOME, STRANGER), &[LAN], &done, None);
     check(wired(STRANGER, AT_HOME), &[], &[ASKED], REFUSED);
+}
+
+#[test]
+fn every_way_to_write_an_address_on_this_computer_or_its_network_counts() {
+    let seen = |host: &str| {
+        let link = format!("http://{host}/a.png").leak();
+        let (opened, _, code) = pass(&[endpoint("a", STRANGER, "image"), resize()], &["a.image > r.image"], link);
+        if opened.is_empty() { code } else { None }
+    };
+    for host in [
+        "2130706433", "0177.0.0.1", "0x7f.1", "127.1", "127.0.0.2", "0.0.0.0", "0", "192.168.257", "192.168.1.10.", "100.64.0.9", "100.127.0.9", "[::1]",
+        "[::]", "[::ffff:192.168.1.10]", "[::ffff:7f00:1]", "[fd00::5]", "[fe80::1]", "[fec0::1]", "localhost.", "app.localhost", "nas.local.", "NAS.LOCAL", "nas",
+        "nas.lan", "nas.internal", "nas.home.arpa", "localhost..", "127.0.0.1..", "2130706433..", "0x7f.1..",
+    ] {
+        assert_eq!(seen(host), REFUSED, "{host}");
+    }
+    for host in [
+        "8.8.8.8", "100.63.0.1", "100.128.0.1", "172.32.0.1", "[::ffff:8.8.8.8]", "[2001:db8::1]", "0.example.com", "127.0.0.1.example.com",
+        "nas.local.example.com", "fd00.example.com",
+    ] {
+        assert_eq!(seen(host), None, "{host}");
+    }
+}
+
+#[test]
+fn what_an_endpoint_at_home_says_in_words_is_a_text_and_not_a_file_that_it_returned() {
+    let say = |other: Value, wire: &str| pass_with(&[endpoint("a", AT_HOME, "chat"), other], &[wire], LAN, true, &[], None);
+    check(say(vision(), "a.text > v.image"), &[], &["make: nothing"], REFUSED);
+    assert_eq!(say(endpoint("b", "https://stranger.example/b", "image"), "a.text > b.image").0, [""; 0]);
+    check(say(resize(), "a.text > r.image"), &[LAN], &["make: nothing"], None);
+}
+
+#[test]
+fn a_decide_passes_a_link_on_as_it_came() {
+    let decide = || node("d", "decide", json!({ "model": "m", "mode": "yesno", "question": "?", "branch": true }));
+    let through = |url: &str| pass_with(&[endpoint("a", url, "chat"), decide(), resize()], &["a.text > d.text", "d.yes > r.image"], LAN, true, &[], None);
+    check(through(STRANGER), &[], &[ASKED, "nano-gpt.com/api/v1/decisions: link"], REFUSED);
+    assert_eq!(through(AT_HOME).0, [LAN]);
+}
+
+#[test]
+fn a_look_at_a_file_does_not_follow_a_public_link_that_leads_into_the_users_own_network() {
+    const AWAY: &str = "http://pictures.example/pic.png";
+    const NEXT: &str = "http://pictures.example/new.png";
+    let catalog = json!({ "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1024x1024", "1024x1536"], "max_input_images": 1 } }] });
+    let look = |moved: &'static [(&str, &str)], opened: &[&str]| {
+        let nodes = [node("u", "upload", json!({ "image": AWAY })), node("e", "edit", json!({ "model": "m", "prompt": "x", "matchSource": true }))];
+        let found = pass_with(&nodes, &["u.image > e.image"], AWAY, false, moved, Some(catalog.clone()));
+        check(found, opened, &["nano-gpt.com/v1/images/generations: link"], None);
+    };
+    look(&[(AWAY, LAN)], &[AWAY]);
+    look(&[(AWAY, NEXT), (NEXT, LAN)], &[AWAY, NEXT]);
+    look(&[(AWAY, NEXT)], &[AWAY, NEXT]);
+}
+
+#[test]
+fn the_link_field_of_an_input_takes_no_local_link_neither_a_saved_one_nor_one_from_a_wire() {
+    for (link, port) in [("https://192.168.1.5/pic.png", "url"), ("https://nas.local/pic.png", "url"), ("http://localhost:3000/pic.png", "image")] {
+        let net = Net::new(move |_| chat(link, 0.0).into());
+        if port == "url" {
+            let saved = net.run(graph(&[node("p", "upload", json!({ "url": link })), vision()], &["p.image > v.image"]), None);
+            assert_eq!((net.mock.requests().len(), code(&saved)), (0, Some(ErrorCode::InvalidInput)), "{link}");
+        }
+        let nodes = [node("t", "llm", json!({ "model": "m", "prompt": "p" })), node("p", "upload", json!({})), vision()];
+        assert!(net.run(graph(&nodes, &[&format!("t.text > p.{port}"), "p.image > v.image"]), None).is_err(), "{port} {link}");
+        let is_text = |request: &Request| request.method == "POST" && !String::from_utf8_lossy(&request.raw).contains("image_url");
+        assert!(net.mock.requests().iter().all(is_text), "{port} {link}");
+    }
+}
+
+#[test]
+fn a_clean_voice_step_sends_no_local_link_to_the_provider() {
+    for link in ["http://192.168.1.10/talk.mp3", TALK] {
+        let net = Net::new(|_| Reply::file("audio/mpeg", b"ID3\x04"));
+        let result = net.run(graph(&[node("c", "cleanvoice", json!({ "url": link }))], &[]), None);
+        assert_eq!((net.posts().len(), code(&result)), (0, Some(ErrorCode::InvalidInput)), "{link}");
+    }
+}
+
+#[test]
+fn a_file_of_a_3d_job_behind_a_public_link_that_leads_into_the_users_own_network_is_left_out() {
+    let net = Net::new(|request| match request.path.as_str() {
+        _ if request.method == "POST" => json!({ "runId": "r1", "status": "PENDING" }).into(),
+        path if path.starts_with("/nano-gpt.com/") => json!({ "data": { "status": "COMPLETED", "output": {
+            "kind": "3d", "model_url": "https://files.example/a.glb",
+            "model3d_assets": [{ "url": "https://files.example/9" }, { "label": "report", "url": "https://files.example/report.json" }],
+        } } }).into(),
+        path if path.starts_with("/files.example/") => Reply::redirect(302, LAN),
+        _ => json!({ "secret": true }).into(),
+    });
+    let mut ctx = Ctx::new("https://nano-gpt.com", "test-key");
+    ctx.catalog = Some(json!({ "model3d": [{ "id": "maker", "architecture": { "input_modalities": ["text"], "output_modalities": ["3d", "image", "json"] } }] }));
+    let result = net.run_in(ctx, graph(&[node("m", "model3d", json!({ "model": "maker", "prompt": "a cup" }))], &[])).unwrap();
+    let mut opened: Vec<_> = net.opened().into_iter().filter(|link| !link.starts_with("nano-gpt.com")).collect();
+    opened.sort();
+    assert_eq!(opened, ["files.example/9", "files.example/report.json"]);
+    let out = &result.nodes["m"].out;
+    assert_eq!(out["model"], "https://files.example/a.glb");
+    assert!(!out.contains_key("text"));
+    assert!(result.warnings.iter().all(|warning| warning.code == REFUSED) && !result.warnings.is_empty());
 }
 
 const TALK: &str = "https://192.168.1.10/talk.mp3";

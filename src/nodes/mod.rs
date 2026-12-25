@@ -1,5 +1,4 @@
-//! What each type of step does. The engine has checked by then that a step
-//! has what it needs (see [`crate::requirements`]).
+//! What each type of step does.
 
 pub(crate) mod basic;
 pub(crate) mod decide;
@@ -8,6 +7,8 @@ pub(crate) mod llm;
 pub(crate) mod pictures;
 
 use crate::inputs::Inputs;
+use crate::known_picture::KnownPicture;
+use crate::requirements::{check_requirements, Given};
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
@@ -33,6 +34,10 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         }
         None => node,
     };
+    let given = Given {
+        ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
+    };
+    check_requirements(node, &given)?;
     dispatch(node, inputs, step).map_err(|mut error| {
         if prompt_caps::learn(node, step, &error.message) {
             error.message.push_str(" — noted: nanoodle keeps this model's prompt inside that limit from now on, so running again should succeed");
@@ -42,7 +47,6 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 }
 
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let inputs = &*provider_media::resolve_inputs(step, &node.ty, inputs)?;
     let files = ResultFiles::new(step);
     let mut outcome = match node.ty.as_str() {
         "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs, step),

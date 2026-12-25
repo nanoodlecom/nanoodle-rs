@@ -78,14 +78,14 @@ pub(crate) fn conditional_nodes(
     conditional
 }
 
-/// The custom endpoints that wrote what each step puts out, also when local
-/// steps only passed it on. Indexed like `Graph::nodes`.
+/// The custom endpoints that wrote what each step puts out, also when a local
+/// step or a Decide only passed it on. Indexed like `Graph::nodes`.
 pub(crate) fn foreign_writers(graph: &Graph, wiring: &Wiring, order: &[usize]) -> Vec<BTreeSet<usize>> {
     let mut writers = vec![BTreeSet::new(); graph.nodes.len()];
     for &index in order {
         writers[index] = match graph.nodes[index].spec().map(|spec| spec.runs) {
             Some(Runs::Endpoint) => BTreeSet::from([index]),
-            Some(Runs::Network) => BTreeSet::new(),
+            Some(Runs::Network) if graph.nodes[index].ty != "decide" => BTreeSet::new(),
             _ => wiring.inbound[index].iter().flat_map(|&link| &writers[wiring.source(&graph.links[link])]).copied().collect(),
         };
     }

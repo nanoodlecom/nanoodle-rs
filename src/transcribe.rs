@@ -191,6 +191,20 @@ mod tests {
     }
 
     #[test]
+    fn a_recording_that_the_provider_could_not_open_is_not_fetched_from_the_users_own_network() {
+        for (to, files) in [("https://192.168.1.10/talk.mp3", 0), ("https://files.example/new.webm", 1)] {
+            hear(move |request| match request.path.as_str() {
+                "/files.example/talk.webm" => Reply::redirect(302, to),
+                _ if request.method == "GET" => Reply::file("audio/webm", [1, 2, 3]),
+                _ if request.body.is_null() => json!({ "text": "hello" }).into(),
+                _ => answer(400, json!({ "error": "cannot open the link" })),
+            }, Output::Text, |net, _, result| {
+                assert_eq!((result.is_ok(), net.opened().len(), net.posts().len()), (files == 1, 1 + files, 1 + files), "{to}");
+            });
+        }
+    }
+
+    #[test]
     fn what_is_no_sound_behind_a_refused_link_is_not_uploaded_and_the_refusal_is_the_error() {
         let files: [fn() -> Reply; 4] = [
             || Reply::status(404), || Reply::file("text/html; charset=utf-8", "<html>"), || json!({ "error": "sign in" }).into(),
