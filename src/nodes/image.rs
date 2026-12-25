@@ -4,10 +4,9 @@ use crate::air::air_params;
 use crate::inputs::Inputs;
 use crate::lora::lora_params;
 use crate::media::b64_image_mime;
-use crate::model_rules::{lookup, ASPECT_RATIO_MODELS};
+use crate::model_settings::image_settings;
 use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, Step};
-use crate::unset::{is_unset, js_trim};
 use crate::values::{json_number, number, value_text, whole_number};
 use crate::{local_media, Node, Result};
 use serde_json::{json, Map, Value};
@@ -26,21 +25,19 @@ pub(crate) fn image_option(key: &str) -> bool {
         "tojson" | "proto" | "prototype" | "constructor")
 }
 
-/// The model's own controls, LoRAs, the seed when it is a number, and what
-/// models named by an AIR or shaped by a ratio take.
-fn img_extra(node: &Node) -> Result<Map<String, Value>> {
+/// The model's own controls, LoRAs, the seed when it is a number, what models
+/// named by an AIR take, and the step's own settings over them.
+fn image_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
     let stored = node.fields.get("modelOpts").and_then(Value::as_object);
     let mut extra: Map<String, Value> = stored.into_iter().flatten().filter(|(key, _)| image_option(key))
         .map(|(key, value)| (key.clone(), value.clone())).collect();
-    extra.extend(lora_params(node)?);
+    extra.extend(lora_params(node, step.catalog.as_ref())?);
     if let Some(seed) = node.fields.get("seed").and_then(number) {
         extra.insert("seed".into(), json_number(seed));
     }
     extra.extend(air_params(node)?);
-    if let Some(shape) = lookup(ASPECT_RATIO_MODELS, &model_of(node)) {
-        let chosen = node.field_str("aspect").filter(|aspect| !js_trim(aspect).is_empty());
-        extra.insert("aspect_ratio".into(), chosen.unwrap_or_else(|| shape.into()).into());
-    }
+    let own = image_settings(node, step.cat_item("image", &model_of(node)), &extra);
+    extra.extend(own.send(step));
     Ok(extra)
 }
 
@@ -50,15 +47,6 @@ fn picture_limit(node: &Node, step: &Step, parameter: &str) -> Option<usize> {
     let item = step.cat_item("image", &model_of(node))?;
     let limit = item.get("supported_parameters").and_then(|supported| supported.get(parameter)).and_then(number);
     Some(limit.filter(|limit| *limit >= 1.0).map_or(1, |limit| limit as usize))
-}
-
-/// The size an image request sends: the node's, as written, else 1024x1024
-/// when it is blank, zero or not text or a number (is_unset).
-pub(crate) fn image_size(node: &Node) -> Value {
-    match node.fields.get("size") {
-        Some(size) if !is_unset(Some(size)) => size.clone(),
-        _ => json!("1024x1024"),
-    }
 }
 
 /// The parts of an image request that differ between steps.
@@ -82,7 +70,7 @@ fn is_base64(text: &str) -> bool {
 /// Ask for pictures. Returns `image` (the one at `selected`), `images`, and
 /// `layers` when the model describes them: one entry for each picture.
 pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result<NodeOutcome> {
-    let mut body = json!({ "model": model_of(node), "size": image_size(node), "n": picture.count, "response_format": "b64_json" });
+    let mut body = json!({ "model": model_of(node), "n": picture.count, "response_format": "b64_json" });
     let mut put = |key: &str, value: Option<Value>| {
         if let Some(value) = value {
             body[key] = value;
@@ -91,7 +79,7 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
     put("prompt", Some(picture.prompt).filter(|prompt| !prompt.is_empty()).map(Value::from));
     put("imageDataUrl", picture.source);
     put("maskDataUrl", picture.mask.map(Value::from));
-    for (key, value) in img_extra(node)? {
+    for (key, value) in image_params(node, step)? {
         put(&key, Some(value));
     }
     let answer = step.post_json("/v1/images/generations", &body)?;

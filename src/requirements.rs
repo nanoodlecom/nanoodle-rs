@@ -3,12 +3,14 @@
 //! once the step's wires have delivered.
 
 use crate::client::chat_model_can;
+use crate::audio_params::extra_json;
 use crate::lora::lora_params;
-use crate::model_rules::{lookup, IMG_INPUT_ROLES};
+use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Kind, Runs};
 use crate::media::MEDIA_INLINE_MAX;
-use crate::values::{has_prefix, is_blank, number, number_text, reader, value_text};
+use crate::unset::js_trim;
+use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
 use crate::air::air_params;
 use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
@@ -197,7 +199,7 @@ impl Check<'_> {
         let too_long = |port: &str| inline(port).is_some_and(|media| media.len() > MEDIA_INLINE_MAX);
         match self.node.ty.as_str() {
             "remix" if too_long("audio") && self.known("model") && self.known("extraJson") => {
-                let sends_link = audio::takes_audio_url(&self.model()) && !is_blank(audio::extra_json(self.node)?.get("audio_url"));
+                let sends_link = audio::takes_audio_url(&self.model()) && !is_blank(extra_json(self.node)?.get("audio_url"));
                 if sends_link { Ok(()) } else { Err(audio::source_too_large()) }
             }
             "llm" if too_long("audio") => Err(audio::clip_too_large()),
@@ -262,15 +264,18 @@ impl Check<'_> {
     fn request_settings(&self) -> Result<()> {
         let known = |fields: &[&str]| fields.iter().all(|field| self.known(field));
         let ty = self.node.ty.as_str();
-        let is_picture = matches!(ty, "image" | "edit" | "inpaint");
-        if (is_picture || matches!(ty, "tvideo" | "ivideo" | "vedit")) && known(&["model", "loras", "loraUrl", "loraStrength"]) {
-            lora_params(self.node)?;
+        if known(&["model", "loras", "loraUrl", "loraStrength"]) {
+            lora_params(self.node, self.given.catalog)?;
         }
-        if is_picture && known(&["model", "customCivitaiAir"]) {
+        if matches!(ty, "image" | "edit" | "inpaint") && known(&["model", "customCivitaiAir"]) {
             air_params(self.node)?;
         }
         if matches!(ty, "tts" | "music" | "remix") && known(&["extraJson"]) {
-            audio::extra_json(self.node)?;
+            let extra = extra_json(self.node)?;
+            let lyrics = extra.get("lyrics").or(self.node.fields.get("lyrics"));
+            if ty != "tts" && known(&["model", "lyrics"]) && is_blank(lyrics) && needs_lyrics(&self.model()) {
+                return Err(missing(format!("{} needs Lyrics — fill the Lyrics field of this step", self.model())));
+            }
         }
         Ok(())
     }
@@ -349,13 +354,22 @@ impl Check<'_> {
 
 /// Bring one stored field to the type its step reads: `Ok(None)` when it is
 /// right as it stands, else the value to use, where None means unset. A
-/// number or color that cannot be read counts as unset. A list or object where
-/// text belongs has no single meaning, so it is refused.
-pub(crate) fn normal_field(node: &str, field: &str, kind: Kind, value: &Value) -> Result<Option<Option<Value>>> {
-    if let Some((read, _)) = reader(kind) {
-        return Ok(if kind == Kind::Number && value.is_number() { None } else { Some(read(value)) });
+/// number or color that cannot be read counts as unset, as does a blank yes/no
+/// or choice. A word that is not in the list stays as it is. A list or object
+/// where text belongs has no single meaning, so it is refused.
+pub(crate) fn normal_field(node: &str, field: &str, reading: Reading, value: &Value) -> Result<Option<Option<Value>>> {
+    if let Some((read, _)) = reader(reading) {
+        return Ok(if matches!(reading, Reading::Number) && value.is_number() { None } else { Some(read(value)) });
     }
-    if let Some(shape) = crate::values::not_scalar(value) {
+    let shape = not_scalar(value);
+    if let Reading::YesNo | Reading::OneOf(_) = reading {
+        if is_blank(Some(value)) {
+            return Ok(Some(None));
+        }
+        let word = reading.word(&value_text(value)).filter(|word| shape.is_none() && !value.is_boolean() && value != word);
+        return Ok(word.map(|word| Some(word.into())));
+    }
+    if let Some(shape) = shape {
         return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("node {node}: fields.{field} expects text — got {shape}")).blaming(node));
     }
     Ok(if value.is_string() || value.is_null() { None } else { Some(Some(value_text(value).into())) })
@@ -371,8 +385,8 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
     let read = if field == "timeoutMs" {
         crate::preflight::step_limit(node).is_err().then_some(None)
     } else {
-        match spec.scalar_fields().find(|(name, _)| *name == field).zip(stored) {
-            Some(((_, kind), value)) => normal_field(&node.id, field, kind, value).unwrap_or(Some(None)),
+        match spec.reading(field).zip(stored) {
+            Some((reading, value)) => normal_field(&node.id, field, reading, value).unwrap_or(Some(None)),
             None => None,
         }
     };
@@ -386,18 +400,20 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
 }
 
 /// A value arriving on a wire that sets `field`; None when it sets nothing.
-/// Unlike a stored value, a number or color that cannot be read is an error:
-/// something upstream made it, and dropping it would bill for another setting.
+/// Unlike a stored value, a number, a color or JSON that cannot be read is an
+/// error: something upstream made it, and dropping it would bill for another
+/// setting.
 pub(crate) fn wired_field(node: &Node, field: &str, value: &Value) -> Result<Option<Value>> {
-    let kind = node.spec().and_then(|spec| spec.scalar_fields().find(|(name, _)| *name == field));
-    let Some((_, kind)) = kind else { return Ok(Some(value.clone())) };
+    let reading = node.spec().and_then(|spec| spec.reading(field));
+    let reader = reading.map_or_else(|| json_reader(field), reader);
     let text = value_text(value);
-    let Some((read, what)) = reader(kind) else { return Ok(Some(text.into())) };
-    if text.trim().is_empty() {
-        return Ok(None);
+    match (reading, reader) {
+        (None, None) => Ok(Some(value.clone())),
+        (Some(Reading::Text), _) => Ok(Some(text.into())),
+        _ if js_trim(&text).is_empty() => Ok(None),
+        (_, Some((read, what))) => read(&Value::from(text.as_str())).map(Some).ok_or_else(|| {
+            NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{field} expects {what} — got {}", quoted_start(&text)))
+        }),
+        (Some(reading), None) => Ok(Some(reading.word(&text).map_or_else(|| text.into(), Value::from))),
     }
-    read(&Value::from(text.as_str())).map(Some).ok_or_else(|| {
-        let shown: String = text.chars().take(60).collect();
-        NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{field} expects {what} — got {}", Value::from(shown)))
-    })
 }

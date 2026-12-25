@@ -4,7 +4,7 @@ use crate::endpoint;
 use crate::graph::{Node, Wiring};
 use crate::spec::{Kind, MAX_FRAMES};
 use crate::texture_recipe::saved_picture;
-use crate::values::{hex_color, lines, value_text, whole_number};
+use crate::values::{hex_color, is_word, lines, value_text, whole_number, yes_no_word};
 use crate::video::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
@@ -328,7 +328,7 @@ fn output_ports(node: &Node, least_frames: i64) -> Vec<Port> {
             (1..=stored.max(least_frames)).map(|n| Port { name: format!("frame{n}"), kind: Kind::Image }).collect()
         }
         "endpoint" => vec![endpoint::stored_output_port(node)],
-        "render3d" if node.fields.get("mode").and_then(Value::as_str) == Some("video") => spec.outputs.iter().rev().cloned().collect(),
+        "render3d" if node.field_str("mode").is_some_and(|mode| is_word(&mode, "video")) => spec.outputs.iter().rev().cloned().collect(),
         _ => spec.outputs.clone(),
     }
 }
@@ -362,7 +362,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             locked: node.locked(),
         };
         let stored = |field: &str| node.fields.get(field).filter(|v| !v.is_null() && *v != "").cloned();
-        let preset = node.fields.get("preset").and_then(Value::as_str);
+        let preset = node.field_str("preset");
         for item in spec.settings.iter().filter(|item| !wired.contains(&(node.id.as_str(), item.field))) {
             // The number of stills may not drop below the highest wired one.
             let min = if node.ty == "vframes" && item.field == "frames" {
@@ -375,7 +375,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 open: item.open,
                 min,
                 max: item.max,
-                ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset)))
+                ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
         }
         if node.ty == "image" && node.fields.get("model").and_then(Value::as_str) == Some("custom-civitai") {
@@ -611,14 +611,6 @@ impl<'a> SettingNames<'a> {
 
 // ---------------------------------------------------------------- values the caller supplies
 
-fn boolean_word(text: &str) -> Option<&'static str> {
-    match text.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" => Some("true"),
-        "false" | "0" | "no" | "off" => Some("false"),
-        _ => None,
-    }
-}
-
 /// An override in the form the graph stores it, or why it cannot run. Only
 /// what is knowable offline is refused: model ids and lists that depend on
 /// the model are left to the provider. The stored value is always accepted.
@@ -645,9 +637,9 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
             Some(_) => Ok(text.into()),
         },
         Kind::Color if hex_color(value).is_none() => refuse("a color such as #efe6d2".into()),
-        Kind::Boolean => boolean_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
+        Kind::Boolean => yes_no_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
         Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
-            .find(|option| option.to_lowercase() == trimmed.to_lowercase())
+            .find(|option| is_word(trimmed, option))
             .map_or_else(|| refuse(format!("one of {}", setting.options.join(", "))), |option| Ok(option.as_str().into())),
         _ => Ok(text.into()),
     }

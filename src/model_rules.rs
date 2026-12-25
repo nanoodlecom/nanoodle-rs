@@ -4,6 +4,9 @@
 //! so the two can be compared line by line. (Prompt lengths:
 //! `prompt_caps.rs`.)
 
+use crate::unset::js_space;
+use crate::values::has_prefix;
+
 // ---- chat ----
 
 /// Chat models without sampling or thinking controls: temperature and
@@ -13,9 +16,14 @@ pub(crate) const FIXED_SAMPLING_MODELS: &[&str] = &["google/gemini-4-carbon"];
 // ---- images ----
 
 /// Image models that take their shape as aspect_ratio beside a size in
-/// megapixels, and the shape sent when the step has none. Only these: a
-/// leftover `aspect` must not go to any other model.
+/// megapixels, and the shape sent when the step has none. Only for a run
+/// without a catalog row, and only these: a leftover `aspect` must not go to
+/// any other model.
 pub(crate) const ASPECT_RATIO_MODELS: &[(&str, &str)] = &[("bria/fibo-generate-1.5/text-to-image", "1:1")];
+
+/// Sizes that a picture model takes beside the resolutions in its catalog
+/// row.
+pub(crate) const EXTRA_IMAGE_SIZES: &[(&str, &[&str])] = &[("gpt-image-2.6-flare", &["960x960"]), ("gpt-image-2.6-sunburst", &["960x960"])];
 
 /// Edit models that need a fixed, ordered set of pictures. No catalog field
 /// declares this. The first role is the `image` port, the second `image2`.
@@ -69,6 +77,23 @@ pub(crate) const AIR_PREFIXES: [&str; 3] = ["persona:", "civitai:", "runware:"];
 /// 106 kontext, 107 krea, 111 SRPO, 160 Flex.1, 400 FLUX.2 and klein.
 pub(crate) const AIR_NO_NEGATIVE: [&str; 9] = ["100", "101", "103", "104", "106", "107", "111", "160", "400"];
 
+// ---- video and music ----
+
+/// How many samples a model makes.
+#[derive(Clone, Copy)]
+pub(crate) struct SampleCount<'a> {
+    /// The request key and the field in the graph.
+    pub key: &'a str,
+    pub min: f64,
+    pub max: f64,
+    pub default: Option<f64>,
+}
+
+/// Models that bill every sample they make, by the start of their id, for a
+/// run without a catalog row.
+pub(crate) const SAMPLE_COUNT_MODELS: &[(&str, SampleCount)] =
+    &[("mirelo-ai/sfx2", SampleCount { key: "num_samples", min: 1.0, max: 4.0, default: Some(2.0) })];
+
 // ---- audio ----
 
 /// Native music endpoints take the text as prompt; lyrics stay separate.
@@ -90,6 +115,47 @@ pub(crate) fn takes_audio_style(model: &str) -> bool {
     id.ends_with("yue2-3b/text-to-music") || id.ends_with("yue2-3b/music-to-music")
 }
 
+/// Song models that refuse a request without lyrics.
+/// `/generate-song$|yue2-3b/(?:text|music)-to-music$`
+pub(crate) fn needs_lyrics(model: &str) -> bool {
+    model.to_ascii_lowercase().ends_with("/generate-song") || takes_audio_style(model)
+}
+
+/// Sound effect models, told by their id or their name in the catalog.
+/// Nothing is sung there: lyrics and instrumental are left out.
+/// `(^|[/\s._-])sfx|sound[\s_-]?effects?`
+pub(crate) fn makes_sound_effects(names: &str) -> bool {
+    let names = names.to_ascii_lowercase();
+    let starts = |at: usize| names[..at].chars().next_back().is_none_or(|c| js_space(c) || "/._-".contains(c));
+    names.match_indices("sfx").any(|(at, _)| starts(at)) || names.match_indices("sound").any(|(at, sound)| {
+        let rest = &names[at + sound.len()..];
+        rest.strip_prefix(|c| js_space(c) || "_-".contains(c)).unwrap_or(rest).starts_with("effect")
+    })
+}
+
+/// The file types a model makes, under its own key.
+#[derive(Clone, Copy)]
+pub(crate) struct AudioFormat {
+    pub key: &'static str,
+    pub values: &'static [&'static str],
+    /// The one it makes without the key.
+    pub default: &'static str,
+}
+
+/// Models with their own key for the file type, by the start of their id. For
+/// a run without a catalog row.
+pub(crate) const AUDIO_FORMAT_MODELS: &[(&str, AudioFormat)] =
+    &[("mirelo-ai/sfx2", AudioFormat { key: "upload_audio_format", values: &["wav", "mp3", "aac", "flac"], default: "wav" })];
+
+/// Speech models that take a language. For a run without a catalog row.
+/// `qwen[^/]*tts|seed-(?:speech-)?tts|^async/tts-pro|^heygen/heygen-voice`
+pub(crate) fn takes_audio_language(model: &str) -> bool {
+    let id = model.to_ascii_lowercase();
+    id.split('/').any(|part| part.split_once("qwen").is_some_and(|(_, rest)| rest.contains("tts")))
+        || ["seed-tts", "seed-speech-tts"].iter().any(|part| id.contains(part))
+        || ["async/tts-pro", "heygen/heygen-voice"].iter().any(|start| id.starts_with(start))
+}
+
 /// Keys that order more than one track. The steps keep one, so none is ever
 /// sent. `^n$|^number_of_songs$|generation_count|num_?songs|song_?count`
 pub(crate) fn orders_songs(key: &str) -> bool {
@@ -105,4 +171,34 @@ pub(crate) const AUDIO_URL_MODELS: &[&str] = &["minimax/music-cover"];
 /// What a table says about a model.
 pub(crate) fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> Option<T> {
     table.iter().find(|(listed, _)| *listed == key).map(|(_, value)| *value)
+}
+
+/// The same for a table that lists how ids start, in any case.
+pub(crate) fn lookup_start<T: Copy>(table: &[(&str, T)], id: &str) -> Option<T> {
+    table.iter().find(|(start, _)| has_prefix(id, start)).map(|(_, value)| *value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the patterns of nanoodle-js say of the same names.
+    #[test]
+    fn names_are_matched_like_the_patterns_of_the_reference() {
+        for name in ["mirelo-ai/SFX2", "sfx", "x/my sfx", "Sound Effects 3", "a/sound_effect", "a/soundeffect"] {
+            assert!(makes_sound_effects(name), "{name}");
+        }
+        for name in ["", "x/misfx", "a/sound--effects", "a/sound design effects"] {
+            assert!(!makes_sound_effects(name), "{name}");
+        }
+        for model in ["Qwen/Qwen3-TTS", "x/qwen-3.5-omni-tts-2", "x/seed-tts-2", "x/seed-speech-tts", "async/tts-pro-1", "heygen/heygen-voice-2"] {
+            assert!(takes_audio_language(model), "{model}");
+        }
+        for model in ["qwen/omni/tts", "tts-qwen", "x/async/tts-pro", "x/heygen/heygen-voice", "seedtts"] {
+            assert!(!takes_audio_language(model), "{model}");
+        }
+        for (model, needs) in [("a/Generate-Song", true), ("generate-song", false), ("a/generate-song-2", false), ("yue2-3b/text-to-music", true)] {
+            assert_eq!(needs_lyrics(model), needs, "{model}");
+        }
+    }
 }

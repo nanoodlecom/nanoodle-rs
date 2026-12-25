@@ -121,13 +121,13 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         inbound.iter().map(|&link| &graph.links[link]).filter(|link| is_field_wire(node, link)).map(|link| link.to_port.as_str()).collect()
     }).collect();
     for (index, node) in graph.nodes.iter().enumerate() {
-        for (field, kind) in node.spec().into_iter().flat_map(|spec| spec.scalar_fields()) {
+        for (field, reading) in node.spec().into_iter().flat_map(|spec| spec.readable_fields()) {
             // A wired field's value is decided upstream.
             if pending[index].contains(&field) {
                 continue;
             }
             let normal = match field_of(graph, &changes, index, field) {
-                Some(value) => normal_field(&node.id, field, kind, value)?,
+                Some(value) => normal_field(&node.id, field, reading, value)?,
                 None => None,
             };
             if let Some(value) = normal {

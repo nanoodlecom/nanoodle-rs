@@ -1,0 +1,431 @@
+//! The settings of paid steps that only some models take. A step keeps them
+//! under one name (aspect, steps, fps, …). The catalog row of its model says
+//! whether the model takes them, under which key and with which values, as in
+//! the editor. Sound: `audio_params.rs`.
+
+use crate::air::is_air_model;
+use crate::model_rules::{lookup, lookup_start, SampleCount, ASPECT_RATIO_MODELS, EXTRA_IMAGE_SIZES, SAMPLE_COUNT_MODELS};
+use crate::nodes::{model_of, trimmed};
+use crate::step::Step;
+use crate::unset::{is_unset, js_parse_float, js_space, js_trim};
+use crate::values::{json_number, number, number_text, quoted_start, text_number, value_text, yes_no};
+use crate::Node;
+use serde_json::{json, Map, Value};
+
+/// The request keys that a step's settings make, and a warning for every
+/// chosen value that the model does not get.
+pub(crate) struct Settings {
+    model: String,
+    keys: Map<String, Value>,
+    warnings: Vec<String>,
+}
+
+impl Settings {
+    pub fn new(node: &Node) -> Self {
+        Settings { model: model_of(node), keys: Map::new(), warnings: Vec::new() }
+    }
+
+    pub fn put(&mut self, key: &str, value: impl Into<Value>) {
+        self.keys.insert(key.into(), value.into());
+    }
+
+    /// `used` goes out for the chosen value.
+    pub fn choose(&mut self, field: &str, key: &str, chosen: &Value, used: Value) {
+        if *chosen != used && !is_same(&value_text(chosen), &value_text(&used)) {
+            self.replaced(field, chosen, Some(&value_text(&used)));
+        }
+        self.put(key, used);
+    }
+
+    /// The model uses another value. None is its own default, which the
+    /// catalog does not name.
+    pub fn replaced(&mut self, field: &str, chosen: &Value, used: Option<&str>) {
+        let used = used.map_or_else(|| "its default".to_owned(), |used| Value::from(used).to_string());
+        self.warnings.push(format!(
+            "{field} {} is not offered by {}, so {used} is used. Change or clear the setting.", quoted_start(&value_text(chosen)), self.model
+        ));
+    }
+
+    /// Nothing says that the model takes the setting.
+    pub fn left_out(&mut self, field: &str) {
+        self.warnings.push(format!(
+            "{field} was not sent, because nothing says that {} takes it. Pass a model catalog that has this model with --catalog.", self.model
+        ));
+    }
+
+    /// The request keys. The step passes the warnings on.
+    pub fn send(self, step: &Step) -> Map<String, Value> {
+        self.warnings.into_iter().for_each(|warning| step.setting_not_sent(warning));
+        self.keys
+    }
+}
+
+// ---- values that a row offers ----
+
+/// What a row says the model takes. None when it says nothing about that.
+pub(crate) fn supported(row: Option<&Value>) -> Option<&Value> {
+    listing(row, "supported_parameters")
+}
+
+fn listing<'c>(row: Option<&'c Value>, key: &str) -> Option<&'c Value> {
+    row?.get(key).filter(|listed| listed.is_object() || listed.is_array())
+}
+
+type Range = (f64, f64);
+
+pub(crate) fn clamp(n: f64, (min, max): Range) -> f64 {
+    n.max(min).min(max)
+}
+
+/// JavaScript's Math.round: halves go up.
+fn round(n: f64) -> f64 {
+    (n + 0.5).floor()
+}
+
+/// The range of a catalog entry that gives both ends.
+fn range_of(listed: &Value) -> Option<Range> {
+    Some((number(&listed["min"])?, number(&listed["max"])?)).filter(|(min, max)| min < max)
+}
+
+fn digits(text: &str) -> usize {
+    text.bytes().take_while(u8::is_ascii_digit).count()
+}
+
+/// Width over height of "16:9", "1920x1080" or "landscape".
+fn shape_of(text: &str) -> Option<f64> {
+    const NAMED: &[(&str, f64)] = &[("square", 1.0), ("landscape", 3.0 / 2.0), ("portrait", 2.0 / 3.0)];
+    if let Some(named) = lookup(NAMED, &text.to_lowercase()) {
+        return Some(named);
+    }
+    let (width, rest) = text.split_at(digits(text));
+    let height = rest.trim_start_matches(js_space).strip_prefix(['x', 'X', '×', '*', ':'])?.trim_start_matches(js_space);
+    let side = |text: &str| text.parse::<f64>().ok().filter(|side| digits(text) == text.len() && *side > 0.0);
+    Some(side(width)? / side(height)?)
+}
+
+fn first_number(text: &str) -> Option<f64> {
+    let first = text.find(|c: char| c.is_ascii_digit())?;
+    let start = first - usize::from(text[..first].ends_with('-'));
+    let mut end = first + digits(&text[first..]);
+    if let Some(fraction) = text[end..].strip_prefix('.').map(digits).filter(|fraction| *fraction > 0) {
+        end += 1 + fraction;
+    }
+    text[start..end].parse().ok()
+}
+
+/// The option closest in shape, else closest to the first number in the
+/// text, else the first one.
+fn closest<'o>(text: &str, options: &'o [String]) -> Option<&'o String> {
+    let nearest = |measure: fn(&str) -> Option<f64>, distance: fn(f64, f64) -> f64| {
+        let wanted = measure(text)?;
+        let distances = options.iter().filter_map(|option| Some((option, distance(wanted, measure(option)?))));
+        distances.reduce(|best, next| if next.1 < best.1 { next } else { best }).map(|(option, _)| option)
+    };
+    nearest(shape_of, |a, b| (a / b).ln().abs()).or_else(|| nearest(first_number, |a, b| (a - b).abs())).or(options.first())
+}
+
+/// The same text, or the same number ("3.0" is 3)?
+pub(crate) fn is_same(value: &str, other: &str) -> bool {
+    js_trim(value) == other || text_number(value).is_some_and(|value| text_number(other) == Some(value))
+}
+
+/// What goes out for a chosen value: itself when it is in the list, else the
+/// default. When that is "auto", pixels of a listed shape keep their shape:
+/// older pictures were saved with pixels.
+fn from_list(value: &Value, options: &[String], default: Option<&str>) -> Value {
+    let text = value_text(value);
+    let text = js_trim(&text);
+    if let Some(listed) = options.iter().find(|option| is_same(text, option)) {
+        return if value.is_number() { value.clone() } else { json!(listed) };
+    }
+    let find = |fits: &dyn Fn(&str) -> bool| options.iter().find(|option| fits(option));
+    let is_pixels = digits(text) > 0 && text[digits(text)..].trim_start_matches(js_space).starts_with(['x', '×', '*']);
+    let same_shape = if default == Some("auto") && is_pixels { find(&|option| option.contains(':') && shape_of(option) == shape_of(text)) } else { None };
+    json!(same_shape.or_else(|| find(&|option| Some(option) == default)).or_else(|| closest(text, options)))
+}
+
+/// How a video parameter of the catalog is chosen.
+struct Choice {
+    default: Option<Value>,
+    offered: Offered,
+}
+
+enum Offered {
+    /// Nothing is listed, so any value is good as it was saved.
+    Any,
+    List(Vec<String>),
+    /// Too many numbers for a list.
+    Numbers { range: Range, step: f64, default: f64 },
+}
+
+impl Choice {
+    fn of(parameter: &Value) -> Choice {
+        /// More steps than this in a range are too many for a list.
+        const LIST_STEPS: f64 = 120.0;
+        let default = Some(&parameter["default"]).filter(|default| !default.is_null());
+        let options = parameter["options"].as_array().into_iter().flatten();
+        let mut listed: Vec<String> = options.map(|option| if option.is_object() { &option["value"] } else { option })
+            .filter(|value| !value.is_null() && **value != "").map(value_text).collect();
+        if listed.is_empty() {
+            let Some(range) = range_of(parameter) else { return Choice { default: default.cloned(), offered: Offered::Any } };
+            let step = number(&parameter["step"]).filter(|step| *step > 0.0).unwrap_or(1.0);
+            if (range.1 - range.0) / step > LIST_STEPS {
+                let start = on_step(default.and_then(number).unwrap_or(range.0), range, step);
+                return Choice { default: default.map(|_| json_number(start)), offered: Offered::Numbers { range, step, default: start } };
+            }
+            let places = (0..).map(|place| range.0 + f64::from(place) * step).take_while(|n| *n <= range.1 + 1e-9);
+            listed = places.map(|n| number_text(round(n * 1000.0) / 1000.0)).collect();
+        }
+        Choice { default: default.map(|default| json!(value_text(default))), offered: Offered::List(listed) }
+    }
+
+    /// What goes out for a chosen value.
+    fn fit(&self, value: &Value) -> Value {
+        match &self.offered {
+            Offered::Any => value.clone(),
+            Offered::List(options) => from_list(value, options, self.default.as_ref().and_then(Value::as_str)),
+            Offered::Numbers { range, step, default } => {
+                json_number(js_parse_float(&value_text(value)).map_or(*default, |n| on_step(n, *range, *step)))
+            }
+        }
+    }
+}
+
+/// The nearest step of the range, with as many decimals as a step has.
+fn on_step(n: f64, range: Range, step: f64) -> f64 {
+    let decimals = number_text(step).split_once('.').map_or(0, |(_, decimals)| decimals.len());
+    let nearest = clamp(range.0 + round((clamp(n, range) - range.0) / step) * step, range);
+    format!("{nearest:.decimals$}").parse().unwrap_or(nearest)
+}
+
+// ---- chat ----
+
+/// For an LLM step. A blank effort is left to the provider.
+pub(crate) fn chat_settings(node: &Node, row: Option<&Value>) -> Settings {
+    let mut out = Settings::new(node);
+    let effort = trimmed(node, "reasoningEffort");
+    let reasons = listing(row, "capabilities").is_none_or(|can| can.get("reasoning").is_some_and(is_yes));
+    if !effort.is_empty() && effort != "default" && reasons {
+        let listed = row.and_then(|row| row["reasoning_efforts"].as_array()).filter(|listed| !listed.is_empty());
+        let efforts: Vec<String> = listed.map_or_else(|| vec![effort.clone()], |listed| listed.iter().map(value_text).collect());
+        let default = efforts.iter().find(|effort| *effort == "medium").or(efforts.first()).map(String::as_str);
+        let effort = Value::from(effort);
+        let used = from_list(&effort, &efforts, default);
+        if used != effort {
+            out.replaced("reasoningEffort", &effort, used.as_str());
+        }
+        out.put("reasoning_effort", used);
+    }
+    out
+}
+
+/// Does the row list this at all? It may say true, or how the thing is set.
+fn is_yes(listed: &Value) -> bool {
+    !matches!(listed, Value::Null | Value::Bool(false))
+}
+
+// ---- pictures ----
+
+/// The texts of a list in the catalog, without blank ones.
+fn texts(list: Option<&Value>) -> Vec<String> {
+    let list = list.and_then(Value::as_array).into_iter().flatten();
+    list.filter_map(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned).collect()
+}
+
+/// For a picture step. A size always goes out. `taken` are the keys that go
+/// out already: those of modelOpts, of a LoRA and of an AIR model.
+pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<String, Value>) -> Settings {
+    let mut out = Settings::new(node);
+    let supported = supported(row);
+    let row_lists = |key: &str| supported.and_then(|supported| supported.get(key));
+    let chosen = |field: &str| node.fields.get(field).filter(|value| !is_unset(Some(value)));
+    let model = model_of(node);
+
+    let resolutions = texts(row_lists("resolutions"));
+    let mut sizes = resolutions.clone();
+    if !sizes.is_empty() {
+        sizes.extend(lookup(EXTRA_IMAGE_SIZES, &model).unwrap_or_default().iter().map(|&size| size.to_owned()));
+    }
+    const USUAL: &str = "1024x1024";
+    match (chosen("size"), sizes.first()) {
+        (Some(size), Some(first)) => out.choose("size", "size", size, from_list(size, &sizes, Some(first))),
+        (Some(size), None) => out.put("size", size.clone()),
+        (None, Some(first)) if !sizes.iter().any(|size| size == USUAL) => out.put("size", first.as_str()),
+        (None, _) => out.put("size", USUAL),
+    }
+
+    let aspect = chosen("aspect");
+    let copied = !is_unset(taken.get("aspect_ratio"));
+    // A list that only repeats the sizes is none.
+    let shapes = Some(texts(row_lists("aspect_ratio"))).filter(|shapes| shapes.len() > 1 && shapes.iter().any(|shape| !resolutions.contains(shape)));
+    let own_shape = lookup(ASPECT_RATIO_MODELS, &model).filter(|_| supported.is_none());
+    match (aspect, shapes, own_shape) {
+        (None, ..) if copied => {}
+        (Some(aspect), Some(shapes), _) => {
+            let aspect = json!(value_text(aspect));
+            out.choose("aspect", "aspect_ratio", &aspect, from_list(&aspect, &shapes, shapes.first().map(String::as_str)));
+        }
+        (None, Some(shapes), _) => out.put("aspect_ratio", shapes[0].as_str()),
+        (Some(aspect), None, Some(_)) => out.put("aspect_ratio", value_text(aspect)),
+        (None, None, Some(shape)) => out.put("aspect_ratio", shape),
+        (Some(_), None, None) if supported.is_none() && !copied => out.left_out("aspect"),
+        _ => {}
+    }
+
+    // What goes out for a chosen value when the row lists its key like this.
+    type Offer = fn(&Value, &Value) -> Option<Value>;
+    let mut knob = |field: &str, key: &str, chosen: Option<Value>, offer: Offer| {
+        let Some(chosen) = chosen.filter(|_| !taken.contains_key(key)) else { return };
+        if let Some(used) = row_lists(key).and_then(|listed| offer(listed, &chosen)) {
+            out.choose(field, key, &chosen, used);
+        } else if supported.is_none() && !(field == "negativePrompt" && is_air_model(&model)) {
+            // An AIR model of the FLUX family has no use for a negative
+            // prompt (air.rs).
+            out.left_out(field);
+        }
+    };
+    let number_of = |field: &str| node.fields.get(field).and_then(number).map(json_number);
+    let negative = Some(trimmed(node, "negativePrompt")).filter(|text| !text.is_empty()).map(Value::from);
+    let expansion = node.fields.get("promptExpansion").and_then(yes_no).map(Value::from);
+    knob("negativePrompt", "negative_prompt", negative, |listed, text| (*listed == true).then(|| text.clone()));
+    knob("steps", "num_inference_steps", number_of("steps"), |listed, steps| Some(json_number(round(within(listed, steps)?))));
+    knob("guidance", "guidance_scale", number_of("guidance"), |listed, guidance| Some(json_number(within(listed, guidance)?)));
+    knob("promptExpansion", "enable_prompt_expansion", expansion, |listed, wanted| (*listed == true || listed.is_object()).then(|| wanted.clone()));
+    out
+}
+
+/// A number held to the range of a catalog entry, if that has one.
+fn within(listed: &Value, value: &Value) -> Option<f64> {
+    Some(clamp(number(value)?, range_of(listed)?))
+}
+
+// ---- video ----
+
+/// Field, and the keys that catalogs use for it.
+const VIDEO_KEYS: [(&str, &[&str]); 4] = [
+    ("resolution", &["resolution"]),
+    ("aspect", &["aspect_ratio", "orientation", "resolution_ratio"]),
+    ("duration", &["duration", "seconds"]),
+    ("fps", &["fps", "frames_per_second"]),
+];
+
+/// For a video step: tvideo, ivideo, vedit or lipsync.
+pub(crate) fn video_settings(node: &Node, row: Option<&Value>) -> Settings {
+    let mut out = Settings::new(node);
+    let supported = supported(row);
+    let copies = node.fields.get("modelOpts").and_then(Value::as_object);
+    let copy = |key: &str| copies.and_then(|copies| copies.get(key));
+    let parameter = |key: &str| supported?.get("parameters")?.get(key).filter(|listed| is_yes(listed));
+    // Text→Video and Image→Video always show an aspect and a length, so
+    // those go out unlisted too.
+    let makes_clip = matches!(node.ty.as_str(), "tvideo" | "ivideo");
+    for (field, keys) in VIDEO_KEYS {
+        let always = matches!(field, "aspect" | "duration");
+        let chosen = node.fields.get(field).filter(|value| !is_unset(Some(value)));
+        let listed = keys.iter().find_map(|key| Some((*key, Choice::of(parameter(key)?))));
+        match (chosen, listed) {
+            (Some(value), Some((key, choice))) => out.choose(field, key, value, choice.fit(value)),
+            (None, Some((key, choice))) => {
+                if let Some(default) = choice.default.filter(|default| !is_unset(Some(default)) && (always || is_unset(copy(key)))) {
+                    out.put(key, default);
+                }
+            }
+            (Some(value), None) if always && makes_clip => out.put(keys[0], value.clone()),
+            (Some(_), None) if supported.is_none() && !keys.iter().any(|key| copy(key).is_some()) => out.left_out(field),
+            _ => {}
+        }
+    }
+    let samples = samples_of(node, row);
+    if let Some(count) = samples.count.or(samples.default.filter(|_| is_unset(copy(&samples.key)))) {
+        out.put(&samples.key, json_number(count));
+    }
+    if samples.count.is_some() || copy(&samples.key).is_none() {
+        samples.note(&mut out);
+    }
+    out
+}
+
+// ---- video and music ----
+
+/// How many samples a step asks for. Each one is billed.
+pub(crate) struct Samples {
+    /// The request key and the field in the graph.
+    pub key: String,
+    pub default: Option<f64>,
+    /// What goes out for the chosen number.
+    pub count: Option<f64>,
+    chosen: Option<f64>,
+}
+
+impl Samples {
+    pub fn note(&self, out: &mut Settings) {
+        match (self.chosen, self.count) {
+            (Some(chosen), Some(count)) if chosen != count => out.replaced(&self.key, &json_number(chosen), Some(&number_text(count))),
+            (Some(_), None) => out.left_out(&self.key),
+            _ => {}
+        }
+    }
+}
+
+pub(crate) fn samples_of(node: &Node, row: Option<&Value>) -> Samples {
+    let (supported, pricing) = (supported(row), listing(row, "pricing"));
+    let is_known = supported.is_some() || pricing.is_some();
+    let rule = if is_known { sample_count(supported, pricing) } else { lookup_start(SAMPLE_COUNT_MODELS, &model_of(node)) };
+    let key = rule.map_or("num_samples", |rule| rule.key);
+    let chosen = node.fields.get(key).filter(|count| !is_unset(Some(count)) && (rule.is_some() || !is_known)).and_then(number);
+    let count = chosen.zip(rule).map(|(chosen, rule)| clamp(round(chosen), (rule.min, rule.max)));
+    Samples { key: key.to_owned(), default: rule.and_then(|rule| rule.default), count, chosen }
+}
+
+/// How a row sets the number of samples. None when the model has no such
+/// setting.
+fn sample_count<'c>(supported: Option<&'c Value>, pricing: Option<&'c Value>) -> Option<SampleCount<'c>> {
+    let pricing = pricing?;
+    let key = pricing["multiplier_parameter"].as_str().filter(|key| !key.is_empty())?;
+    let parameter = supported.and_then(|supported| supported.get("parameters")?.get(key));
+    let read = |name: &str| {
+        let priced = pricing.get(format!("multiplier_{name}")).filter(|value| !value.is_null());
+        priced.or_else(|| parameter?.get(name)).and_then(number)
+    };
+    let min = read("min").unwrap_or(1.0).max(1.0);
+    Some(SampleCount { key, min, max: read("max").unwrap_or(f64::INFINITY).max(min), default: read("default") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[track_caller]
+    fn check(parameter: Value, cases: &[(Value, Value)]) {
+        let choice = Choice::of(&parameter);
+        for (chosen, used) in cases {
+            assert_eq!(choice.fit(chosen), *used, "{chosen} of {parameter}");
+        }
+    }
+
+    /// The values are those of nanoodle-js.
+    #[test]
+    fn a_value_that_is_not_offered_gives_way_to_one_that_is() {
+        let number = [(json!("2.1"), json!(2)), (json!("2.13"), json!(2.25)), (json!("1000"), json!(100)), (json!("abc"), json!(5)), (json!(7), json!(7))];
+        check(json!({"min": 0, "max": 100, "step": 0.25, "default": 5}), &number);
+        let closest = [(json!("6"), json!("5")), (json!("7.6"), json!("10")), (json!("abc"), json!("5")), (json!(10), json!(10)), (json!("10.0"), json!("10"))];
+        check(json!({"options": ["5", "10"], "default": "7"}), &closest);
+        check(json!({"options": ["1:1", "2:3", "3:2", "16:9"]}), &[
+            (json!("1920x1080"), json!("16:9")), (json!("Portrait"), json!("2:3")), (json!("1024 × 1500"), json!("2:3")), (json!("1:0"), json!("1:1")),
+        ]);
+        check(json!({"options": ["auto", "16:9", "2:3"], "default": "auto"}), &[
+            (json!("1024×1536"), json!("2:3")), (json!("1000x1"), json!("auto")), (json!("4:6"), json!("auto")), (json!("1080p"), json!("auto")),
+        ]);
+        check(json!({}), &[(json!("9999p"), json!("9999p"))]);
+    }
+
+    /// nanoodle-js warns about spaces around such a value, too, though it
+    /// goes out unchanged.
+    #[test]
+    fn a_value_that_goes_out_as_chosen_gives_no_warning() {
+        let mut settings = Settings { model: "m".into(), keys: Map::new(), warnings: Vec::new() };
+        settings.choose("size", "size", &json!(" 4K "), json!(" 4K "));
+        settings.choose("aspect", "aspect_ratio", &json!(" 3:2"), json!("3:2"));
+        assert!(settings.warnings.is_empty(), "{:?}", settings.warnings);
+    }
+}

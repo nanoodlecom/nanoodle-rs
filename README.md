@@ -93,7 +93,7 @@ Without `--json` it prints an older report, with files as `data:` URLs inside it
 | `--save-step ID` | Also keep the result of a step in the middle. |
 | `--env-file FILE` | Read `NANOGPT_API_KEY` from a `.env` file. |
 | `--timeout-ms N` | Stop after this time. |
-| `--catalog FILE` | A saved list of models, for better checks. |
+| `--catalog FILE` | A saved list of models, for better checks and for settings that only some models take. |
 
 Exit codes: `0` success, `1` failed, `2` typed wrong, `130` stopped with Ctrl-C. After
 Ctrl-C the report still has every finished output and the ids of accepted jobs, which

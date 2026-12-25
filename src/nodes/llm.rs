@@ -3,6 +3,7 @@
 use crate::client::chat_model_can;
 use crate::inputs::Inputs;
 use crate::model_rules::FIXED_SAMPLING_MODELS;
+use crate::model_settings::chat_settings;
 use crate::nodes::{fit_image, model_of, prompt_of, trimmed, NodeOutcome};
 use crate::step::{answer_text, empty_result, Step};
 use crate::unset::is_unset;
@@ -15,7 +16,7 @@ use serde_json::{json, Value};
 struct ChatOptions {
     temperature: Option<f64>,
     json: bool,
-    reasoning_effort: Option<String>,
+    reasoning_effort: Option<Value>,
     show_thinking: bool,
     /// Sent only when the graph sets it.
     max_tokens: Option<f64>,
@@ -35,7 +36,7 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
         body["response_format"] = json!({ "type": "json_object" });
     }
     if let Some(effort) = options.reasoning_effort.filter(|_| tunable) {
-        body["reasoning_effort"] = json!(effort);
+        body["reasoning_effort"] = effort;
     }
     let answer = step.post_json("/api/v1/chat/completions", &body)?;
     let message = &answer["choices"][0]["message"];
@@ -66,14 +67,16 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     };
     messages.push(json!({ "role": "user", "content": content }));
     let field = |name: &str| node.fields.get(name);
+    let model = model_of(node);
+    let mut own = chat_settings(node, step.cat_item("chat", &model)).send(step);
     let options = ChatOptions {
         temperature: field("temperature").and_then(number),
         json: node.field_str("format").as_deref() == Some("JSON"),
-        reasoning_effort: node.field_str("reasoningEffort").filter(|effort| !effort.is_empty() && effort != "default"),
+        reasoning_effort: own.remove("reasoning_effort"),
         show_thinking: is_true(field("showThinking")),
         max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
     };
-    let text = chat(step, &model_of(node), messages, options)?;
+    let text = chat(step, &model, messages, options)?;
     Ok(NodeOutcome::Done(object("text", text)))
 }
 

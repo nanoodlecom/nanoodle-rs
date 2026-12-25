@@ -3,7 +3,7 @@
 use crate::branches::BranchPlan;
 use crate::graph::{wire_issue, Wiring};
 use crate::spec::Runs;
-use crate::values::is_true;
+use crate::values::{is_true, is_word, value_text};
 use crate::{ErrorCode, Graph, Link, NanoodleError};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -71,7 +71,7 @@ pub(crate) fn conditional_nodes(
         if node.ty == "decide" && !node.is_branch_decider() {
             let wired = |port: &str| inbound().any(|link| link.to_port == port);
             gates[index] = (is_true(field(index, "gate")) || wired("gate"))
-                && (field(index, "mode").and_then(Value::as_str) == Some("yesno") || wired("mode"));
+                && (field(index, "mode").is_some_and(|mode| is_word(&value_text(mode), "yesno")) || wired("mode"));
         }
     }
     conditional

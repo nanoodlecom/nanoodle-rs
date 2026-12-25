@@ -1250,8 +1250,8 @@ fn a_zero_video_duration_sends_the_default_length() {
         ("google/gemini-omni-flash/v1.1", json!("8")),
         ("pruna-ai/p-video-2/text-to-video", json!("5")),
         ("kling-4.0", json!("5")),
-        ("sand-ai/magi-2", json!(5)),
-        ("copycat/interview", json!(15)),
+        ("sand-ai/magi-2", json!("5")),
+        ("copycat/interview", json!("15")),
     ] {
         for zero in &zeros {
             let (node, inputs) = video_node("tvideo", model);
@@ -1287,7 +1287,7 @@ fn a_length_in_a_list_or_another_value_that_is_not_text_or_a_number_is_not_sent(
 }
 
 #[test]
-fn a_video_length_in_other_text_goes_out_as_written() {
+fn a_video_length_in_other_text_goes_out_as_written_when_none_is_listed() {
     let catalog = settings_catalog();
     let spelt = [
         json!("5s"), json!("0s"), json!("-5"), json!(-5), json!("0:0"), json!("1e-9"), json!("0x5"), json!("null"),
@@ -1295,16 +1295,16 @@ fn a_video_length_in_other_text_goes_out_as_written() {
     ];
     let mut cases = Vec::new();
     for ty in ["tvideo", "ivideo"] {
-        let (node, inputs) = video_node(ty, "kling-4.0");
+        let (node, inputs) = video_node(ty, "test/no-length-param");
         cases.extend(spelt.iter().map(|v| (with_field(&node, "duration", Some(v)), inputs.clone())));
     }
     for ((node, _), body) in cases.iter().zip(refused_bodies(&catalog, &cases)) {
         assert_eq!(body.unwrap()["duration"], node["fields"]["duration"], "{node}: sent as written");
     }
-    // A Music length goes out as a number, read from text as JavaScript reads it.
+    // A Music length goes out as a number, read from text as JavaScript reads it and held to the model's range.
     let music = json!({"id":"a","type":"music","fields":{"model":"test/music-per-second","prompt":"x"}});
-    let lengths = [(json!("-5"), -5.0), (json!(-5), -5.0), (json!("-0.5"), -0.5), (json!(" 30 "), 30.0), (json!("0x1e"), 30.0),
-        (json!("0x8000000000000401"), 9_223_372_036_854_777_856.0)];
+    let lengths = [(json!("-5"), 5.0), (json!(-5), 5.0), (json!("-0.5"), 5.0), (json!(" 30 "), 30.0), (json!("0x1e"), 30.0),
+        (json!("0x8000000000000401"), 300.0)];
     let cases: Vec<_> = lengths.iter().map(|(v, _)| (with_field(&music, "duration", Some(v)), HashMap::new())).collect();
     for ((v, want), body) in lengths.iter().zip(refused_bodies(&catalog, &cases)) {
         assert_eq!(body.unwrap()["duration"].as_f64(), Some(*want), "music {v}");
@@ -1333,8 +1333,8 @@ fn an_empty_image_size_or_variation_count_is_sent_as_an_empty_field() {
     }).collect();
     let counts: Vec<Value> = values.into_iter().filter(|v| *v != json!([5]) && *v != json!(["5"])).collect();
     assert_eq!(assert_sent_as_absent(&catalog, &counted, &counts), models.len() * counts.len());
-    // A size that is set goes out as written, text or number.
-    let image = json!({"id":"i","type":"image","fields":{"model":"flux-realism","prompt":"a fox"}});
+    // A size that is set goes out as written, text or number, when nothing lists the sizes.
+    let image = json!({"id":"i","type":"image","fields":{"model":"in-no-catalog","prompt":"a fox"}});
     let sizes = [json!("512x512"), json!(" 0x1 "), json!(512), json!("auto")];
     let cases: Vec<_> = sizes.iter().map(|v| (with_field(&image, "size", Some(v)), HashMap::new())).collect();
     for (v, body) in sizes.iter().zip(refused_bodies(&catalog, &cases)) {
@@ -1349,8 +1349,8 @@ fn an_empty_music_or_remix_length_is_sent_as_an_empty_field() {
     let models = model_ids(&catalog, "audio");
     let mut groups = Vec::new();
     for model in &models {
-        groups.push((json!({"id":"a","type":"music","fields":{"model":model,"prompt":"a song"}}), "duration", HashMap::new()));
-        groups.push((json!({"id":"a","type":"remix","fields":{"model":model,"prompt":"a cover"}}), "duration",
+        groups.push((json!({"id":"a","type":"music","fields":{"model":model,"prompt":"a song","lyrics":"la"}}), "duration", HashMap::new()));
+        groups.push((json!({"id":"a","type":"remix","fields":{"model":model,"prompt":"a cover","lyrics":"la"}}), "duration",
             inputs(&[("audio", WAV)])));
     }
     let checked = assert_sent_as_absent(&catalog, &groups, &values);

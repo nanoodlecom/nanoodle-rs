@@ -5,13 +5,23 @@
 ### New
 - **The Lettering step runs.** `lettering` cuts words from cloth or from a wired picture and sews them onto cloth or another picture. It is free and local, and needs Chromium like `render3d`. Its pictures are the editor's, because the editor's own module draws them.
 - **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
+- **The settings that only some models take reach the model, as in the editor.** Pictures send `aspect`, `negativePrompt`, `steps`, `guidance` and `promptExpansion`, video sends `fps` and `num_samples`, Music sends `num_samples` and Speech sends `language`. Most need `--catalog`. `inspect` lists them, and `--set` and wires can change them. On `edit` and `inpaint` that holds for `aspect` only, and the others go out as saved.
+- **A setting that the model does not get as chosen is reported** with the new warning `setting-not-sent` (`ErrorCode::SettingNotSent`). It names the setting and the model.
 - Settings have a new kind, `color` (`Kind::Color`): six hexadecimal digits, with or without `#`.
 
 ### Changed
+- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was. A blank `resolution` of a video goes out as the default too. The size of a picture becomes the first one that the model offers, and a `reasoningEffort` becomes `medium`, or the first one offered.
+- **With a catalog, a LoRA goes only to a video model that lists one**, and a `reasoningEffort` only to a model that reasons, as in the editor.
+- **A song model that needs lyrics and has none stops the run before it starts**: Mureka Generate Song and Yue2, in Music and Remix. The provider used to refuse the request, after the steps before it were paid.
 - A missing Chromium is reported in the same words for every step that needs it.
 - `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
 
 ### Fixed
+- **Mirelo SFX makes the number of samples that is saved in the step.** Music and video steps used to make, and bill, two. The file type goes out under the name the model knows, and sound effect models no longer get lyrics or `instrumental`.
+- `yes`, `on`, `no` and `off`, and a choice in another case such as `END`, now work in every step when they are saved or arrive by wire. Only `--set` read them. A blank one is the default.
+- `modelOpts` and `loras` take a wire: the text is read as JSON. It used to be ignored. Text that does not fit ends the step before its request.
+- A wired end frame wins over a `last_image` left in `modelOpts`.
+- A Lipsync step ignores a LoRA that is left in its fields.
 - On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.
 - `render3d` with full Chrome no longer connects to Google. Chrome did so by itself when it started.
 - A `NANOODLE_CHROME` that names a folder, or a file that is not a program, is reported before the run with `missing-tool`. The run used to start, and could pay for other steps first.

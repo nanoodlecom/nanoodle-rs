@@ -51,6 +51,7 @@
 
 mod air;
 mod audio;
+mod audio_params;
 mod branches;
 mod chromium;
 mod client;
@@ -67,6 +68,7 @@ mod local_media;
 mod lora;
 mod media;
 mod model_rules;
+mod model_settings;
 mod nodes;
 mod page_drawing;
 mod preflight;

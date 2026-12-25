@@ -3,10 +3,11 @@
 //! cannot open are refused with guidance before the paid call.
 
 use crate::model_rules::{image_model_takes_lora, lookup, LORA_FAMILIES, LORA_SLOTS};
+use crate::model_settings::supported;
 use crate::nodes::model_of;
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_hosted, json_number, number, value_text};
-use crate::{ErrorCode, NanoodleError, Node, Result};
+use crate::{cat_item, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 fn normalize_url(url: &str) -> Result<String> {
@@ -52,12 +53,25 @@ fn adapters(node: &Node) -> Vec<(String, f64)> {
     rows.into_iter().filter(|(url, _)| !url.is_empty()).collect()
 }
 
+/// Do the step's LoRAs go out? The catalog row of a video model lists them.
+/// The rows of image models never do, so there the id decides.
+fn takes_lora(node: &Node, id: &str, catalog: Option<&Value>) -> bool {
+    match node.ty.as_str() {
+        "image" | "edit" | "inpaint" => image_model_takes_lora(&id.to_ascii_lowercase()),
+        "tvideo" | "ivideo" | "vedit" => {
+            let row = catalog.and_then(|catalog| cat_item(catalog, "video", id));
+            let listed = supported(row).map(|supported| supported.get("parameters").filter(|listed| !listed.is_null()).unwrap_or(supported));
+            listed.is_none_or(|listed| listed.as_object().is_some_and(|listed| listed.keys().any(|key| has_prefix(key, "lora_url"))))
+        }
+        _ => false,
+    }
+}
+
 /// The LoRA keys of a step's request: none when it names none or its model
 /// takes none.
-pub(crate) fn lora_params(node: &Node) -> Result<Map<String, Value>> {
-    let id = model_of(node).to_ascii_lowercase();
-    let refuses = matches!(node.ty.as_str(), "image" | "edit" | "inpaint") && !image_model_takes_lora(&id);
-    let Some(family) = family(&id).filter(|_| !refuses) else { return Ok(Map::new()) };
+pub(crate) fn lora_params(node: &Node, catalog: Option<&Value>) -> Result<Map<String, Value>> {
+    let model = model_of(node);
+    let Some(family) = family(&model.to_ascii_lowercase()).filter(|_| takes_lora(node, &model, catalog)) else { return Ok(Map::new()) };
     let slots = lookup(LORA_SLOTS, family);
     let adapters = adapters(node).into_iter().take(slots.unwrap_or(1))
         .map(|(url, scale)| Ok((json!(normalize_url(&url)?), json_number(scale)))).collect::<Result<Vec<_>>>()?;
