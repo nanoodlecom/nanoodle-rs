@@ -160,6 +160,11 @@ pub(crate) struct InputEntry<'g> {
     pub options: Vec<String>,
 }
 
+/// What a saved graph holds in a field. An empty text or list is nothing.
+fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
+    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !value.as_array().is_some_and(Vec::is_empty))
+}
+
 pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
     let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
     let mut entries: Vec<InputEntry> = Vec::new();
@@ -167,7 +172,6 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
         let Some(spec) = node.spec().filter(|_| !node.locked()) else { continue };
         let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
         let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
-            let stored = node.fields.get(field).filter(|v| !v.is_null() && *v != "");
             // The public link of a 3D input stands in for the file.
             let link = node.field_str("url").filter(|_| node.ty == "mupload").map(|url| js_trim(&url).to_owned()).filter(|url| !url.is_empty());
             entries.push(InputEntry {
@@ -177,7 +181,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 label,
                 kind,
                 optional: optional || node.optional(),
-                default: saved_file(node).map(|(_, value)| Cow::Owned(value)).or(match stored {
+                default: saved_file(node).map(|(_, value)| Cow::Owned(value)).or(match stored(node, field) {
                     Some(v @ (Value::Number(_) | Value::Bool(_))) => Some(Cow::Owned(value_text(v).into())),
                     Some(v) => Some(Cow::Borrowed(v)),
                     None => link.map(|link| Cow::Owned(link.into())).or(fallback.map(Cow::Borrowed)),
@@ -190,7 +194,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 let (image, text, mesh) = model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default());
                 // A text-or-image model lists its picture only when there is a reason to expect one.
                 let mesh = mesh == Some(true);
-                let expected = mesh || !text || catalog.is_some() || node.fields.get("image").is_some_and(|v| !v.is_null() && v != "");
+                let expected = mesh || !text || catalog.is_some() || stored(node, "image").is_some();
                 if image && expected && !fed("image") {
                     offer("image", "Image", Kind::Image, text || mesh, None);
                 }
@@ -381,7 +385,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             title: node.display_name(),
             locked: node.locked(),
         };
-        let stored = |field: &str| node.fields.get(field).filter(|v| !v.is_null() && *v != "").cloned();
+        let stored = |field: &str| stored(node, field).cloned();
         // A wired setting is decided upstream.
         let is_wired = |field: &str| wired.contains(&(node.id.as_str(), field));
         let preset = node.field_str("preset");

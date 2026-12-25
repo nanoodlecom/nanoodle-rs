@@ -36,6 +36,14 @@ fn inputs_and_settings_reach_the_request() {
 }
 
 #[test]
+fn a_saved_empty_list_is_no_value() {
+    let graph = graph(&[node("n", "llm", json!({ "model": "m", "prompt": [], "temperature": [] }))], &[]);
+    let workflow = Workflow::from_json(&graph.to_string()).unwrap();
+    assert_eq!(workflow.inputs()[0].default, None);
+    assert_eq!(workflow.find_setting("n.temperature").unwrap().default, Some(json!("0.8")));
+}
+
+#[test]
 fn a_wired_number_must_be_one() {
     let provider = Provider::echo();
     let nodes = [node("t", "text", json!({ "text": "50px" })), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];

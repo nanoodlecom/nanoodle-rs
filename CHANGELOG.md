@@ -27,7 +27,7 @@
 - **A finished 3D job counts when it returns any 3D file, picture or report.** A new output of `model3d`, `text`, holds the report.
 - **The views of a 3D model go out with their sides on models that name them**, and work together with a 3D file on models that allow it.
 - `model3d` has a new input, `reference`, for a texture, style or mask picture.
-- When `render3d` or `slice-3d` follows, a 3D model is asked for as GLB if it offers that.
+- When a step that reads GLB follows, a 3D model is asked for as GLB if it offers that: `render3d`, `slice-3d`, `build3d` or `game`.
 - `mupload` takes a public `https` link in `url` when no file is uploaded.
 - `--catalog` takes a sixth list, `decision`. A Decide step reads its picture limits there first, then under `chat`. A text-only model in that list is refused before anything is paid.
 - **Video steps take every extra input that the model lists**: end frames, reference pictures, clips and sounds, a sound for the lips, a second voice, presenter and guest, and lists of shots, elements or keyframes. Each goes out under the name that the model's catalog entry uses, up to the number the model takes. What is left out is listed as a warning. A wire wins over a value that is saved for the same thing in `modelOpts`.
@@ -37,7 +37,7 @@
 
 ### Changed
 - **Everything that a step returned is saved, not only its main output.** A run used to pay for four variations and keep one. The other pictures, the matte, cutout and maps that come with a video or 3D model, the layout and preview of `slice-3d`, the picture and scores of `decide` and the layer notes of `edit` are now in `extraOutputs`, also without `--json`, and with `--save-step` in `stepFiles`. One that cannot be saved fails the run with `output-save-failed` and its link.
-- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was, `fps` too. A blank `resolution` or `fps` of a video goes out as the default. The size and the `aspect` of a picture become the first one that the model offers, `aspect` also when it is blank, and a `reasoningEffort` becomes `medium`, or the first one offered.
+- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was, `fps` too. A blank `resolution` or `fps` of a video goes out as the default. The size and the `aspect` of a picture become the first one that the model offers, `aspect` also when it is blank, and a `reasoningEffort` becomes the model's own default, `medium` or the first one offered. It never becomes `none`: such a model decides for itself.
 - **The step's own `fps` and picture `aspect` win over a copy in `modelOpts`**, as its length and resolution did before. In 0.4.1 the copy won. A warning names a copy that is not used.
 - **With Show thinking, the model's thoughts are beside the answer**: in `result.nodes[id].out["thinking"]` in the library, and in `nodes.<id>.thinking` in the JSON report. The text is the answer alone, so the next step no longer gets the thoughts.
 - **A branching Decide without text to pass on only says whether the next step runs.** A prompt that is typed there is no longer replaced by the word yes or no.
@@ -55,7 +55,7 @@
 - A setting of a 3D model with broken JSON is refused before it is paid for.
 - A clip that `trim` or `extractaudio` will make is refused for Clean voice before an earlier step is paid for.
 - A step that wants the video of a `render3d` set to a still picture stops before it is paid for.
-- A missing Chromium is reported in the same words for every step that needs it.
+- A missing Chromium is reported in the same words for every step that needs it. One that is there but does not start has the code `missing-tool` too. It was `media-failed`.
 - `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
 - **A download that starts at a public address no longer follows a redirect to your own computer or network.** This applies to every download, also of links that were saved earlier. Downloads now follow up to 20 redirects.
 - A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file. The message about a file that a local step cannot download names its address.

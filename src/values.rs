@@ -228,10 +228,11 @@ pub(crate) fn is_true(v: Option<&Value>) -> bool {
     }
 }
 
-/// Nothing there: missing, null or blank text.
+/// Nothing there: missing, null, an empty list or blank text.
 pub(crate) fn is_blank(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => true,
+        Some(Value::Array(list)) => list.is_empty(),
         Some(Value::String(s)) => js_trim(s).is_empty(),
         Some(_) => false,
     }

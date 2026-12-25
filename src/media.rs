@@ -119,7 +119,7 @@ pub(crate) fn b64_decode(text: &str) -> Result<Vec<u8>> {
     } else {
         text.as_bytes().into()
     };
-    BASE64.decode(&compact).map_err(|_| NanoodleError::new("invalid base64 in data: URL"))
+    BASE64.decode(&compact).map_err(|_| NanoodleError::with_code(ErrorCode::MediaFailed, "invalid base64 in data: URL"))
 }
 
 /// Bytes as a `data:` URL. Without a type, their first bytes tell it.
@@ -132,7 +132,7 @@ pub(crate) fn bytes_to_data_url(bytes: &[u8], mime: Option<&str>) -> String {
 /// The bytes and type of a `data:` URL.
 pub(crate) fn data_url_bytes(url: &str) -> Result<(Vec<u8>, String)> {
     let (head, body) = url.split_once(',').filter(|(head, _)| has_prefix(head, "data:"))
-        .ok_or_else(|| NanoodleError::new("not a data: URL"))?;
+        .ok_or_else(|| NanoodleError::with_code(ErrorCode::InvalidInput, "not a data: URL"))?;
     let mut parts = head[5..].split(';');
     let mime = parts.next().filter(|mime| !mime.is_empty()).unwrap_or("application/octet-stream");
     let bytes = if parts.any(|part| part.eq_ignore_ascii_case("base64")) { b64_decode(body)? } else { percent_decode(body) };
@@ -661,8 +661,11 @@ mod tests {
         ] {
             assert_eq!(data_url_bytes(url).unwrap(), (bytes.to_vec(), mime.to_owned()), "{url}");
         }
-        for url in ["data:image/png;base64,!?", "data:image/png;base64,A", "data:nothing", "https://x.test/a,b"] {
-            assert!(data_url_bytes(url).is_err(), "{url}");
+        use ErrorCode::{InvalidInput, MediaFailed};
+        for (url, code) in [
+            ("data:image/png;base64,!?", MediaFailed), ("data:image/png;base64,A", MediaFailed), ("data:nothing", InvalidInput), ("https://x.test/a,b", InvalidInput),
+        ] {
+            assert_eq!(data_url_bytes(url).unwrap_err().code, Some(code), "{url}");
         }
         assert_eq!(b64_encode(b"foo"), "Zm9v");
     }

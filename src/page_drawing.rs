@@ -94,7 +94,8 @@ pub(crate) fn pictures_for<'u>(
 ) -> Result<()> {
     for (name, url) in pictures {
         let Some(url) = url else { continue };
-        let bytes = media_bytes_within(url, &format!("the {name} picture"), session.time_left())?;
+        let what = if name == "picture" { "the picture" } else { &format!("the {name} picture") };
+        let bytes = media_bytes_within(url, what, session.time_left())?;
         // Chromium looks at the bytes of every picture but an SVG. From an
         // address, an SVG with HTML inside makes the drawing unreadable.
         let at = match sniff_mime(&bytes) {

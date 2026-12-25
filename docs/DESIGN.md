@@ -202,7 +202,7 @@ In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them,
 The prompts, checks, repairs and finished files of these steps are nanoodle-js's own code. It runs in a page, and this crate answers its questions. The [protocol](../src/page-assets/makers/README.md) says what is asked and what must be refused.
 
 - [`makers.rs`](../src/makers.rs) makes the job and answers with files, pictures, plays and chat requests. [`makers/loop_page.rs`](../src/makers/loop_page.rs) drives the page and refuses what it may not ask for. [`makers/plays.rs`](../src/makers/plays.rs) plays pages, up to four side by side.
-- There are two Chromiums, both from [`chromium/closed.rs`](../src/chromium/closed.rs): one for the page, and one for what a model wrote. That one is hostile. It has a sandbox, no network and none of our keys, and nothing it returns is trusted.
+- There are two Chromiums, both from [`chromium/closed.rs`](../src/chromium/closed.rs): one for the page, and one for what a model wrote. That one is hostile. It has a sandbox, no network and none of our keys, and nothing it returns is trusted. Once it is gone, a play fails with the code `media-failed`, and the page asks for no more repairs.
 - The driver stays on the thread of the step. While it waits for the first browser, a play or a chat answer, a stop is noticed at once, and dropping the browsers ends them and deletes their folders.
 - A model's text can hold half of an emoji. [`json_text.rs`](../src/json_text.rs) keeps it, and all JSON for the page is ASCII.
 - The steps cannot be changed here. Change nanoodle-js, make the page there with `node scripts/makers-page.mjs`, and sync.
