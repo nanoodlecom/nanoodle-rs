@@ -106,7 +106,7 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     }
     results.extend((2..).zip(pictures).map(|(number, picture)| file(&format!("image{number}"), picture)));
 
-    let texts = ["text", "layout", "layers", "assets", "decision"].into_iter().filter(|port| *port != main);
+    let texts = ["text", "layout", "report", "layers", "assets", "decision"].into_iter().filter(|port| *port != main);
     results.extend(texts.filter_map(|port| {
         let text = Cow::Owned(value_text(filled(port)?).into());
         Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_main: false })
@@ -170,6 +170,9 @@ pub fn save_results(
     for (output, results) in &finals {
         for other in results.iter().skip(1) {
             let shown = keep(output, other);
+            if other.port == "report" {
+                say(&format!("{} report: {}", output.key, value_text(&shown)));
+            }
             if output.node_type == "vframes" {
                 let first = &saved.outputs[&output.key];
                 let frames = saved.frame_files.entry(&*output.key).or_insert_with(|| json!([first]));
@@ -249,7 +252,7 @@ impl Folder<'_> {
         // Read first, then name the file: only a download tells its type.
         let file;
         let (bytes, extension) = if found.is_text {
-            (content.as_bytes(), if found.is_main || found.port == "text" { "txt" } else { "json" })
+            (content.as_bytes(), if found.is_main || matches!(&*found.port, "text" | "report") { "txt" } else { "json" })
         } else {
             // A wire can put any text where a file belongs.
             file = self.fetch(&MediaRef::new(content).ok_or("it is neither a link nor a file")?)?;

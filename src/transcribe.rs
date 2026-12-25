@@ -43,7 +43,7 @@ pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Resul
 fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links: bool) -> Result<Value> {
     let upload = |file| {
         let (content_type, body) = form(file, &params);
-        step.submit(PATH, &content_type, body, Expect::Json)
+        step.submit(PATH, &content_type, body, Expect::Json, None)
     };
     let answer = if takes_links && is_https(source) {
         let mut body = params.clone();

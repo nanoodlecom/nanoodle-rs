@@ -109,7 +109,6 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent).with_decode_allow_trailing_bits(true),
 );
 
-#[cfg(test)]
 pub(crate) fn b64_encode(bytes: &[u8]) -> String {
     BASE64.encode(bytes)
 }

@@ -447,7 +447,6 @@ mod coverage {
                 | "mixaudio" | "trimvideo" => true,
                 "aupload" | "choice" | "composite" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
                 | "trim" | "upload" | "vupload" => false,
-                "game" | "draw2d" | "build3d" => continue, // not in this executor yet
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };
             assert_eq!(needs, expected, "{ty}");

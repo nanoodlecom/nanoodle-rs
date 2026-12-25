@@ -26,7 +26,7 @@ What may differ is only what [this table](docs/SPEC-report.md#known-differences)
 
 ## Set up and test
 
-Rust 1.95 or newer and a C compiler, for the image decoders. For all tests also `ffmpeg` and `ffprobe` with an H.264 encoder, and Chromium on `PATH` or in `NANOODLE_CHROME`. The conformance kit needs Node.js 22 or newer.
+Rust 1.95 or newer and a C compiler, for the image decoders. For all tests also `ffmpeg` and `ffprobe` with an H.264 encoder, and Chromium on `PATH` or in `NANOODLE_CHROME`. Where its sandbox cannot start, set `NANOODLE_CHROME_NO_SANDBOX=1`: the pages in the tests are ours. The conformance kit needs Node.js 22 or newer.
 
 ```sh
 cargo test --locked
@@ -54,6 +54,7 @@ cargo run --locked -- run examples/greeting.json --json
 | `src/requirements.rs` | What a step must have before anything is paid for |
 | `src/nodes/`, `src/audio.rs`, `src/transcribe.rs`, `src/video.rs`, `src/model3d.rs`, `src/endpoint.rs` | What each step sends |
 | `src/local_media/`, `src/render3d.rs`, `src/page_drawing.rs` | Steps that work on this computer |
+| `src/makers.rs`, `src/makers/` | Game, Draw 2D and Build 3D: answers the page that holds their loop |
 | `src/step.rs`, `src/client.rs` | Billed requests, polling, prices, redirects |
 | `src/cli/` | The command line. `src/cli/plain.rs` is the older report without `--json` |
 | `docs/DESIGN.md` | How this crate works, all modules, library options |

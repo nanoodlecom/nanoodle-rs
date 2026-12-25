@@ -315,18 +315,19 @@ fn fill_inputs(
     Ok(())
 }
 
-/// Does this clip only feed steps whose output is what reaches a request, or
-/// avatars, for which [`Known::check_avatar_sounds`] looks?
+/// Does this clip only feed steps that send something else than the clip, or
+/// have a limit of their own? For avatars [`Known::check_avatar_sounds`]
+/// looks.
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
-    let (port, steps): (_, &[&str]) = match graph.nodes[entry.node].ty.as_str() {
-        "aupload" => ("audio", &["trim", "mixaudio", "vlettering", "lipsync"]),
-        "vupload" => ("video", &["trimvideo", "extractaudio", "vframes", "vlettering"]),
+    let steps: &[(&str, &[&str])] = match graph.nodes[entry.node].ty.as_str() {
+        "aupload" => &[("audio", &["trim", "mixaudio", "vlettering", "lipsync", "game"])],
+        "vupload" => &[("video", &["trimvideo", "extractaudio", "vframes", "vlettering"]), ("vid", &["game"])],
         _ => return false,
     };
     let uses = &wiring.outbound[entry.node];
     !uses.is_empty() && uses.iter().all(|&link| {
-        let link = &graph.links[link];
-        port_number(&link.to_port, port).is_some() && steps.contains(&graph.nodes[wiring.target(link)].ty.as_str())
+        let (link, target) = (&graph.links[link], &graph.nodes[wiring.target(&graph.links[link])].ty);
+        steps.iter().any(|(port, steps)| port_number(&link.to_port, port).is_some() && steps.contains(&target.as_str()))
     })
 }
 

@@ -135,6 +135,11 @@ pub(crate) fn send_pictures<T>(
     send(urls)
 }
 
+/// A picture as the step's model takes it when it is alone in a request.
+pub(crate) fn picture_for_model(step: &Step, node: &Node, url: &str, what: &str) -> Result<String> {
+    send_pictures(step, node, &[(Some(url), what)], Sizes::default(), |urls| Ok(urls.into_iter().flatten().collect()), |_| None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

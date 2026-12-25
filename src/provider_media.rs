@@ -264,7 +264,7 @@ pub(super) fn download_recording(raw: &str) -> Result<String> {
 }
 
 fn fetch_recording(raw: &str) -> Result<String> {
-    let link = Url::parse(raw).map_err(|_| refused("expected a link to a clip"))?;
+    let link = Url::parse(raw).map_err(|_| refused("expected a link to a file"))?;
     check_file_url(&link)?;
     file_url(fetch(Request::get(link.as_str()), media_agents(), &link)?, &link, false)
 }

@@ -5,7 +5,7 @@ use super::load::load_workflow;
 use super::save::{check_folder, save_results, select_steps, Saved, DEFAULT_OUT};
 use super::values::{read_inputs, read_settings, Values};
 use super::{interrupt, note, plain, report};
-use nanoodle::{CancelToken, ErrorCode, Event, NanoodleError, Node, Progress, Result, RunFailure, RunOptions, RunResult, SkipReason, Workflow};
+use nanoodle::{CancelToken, ErrorCode, Event, Live, NanoodleError, Node, Progress, Result, RunFailure, RunOptions, RunResult, SkipReason, Workflow};
 use std::collections::HashMap;
 use std::process::ExitCode;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
@@ -120,14 +120,14 @@ fn prepare(options: &Options, workflow: &Workflow) -> Result<Prepared> {
 fn execute(
     options: &Options, workflow: &Workflow, inputs: Values, settings: Values, cancel: &CancelToken, say: &(dyn Fn(&str) + Sync),
 ) -> std::result::Result<RunResult, RunFailure> {
-    let mut statuses = HashMap::new();
+    let mut told = HashMap::new();
     let mut run = RunOptions::new().cancel(cancel).on_progress(|progress| {
         // Also with --json: it is the only way to find a paid job when this
         // process dies.
         if let Event::NodeRunId { run_id } = &progress.event {
             note(&submitted_line(workflow, progress, run_id));
         }
-        if let Some(line) = progress_line(progress, &mut statuses) {
+        if let Some(line) = progress_line(progress, &mut told) {
             say(&line);
         }
     });
@@ -157,12 +157,47 @@ fn submitted_line(workflow: &Workflow, progress: &Progress, run_id: &str) -> Str
     format!("nanoodle: {name} submitted {kind} job {run_id}")
 }
 
+/// What a person knows about a step already.
+#[derive(Default)]
+struct Told {
+    /// The last status shown for its job.
+    status: String,
+    /// When it began, and when the last line about its model's writing came.
+    begun: Option<Instant>,
+    live: Option<Instant>,
+}
+
+/// A model that writes code is busy for minutes. One line every so often shows
+/// how it is coming along.
+const LIVE_EVERY: Duration = Duration::from_secs(15);
+
+fn live_line(live: &Live, told: &mut Told) -> Option<String> {
+    let begun = *told.begun.get_or_insert_with(Instant::now);
+    let what = match (live.lines, live.thinking) {
+        (Some(lines), _) => format!("{lines} lines written"),
+        (None, Some(_)) => "the model is thinking".into(),
+        (None, None) => return None,
+    };
+    if told.live.unwrap_or(begun).elapsed() < LIVE_EVERY {
+        return None;
+    }
+    told.live = Some(Instant::now());
+    let minutes = |seconds: f64| (seconds / 60.0).round();
+    let usual = live.usual.map(|(from, to)| format!(", usually {} to {} min", minutes(from).max(1.0), minutes(to))).unwrap_or_default();
+    Some(format!(": {what} ({}s{usual})", begun.elapsed().as_secs_f64().round()))
+}
+
 /// One line per event worth telling a person about: a mark, the step, and
-/// what happened. `statuses` holds the last status shown for each job.
-fn progress_line(progress: &Progress, statuses: &mut HashMap<String, String>) -> Option<String> {
+/// what happened. `told` is by step.
+fn progress_line(progress: &Progress, told: &mut HashMap<String, Told>) -> Option<String> {
+    let told = told.entry(progress.node_id.clone()).or_default();
     let price = |usd: &Option<f64>| usd.map(|usd| format!(" ${usd}")).unwrap_or_default();
     let (mark, what) = match &progress.event {
-        Event::NodeStart => ("▶", String::new()),
+        Event::NodeStart => {
+            told.begun = Some(Instant::now());
+            ("▶", String::new())
+        }
+        Event::NodeLive(live) => ("·", live_line(live, told)?),
         Event::NodeDone { ms, cost_usd } => ("✔", format!(" {ms}ms{}", price(cost_usd))),
         Event::NodeError { error, .. } => ("✖", format!(": {error}")),
         Event::NodeGated { message, cost_usd, .. } => ("⛔", format!(" gated: {message}{}", price(cost_usd))),
@@ -171,8 +206,8 @@ fn progress_line(progress: &Progress, statuses: &mut HashMap<String, String>) ->
             SkipReason::Gated => format!(" skipped — gate {} said no", gated_by.as_deref().unwrap_or_default()),
             _ => " skipped — its branch was not chosen".into(),
         }),
-        Event::Poll { status, elapsed_ms, .. } if !status.is_empty() && statuses.get(&progress.node_id) != Some(status) => {
-            statuses.insert(progress.node_id.clone(), status.clone());
+        Event::Poll { status, elapsed_ms, .. } if !status.is_empty() && told.status != *status => {
+            told.status.clone_from(status);
             ("⧗", format!(" {} after {}s", status.to_lowercase(), elapsed_ms / 1000))
         }
         Event::NodeProgress { message } => ("·", format!(": {message}")),
@@ -192,5 +227,26 @@ fn summary(workflow: &Workflow, result: &RunResult, interrupted: bool, say: &dyn
         if let Some(job) = record.run_id.as_ref().filter(|_| left && record.status != nanoodle::Status::Done) {
             say(&format!("job {job} ({}) was accepted by NanoGPT and may still finish there; it is billed", node.id));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_model_that_writes_for_minutes_is_told_of_now_and_then() {
+        let ago = |seconds| Instant::now().checked_sub(Duration::from_secs(seconds));
+        let mut live = Live::default();
+        live.usual = Some((100.0, 420.0));
+        let mut told = Told { begun: ago(20), ..Told::default() };
+        assert_eq!(live_line(&live, &mut told), None);
+        live.thinking = Some(4);
+        assert_eq!(live_line(&live, &mut told).as_deref(), Some(": the model is thinking (20s, usually 2 to 7 min)"));
+        live.lines = Some(31);
+        assert_eq!(live_line(&live, &mut told), None);
+        told.live = ago(15);
+        assert_eq!(live_line(&live, &mut told).as_deref(), Some(": 31 lines written (20s, usually 2 to 7 min)"));
+        assert_eq!(live_line(&live, &mut Told::default()), None);
     }
 }

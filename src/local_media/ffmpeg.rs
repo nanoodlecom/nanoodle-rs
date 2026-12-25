@@ -254,6 +254,24 @@ impl Drop for Program {
     }
 }
 
+/// Read what a program says to its end, and keep the last of it.
+pub(crate) fn keep_tail(mut from: impl Read + Send + 'static) -> JoinHandle<Vec<u8>> {
+    std::thread::spawn(move || {
+        let mut tail = Vec::new();
+        let mut chunk = [0; 8192];
+        loop {
+            match from.read(&mut chunk) {
+                Ok(0) => return tail,
+                Ok(n) => tail.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                Err(_) => return tail,
+            }
+            let extra = tail.len().saturating_sub(STDERR_TAIL);
+            tail.drain(..extra);
+        }
+    })
+}
+
 /// A program at work, whose last words are kept. It ends when this is dropped.
 pub(super) struct Work {
     name: &'static str,
@@ -269,21 +287,7 @@ impl Work {
                 io::ErrorKind::NotFound => missing_program(name),
                 _ => NanoodleError::with_code(ErrorCode::MissingTool, format!("could not start {name} ({e})")),
             })?;
-        let mut err = program.child.stderr.take().expect("piped");
-        let said = std::thread::spawn(move || {
-            let mut tail = Vec::new();
-            let mut chunk = [0; 8192];
-            loop {
-                match err.read(&mut chunk) {
-                    Ok(0) => return tail,
-                    Ok(n) => tail.extend_from_slice(&chunk[..n]),
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
-                    Err(_) => return tail,
-                }
-                let extra = tail.len().saturating_sub(STDERR_TAIL);
-                tail.drain(..extra);
-            }
-        });
+        let said = keep_tail(program.child.stderr.take().expect("piped"));
         Ok(Work { name, program, said: Some(said) })
     }
 
@@ -578,7 +582,7 @@ mod tests {
         for (bytes, url, want) in [
             (&b"\x89PNG\r\n\x1a\n"[..], "https://a.test/x.mp4", "in.png"),
             (b"unknown", "https://a.test/clip.MKV?sig=a.b", "in.mkv"),
-            (b"unknown", "https://a.test/script.avs", "in.bin"),
+            (b"unknown", "https://a.test/script.AVS?b", "in.bin"),
             (b"unknown", "https://a.test/clip", "in.bin"),
             (b"unknown", "data:video/x-matroska;base64,x.mkv", "in.bin"),
         ] {

@@ -303,7 +303,9 @@ fn a_model_known_to_lack_something_is_not_paid_to_fail() {
     for (capabilities, wires) in [(json!({ "vision": false }), image), (json!({}), image), (json!({ "vision": true }), audio)] {
         assert_eq!(refused(row(capabilities), step("llm", json!({})), wires), ErrorCode::UnsupportedModelInput);
     }
-    assert_eq!(refused(row(json!({})), step("vision", json!({})), &[("image", PIC)]), ErrorCode::UnsupportedModelInput);
+    for ty in ["vision", "game", "draw2d", "build3d"] {
+        assert_eq!(refused(row(json!({})), step(ty, json!({})), &[("image", PIC)]), ErrorCode::UnsupportedModelInput);
+    }
 
     // A row that lists no capabilities says nothing.
     let unknown = json!({ "chat": [{ "id": "m" }] });

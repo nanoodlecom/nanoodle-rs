@@ -1,5 +1,6 @@
 //! Chat steps: LLM and Vision.
 
+use crate::chat_stream::Hear;
 use crate::client::chat_model_can;
 use crate::inputs::Inputs;
 use crate::media::{check_inline_clip, clip_type, sound_format, Sizes};
@@ -12,18 +13,18 @@ use crate::step::{empty_result, Step};
 use crate::unset::is_unset;
 use crate::values::{has_prefix, is_hosted, is_true, json_number, number, object};
 use crate::{Node, Result};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 
 /// The knobs of a chat request.
 #[derive(Default)]
-struct ChatOptions {
-    temperature: Option<f64>,
-    json: bool,
-    reasoning_effort: Option<Value>,
-    show_thinking: bool,
+pub(crate) struct ChatOptions {
+    pub temperature: Option<f64>,
+    pub json: bool,
+    pub reasoning_effort: Option<Value>,
+    pub show_thinking: bool,
     /// Sent only when the graph sets it.
-    max_tokens: Option<f64>,
+    pub max_tokens: Option<f64>,
 }
 
 /// A text, or the texts of a list of parts. `plain` reads a part that is no
@@ -36,8 +37,23 @@ fn said(value: &Value, plain: fn(&Value) -> Option<&str>) -> Option<String> {
     }
 }
 
-/// A chat answer: `text`, and `thinking` when it was asked for and told.
-fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<NodeOutcome> {
+impl ChatOptions {
+    /// What the step sets. The reasoning effort is chosen apart.
+    pub fn of(node: &Node, reasoning_effort: Option<Value>) -> Self {
+        let field = |name: &str| node.fields.get(name);
+        ChatOptions {
+            temperature: field("temperature").and_then(number),
+            json: node.field_str("format").as_deref() == Some("JSON"),
+            reasoning_effort,
+            show_thinking: is_true(field("showThinking")),
+            max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
+        }
+    }
+}
+
+/// Ask a chat model once: `text`, and `thinking` when it was asked for and
+/// told. With `hear` the answer is streamed.
+pub(crate) fn ask(step: &Step, model: &str, messages: Value, options: &ChatOptions, hear: Option<Hear>) -> Result<Map<String, Value>> {
     let mut body = json!({ "model": model, "messages": messages });
     if let Some(tokens) = options.max_tokens {
         body["max_tokens"] = json_number(tokens);
@@ -53,14 +69,22 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -
     if let Some(effort) = options.reasoning_effort.as_ref().filter(|_| tunable) {
         body["reasoning_effort"] = effort.clone();
     }
-    let answer = step.post_json("/api/v1/chat/completions", &body)?;
+    if hear.is_some() {
+        body["stream"] = true.into();
+        body["stream_options"] = json!({ "include_usage": true });
+    }
+    let answer = step.post_chat(&body, hear)?;
     let message = &answer["choices"][0]["message"];
     let mut out = object("text", said(&message["content"], |_| None).ok_or_else(|| empty_result("no text in response"))?);
     // Some providers send thoughts as a list of plain texts.
     if let Some(thinking) = said(&message["reasoning"], Value::as_str).filter(|thinking| options.show_thinking && !thinking.is_empty()) {
         out.insert("thinking".into(), thinking.into());
     }
-    Ok(NodeOutcome::Done(out))
+    Ok(out)
+}
+
+fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<NodeOutcome> {
+    ask(step, model, messages.into(), options, None).map(NodeOutcome::Done)
 }
 
 /// A wired sound or clip as a `data:` URL that a chat request can carry.
@@ -99,16 +123,9 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     let pictures: Vec<Named> = inputs.numbered("img").into_iter().map(|url| (Some(url), "wired image")).collect();
     // Blank means none. The editor's default was filled in with the inputs.
     let system = trimmed(node, "system");
-    let field = |name: &str| node.fields.get(name);
     let model = model_of(node);
     let mut own = chat_settings(node, step.cat_item("chat", &model)).send(step);
-    let options = ChatOptions {
-        temperature: field("temperature").and_then(number),
-        json: node.field_str("format").as_deref() == Some("JSON"),
-        reasoning_effort: own.remove("reasoning_effort"),
-        show_thinking: is_true(field("showThinking")),
-        max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
-    };
+    let options = ChatOptions::of(node, own.remove("reasoning_effort"));
     // A chat model reads whole documents, so here the text needs room too.
     let mut beside = Sizes { text: text_length(&prompt) + text_length(&system), ..Sizes::default() };
     audio.iter().chain(&video).for_each(|part| beside.add_files(part));

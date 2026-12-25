@@ -8,6 +8,7 @@ pub(crate) mod pictures;
 
 use crate::inputs::Inputs;
 use crate::known_picture::KnownPicture;
+use crate::makers::{self, Maker};
 use crate::requirements::{check_requirements, Given};
 use crate::step::Step;
 use crate::unset::js_trim;
@@ -73,6 +74,9 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "vlettering" => local_media::vlettering::run(node, inputs, step),
         "qr" => qr_code::run_qr(node, inputs),
         "inpaint" => image::run_inpaint(node, inputs, step),
+        "game" => makers::run(Maker::Game, node, inputs, step),
+        "draw2d" => makers::run(Maker::Draw2d, node, inputs, step),
+        "build3d" => makers::run(Maker::Build3d, node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;

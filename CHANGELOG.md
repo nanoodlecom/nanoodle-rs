@@ -3,6 +3,8 @@
 ## 0.5.0 (2026-12-25)
 
 ### New
+- **The steps `game`, `draw2d` and `build3d` run.** A chat model writes a browser game, a drawing with a sprite sheet or a 3D model as code. The step runs that in Chromium, shows the model what went wrong, and applies its repairs. Wire in pictures, and for a game also 3D models, videos and a sound. Wire a finished one into another step of its kind to change it. The prompts, checks and repairs are the code of nanoodle-js itself, which runs in a closed page. What a model wrote gets its own Chromium, with the sandbox on and without a network. When the sandbox cannot start, the step ends with `missing-tool` before its model is asked; `NANOODLE_CHROME_NO_SANDBOX=1` turns it off, for a container.
+- **`Event::NodeLive` tells how such a step is coming along**: its stage, how many lines are written, the last few of them, and what a playtest sees. The answers are streamed for that. The command prints a line every 15 seconds.
 - **The Lettering step runs.** `lettering` cuts words from cloth or from a wired picture and sews them onto cloth or another picture. It is free and local, and needs Chromium like `render3d`. Its pictures are the editor's, because the editor's own module draws them.
 - **The Video lettering step runs.** `vlettering` makes a film of your words, alone or over a wired clip or picture, with all 22 finishes and with the beat of a wired song. It is free and local, and needs Chromium and ffmpeg. The pictures are the editor's, because its own modules draw them. Blank words, an unknown finish and words that start after the end are refused before anything is paid. It draws without a graphics chip, which takes time: 5 seconds of cloth letters 10 to 20 seconds, of glowing ones 40 seconds to 2 minutes.
 - **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
@@ -64,7 +66,7 @@
 - When the provider refuses a request, the message gives its reason in full, and no longer the start of the JSON around it.
 
 ### Fixed
-- **A playlist in place of a video, picture or sound is refused with `media-failed`.** ffmpeg opened every address and file that a DASH or HLS list named, also on the local network. A file from an address that ends in `.avs` no longer runs as a script where ffmpeg supports AviSynth.
+- **A playlist in place of a video, picture or sound is refused with `media-failed`.** ffmpeg opened files of this computer that a DASH, HLS or ffconcat list named, and for DASH also addresses, those on the local network included. A file from an address that ends in `.avs` no longer runs as a script where ffmpeg supports AviSynth.
 - **SVG, GIF, AVIF and other pictures are turned into PNG for models, which read only PNG, JPEG and WebP.** When the PNG is too large to send, it goes out as a JPEG of the same size.
 - **Pictures larger than a model takes are made smaller before they are sent**, with the warning `image-resized`.
 - `edit` and `inpaint` run without a prompt on models that take none, such as background removers.

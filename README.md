@@ -143,7 +143,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | local | text, upload (image/audio/video), mupload (3D asset), choice, join, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
 | local media† | resize, vframes, combine, soundtrack, trim, trimvideo, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound and video input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§ |
+| NanoGPT | llm (incl. picture, sound and video input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§, game¶, draw2d¶, build3d¶ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** (several pictures into one), **mask** (black and white, for inpaint), **depthshift**
@@ -172,10 +172,48 @@ The link has to start with `https://`, and it must not lead to your own computer
   The output port is `model`, and models that also give depth, masks, points or a report
   have [ports for those](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#what-a-3d-job-returns).
 - § **cleanvoice:** needs a public `http(s)` link to the sound or video.
+- ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
+  The step runs it in Chromium and lets the model improve it. See below.
 
-**render3d**, **lettering**, **vlettering**, **qr** in another `look` than `plain` and an image input
-that holds a recipe of the editor's Texture maker need Chromium. Set `NANOODLE_CHROME` when it is
-not found.
+**render3d**, **lettering**, **vlettering**, **qr** in another `look` than `plain`, **game**,
+**draw2d**, **build3d** and an image input that holds a recipe of the editor's Texture maker need
+Chromium. Set `NANOODLE_CHROME` when it is not found.
+
+### Build a game
+
+The `game` step asks a chat model for a whole browser game. Then it plays the game in
+Chromium, shows the model what went wrong, and applies the repairs. It stops when every
+check holds. Save this as `game.json`:
+
+```json
+{
+  "nodes": [{ "id": "game", "type": "game", "fields": { "model": "google/gemini-4-helium", "prompt": "" } }],
+  "links": []
+}
+```
+
+```sh
+nanoodle-rs run game.json --input "Game idea=A frog crosses a pond at night" --out ./frog --json
+```
+
+This costs money, about 0.10 to 2 USD, and few models can do it. `frog/Game.html` is the finished
+game, one file that plays in any browser. Beside it are pictures of the start, the whole map and
+every character. The report is in `extraOutputs`, and says on its first line whether the game is
+finished. To change a game, wire it into another `game` step, or give a saved one to the same step:
+
+```sh
+nanoodle-rs run game.json --input "Game to change=@./frog/Game.html" --input "Game idea=Add ice" --out ./frog2 --json
+```
+
+Wire pictures into `image`, `image2` and so on, 3D models (GLB files) into `mesh`, `mesh2`, and a
+sound into `audio`. Videos go into `vid1`, `vid2`, and need FFmpeg.
+
+`draw2d` gives a picture with a see-through background and a sprite sheet with every clip.
+`build3d` gives a GLB file with named parts and animations. Both can change what they made too.
+
+What the model wrote runs in Chromium's sandbox and reaches no network. If the sandbox cannot
+start, the step ends before its model is asked. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
+container of its own.
 
 ## Local examples
 

@@ -30,6 +30,7 @@ mod sprite_orientation;
 mod sprite_sequence;
 mod sprite_stack;
 mod sprite_webp;
+mod stills;
 #[cfg(test)]
 mod tests;
 mod trim_video;
@@ -47,6 +48,7 @@ pub(crate) use qr::plain_qr;
 pub(crate) use sound::{cut_sound, Quality};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
+pub(crate) use stills::video_stills;
 
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
@@ -121,6 +123,8 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl 
         "vlettering" => &[Chromium, Ffmpeg, H264],
         "qr" if known("look") && !qr_code::is_plain(node) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
+        "game" if has("vid") => &[Chromium, Ffmpeg, Ffprobe],
+        "game" | "draw2d" | "build3d" => &[Chromium],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
         _ => &[],
