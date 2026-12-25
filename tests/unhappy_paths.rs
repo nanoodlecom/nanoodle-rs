@@ -371,6 +371,8 @@ fn a_batch_goes_on_with_the_pictures_that_arrived() {
         assert!(warning.message.starts_with(&format!("picture {place} of 2 could not be collected and is left out")), "{}", warning.message);
         assert_eq!(warning.url.as_ref(), record.unfetched.first());
         assert!(!warning.message.contains("PAID"));
+        let asked = provider.requests().iter().filter(|request| request.method == "GET").count();
+        assert_eq!(asked, 1, "the chosen picture is one of the batch");
     }
 }
 

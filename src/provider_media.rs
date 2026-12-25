@@ -57,11 +57,12 @@ fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<St
         } else if let Some(file) = absolute(step, raw.trim()).and_then(|link| file_id(&link)) {
             error.message = format!("{} — NanoGPT file id {file}", error.message);
         }
-        if let Some(link) = absolute(step, raw.trim()) {
+        let link = absolute(step, raw.trim());
+        if let Some(link) = &link {
             step.note_unfetched(link.clone());
-            error = error.with_url(link);
         }
-        Ok(Err(error))
+        // What is no link at all is named as it came.
+        Ok(Err(error.with_url(link.unwrap_or_else(|| raw.clone()))))
     };
     if let Some(Value::Array(pictures)) = out.get_mut("images") {
         let mut arrived = Vec::new();
@@ -122,8 +123,8 @@ fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
 }
 
 /// Replace a provider link by what it leads to. A picture may appear both as
-/// the chosen output and in the batch, and is fetched once.
-fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, String>) -> Result<()> {
+/// the chosen output and in the batch, and is asked for once.
+fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, Result<String>>) -> Result<()> {
     let link = raw.trim();
     if link.is_empty() || has_prefix(link, "data:") {
         return Ok(());
@@ -133,14 +134,7 @@ fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, String>
     if !is_hosted(link) && !(link.starts_with('/') && !link.starts_with("//")) {
         return Err(refused("the result is not an http(s) link"));
     }
-    *raw = match cache.get(link) {
-        Some(resolved) => resolved.clone(),
-        None => {
-            let resolved = resolve_url(ctx, link)?;
-            cache.insert(link.to_owned(), resolved.clone());
-            resolved
-        }
-    };
+    *raw = cache.entry(link.to_owned()).or_insert_with(|| resolve_url(ctx, link)).clone()?;
     Ok(())
 }
 
@@ -307,5 +301,15 @@ mod tests {
             }
         }
         assert!(checked > 12);
+    }
+
+    #[test]
+    fn a_lost_result_that_is_no_web_link_is_named_too() {
+        for link in ["ftp://files.example.test/a", "a.mp3"] {
+            let ctx = Ctx::new("http://127.0.0.1:9", "k");
+            let mut out = Map::from_iter([("audio".to_owned(), Value::from(link))]);
+            let error = resolve_outputs(&Step::detached(&ctx), "music", &mut out).unwrap_err();
+            assert_eq!((error.code, error.url.as_deref()), (Some(ErrorCode::Download), Some(link)));
+        }
     }
 }

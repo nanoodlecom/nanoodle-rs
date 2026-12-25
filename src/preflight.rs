@@ -257,7 +257,12 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
         return problems.pop().map_or(Ok(resolved), Err);
     }
     let listed: Vec<_> = problems.iter().map(|problem| problem.message.as_str()).collect();
-    Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{} settings are invalid — {}", listed.len(), listed.join("; "))))
+    let error = NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{} settings are invalid — {}", listed.len(), listed.join("; ")));
+    let step = problems[0].node_id.as_deref().filter(|_| problems.iter().all(|problem| problem.node_id == problems[0].node_id));
+    Err(match step {
+        Some(id) => error.blaming(id),
+        None => error,
+    })
 }
 
 /// Fill inputs with their defaults and refuse a required one that is empty.

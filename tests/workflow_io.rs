@@ -51,6 +51,17 @@ fn a_wired_number_must_be_one() {
 }
 
 #[test]
+fn several_bad_settings_name_their_step_if_it_is_one() {
+    let provider = Provider::echo();
+    let nodes = ["a", "b"].map(|id| node(id, "llm", json!({ "model": "m", "prompt": "p" })));
+    for (second, step) in [("a.maxTokens", Some("a")), ("b.temperature", None)] {
+        let options = RunOptions::new().setting("a.temperature", "warm").setting(second, "many");
+        let failure = provider.workflow(graph(&nodes, &[])).run(options).unwrap_err();
+        assert_eq!((failure.code, failure.node_id.as_deref()), (Some(ErrorCode::InvalidSetting), step), "{failure}");
+    }
+}
+
+#[test]
 fn a_wire_can_pick_the_model_of_a_3d_step() {
     let provider = Provider::start(|request| match request.path.as_str() {
         "/api/generate-video" => json!({ "runId": "run-1", "cost": 0.4 }),
