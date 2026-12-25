@@ -1,0 +1,138 @@
+[
+  {
+    "name": "edit",
+    "note": "a model that removes the background needs no instruction",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "bria/rmbg-3", "supported_parameters": {"prompt_length": {"status": "not_applicable"}, "resolutions": ["auto"], "max_input_images": 1}},
+        {"id": "m", "supported_parameters": {"prompt_length": {"status": "unknown"}, "resolutions": ["auto"], "max_input_images": 1}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/rmbg-3", "size": "auto", "prompt": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "bria/rmbg-3", "size": "auto", "prompt": {"$absent": true}}}]}
+  },
+  {
+    "name": "edit-with-a-leftover",
+    "note": "an instruction from another model stays home",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "bria/rmbg-3", "supported_parameters": {"prompt_length": {"status": "not_applicable"}, "resolutions": ["auto"], "max_input_images": 1}},
+        {"id": "m", "supported_parameters": {"prompt_length": {"status": "unknown"}, "resolutions": ["auto"], "max_input_images": 1}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/rmbg-3", "size": "auto", "prompt": "make it blue"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "bria/rmbg-3", "size": "auto", "prompt": {"$absent": true}}}]}
+  },
+  {
+    "name": "inpaint",
+    "note": "the same for an inpaint: its prompt is no input that has to be given",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "bria/rmbg-3", "supported_parameters": {"prompt_length": {"status": "not_applicable"}, "resolutions": ["auto"], "max_input_images": 1}},
+        {"id": "m", "supported_parameters": {"prompt_length": {"status": "unknown"}, "resolutions": ["auto"], "max_input_images": 1}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "bria/rmbg-3", "size": "auto", "mask": "{{data:person}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "bria/rmbg-3", "size": "auto", "prompt": {"$absent": true}}}]}
+  },
+  {
+    "name": "inpaint-with-a-leftover",
+    "note": "and a prompt that it holds is not sent",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "bria/rmbg-3", "supported_parameters": {"prompt_length": {"status": "not_applicable"}, "resolutions": ["auto"], "max_input_images": 1}},
+        {"id": "m", "supported_parameters": {"prompt_length": {"status": "unknown"}, "resolutions": ["auto"], "max_input_images": 1}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "bria/rmbg-3", "size": "auto", "mask": "{{data:person}}", "prompt": "a hat"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "bria/rmbg-3", "size": "auto", "prompt": {"$absent": true}}}]}
+  },
+  {
+    "name": "wired-blank",
+    "note": "a wire that brings nothing is no reason to stop either",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "bria/rmbg-3", "supported_parameters": {"prompt_length": {"status": "not_applicable"}, "resolutions": ["auto"], "max_input_images": 1}},
+        {"id": "m", "supported_parameters": {"prompt_length": {"status": "unknown"}, "resolutions": ["auto"], "max_input_images": 1}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/rmbg-3", "size": "auto"}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "j", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "bria/rmbg-3", "size": "auto", "prompt": {"$absent": true}}}]}
+  },
+  {
+    "name": "other-model",
+    "note": "a model that may take an instruction still needs one",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "bria/rmbg-3", "supported_parameters": {"prompt_length": {"status": "not_applicable"}, "resolutions": ["auto"], "max_input_images": 1}},
+        {"id": "m", "supported_parameters": {"prompt_length": {"status": "unknown"}, "resolutions": ["auto"], "max_input_images": 1}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "size": "auto", "prompt": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": true}
+  },
+  {
+    "name": "without-a-catalog",
+    "note": "without a catalog nothing says that the model needs none",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/rmbg-3", "size": "auto", "prompt": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": true}
+  }
+]

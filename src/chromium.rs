@@ -1,6 +1,7 @@
 //! Opens one of our own pages in a local headless Chromium, for the steps
 //! that draw there: render3d, Lettering, Video lettering and Texture maker
 //! recipes. The page and what it loads come from a server on this computer.
+//! Pages that a model wrote are in `closed`.
 
 use crate::local_media::{ffmpeg::is_program, TempDir};
 use crate::stop::{self, Patience};
@@ -16,7 +17,9 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 mod cdp;
+mod closed;
 use cdp::Browser;
+pub(crate) use closed::{ClosedBrowser, ClosedPage, Given, PageFault};
 
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 

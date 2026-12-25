@@ -1,7 +1,7 @@
 [
   {
     "name": "size-of-its-own",
-    "note": "an SVG has the size a browser gives it: width and height, the shape of its viewBox within 300 x 150, or 300 x 150. Fit never makes it larger. It becomes a JPEG on black, and needs no ffmpeg",
+    "note": "an SVG has the size a browser gives it: width and height, the shape of its viewBox within 300 x 150, or 300 x 150. Fit never makes it larger. It becomes a PNG when a part of it is clear, and needs no ffmpeg",
     "hide": ["ffmpeg"],
     "requires": ["chrome"],
     "killAfterMs": 120000,
@@ -48,10 +48,10 @@
     },
     "expect": {
       "outputs": {
-        "Sized": {"$media": "image/jpeg", "width": 120, "height": 80, "pixels": [[30, 40, "#ff0000ff", 40], [75, 40, "#0000ffff", 40], [105, 40, "#000000ff", 30]]},
-        "Shape": {"$media": "image/jpeg", "width": 225, "height": 150, "pixels": [[56, 75, "#ff0000ff", 40], [140, 75, "#0000ffff", 40], [196, 75, "#000000ff", 30]]},
-        "Width": {"$media": "image/jpeg", "width": 90, "height": 60, "pixels": [[22, 30, "#ff0000ff", 40], [56, 30, "#0000ffff", 40], [78, 30, "#000000ff", 30]]},
-        "None": {"$media": "image/jpeg", "width": 300, "height": 150, "pixels": [[75, 75, "#ff0000ff", 40], [187, 75, "#0000ffff", 40], [262, 75, "#000000ff", 30]]}
+        "Sized": {"$media": "image/png", "width": 120, "height": 80, "pixels": [[30, 40, "#ff0000ff", 40], [75, 40, "#0000ffff", 40], [105, 40, "#00000000"]]},
+        "Shape": {"$media": "image/png", "width": 225, "height": 150, "pixels": [[56, 75, "#ff0000ff", 40], [140, 75, "#0000ffff", 40], [196, 75, "#00000000"]]},
+        "Width": {"$media": "image/png", "width": 90, "height": 60, "pixels": [[22, 30, "#ff0000ff", 40], [56, 30, "#0000ffff", 40], [78, 30, "#00000000"]]},
+        "None": {"$media": "image/png", "width": 300, "height": 150, "pixels": [[75, 75, "#ff0000ff", 40], [187, 75, "#0000ffff", 40], [262, 75, "#00000000"]]}
       },
       "costUsd": 0,
       "requests": []
@@ -92,7 +92,7 @@
   },
   {
     "name": "as-source-and-mask",
-    "note": "the mask has the size of the SVG that is repainted. An SVG as mask is drawn at the size of the source, its clear parts black",
+    "note": "an SVG that is repainted goes out as a PNG whose longer side is 1024, and the mask gets that size. An SVG as mask is drawn at the size of the source, its clear parts black",
     "requires": ["chrome"],
     "killAfterMs": 120000,
     "assets": {
@@ -131,8 +131,8 @@
           "path": "/v1/images/generations",
           "body": {
             "prompt": "one",
-            "imageDataUrl": "{{data:shape}}",
-            "maskDataUrl": {"$media": "image/png", "width": 225, "height": 150, "pixels": [[110, 75, "#000000ff"], [115, 75, "#ffffffff"]]}
+            "imageDataUrl": {"$media": "image/png", "width": 1024, "height": 683, "pixels": [[256, 340, "#ff0000ff"], [640, 340, "#0000ffff"], [900, 340, "#00000000"]]},
+            "maskDataUrl": {"$media": "image/png", "width": 1024, "height": 683, "pixels": [[508, 340, "#000000ff"], [516, 340, "#ffffffff"]]}
           }
         },
         {
@@ -305,6 +305,30 @@
     "inputs": {"p.mask": "@{{file:icon}}"},
     "graph": {"nodes": [{"id": "p", "type": "inpaint", "name": "Paint", "fields": {"model": "m", "prompt": "hat", "image": "{{data:photo}}"}}], "links": []},
     "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "p"}
+  },
+  {
+    "name": "for-a-model-without-chromium",
+    "note": "no model gets an SVG, so the step after a paid one that has to send this SVG stops the run before it starts",
+    "hide": ["chrome"],
+    "assets": {
+      "icon": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "a fox"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:icon}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "paid", "port": "text"}, "to": {"node": "e", "port": "prompt"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "e"}
   },
   {
     "name": "vector-model-without-chromium",

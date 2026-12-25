@@ -36,8 +36,9 @@ pub(crate) struct Inputs {
 pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
-        "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-    ) || ["img", "image", "vid", "clip", "ref", "frame"].iter().any(|family| port_number(port, family).is_some())
+        "video" | "audio" | "audio2" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "reference" | "sheet"
+            | "paletteImage" | "game" | "drawing" | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
+    ) || ["img", "image", "vid", "clip", "ref", "refvideo", "refaudio", "frame", "mesh"].iter().any(|family| port_number(port, family).is_some())
 }
 
 /// Do these ports of a step take a list of pictures on one wire? The others
@@ -147,6 +148,16 @@ impl Inputs {
         self.get(port)?.as_str().filter(|text| !text.is_empty())
     }
 
+    /// The ports in the order of their wires.
+    pub fn wired(&self) -> impl Iterator<Item = &str> {
+        self.order.iter().map(String::as_str)
+    }
+
+    /// The texts or files on a port, without the empty ones.
+    pub fn each(&self, port: &str) -> Vec<&str> {
+        self.get(port).into_iter().flat_map(texts).map(|(_, text)| text).filter(|text| !text.is_empty()).collect()
+    }
+
     /// The media on the ports `prefix`, `prefix2`, `prefix3`, … by number, then by wire,
     /// with every item of a list. Empty ones are left out.
     pub fn numbered(&self, prefix: &str) -> Vec<&str> {
@@ -176,8 +187,8 @@ impl Supplied {
 
 impl From<HashMap<String, Value>> for Inputs {
     fn from(values: HashMap<String, Value>) -> Self {
-        let ports = values.into_iter().map(|(port, value)| (port, Supplied::Own(value))).collect();
-        Inputs { ports, order: Vec::new(), foreign: HashSet::new() }
+        let ports: BTreeMap<_, _> = values.into_iter().map(|(port, value)| (port, Supplied::Own(value))).collect();
+        Inputs { order: ports.keys().cloned().collect(), ports, foreign: HashSet::new() }
     }
 }
 

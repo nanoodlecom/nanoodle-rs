@@ -1,7 +1,7 @@
 //! Pictures in a request. NanoGPT has no upload: they travel inside a body of
 //! limited size, beside each other and beside clips, sounds and long texts.
 
-use crate::local_media::{fit_image_inline, INLINE_IMAGE_BUDGET};
+use crate::local_media::{drawn_for_models, fit_image_inline, INLINE_IMAGE_BUDGET};
 use crate::media::MEDIA_INLINE_MAX;
 use crate::step::Step;
 use crate::values::{has_prefix, json_bytes};
@@ -10,6 +10,7 @@ use std::borrow::Cow;
 
 /// A picture is not worth sending in fewer characters than this.
 const MIN_PICTURE: usize = 16 * 1024;
+const ALONE_TOO_LARGE: &str = "image is too large to send inline even after resizing (~4 MB max) — use a smaller image";
 
 /// A picture for a request, when the step has it, and what messages call it.
 pub(crate) type Named<'a> = (Option<&'a str>, &'a str);
@@ -96,22 +97,36 @@ pub(crate) fn send_pictures<T>(
             fitted => fitted?,
         };
         let Some(fitted) = fitted else {
-            let e = too_large("image is too large to send inline even after resizing (~4 MB max) — use a smaller image");
+            let e = too_large(ALONE_TOO_LARGE);
             return Err(if alone { e } else { refused(Some(e)).unwrap_or_else(no_room) });
         };
         changed.push((what, fitted.from, fitted.to));
         urls.push(Some(fitted.url.into()));
     }
-    for (what, from, to) in changed {
-        if from == to {
-            step.report(Event::NodeProgress { message: format!("{what} compressed to fit the ~4 MB send limit, still {}×{}", to.0, to.1) });
-        } else {
-            step.warn(ErrorCode::ImageResized, format!(
-                "{what} made smaller to fit the ~4 MB send limit: {}×{} instead of {}×{}", to.0, to.1, from.0, from.1
-            ));
-        }
-    }
+    changed.into_iter().for_each(|(what, from, to)| tell_fitted(step, what, from, to));
     send(urls)
+}
+
+fn tell_fitted(step: &Step, what: &str, from: (u32, u32), to: (u32, u32)) {
+    if from == to {
+        step.report(Event::NodeProgress { message: format!("{what} compressed to fit the ~4 MB send limit, still {}×{}", to.0, to.1) });
+    } else {
+        step.warn(ErrorCode::ImageResized, format!(
+            "{what} made smaller to fit the ~4 MB send limit: {}×{} instead of {}×{}", to.0, to.1, from.0, from.1
+        ));
+    }
+}
+
+/// A picture as a chat model can read it, small enough to be alone in a
+/// request.
+pub(crate) fn picture_for_model(step: &Step, url: String, what: &str) -> Result<String> {
+    let url = drawn_for_models(&url)?.unwrap_or(url);
+    if inline_length(&url) <= INLINE_IMAGE_BUDGET {
+        return Ok(url);
+    }
+    let fitted = fit_image_inline(&url, INLINE_IMAGE_BUDGET)?.ok_or_else(|| too_large(ALONE_TOO_LARGE))?;
+    tell_fitted(step, what, fitted.from, fitted.to);
+    Ok(fitted.url)
 }
 
 #[cfg(test)]

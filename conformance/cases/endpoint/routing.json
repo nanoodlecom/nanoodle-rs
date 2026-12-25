@@ -197,7 +197,7 @@
   },
   {
     "name": "wired-port-follows-the-mode",
-    "note": "an image from the endpoint can be wired into a paid step as a link",
+    "note": "an image from the endpoint can be wired into a paid step",
     "graph": {
       "nodes": [
         { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x", "prompt": "p", "mode": "image" } },
@@ -207,7 +207,7 @@
     },
     "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
     "routes": [
-      { "origin": "other", "path": "^/x$", "json": { "data": [{ "url": "{{other}}/i.png" }] } },
+      { "origin": "other", "path": "^/x$", "json": { "data": [{ "url": "https://pictures.example/i.png" }] } },
       { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
       { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
       { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
@@ -221,7 +221,7 @@
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
-          "bodyExact": { "model": "m1", "prompt": "q", "imageDataUrl": "{{other}}/i.png" }
+          "bodyExact": { "model": "m1", "prompt": "q", "imageDataUrl": "https://pictures.example/i.png" }
         },
         { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
       ]

@@ -1,5 +1,6 @@
 //! What a running graph reports while it works.
 
+use crate::values::json_number;
 use crate::ErrorCode;
 use serde_json::{json, Map, Value};
 use std::fmt;
@@ -105,6 +106,9 @@ pub enum Event {
         /// The note.
         message: String,
     },
+    /// A step in which a model writes code is coming along. It may come
+    /// several times a second.
+    NodeLive(Live),
     /// A prompt was shortened to the model's limit, in characters.
     PromptTrimmed {
         /// How long it was.
@@ -114,6 +118,46 @@ pub enum Event {
         /// The most the model takes.
         cap: usize,
     },
+}
+
+/// How far a Game, Draw 2D or Build 3D step has come. What is not known is
+/// None.
+#[derive(Clone, Debug, Default, PartialEq)]
+#[non_exhaustive]
+pub struct Live {
+    /// `write`, `look`, `repair`, `again` or `change`.
+    pub stage: String,
+    /// The seconds that the whole step usually takes, from and to.
+    pub usual: Option<(f64, f64)>,
+    /// The repair or improvement that it is at.
+    pub round: Option<u64>,
+    /// How many of those there are at most.
+    pub rounds: Option<u64>,
+    /// The checks that the last version passed.
+    pub passed: Option<u64>,
+    /// All checks.
+    pub checks: Option<u64>,
+    /// The words that the model has thought so far.
+    pub thinking: Option<u64>,
+    /// The lines that it has written so far.
+    pub lines: Option<u64>,
+    /// The last few of them.
+    pub code: Option<String>,
+    /// A picture from a playtest, as a `data:` URL.
+    pub picture: Option<String>,
+    /// What the picture shows.
+    pub label: Option<String>,
+}
+
+impl Live {
+    fn entries(&self) -> impl Iterator<Item = (&'static str, Value)> + '_ {
+        let counts = [("round", self.round), ("rounds", self.rounds), ("passed", self.passed), ("checks", self.checks), ("thinking", self.thinking), ("lines", self.lines)];
+        let texts = [("code", &self.code), ("picture", &self.picture), ("label", &self.label)];
+        [("stage", json!(self.stage))].into_iter()
+            .chain(self.usual.map(|(from, to)| ("usual", json!([json_number(from), json_number(to)]))))
+            .chain(counts.into_iter().filter_map(|(key, count)| Some((key, json!(count?)))))
+            .chain(texts.into_iter().filter_map(|(key, text)| Some((key, json!(text.as_ref()?)))))
+    }
 }
 
 impl Event {
@@ -128,6 +172,7 @@ impl Event {
             Event::NodeRunId { .. } => "node-run-id",
             Event::Poll { .. } => "poll",
             Event::NodeProgress { .. } => "node-progress",
+            Event::NodeLive(_) => "node-live",
             Event::PromptTrimmed { .. } => "prompt-trimmed",
         }
     }
@@ -176,6 +221,9 @@ impl Progress {
             Event::NodeProgress { message } => {
                 put("message", json!(message));
             }
+            Event::NodeLive(live) => live.entries().for_each(|(key, value)| {
+                put(key, value);
+            }),
             Event::PromptTrimmed { from, to, cap } => {
                 put("from", json!(from));
                 put("to", json!(to));

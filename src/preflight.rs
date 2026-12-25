@@ -302,12 +302,18 @@ fn fill_inputs(
 }
 
 /// Does this clip only feed Trim steps, whose sound is what reaches a request,
-/// or avatars, for which [`Known::check_avatar_sounds`] looks?
+/// games, which have a limit of their own, or avatars, for which
+/// [`Known::check_avatar_sounds`] looks?
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
     let uses = &wiring.outbound[entry.node];
-    graph.nodes[entry.node].ty == "aupload" && !uses.is_empty() && uses.iter().all(|&link| {
+    !uses.is_empty() && uses.iter().all(|&link| {
         let link = &graph.links[link];
-        link.to_port == "audio" && matches!(graph.nodes[wiring.target(link)].ty.as_str(), "trim" | "lipsync")
+        let target = graph.nodes[wiring.target(link)].ty.as_str();
+        match graph.nodes[entry.node].ty.as_str() {
+            "aupload" => link.to_port == "audio" && matches!(target, "trim" | "lipsync" | "game"),
+            "vupload" => target == "game" && port_number(&link.to_port, "vid").is_some(),
+            _ => false,
+        }
     })
 }
 

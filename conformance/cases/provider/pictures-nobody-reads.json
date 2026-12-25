@@ -1,0 +1,51 @@
+[
+  {
+    "name": "unknown-kind",
+    "note": "a kind of picture that nothing here can draw stops the step before it is paid for. The model could not read it either",
+    "assets": {"odd": {"text": "this is no picture that anybody knows", "mime": "image/x-unheard-of", "ext": "odd"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:odd}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"n": "error"},
+      "errors": [{"nodeId": "n", "code": {"$oneOf": ["media-failed", "missing-tool"]}}],
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "broken-drawing",
+    "note": "the same for an SVG that ends in the middle",
+    "requires": ["chrome"],
+    "assets": {"drawing": {"text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" hei", "mime": "image/svg+xml", "ext": "svg"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"n": "error"},
+      "errors": [{"nodeId": "n", "code": "media-failed"}],
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "drawing-never-goes-out",
+    "note": "a good SVG goes out as a PNG, or the step stops where nothing can draw it. No model ever gets the SVG",
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {"text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>", "mime": "image/svg+xml", "ext": "svg"}
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"exit": "any", "requestCount": {"max": 1}, "forbidden": [{"body": {"imageDataUrl": {"$re": "^data:image/svg"}}}]}
+  }
+]

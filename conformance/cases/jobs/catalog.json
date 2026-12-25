@@ -318,7 +318,7 @@
   },
   {
     "name": "refs-from-a-reference-mode",
-    "note": "a model with a reference mode option takes references",
+    "note": "a model with a reference mode option takes references, and is asked for that mode",
     "graph": {
       "nodes": [
         {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
@@ -342,7 +342,7 @@
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
-          "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/r1.png"]}
+          "bodyExact": {"model": "m1", "prompt": "p", "mode": "reference-to-video", "reference_images": ["https://cdn.example/r1.png"]}
         },
         {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
       ]

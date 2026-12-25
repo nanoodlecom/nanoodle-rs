@@ -1,0 +1,144 @@
+[
+  {
+    "name": "one-side-always-runs",
+    "note": "nothing puts one of the two steps on a side of the Decide. Whenever the last step runs, both bring a value, so the graph is refused before anything is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "no"}, "to": {"node": "b", "port": "system"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}
+  },
+  {
+    "name": "neither-side-is-routed",
+    "note": "the same when the Decide controls only the last step",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "v", "port": "system"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "v", "port": "system"}},
+        {"id": "4", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "5", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}
+  },
+  {
+    "name": "inspect",
+    "command": "inspect",
+    "note": "inspect warns about it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "no"}, "to": {"node": "b", "port": "system"}},
+        {"id": "3", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "4", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "expect": {"warnings": ["competing-input-wires"]}
+  },
+  {
+    "name": "each-on-its-side",
+    "note": "with each step on its own side the graph runs",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "a", "port": "system"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "b", "port": "system"}},
+        {"id": "4", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "5", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"a": "done", "b": "skipped", "v": "done"}}
+  },
+  {
+    "name": "one-set-of-answers-works",
+    "note": "two Decides: one set of answers that works is enough to start",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "h", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "h", "port": "text"}},
+        {"id": "3", "from": {"node": "g", "port": "yes"}, "to": {"node": "a", "port": "system"}},
+        {"id": "4", "from": {"node": "h", "port": "yes"}, "to": {"node": "b", "port": "system"}},
+        {"id": "5", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "6", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "match": "\"d\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/decisions$", "match": "\"d2\"", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"a": "done", "b": "skipped", "v": "done"}}
+  },
+  {
+    "name": "behind-a-gate",
+    "note": "a closed gate may keep the step from running at all, so the run starts",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}},
+        {"id": "k", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "go on?", "gate": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "k", "port": "text"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "b", "port": "system"}},
+        {"id": "4", "from": {"node": "k", "port": "text"}, "to": {"node": "v", "port": "system"}},
+        {"id": "5", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "6", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {"gated": ["k"], "statuses": {"v": "skipped"}}
+  }
+]

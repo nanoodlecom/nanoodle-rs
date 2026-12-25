@@ -1,20 +1,21 @@
-//! Drive one local Chromium process through its loopback DevTools endpoint.
+//! Start a local Chromium and drive it through its loopback DevTools endpoint.
 
+use super::closed::Given;
 use super::{failed, Site};
 use crate::local_media::ffmpeg::{command, Program};
-use crate::{stop, NanoodleError, Result};
+use crate::{json_text, stop, NanoodleError, Result};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::process::Stdio;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 
 /// Holds the largest picture, 8192 × 8192 pixels, even if its PNG does not
 /// get smaller than the pixels.
 const MAX_MESSAGE: usize = 360 * 1024 * 1024;
-const STARTUP_LIMIT: Duration = Duration::from_secs(30);
+pub(super) const STARTUP_LIMIT: Duration = Duration::from_secs(30);
 /// A socket path holds 107 bytes, and Chromium adds up to 45 to its folder:
 /// "/org.chromium.Chromium.XXXXXX/SingletonSocket".
 const MAX_TEMP_PATH: usize = 62;
@@ -79,13 +80,21 @@ impl Write for DeadlineSocket {
     }
 }
 
-struct Cdp {
+pub(super) struct Cdp {
     step: &'static str,
     socket: WebSocket<DeadlineSocket>,
     id: u64,
+    /// The page that this connection opens and gives its text to. No other
+    /// request of it is answered.
+    pub given: Option<Given>,
 }
 
 impl Cdp {
+    /// None waits until the step has to stop.
+    pub fn set_deadline(&mut self, deadline: Option<Instant>) {
+        self.socket.get_mut().deadline = deadline;
+    }
+
     fn check_deadline(&self, method: &str) -> Result<()> {
         remaining(self.socket.get_ref().deadline)
             .map(|_| ())
@@ -103,8 +112,8 @@ impl Cdp {
         }
     }
 
-    fn send(&mut self, method: &str, params: Value, session: Option<&str>) -> Result<Value> {
-        self.check_deadline(method)?;
+    /// Send a command and return its number, which its answer has too.
+    fn post(&mut self, method: &str, params: Value, session: Option<&str>) -> Result<u64> {
         self.id += 1;
         let mut request = json!({"id": self.id, "method": method, "params": params});
         if let Some(session) = session {
@@ -113,6 +122,14 @@ impl Cdp {
         self.socket
             .send(Message::text(request.to_string()))
             .map_err(|error| self.transport_error(method, error))?;
+        Ok(self.id)
+    }
+
+    /// Send a command and wait for its answer. The inner error is what
+    /// Chromium says against it.
+    pub fn ask(&mut self, method: &str, params: Value, session: Option<&str>) -> Result<std::result::Result<Value, String>> {
+        self.check_deadline(method)?;
+        let id = self.post(method, params, session)?;
         loop {
             self.check_deadline(method)?;
             let message = self
@@ -122,17 +139,39 @@ impl Cdp {
             let Message::Text(text) = message else {
                 continue;
             };
-            let mut response: Value = serde_json::from_str(&text)
+            let mut response = json_text::parse(&text)
                 .map_err(|error| failed(self.step, format!("invalid Chromium response: {error}")))?;
-            if response["id"].as_u64() != Some(self.id) {
+            if response["method"] == "Fetch.requestPaused" {
+                self.answer_request(&response)?;
+            }
+            if response["id"].as_u64() != Some(id) {
                 continue;
             }
             if let Some(error) = response.pointer("/error/message").and_then(Value::as_str) {
-                return Err(failed(self.step, format!("{method}: {error}")));
+                return Ok(Err(error.to_owned()));
             }
             self.check_deadline(method)?;
-            return Ok(response["result"].take());
+            return Ok(Ok(response["result"].take()));
         }
+    }
+
+    pub fn send(&mut self, method: &str, params: Value, session: Option<&str>) -> Result<Value> {
+        self.ask(method, params, session)?.map_err(|error| failed(self.step, format!("{method}: {error}")))
+    }
+
+    /// The page wants to load something. It gets its own text and nothing
+    /// else. Nobody waits for what Chromium says to that.
+    fn answer_request(&mut self, event: &Value) -> Result<()> {
+        let (request, session) = (&event["params"]["requestId"], event["sessionId"].as_str());
+        let text = self.given.as_mut().and_then(|given| given.text_for(&event["params"]["request"]["url"]));
+        let (method, params) = match text {
+            Some(text) => ("Fetch.fulfillRequest", json!({
+                "requestId": request, "responseCode": 200, "body": &*text,
+                "responseHeaders": [{"name": "Content-Type", "value": "text/html; charset=utf-8"}],
+            })),
+            None => ("Fetch.failRequest", json!({"requestId": request, "errorReason": "BlockedByClient"})),
+        };
+        self.post(method, params, session).map(drop)
     }
 
     fn initial_target(&mut self) -> Result<String> {
@@ -153,61 +192,78 @@ impl Cdp {
     }
 }
 
-pub(super) struct Browser {
+/// A Chromium that takes orders on a port of this computer. It and all it
+/// started end when this is dropped.
+pub(super) struct Chromium {
     step: &'static str,
     program: Program,
-    failure: &'static str,
-    cdp: Option<Cdp>,
-    session: String,
+    address: SocketAddr,
+    path: String,
 }
 
-impl Browser {
-    /// Start it and open the page of `site` at `url`.
-    pub(super) fn open(step: &'static str, exe: &Path, profile: &Path, site: &Site, url: &str) -> Result<Self> {
+/// The command that starts Chromium. It keeps its own files in `profile`.
+pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Command {
+    let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
+    profile_arg.push(profile);
+    let mut start = command(exe);
+    // Chromium makes folders of its own, and leaves them when it is
+    // killed. Beside the profile they go with it. On Linux only: its
+    // socket in there needs a short path.
+    if let Some(folder) = profile.parent().filter(|folder| cfg!(target_os = "linux") && folder.as_os_str().len() <= MAX_TEMP_PATH) {
+        start.env("TMPDIR", folder);
+    }
+    start
+        .args(["--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--disable-background-networking"])
+        .args(flags)
+        .arg(profile_arg)
+        .arg("about:blank")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    start
+}
+
+impl Chromium {
+    pub fn launch(step: &'static str, start: &mut Command) -> Result<Program> {
         stop::current().check()?;
-        let deadline = Some(Instant::now() + STARTUP_LIMIT);
-        let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
-        profile_arg.push(profile);
-        let mut start = command(exe);
-        // Chromium makes folders of its own, and leaves them when it is
-        // killed. Beside the profile they go with it. On Linux only: its
-        // socket in there needs a short path.
-        if let Some(folder) = profile.parent().filter(|folder| cfg!(target_os = "linux") && folder.as_os_str().len() <= MAX_TEMP_PATH) {
-            start.env("TMPDIR", folder);
+        Program::start(start).map_err(|error| failed(step, format!("could not launch Chromium: {error}")))
+    }
+
+    /// Wait until this one takes orders.
+    pub fn ready(step: &'static str, mut program: Program, profile: &Path, deadline: Option<Instant>) -> Result<Self> {
+        let active_port = profile.join("DevToolsActivePort");
+        loop {
+            if let Ok(file) = std::fs::read_to_string(&active_port) {
+                let mut lines = file.lines();
+                let port = lines
+                    .next()
+                    .and_then(|line| line.trim().parse::<u16>().ok());
+                let path = lines.next().map(str::trim);
+                if let (Some(port), Some(path)) = (port, path) {
+                    if port != 0
+                        && path.strip_prefix("/devtools/browser/").is_some_and(|id| {
+                            !id.is_empty()
+                                && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
+                    {
+                        let address = SocketAddr::from(([127, 0, 0, 1], port));
+                        return Ok(Chromium { step, program, address, path: path.to_string() });
+                    }
+                }
+            }
+            if program.has_ended().map_err(|error| failed(step, error))? {
+                return Err(failed(step, "Chromium exited during startup"));
+            }
+            let time = remaining(deadline).map_err(|_| out_of_time(step, "DevTools endpoint discovery"))?;
+            std::thread::sleep(Duration::from_millis(20).min(time));
         }
-        start
-            .args([
-                "--headless=new",
-                "--remote-debugging-port=0",
-                "--remote-debugging-address=127.0.0.1",
-                "--no-sandbox",
-                "--incognito",
-                "--no-first-run",
-                "--no-proxy-server",
-                "--disable-background-networking",
-                // Full Chrome still calls its maker without this.
-                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
-                "--disable-dev-shm-usage",
-                "--use-angle=swiftshader",
-                "--enable-unsafe-swiftshader",
-            ])
-            .arg(profile_arg)
-            .arg("about:blank")
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        let program = Program::start(&mut start)
-            .map_err(|error| failed(step, format!("could not launch Chromium: {error}")))?;
-        let mut browser = Self {
-            step,
-            program,
-            failure: site.failure,
-            cdp: None,
-            session: String::new(),
-        };
-        let (address, path) = browser.endpoint(profile, deadline)?;
+    }
+
+    /// A connection of its own, for one thread. It keeps the deadline.
+    pub fn connect(&self, deadline: Option<Instant>) -> Result<Cdp> {
+        let Chromium { step, address, path, .. } = self;
         let time =
             remaining(deadline).map_err(|_| out_of_time(step, "DevTools TCP connection"))?;
-        let stream = TcpStream::connect_timeout(&address, time).map_err(|error| {
+        let stream = TcpStream::connect_timeout(address, time.min(STARTUP_LIMIT)).map_err(|error| {
             if error.kind() == io::ErrorKind::TimedOut {
                 out_of_time(step, "DevTools TCP connection")
             } else {
@@ -229,12 +285,36 @@ impl Browser {
                 failed(step, format!("could not connect to Chromium: {error}"))
             }
         })?;
-        browser.cdp = Some(Cdp {
-            step,
-            socket,
-            id: 0,
-        });
-        let cdp = browser.cdp.as_mut().expect("Chromium connected");
+        Ok(Cdp { step, socket, id: 0, given: None })
+    }
+}
+
+/// One of our own pages in a Chromium of its own.
+pub(super) struct Browser {
+    chromium: Chromium,
+    failure: &'static str,
+    cdp: Cdp,
+    session: String,
+}
+
+impl Browser {
+    /// Start it and open the page of `site` at `url`.
+    pub(super) fn open(step: &'static str, exe: &Path, profile: &Path, site: &Site, url: &str) -> Result<Self> {
+        let deadline = Some(Instant::now() + STARTUP_LIMIT);
+        let mut start = chromium(exe, profile, &[
+            "--no-sandbox",
+            "--incognito",
+            "--no-proxy-server",
+            // Full Chrome still calls its maker without this.
+            "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
+            "--disable-dev-shm-usage",
+            "--use-angle=swiftshader",
+            "--enable-unsafe-swiftshader",
+        ]);
+        let chromium = Chromium::ready(step, Chromium::launch(step, &mut start)?, profile, deadline)?;
+        let cdp = chromium.connect(deadline)?;
+        let mut browser = Self { chromium, failure: site.failure, cdp, session: String::new() };
+        let cdp = &mut browser.cdp;
         // A newly created target can belong to Chromium's dormant regular
         // context. Navigate the incognito page started by our command line.
         let target_id = cdp.initial_target()?;
@@ -247,7 +327,7 @@ impl Browser {
             .as_str()
             .ok_or_else(|| failed(step, "Chromium did not attach to the target"))?
             .into();
-        cdp.socket.get_mut().deadline = None;
+        cdp.set_deadline(None);
         let navigation = browser.command("Page.navigate", json!({"url": url}))?;
         if navigation["isDownload"] == true {
             return Err(failed(step, "page navigation started an unexpected download"));
@@ -259,43 +339,8 @@ impl Browser {
         Ok(browser)
     }
 
-    fn endpoint(&mut self, profile: &Path, deadline: Option<Instant>) -> Result<(SocketAddr, String)> {
-        let active_port = profile.join("DevToolsActivePort");
-        loop {
-            if let Ok(file) = std::fs::read_to_string(&active_port) {
-                let mut lines = file.lines();
-                let port = lines
-                    .next()
-                    .and_then(|line| line.trim().parse::<u16>().ok());
-                let path = lines.next().map(str::trim);
-                if let (Some(port), Some(path)) = (port, path) {
-                    if port != 0
-                        && path.strip_prefix("/devtools/browser/").is_some_and(|id| {
-                            !id.is_empty()
-                                && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                        })
-                    {
-                        return Ok((SocketAddr::from(([127, 0, 0, 1], port)), path.to_string()));
-                    }
-                }
-            }
-            if self
-                .program
-                .has_ended()
-                .map_err(|error| failed(self.step, error))?
-            {
-                return Err(failed(self.step, "Chromium exited during startup"));
-            }
-            let time = remaining(deadline).map_err(|_| out_of_time(self.step, "DevTools endpoint discovery"))?;
-            std::thread::sleep(Duration::from_millis(20).min(time));
-        }
-    }
-
     fn command(&mut self, method: &str, params: Value) -> Result<Value> {
-        self.cdp
-            .as_mut()
-            .expect("Chromium connected")
-            .send(method, params, Some(&self.session))
+        self.cdp.send(method, params, Some(&self.session))
     }
 
     /// The value of a JavaScript expression, or the one its promise brings.
@@ -304,18 +349,10 @@ impl Browser {
             "Runtime.evaluate",
             json!({"expression": expression, "returnByValue": true, "awaitPromise": await_promise}),
         )?;
-        if let Some(error) = response.get("exceptionDetails") {
-            let detail = error
-                .pointer("/exception/description")
-                .and_then(Value::as_str)
-                .or_else(|| error["text"].as_str())
-                .unwrap_or("unknown error");
-            return Err(failed(self.step, format!("{}: {detail}", self.failure)));
+        if let Some(detail) = thrown(&response) {
+            return Err(failed(self.chromium.step, format!("{}: {detail}", self.failure)));
         }
-        Ok(response
-            .pointer_mut("/result/value")
-            .map(Value::take)
-            .unwrap_or(Value::Null))
+        Ok(value_of(&mut response))
     }
 
     fn wait_for_page(&mut self, api: &str, url: &str) -> Result<()> {
@@ -328,10 +365,10 @@ impl Browser {
             match self.evaluate(&probe, false) {
                 Ok(state) if state["url"].as_str() == Some(url) => {
                     if let Some(error) = state["error"].as_str() {
-                        return Err(failed(self.step, format!("{}: {error}", self.failure)));
+                        return Err(failed(self.chromium.step, format!("{}: {error}", self.failure)));
                     }
                     if state["loaded"] == true && state["initialized"] == false {
-                        return Err(failed(self.step, "the page did not start"));
+                        return Err(failed(self.chromium.step, "the page did not start"));
                     }
                     if state["loaded"] == true && state["ready"] == true {
                         return Ok(());
@@ -339,11 +376,7 @@ impl Browser {
                 }
                 Ok(_) => {}
                 Err(error) => {
-                    let text = error.message.to_ascii_lowercase();
-                    if !text.contains("execution context was destroyed")
-                        && !text.contains("cannot find context")
-                        && !text.contains("cannot find default execution context")
-                    {
+                    if !is_between_pages(&error.message) {
                         return Err(error);
                     }
                 }
@@ -355,19 +388,35 @@ impl Browser {
 
 impl Drop for Browser {
     fn drop(&mut self) {
-        if let Some(cdp) = &mut self.cdp {
-            let limit = Instant::now() + CLOSE_WAIT;
-            cdp.socket.get_mut().deadline = Some(limit);
-            let _ = cdp
-                .socket
-                .send(Message::text(r#"{"id":0,"method":"Browser.close"}"#));
-            while matches!(self.program.has_ended(), Ok(false)) && Instant::now() < limit {
-                std::thread::sleep(Duration::from_millis(10));
-            }
+        let limit = Instant::now() + CLOSE_WAIT;
+        self.cdp.set_deadline(Some(limit));
+        let _ = self
+            .cdp
+            .socket
+            .send(Message::text(r#"{"id":0,"method":"Browser.close"}"#));
+        while matches!(self.chromium.program.has_ended(), Ok(false)) && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(10));
         }
-        // Helpers can outlive it.
-        let _ = self.program.finish();
     }
+}
+
+/// What a script threw, as Chromium describes it.
+pub(super) fn thrown(response: &Value) -> Option<&str> {
+    let error = response.get("exceptionDetails")?;
+    let description = error.pointer("/exception/description").and_then(Value::as_str).filter(|text| !text.is_empty());
+    Some(description.or_else(|| error["text"].as_str()).unwrap_or("unknown error"))
+}
+
+/// What a script gave. A value that is not there is null.
+pub(super) fn value_of(response: &mut Value) -> Value {
+    response.pointer_mut("/result/value").map(Value::take).unwrap_or_default()
+}
+
+/// Does this error only say that one page has gone and the next is not there
+/// yet?
+pub(super) fn is_between_pages(message: &str) -> bool {
+    let text = message.to_ascii_lowercase();
+    ["execution context was destroyed", "cannot find context", "cannot find default execution context"].iter().any(|said| text.contains(said))
 }
 
 #[cfg(test)]
@@ -421,7 +470,7 @@ mod tests {
             let (_unresponsive_peer, _) = listener.accept().unwrap();
             let deadline = starting.then(|| Instant::now() + limit);
             let socket = WebSocket::from_raw_socket(DeadlineSocket { stream, deadline }, Role::Client, None);
-            let mut cdp = Cdp { step: "render3d", socket, id: 0 };
+            let mut cdp = Cdp { step: "render3d", socket, id: 0, given: None };
             let patience = Patience::new(if starting { limit * 100 } else { limit }, NanoodleError::new("render3d exceeded the two-minute limit"));
             let _current = stop::enter(stop::Stop::default().with_patience(patience));
             let error = cdp.send(method, json!({}), None).unwrap_err();

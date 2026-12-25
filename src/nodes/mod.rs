@@ -11,6 +11,7 @@ use crate::inputs::Inputs;
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
+use crate::makers::{self, Maker};
 use crate::{audio, endpoint, local_media, page_drawing, prompt_caps, provider_media, render3d, video};
 use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -64,6 +65,9 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "lettering" => page_drawing::run_lettering(node, inputs),
         "vlettering" => local_media::vlettering::run(node, inputs, step),
         "inpaint" => image::run_inpaint(node, inputs, step),
+        "game" => makers::run(Maker::Game, node, inputs, step),
+        "draw2d" => makers::run(Maker::Draw2d, node, inputs, step),
+        "build3d" => makers::run(Maker::Build3d, node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;

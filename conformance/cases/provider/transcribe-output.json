@@ -1,0 +1,815 @@
+[
+  {
+    "name": "text",
+    "note": "the default output adds nothing to the request",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "text" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hello there. Bye.",
+          "segments": [
+            { "id": 0, "start": 0.5, "end": 1.24, "text": " Hello there." },
+            { "id": 1, "start": 3661, "end": 3662.5, "text": " Bye." }
+          ],
+          "duration": 3663,
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Hello there. Bye." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": { "$exact": { "model": "m1", "language": "auto", "file": { "$any": true } } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "times",
+    "note": "each line starts with its time. From one hour on the time has hours",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "times" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hello there. Bye.",
+          "segments": [
+            { "id": 0, "start": 0.5, "end": 1.24, "text": " Hello there." },
+            { "id": 1, "start": 3661, "end": 3662.5, "text": " Bye." }
+          ],
+          "duration": 3663,
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "[0:00] Hello there.\n[1:01:01] Bye." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": "segment"
+            }
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "srt",
+    "note": "subtitles with their numbers, and a line break at the end",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "srt" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hello there. Bye.",
+          "segments": [
+            { "id": 0, "start": 0.5, "end": 1.24, "text": " Hello there." },
+            { "id": 1, "start": 3661, "end": 3662.5, "text": " Bye." }
+          ],
+          "duration": 3663,
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "1\n00:00:00,500 --> 00:00:01,240\nHello there.\n\n2\n01:01:01,000 --> 01:01:02,500\nBye.\n" },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": "segment"
+            }
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "srt-without-ends",
+    "note": "a line without an end lasts until the next one, and the last one for 3 seconds",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "srt" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "One. Two.",
+          "segments": [{ "start": "1.0004", "text": "One." }, { "start": 59.9996, "text": "Two." }],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "1\n00:00:01,000 --> 00:01:00,000\nOne.\n\n2\n00:01:00,000 --> 00:01:03,000\nTwo.\n" },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": "segment"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "words-become-lines",
+    "note": "a model that times only words is asked for words. A line ends after a sentence, a pause of over a second, or six seconds",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "times" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "…",
+          "words": [
+            { "text": "Hi", "start": 0, "end": 0.4, "type": "word" },
+            { "text": " ", "start": 0.4, "end": 0.4, "type": "spacing" },
+            { "text": "there", "start": 0.5, "end": 0.9, "type": "word" },
+            { "text": "!", "start": 0.9, "end": 0.9, "type": "word" },
+            { "text": "Next", "start": 1, "end": 1.4, "type": "word" },
+            { "text": "one", "start": 2.5, "end": 2.9, "type": "word" },
+            { "text": "goes", "start": 3, "end": 4, "type": "word" },
+            { "text": "on", "start": 5, "end": 8.5, "type": "word" },
+            { "text": "and", "start": 8.6, "end": 9, "type": "word" },
+            { "text": "on", "start": 9.1, "end": 9.4, "type": "word" }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "[0:00] Hi there!\n[0:01] Next\n[0:02] one goes on\n[0:08] and on" },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": "word"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "words-without-spaces",
+    "note": "no space goes before a punctuation mark or after a Japanese or Chinese character",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "times" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "…",
+          "words": [
+            { "text": "今日", "start": 0, "end": 0.5, "type": "word" },
+            { "text": "は", "start": 0.5, "end": 0.7, "type": "word" },
+            { "text": "、", "start": 0.7, "end": 0.7, "type": "word" },
+            { "text": "晴れ", "start": 0.8, "end": 1.2, "type": "word" },
+            { "text": "。", "start": 1.2, "end": 1.2, "type": "word" },
+            { "text": "OK", "start": 1.3, "end": 1.5, "type": "word" },
+            { "text": ")", "start": 1.5, "end": 1.5, "type": "word" },
+            { "text": "so", "start": 1.6, "end": 1.8, "type": "word" }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "[0:00] 今日は、晴れ。\n[0:01] OK) so" },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": "segment"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "speakers",
+    "note": "speakers are numbered as they first speak, and what one says in a row is one line. All the listed granularities go out",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "speakers" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true, "diarization": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hi. Hey, you two.",
+          "words": [
+            { "text": "Hi.", "start": 0, "end": 0.4, "type": "word", "speaker_id": "speaker_1" },
+            { "text": " ", "start": 0.4, "end": 0.4, "type": "spacing", "speaker_id": "speaker_1" },
+            { "text": "Hey", "start": 1, "end": 1.2, "type": "word", "speaker_id": "speaker_0" },
+            { "text": ",", "start": 1.2, "end": 1.2, "type": "word", "speaker_id": "speaker_0" },
+            { "text": "you", "start": 1.3, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+            { "text": "two.", "start": 1.5, "end": 1.9, "type": "word", "speaker_id": "speaker_0" },
+            { "text": "Right.", "start": 3.5, "end": 4, "type": "word", "speaker_id": "speaker_0" },
+            { "text": "Bye.", "start": 5, "end": 5.2, "type": "word", "speaker_id": "speaker_1" }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Speaker 1: Hi.\nSpeaker 2: Hey, you two. Right.\nSpeaker 1: Bye." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": ["word", "segment"],
+              "diarize": "true"
+            }
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "speakers-without-times",
+    "note": "telling speakers apart does not need a model that gives times",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "speakers" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true, "diarization": true },
+          "supported_parameters": { "response_formats": ["json"], "timestamp_granularities": [], "supports_remote_url": true }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hi. Hey.",
+          "diarization": { "segments": [{ "speaker": "A", "text": "Hi." }, { "speaker": "B", "text": "Hey." }] },
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Speaker 1: Hi.\nSpeaker 2: Hey." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": { "$exact": { "model": "m1", "language": "auto", "file": { "$any": true }, "diarize": "true" } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "speakers-from-the-words",
+    "note": "segments that name no speaker give way to words that do",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "speakers" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true, "diarization": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hi. Hey.",
+          "segments": [{ "start": 0, "end": 2, "text": "Hi. Hey." }],
+          "words": [
+            { "text": "Hi.", "start": 0, "end": 0.4, "type": "word", "speaker_id": "a" },
+            { "text": "Hey.", "start": 1, "end": 1.2, "type": "word", "speaker_id": "b" }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Speaker 1: Hi.\nSpeaker 2: Hey." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": ["word", "segment"],
+              "diarize": "true"
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "without-a-catalog",
+    "note": "without a catalog the form with times is asked for, and no granularity",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "times" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hello there. Bye.",
+          "segments": [
+            { "id": 0, "start": 0.5, "end": 1.24, "text": " Hello there." },
+            { "id": 1, "start": 3661, "end": 3662.5, "text": " Bye." }
+          ],
+          "duration": 3663,
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "[0:00] Hello there.\n[1:01:01] Bye." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": { "$exact": { "model": "m1", "language": "auto", "file": { "$any": true }, "response_format": "verbose_json" } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "times-that-did-not-come",
+    "note": "the answer is paid for, so its plain text is handed on, and the report says so",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "times" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "Hello there.", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "Hello there." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": "segment"
+            }
+          }
+        }
+      ],
+      "report": { "warnings": { "$contains": { "code": "output-missing", "nodeId": "t" } } }
+    }
+  },
+  {
+    "name": "speakers-that-did-not-come",
+    "note": "the same without speakers",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "output": "speakers" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true, "diarization": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "text": "Hello there. Bye.",
+          "segments": [
+            { "id": 0, "start": 0.5, "end": 1.24, "text": " Hello there." },
+            { "id": 1, "start": 3661, "end": 3662.5, "text": " Bye." }
+          ],
+          "duration": 3663,
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Hello there. Bye." },
+      "costUsd": 0.01,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": {
+            "$exact": {
+              "model": "m1",
+              "language": "auto",
+              "file": { "$any": true },
+              "response_format": "verbose_json",
+              "timestamp_granularities[]": ["word", "segment"],
+              "diarize": "true"
+            }
+          }
+        }
+      ],
+      "report": { "warnings": { "$contains": { "code": "output-missing", "nodeId": "t" } } }
+    }
+  },
+  {
+    "name": "link-with-fields",
+    "note": "in a request with a link the same fields are JSON",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "output": "speakers", "url": "https://files.example/interview.mp3" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true, "diarization": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "text": "Hi.", "words": [{ "text": "Hi.", "start": 0, "end": 0.4, "type": "word", "speaker_id": "a" }], "cost": 0.01 }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Speaker 1: Hi." },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": {
+            "model": "m1",
+            "language": "auto",
+            "file_url": "https://files.example/interview.mp3",
+            "response_format": "verbose_json",
+            "timestamp_granularities": ["word", "segment"],
+            "diarize": true
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "times-not-listed",
+    "note": "a model that lists no form with times is refused before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "llm", "fields": { "model": "c1", "prompt": "which language?" } },
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "output": "srt", "url": "https://files.example/interview.mp3" }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "p", "port": "text" }, "to": { "node": "t", "port": "language" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
+  },
+  {
+    "name": "speakers-not-listed",
+    "note": "a model that does not tell speakers apart is refused, also when it gives times",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "output": "speakers", "url": "https://files.example/interview.mp3" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": true
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
+  },
+  {
+    "name": "unknown-output",
+    "note": "an output that nobody knows is refused",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "output": "vtt", "url": "https://files.example/interview.mp3" }
+        }
+      ],
+      "links": []
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
+  }
+]

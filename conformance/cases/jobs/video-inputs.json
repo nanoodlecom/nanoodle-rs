@@ -1,0 +1,1891 @@
+[
+  {
+    "name": "unknown-model-gets-every-wire",
+    "note": "a model without a catalog entry gets every wire under its usual name: the wires were made for it on purpose",
+    "graph": {
+      "nodes": [
+        {"id": "shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\"}]"}},
+        {"id": "stills", "type": "text", "fields": {"text": "[{\"image_url\":\"https://cdn.example/k.png\",\"frame_index\":0}]"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-ref2", "type": "text", "fields": {"text": "https://cdn.example/ref2.png"}},
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "s-refaudio", "type": "text", "fields": {"text": "https://cdn.example/refaudio.mp3"}},
+        {"id": "s-presenter_image", "type": "text", "fields": {"text": "https://cdn.example/presenter_image.png"}},
+        {"id": "s-presenter_audio", "type": "text", "fields": {"text": "https://cdn.example/presenter_audio.mp3"}},
+        {"id": "s-guest_image", "type": "text", "fields": {"text": "https://cdn.example/guest_image.png"}},
+        {"id": "s-guest_audio", "type": "text", "fields": {"text": "https://cdn.example/guest_audio.mp3"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "s-audio2", "type": "text", "fields": {"text": "https://cdn.example/audio2.mp3"}},
+        {"id": "t", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "i", "type": "ivideo", "fields": {"model": "m2", "prompt": "p"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m3", "prompt": "p"}},
+        {"id": "l", "type": "lipsync", "fields": {"model": "m4", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "t", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "t", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "t", "port": "refvideo"}},
+        {"id": "l4", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "t", "port": "refaudio"}},
+        {"id": "l5", "from": {"node": "s-presenter_image", "port": "text"}, "to": {"node": "t", "port": "presenter_image"}},
+        {"id": "l6", "from": {"node": "s-presenter_audio", "port": "text"}, "to": {"node": "t", "port": "presenter_audio"}},
+        {"id": "l7", "from": {"node": "s-guest_image", "port": "text"}, "to": {"node": "t", "port": "guest_image"}},
+        {"id": "l8", "from": {"node": "s-guest_audio", "port": "text"}, "to": {"node": "t", "port": "guest_audio"}},
+        {"id": "l9", "from": {"node": "shots", "port": "text"}, "to": {"node": "t", "port": "multi_prompt"}},
+        {"id": "l10", "from": {"node": "stills", "port": "text"}, "to": {"node": "t", "port": "keyframes"}},
+        {"id": "l11", "from": {"node": "s-image", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"id": "l12", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "i", "port": "endframe"}},
+        {"id": "l13", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "i", "port": "ref"}},
+        {"id": "l14", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "i", "port": "refvideo"}},
+        {"id": "l15", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "i", "port": "refaudio"}},
+        {"id": "l16", "from": {"node": "shots", "port": "text"}, "to": {"node": "i", "port": "element_list"}},
+        {"id": "l17", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l18", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "e", "port": "endframe"}},
+        {"id": "l19", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "e", "port": "audio"}},
+        {"id": "l20", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "e", "port": "ref"}},
+        {"id": "l21", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "e", "port": "refvideo"}},
+        {"id": "l22", "from": {"node": "s-presenter_image", "port": "text"}, "to": {"node": "e", "port": "presenter_image"}},
+        {"id": "l23", "from": {"node": "s-presenter_audio", "port": "text"}, "to": {"node": "e", "port": "presenter_audio"}},
+        {"id": "l24", "from": {"node": "s-guest_image", "port": "text"}, "to": {"node": "e", "port": "guest_image"}},
+        {"id": "l25", "from": {"node": "s-guest_audio", "port": "text"}, "to": {"node": "e", "port": "guest_audio"}},
+        {"id": "l26", "from": {"node": "s-image", "port": "text"}, "to": {"node": "l", "port": "image"}},
+        {"id": "l27", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "l", "port": "audio"}},
+        {"id": "l28", "from": {"node": "s-audio2", "port": "text"}, "to": {"node": "l", "port": "audio2"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "other", "supported_parameters": {"parameters": {}}}]},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"t": "done", "i": "done", "e": "done", "l": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png"],
+            "reference_videos": ["https://cdn.example/refvideo.mp4"],
+            "reference_audios": ["https://cdn.example/refaudio.mp3"],
+            "presenter_image": "https://cdn.example/presenter_image.png",
+            "presenter_audio": "https://cdn.example/presenter_audio.mp3",
+            "guest_image": "https://cdn.example/guest_image.png",
+            "guest_audio": "https://cdn.example/guest_audio.mp3",
+            "multi_prompt": "[{\"prompt\":\"a cat\"}]",
+            "keyframes": "[{\"image_url\":\"https://cdn.example/k.png\",\"frame_index\":0}]"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m2",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "last_image": "https://cdn.example/endframe.png",
+            "reference_images": ["https://cdn.example/ref.png"],
+            "reference_videos": ["https://cdn.example/refvideo.mp4"],
+            "reference_audios": ["https://cdn.example/refaudio.mp3"],
+            "element_list": "[{\"prompt\":\"a cat\"}]"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m3",
+            "prompt": "p",
+            "videoUrl": "https://cdn.example/video.mp4",
+            "last_image": "https://cdn.example/endframe.png",
+            "audioUrl": "https://cdn.example/audio.mp3",
+            "reference_images": ["https://cdn.example/ref.png"],
+            "reference_videos": ["https://cdn.example/refvideo.mp4"],
+            "presenter_image": "https://cdn.example/presenter_image.png",
+            "presenter_audio": "https://cdn.example/presenter_audio.mp3",
+            "guest_image": "https://cdn.example/guest_image.png",
+            "guest_audio": "https://cdn.example/guest_audio.mp3"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m4",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "left_audio": "https://cdn.example/audio.mp3",
+            "right_audio": "https://cdn.example/audio2.mp3"
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "unlisted-wires-are-left-out",
+    "note": "a model the catalog knows gets no input that its entry does not list. The report warns about each kind",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "s-refaudio", "type": "text", "fields": {"text": "https://cdn.example/refaudio.mp3"}},
+        {"id": "s-refaudio2", "type": "text", "fields": {"text": "https://cdn.example/refaudio2.mp3"}},
+        {"id": "s-guest_image", "type": "text", "fields": {"text": "https://cdn.example/guest_image.png"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "t", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "i", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "t", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "t", "port": "refvideo"}},
+        {"id": "l3", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "t", "port": "refaudio"}},
+        {"id": "l4", "from": {"node": "s-refaudio2", "port": "text"}, "to": {"node": "t", "port": "refaudio2"}},
+        {"id": "l5", "from": {"node": "s-guest_image", "port": "text"}, "to": {"node": "t", "port": "guest_image"}},
+        {"id": "l6", "from": {"node": "s-image", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"id": "l7", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "i", "port": "endframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}}]},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"t": "done", "i": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png"}}
+      ],
+      "warnings": ["input-dropped", "input-dropped", "input-dropped", "input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "what-was-left-out-is-told-in-order",
+    "note": "a video edit tells of the background before the keyframe",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-background", "type": "text", "fields": {"text": "https://cdn.example/background.png"}},
+        {"id": "s-keyframe", "type": "text", "fields": {"text": "https://cdn.example/keyframe.png"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-background", "port": "text"}, "to": {"node": "e", "port": "background"}},
+        {"id": "l3", "from": {"node": "s-keyframe", "port": "text"}, "to": {"node": "e", "port": "keyframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "m1", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"e": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}}
+      ],
+      "report": {
+        "warnings": [
+          {"nodeId": "e", "code": "input-dropped", "message": {"$re": "background"}},
+          {"nodeId": "e", "code": "input-dropped", "message": {"$re": "keyframe"}}
+        ]
+      }
+    }
+  },
+  {
+    "name": "empty-input-is-no-wire",
+    "note": "an optional picture that was left empty is no reference, so it does not change the job either. It does not rule out the end frame",
+    "graph": {
+      "nodes": [
+        {"id": "blank", "type": "upload", "fields": {"image": "", "optional": true}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "t", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "i", "type": "ivideo", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "blank", "port": "image"}, "to": {"node": "t", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-image", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"id": "l3", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "i", "port": "endframe"}},
+        {"id": "l4", "from": {"node": "blank", "port": "image"}, "to": {"node": "i", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "text-to-video"}, "reference_images": {}}}
+        },
+        {"id": "m2", "supported_parameters": {"parameters": {"last_image": {}, "reference_images": {}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"t": "done", "i": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m2", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "last_image": "https://cdn.example/endframe.png"}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "empty-sound-is-no-sound",
+    "note": "an optional sound that was left empty does not count as the sound a model needs",
+    "graph": {
+      "nodes": [
+        {"id": "silent", "type": "aupload", "fields": {"audio": "", "optional": true}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l2", "from": {"node": "silent", "port": "audio"}, "to": {"node": "e", "port": "audio"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"audio": {"required": true}}}}]},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "e"}
+  },
+  {
+    "name": "end-frame-names",
+    "note": "the end frame goes out under the first of last_image, end_image and lastImageUrl that the entry lists. An entry with last_image as another name for lastImageUrl gets last_image, and so does a model that only says it takes start and end frames",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "both", "type": "ivideo", "fields": {"model": "both", "prompt": "p"}},
+        {"id": "end", "type": "ivideo", "fields": {"model": "end", "prompt": "p"}},
+        {"id": "url", "type": "ivideo", "fields": {"model": "url", "prompt": "p"}},
+        {"id": "alias", "type": "ivideo", "fields": {"model": "alias", "prompt": "p"}},
+        {"id": "flag", "type": "ivideo", "fields": {"model": "flag", "prompt": "p"}},
+        {"id": "minimax-h3", "type": "ivideo", "fields": {"model": "minimax-h3", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "both", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "both", "port": "endframe"}},
+        {"id": "l3", "from": {"node": "s-image", "port": "text"}, "to": {"node": "end", "port": "image"}},
+        {"id": "l4", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "end", "port": "endframe"}},
+        {"id": "l5", "from": {"node": "s-image", "port": "text"}, "to": {"node": "url", "port": "image"}},
+        {"id": "l6", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "url", "port": "endframe"}},
+        {"id": "l7", "from": {"node": "s-image", "port": "text"}, "to": {"node": "alias", "port": "image"}},
+        {"id": "l8", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "alias", "port": "endframe"}},
+        {"id": "l9", "from": {"node": "s-image", "port": "text"}, "to": {"node": "flag", "port": "image"}},
+        {"id": "l10", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "flag", "port": "endframe"}},
+        {"id": "l11", "from": {"node": "s-image", "port": "text"}, "to": {"node": "minimax-h3", "port": "image"}},
+        {"id": "l12", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "minimax-h3", "port": "endframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "both", "supported_parameters": {"parameters": {"end_image": {}, "last_image": {}}}},
+        {"id": "end", "supported_parameters": {"parameters": {"lastImageUrl": {}, "end_image": {}}}},
+        {"id": "url", "supported_parameters": {"parameters": {"lastImageUrl": {}}}},
+        {"id": "alias", "supported_parameters": {"parameters": {"lastImageUrl": {"aliases": ["last_image"]}}}},
+        {"id": "flag", "capabilities": {"start_end_frames": true}, "supported_parameters": {"parameters": {}}},
+        {"id": "minimax-h3", "supported_parameters": {"parameters": {}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"both": "done", "end": "done", "url": "done", "alias": "done", "flag": "done", "minimax-h3": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "both", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "last_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "end", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "end_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "url", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "lastImageUrl": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "alias", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "last_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "flag", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "last_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "minimax-h3", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "last_image": "https://cdn.example/endframe.png"}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "end-frame-of-a-longer-clip",
+    "note": "Video edit sends an end frame to a model that only lengthens clips. A model that also makes clips from a text and a picture gets it for an extend job, when the entry says that is what it is for",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "extender", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "all-round", "prompt": "p", "modelOpts": {"mode": "video-extend"}}},
+        {"id": "c", "type": "vedit", "fields": {"model": "all-round", "prompt": "p", "duration": "7"}},
+        {"id": "d", "type": "vedit", "fields": {"model": "vague", "prompt": "p", "modelOpts": {"mode": "video-extend"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "a", "port": "endframe"}},
+        {"id": "l3", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l4", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "b", "port": "endframe"}},
+        {"id": "l5", "from": {"node": "s-video", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "l6", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "c", "port": "endframe"}},
+        {"id": "l7", "from": {"node": "s-video", "port": "text"}, "to": {"node": "d", "port": "video"}},
+        {"id": "l8", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "d", "port": "endframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "extender", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"last_image": {}}}},
+        {
+          "id": "all-round",
+          "architecture": {"input_modalities": ["text", "image", "video"]},
+          "supported_parameters": {
+            "parameters": {
+              "mode": {"options": [{"value": "text-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "video-edit"},
+              "last_image": {"description": "Last frame when you extend a clip."}
+            }
+          }
+        },
+        {
+          "id": "vague",
+          "architecture": {"input_modalities": ["text", "image", "video"]},
+          "supported_parameters": {
+            "parameters": {
+              "mode": {"options": [{"value": "text-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "video-edit"},
+              "last_image": {"description": "Last frame."}
+            }
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "extender", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "last_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "all-round", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-extend", "last_image": "https://cdn.example/endframe.png"}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "all-round", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "vague", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-extend"}
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "reference-names",
+    "note": "pictures, clips and sounds go out as lists under the first name the entry declares, in port order",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref2", "type": "text", "fields": {"text": "https://cdn.example/ref2.png"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "s-refvideo2", "type": "text", "fields": {"text": "https://cdn.example/refvideo2.mp4"}},
+        {"id": "s-refaudio", "type": "text", "fields": {"text": "https://cdn.example/refaudio.mp3"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "a", "prompt": "p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "b", "prompt": "p"}},
+        {"id": "c", "type": "vedit", "fields": {"model": "c", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "a", "port": "ref2"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l3", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "a", "port": "refvideo"}},
+        {"id": "l4", "from": {"node": "s-refvideo2", "port": "text"}, "to": {"node": "a", "port": "refvideo2"}},
+        {"id": "l5", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "a", "port": "refaudio"}},
+        {"id": "l6", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}},
+        {"id": "l7", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "b", "port": "refvideo"}},
+        {"id": "l8", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "b", "port": "refaudio"}},
+        {"id": "l9", "from": {"node": "s-video", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "l10", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "c", "port": "ref"}},
+        {"id": "l11", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "c", "port": "refvideo"}},
+        {"id": "l12", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "c", "port": "refaudio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "a",
+          "supported_parameters": {
+            "parameters": {"referenceImages": {}, "reference_images": {}, "reference_video_urls": {}, "reference_videos": {}, "reference_audio_urls": {}, "reference_audios": {}}
+          }
+        },
+        {"id": "b", "supported_parameters": {"parameters": {"reference_image_urls": {}, "reference_video_urls": {}, "reference_audio": {}}}},
+        {"id": "c", "supported_parameters": {"parameters": {"referenceImages": {}, "referenceVideos": {}, "referenceAudios": {}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "a",
+            "prompt": "p",
+            "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png"],
+            "reference_videos": ["https://cdn.example/refvideo.mp4", "https://cdn.example/refvideo2.mp4"],
+            "reference_audios": ["https://cdn.example/refaudio.mp3"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "b",
+            "prompt": "p",
+            "reference_image_urls": ["https://cdn.example/ref.png"],
+            "reference_video_urls": ["https://cdn.example/refvideo.mp4"],
+            "reference_audio": ["https://cdn.example/refaudio.mp3"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "c",
+            "prompt": "p",
+            "videoUrl": "https://cdn.example/video.mp4",
+            "referenceImages": ["https://cdn.example/ref.png"],
+            "referenceVideos": ["https://cdn.example/refvideo.mp4"],
+            "referenceAudios": ["https://cdn.example/refaudio.mp3"]
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "words-are-no-reference",
+    "note": "a text that is no link and no file is refused on these ports as on any other media port, before the request",
+    "graph": {
+      "nodes": [
+        {"id": "words", "type": "text", "fields": {"text": "a red fox"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "c", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "words", "port": "text"}, "to": {"node": "a", "port": "refvideo"}},
+        {"id": "l2", "from": {"node": "words", "port": "text"}, "to": {"node": "b", "port": "guest_audio"}},
+        {"id": "l3", "from": {"node": "s-image", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "l4", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "c", "port": "audio"}},
+        {"id": "l5", "from": {"node": "words", "port": "text"}, "to": {"node": "c", "port": "audio2"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error", "b": "error", "c": "error"},
+      "errors": [{"nodeId": "a", "code": "invalid-input"}, {"nodeId": "b", "code": "invalid-input"}, {"nodeId": "c", "code": "invalid-input"}],
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "references-beside-a-start-picture",
+    "note": "Image→Video sends references when no Text→Video step lists the model, or when the entry says what becomes of the start picture. A model that would ignore the start picture gets none",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "a", "type": "ivideo", "fields": {"model": "only-pictures", "prompt": "p"}},
+        {"id": "b", "type": "ivideo", "fields": {"model": "says-so", "prompt": "p"}},
+        {"id": "c", "type": "ivideo", "fields": {"model": "silent", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l3", "from": {"node": "s-image", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l4", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}},
+        {"id": "l5", "from": {"node": "s-image", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "l6", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "c", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "only-pictures", "capabilities": {"image_to_video": true}, "supported_parameters": {"parameters": {"reference_images": {}}}},
+        {
+          "id": "says-so",
+          "capabilities": {"text_to_video": true, "image_to_video": true},
+          "supported_parameters": {"parameters": {"reference_images": {}, "image_url": {"description": "The start image counts as the first reference."}}}
+        },
+        {
+          "id": "silent",
+          "capabilities": {"text_to_video": true, "image_to_video": true},
+          "supported_parameters": {"parameters": {"reference_images": {}, "image_url": {"description": "The start image."}}}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "only-pictures", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "reference_images": ["https://cdn.example/ref.png"]}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "says-so", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "reference_images": ["https://cdn.example/ref.png"]}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "silent", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png"}}
+      ],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "reference-clip-that-would-replace-the-source",
+    "note": "on Video edit no reference clip goes to a model for which videoUrl is another name of its list of reference clips",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "one-list", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "apart", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "a", "port": "refvideo"}},
+        {"id": "l3", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l4", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "b", "port": "refvideo"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "one-list", "supported_parameters": {"parameters": {"reference_videos": {"aliases": ["videoUrl"]}}}},
+        {"id": "apart", "supported_parameters": {"parameters": {"videoUrl": {}, "reference_videos": {}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "one-list", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "apart", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "reference_videos": ["https://cdn.example/refvideo.mp4"]}
+        }
+      ],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "reference-limits",
+    "note": "the limit is a number in the entry, else the number in its text, else the usual four. The max of a text field counts characters, not files. The report warns about what was left out",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-ref2", "type": "text", "fields": {"text": "https://cdn.example/ref2.png"}},
+        {"id": "s-ref3", "type": "text", "fields": {"text": "https://cdn.example/ref3.png"}},
+        {"id": "s-ref4", "type": "text", "fields": {"text": "https://cdn.example/ref4.png"}},
+        {"id": "s-ref5", "type": "text", "fields": {"text": "https://cdn.example/ref5.png"}},
+        {"id": "camel", "type": "tvideo", "fields": {"model": "camel", "prompt": "p"}},
+        {"id": "snake", "type": "tvideo", "fields": {"model": "snake", "prompt": "p"}},
+        {"id": "digits", "type": "tvideo", "fields": {"model": "digits", "prompt": "p"}},
+        {"id": "words", "type": "tvideo", "fields": {"model": "words", "prompt": "p"}},
+        {"id": "text-field", "type": "tvideo", "fields": {"model": "text-field", "prompt": "p"}},
+        {"id": "in-the-text", "type": "tvideo", "fields": {"model": "in-the-text", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "camel", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "camel", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "camel", "port": "ref3"}},
+        {"id": "l4", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "camel", "port": "ref4"}},
+        {"id": "l5", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "camel", "port": "ref5"}},
+        {"id": "l6", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "snake", "port": "ref"}},
+        {"id": "l7", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "snake", "port": "ref2"}},
+        {"id": "l8", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "snake", "port": "ref3"}},
+        {"id": "l9", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "snake", "port": "ref4"}},
+        {"id": "l10", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "snake", "port": "ref5"}},
+        {"id": "l11", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "digits", "port": "ref"}},
+        {"id": "l12", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "digits", "port": "ref2"}},
+        {"id": "l13", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "digits", "port": "ref3"}},
+        {"id": "l14", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "digits", "port": "ref4"}},
+        {"id": "l15", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "digits", "port": "ref5"}},
+        {"id": "l16", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "words", "port": "ref"}},
+        {"id": "l17", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "words", "port": "ref2"}},
+        {"id": "l18", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "words", "port": "ref3"}},
+        {"id": "l19", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "words", "port": "ref4"}},
+        {"id": "l20", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "words", "port": "ref5"}},
+        {"id": "l21", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "text-field", "port": "ref"}},
+        {"id": "l22", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "text-field", "port": "ref2"}},
+        {"id": "l23", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "text-field", "port": "ref3"}},
+        {"id": "l24", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "text-field", "port": "ref4"}},
+        {"id": "l25", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "text-field", "port": "ref5"}},
+        {"id": "l26", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "in-the-text", "port": "ref"}},
+        {"id": "l27", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "in-the-text", "port": "ref2"}},
+        {"id": "l28", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "in-the-text", "port": "ref3"}},
+        {"id": "l29", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "in-the-text", "port": "ref4"}},
+        {"id": "l30", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "in-the-text", "port": "ref5"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "camel", "supported_parameters": {"parameters": {"reference_images": {"maxItems": 1}}}},
+        {"id": "snake", "supported_parameters": {"parameters": {"reference_images": {"max_items": 2}}}},
+        {"id": "digits", "supported_parameters": {"parameters": {"reference_images": {"description": "Up to 3 reference images."}}}},
+        {"id": "words", "supported_parameters": {"parameters": {"reference_images": {"description": "One, two or three photos of the person."}}}},
+        {"id": "text-field", "supported_parameters": {"parameters": {"reference_images": {"type": "text", "max": 900}}}},
+        {"id": "in-the-text", "description": "Makes clips from up to 2 reference images.", "supported_parameters": {"parameters": {"reference_images": {}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"camel": "done", "snake": "done", "digits": "done", "words": "done", "text-field": "done", "in-the-text": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "camel", "prompt": "p", "reference_images": ["https://cdn.example/ref.png"]}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "snake", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png"]}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "digits", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png"]}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "words", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png"]}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "text-field",
+            "prompt": "p",
+            "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png", "https://cdn.example/ref4.png"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "in-the-text", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png"]}
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped", "input-dropped", "input-dropped", "input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "reference-limits-that-make-no-sense",
+    "note": "a limit of zero counts as none stated, a fraction is cut off, and a start and an end frame that take more places than there are leave none",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-ref2", "type": "text", "fields": {"text": "https://cdn.example/ref2.png"}},
+        {"id": "s-ref3", "type": "text", "fields": {"text": "https://cdn.example/ref3.png"}},
+        {"id": "s-ref4", "type": "text", "fields": {"text": "https://cdn.example/ref4.png"}},
+        {"id": "s-ref5", "type": "text", "fields": {"text": "https://cdn.example/ref5.png"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "zero", "type": "tvideo", "fields": {"model": "zero", "prompt": "p"}},
+        {"id": "half", "type": "tvideo", "fields": {"model": "half", "prompt": "p"}},
+        {"id": "none-left", "type": "ivideo", "fields": {"model": "none-left", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "zero", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "zero", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "zero", "port": "ref3"}},
+        {"id": "l4", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "zero", "port": "ref4"}},
+        {"id": "l5", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "zero", "port": "ref5"}},
+        {"id": "l6", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "half", "port": "ref"}},
+        {"id": "l7", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "half", "port": "ref2"}},
+        {"id": "l8", "from": {"node": "s-image", "port": "text"}, "to": {"node": "none-left", "port": "image"}},
+        {"id": "l9", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "none-left", "port": "endframe"}},
+        {"id": "l10", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "none-left", "port": "ref"}},
+        {"id": "l11", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "none-left", "port": "ref2"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "zero", "supported_parameters": {"parameters": {"reference_images": {"description": "Up to 0 images."}}}},
+        {"id": "half", "supported_parameters": {"parameters": {"reference_images": {"maxItems": 1.5}}}},
+        {"id": "none-left", "supported_parameters": {"parameters": {"end_image": {"description": "Can be combined with reference images."}, "reference_images": {"maxItems": 1, "description": "Reference images and start or end keyframes share a maximum of 1."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"zero": "done", "half": "done", "none-left": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "zero", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png", "https://cdn.example/ref4.png"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "half", "prompt": "p", "reference_images": ["https://cdn.example/ref.png"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "none-left", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "end_image": "https://cdn.example/endframe.png"}}
+      ],
+      "warnings": [
+        {"nodeId": "zero", "code": "input-dropped", "message": {"$re": "dropped 1 .*limit of 4$"}},
+        {"nodeId": "half", "code": "input-dropped", "message": {"$re": "dropped 1 .*limit of 1$"}},
+        {"nodeId": "none-left", "code": "input-dropped", "message": {"$re": "dropped 2 .*limit of 0$"}}
+      ]
+    }
+  },
+  {
+    "name": "reference-clip-limits",
+    "note": "without a number, a model gets three clips and three sounds. Clips that count alongside the source clip leave room for one less on Video edit",
+    "graph": {
+      "nodes": [
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "s-refvideo2", "type": "text", "fields": {"text": "https://cdn.example/refvideo2.mp4"}},
+        {"id": "s-refvideo3", "type": "text", "fields": {"text": "https://cdn.example/refvideo3.mp4"}},
+        {"id": "s-refvideo4", "type": "text", "fields": {"text": "https://cdn.example/refvideo4.mp4"}},
+        {"id": "s-refaudio", "type": "text", "fields": {"text": "https://cdn.example/refaudio.mp3"}},
+        {"id": "s-refaudio2", "type": "text", "fields": {"text": "https://cdn.example/refaudio2.mp3"}},
+        {"id": "s-refaudio3", "type": "text", "fields": {"text": "https://cdn.example/refaudio3.mp3"}},
+        {"id": "s-refaudio4", "type": "text", "fields": {"text": "https://cdn.example/refaudio4.mp3"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "a", "port": "refvideo"}},
+        {"id": "l2", "from": {"node": "s-refvideo2", "port": "text"}, "to": {"node": "a", "port": "refvideo2"}},
+        {"id": "l3", "from": {"node": "s-refvideo3", "port": "text"}, "to": {"node": "a", "port": "refvideo3"}},
+        {"id": "l4", "from": {"node": "s-refvideo4", "port": "text"}, "to": {"node": "a", "port": "refvideo4"}},
+        {"id": "l5", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "a", "port": "refaudio"}},
+        {"id": "l6", "from": {"node": "s-refaudio2", "port": "text"}, "to": {"node": "a", "port": "refaudio2"}},
+        {"id": "l7", "from": {"node": "s-refaudio3", "port": "text"}, "to": {"node": "a", "port": "refaudio3"}},
+        {"id": "l8", "from": {"node": "s-refaudio4", "port": "text"}, "to": {"node": "a", "port": "refaudio4"}},
+        {"id": "l9", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l10", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "b", "port": "refvideo"}},
+        {"id": "l11", "from": {"node": "s-refvideo2", "port": "text"}, "to": {"node": "b", "port": "refvideo2"}},
+        {"id": "l12", "from": {"node": "s-refvideo3", "port": "text"}, "to": {"node": "b", "port": "refvideo3"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"reference_videos": {}, "reference_audios": {}}}},
+        {"id": "m2", "supported_parameters": {"parameters": {"videoUrl": {}, "reference_videos": {"max": 3, "description": "Clips sent alongside source video."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "reference_videos": ["https://cdn.example/refvideo.mp4", "https://cdn.example/refvideo2.mp4", "https://cdn.example/refvideo3.mp4"],
+            "reference_audios": ["https://cdn.example/refaudio.mp3", "https://cdn.example/refaudio2.mp3", "https://cdn.example/refaudio3.mp3"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m2",
+            "prompt": "p",
+            "videoUrl": "https://cdn.example/video.mp4",
+            "reference_videos": ["https://cdn.example/refvideo.mp4", "https://cdn.example/refvideo2.mp4"]
+          }
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "start-picture-counts-as-a-reference",
+    "note": "on Image→Video the start picture takes one of the places when the entry says so. When pictures and keyframes share the maximum, an end frame port takes one more, wired or not",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-ref2", "type": "text", "fields": {"text": "https://cdn.example/ref2.png"}},
+        {"id": "s-ref3", "type": "text", "fields": {"text": "https://cdn.example/ref3.png"}},
+        {"id": "s-ref4", "type": "text", "fields": {"text": "https://cdn.example/ref4.png"}},
+        {"id": "a", "type": "ivideo", "fields": {"model": "counts", "prompt": "p"}},
+        {"id": "b", "type": "ivideo", "fields": {"model": "shares", "prompt": "p"}},
+        {"id": "c", "type": "ivideo", "fields": {"model": "shares-end", "prompt": "p"}},
+        {"id": "d", "type": "tvideo", "fields": {"model": "counts", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l3", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "a", "port": "ref2"}},
+        {"id": "l4", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "a", "port": "ref3"}},
+        {"id": "l5", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "a", "port": "ref4"}},
+        {"id": "l6", "from": {"node": "s-image", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l7", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}},
+        {"id": "l8", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "b", "port": "ref2"}},
+        {"id": "l9", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "b", "port": "ref3"}},
+        {"id": "l10", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "b", "port": "ref4"}},
+        {"id": "l11", "from": {"node": "s-image", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "l12", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "c", "port": "ref"}},
+        {"id": "l13", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "c", "port": "ref2"}},
+        {"id": "l14", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "c", "port": "ref3"}},
+        {"id": "l15", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "c", "port": "ref4"}},
+        {"id": "l16", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "d", "port": "ref"}},
+        {"id": "l17", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "d", "port": "ref2"}},
+        {"id": "l18", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "d", "port": "ref3"}},
+        {"id": "l19", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "d", "port": "ref4"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "counts", "supported_parameters": {"parameters": {"reference_images": {"max": 3, "description": "Reference images, including the first frame."}}}},
+        {
+          "id": "shares",
+          "supported_parameters": {"parameters": {"reference_images": {"max": 4, "description": "Reference images and start/end keyframes share the maximum."}}}
+        },
+        {
+          "id": "shares-end",
+          "supported_parameters": {"parameters": {"last_image": {}, "reference_images": {"max": 4, "description": "Reference images and start/end keyframes share the maximum."}}}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "counts",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "shares",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "shares-end",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "counts", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png"]}
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped", "input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "inputs-of-one-job",
+    "note": "an input that the entry shows only for other settings, or names for other jobs, is left out. The settings are the stored ones, else the defaults",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "shows", "prompt": "p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "shows", "prompt": "p", "modelOpts": {"style": "people"}}},
+        {"id": "c", "type": "vedit", "fields": {"model": "names", "prompt": "p"}},
+        {"id": "d", "type": "vedit", "fields": {"model": "names", "prompt": "p", "modelOpts": {"mode": "video-extend"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}},
+        {"id": "l3", "from": {"node": "s-video", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "l4", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "c", "port": "refvideo"}},
+        {"id": "l5", "from": {"node": "s-video", "port": "text"}, "to": {"node": "d", "port": "video"}},
+        {"id": "l6", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "d", "port": "refvideo"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "shows",
+          "supported_parameters": {
+            "parameters": {"style": {"type": "select", "options": [{"value": "plain"}, {"value": "people"}]}, "reference_images": {"showWhen": {"style": ["people", "pets"]}}}
+          }
+        },
+        {
+          "id": "names",
+          "supported_parameters": {
+            "parameters": {
+              "mode": {"options": [{"value": "text-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "video-edit"},
+              "reference_videos": {"description": "Clips for the look, extend mode only."}
+            }
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shows", "prompt": "p"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "shows", "prompt": "p", "style": "people", "reference_images": ["https://cdn.example/ref.png"]}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "names", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "names", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-extend", "reference_videos": ["https://cdn.example/refvideo.mp4"]}
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "sound-for-a-video-edit",
+    "note": "a sound for the lips goes out under the name the entry lists, or as audioUrl or audioDataUrl",
+    "graph": {
+      "nodes": [
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "own", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "usual", "prompt": "p"}},
+        {"id": "c", "type": "vedit", "fields": {"model": "lips", "prompt": "p"}},
+        {"id": "d", "type": "vedit", "fields": {"model": "no-sound", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "l3", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l4", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "b", "port": "audio"}},
+        {"id": "l5", "from": {"node": "s-video", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "l6", "from": {"node": "file", "port": "audio"}, "to": {"node": "c", "port": "audio"}},
+        {"id": "l7", "from": {"node": "s-video", "port": "text"}, "to": {"node": "d", "port": "video"}},
+        {"id": "l8", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "d", "port": "audio"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "own", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"audio_url": {}}}},
+        {"id": "usual", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"audio_url": {"aliases": ["audioUrl"]}}}},
+        {"id": "lips", "architecture": {"input_modalities": ["video", "audio"]}, "supported_parameters": {"parameters": {}}},
+        {"id": "no-sound", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "own", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audio_url": "https://cdn.example/audio.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "usual", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audioUrl": "https://cdn.example/audio.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "lips", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audioDataUrl": "{{data:wav}}"}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "no-sound", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}}
+      ],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "wire-beside-a-saved-value",
+    "note": "a wire replaces a setting saved under the same name. A link and a file are two names for one sound, so a wired file also replaces a saved audioUrl",
+    "graph": {
+      "nodes": [
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-audio2", "type": "text", "fields": {"text": "https://cdn.example/audio2.mp3"}},
+        {"id": "last", "type": "ivideo", "fields": {"model": "last", "prompt": "p", "modelOpts": {"last_image": "https://cdn.example/saved.png"}}},
+        {"id": "end", "type": "ivideo", "fields": {"model": "end", "prompt": "p", "modelOpts": {"end_image": "https://cdn.example/saved.png"}}},
+        {"id": "link", "type": "vedit", "fields": {"model": "lips", "prompt": "p", "modelOpts": {"audioUrl": "https://cdn.example/saved.mp3"}}},
+        {"id": "data", "type": "vedit", "fields": {"model": "lips", "prompt": "p", "modelOpts": {"audioDataUrl": "{{data:saved}}"}}},
+        {"id": "both", "type": "vedit", "fields": {"model": "lips", "prompt": "p", "modelOpts": {"audioUrl": "https://cdn.example/saved.mp3"}}},
+        {"id": "avatar", "type": "lipsync", "fields": {"model": "couple", "prompt": "p", "modelOpts": {"audioUrl": "https://cdn.example/saved.mp3"}}},
+        {"id": "own", "type": "vedit", "fields": {"model": "own", "prompt": "p", "modelOpts": {"audio_url": "https://cdn.example/saved.mp3"}}},
+        {
+          "id": "refs",
+          "type": "tvideo",
+          "fields": {"model": "refs", "prompt": "p", "modelOpts": {"reference_images": ["https://cdn.example/saved.png", "https://cdn.example/saved.png"]}}
+        },
+        {
+          "id": "two",
+          "type": "lipsync",
+          "fields": {
+            "model": "couple",
+            "prompt": "p",
+            "modelOpts": {"people": "two", "left_audio": "https://cdn.example/saved.mp3", "right_audio": "https://cdn.example/saved2.mp3"}
+          }
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "last", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "last", "port": "endframe"}},
+        {"id": "l3", "from": {"node": "s-image", "port": "text"}, "to": {"node": "end", "port": "image"}},
+        {"id": "l4", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "end", "port": "endframe"}},
+        {"id": "l5", "from": {"node": "s-video", "port": "text"}, "to": {"node": "link", "port": "video"}},
+        {"id": "l6", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "link", "port": "audio"}},
+        {"id": "l7", "from": {"node": "s-video", "port": "text"}, "to": {"node": "data", "port": "video"}},
+        {"id": "l8", "from": {"node": "file", "port": "audio"}, "to": {"node": "data", "port": "audio"}},
+        {"id": "l9", "from": {"node": "s-video", "port": "text"}, "to": {"node": "both", "port": "video"}},
+        {"id": "l10", "from": {"node": "file", "port": "audio"}, "to": {"node": "both", "port": "audio"}},
+        {"id": "l11", "from": {"node": "s-image", "port": "text"}, "to": {"node": "avatar", "port": "image"}},
+        {"id": "l12", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "avatar", "port": "audio"}},
+        {"id": "l13", "from": {"node": "s-video", "port": "text"}, "to": {"node": "own", "port": "video"}},
+        {"id": "l14", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "own", "port": "audio"}},
+        {"id": "l15", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "refs", "port": "ref"}},
+        {"id": "l16", "from": {"node": "s-image", "port": "text"}, "to": {"node": "two", "port": "image"}},
+        {"id": "l17", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "two", "port": "audio"}},
+        {"id": "l18", "from": {"node": "s-audio2", "port": "text"}, "to": {"node": "two", "port": "audio2"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}, "saved": {"wav": {"seconds": 0.1}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "last", "supported_parameters": {"parameters": {"last_image": {}}}},
+        {"id": "end", "supported_parameters": {"parameters": {"end_image": {}}}},
+        {"id": "lips", "architecture": {"input_modalities": ["video", "audio"]}, "supported_parameters": {"parameters": {}}},
+        {"id": "own", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"audio_url": {"required": true}}}},
+        {"id": "refs", "supported_parameters": {"parameters": {"reference_images": {}}}},
+        {
+          "id": "couple",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {
+            "parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {"showWhen": {"people": "two"}}}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"last": "done", "end": "done", "link": "done", "data": "done", "both": "done", "avatar": "done", "own": "done", "refs": "done", "two": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "last", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "last_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "end", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "end_image": "https://cdn.example/endframe.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "lips", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audioUrl": "https://cdn.example/audio.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "lips", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audioDataUrl": "{{data:wav}}"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "lips", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audioDataUrl": "{{data:wav}}"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "couple", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "audioUrl": "https://cdn.example/audio.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "own", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audio_url": "https://cdn.example/audio.mp3"}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "refs", "prompt": "p", "reference_images": ["https://cdn.example/ref.png"]}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "couple",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "people": "two",
+            "left_audio": "https://cdn.example/audio.mp3",
+            "right_audio": "https://cdn.example/audio2.mp3"
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "lip-sync-model-needs-a-sound",
+    "note": "a model that only moves lips is refused without a sound, before the step that writes the prompt is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "lips", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l2", "from": {"node": "w", "port": "text"}, "to": {"node": "e", "port": "prompt"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "lips", "architecture": {"input_modalities": ["video", "audio"]}, "supported_parameters": {"parameters": {}}}]},
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "e"}
+  },
+  {
+    "name": "saved-sound-is-enough",
+    "note": "a sound or two voices saved in the model options fill the requirement without a wire, and go out as they are saved",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "lips", "prompt": "p", "modelOpts": {"audioUrl": "https://cdn.example/saved.mp3"}}},
+        {"id": "b", "type": "vedit", "fields": {"model": "own", "prompt": "p", "modelOpts": {"audio_url": "https://cdn.example/saved.mp3"}}},
+        {
+          "id": "c",
+          "type": "lipsync",
+          "fields": {
+            "model": "couple",
+            "prompt": "p",
+            "modelOpts": {"people": "two", "left_audio": "https://cdn.example/saved.mp3", "right_audio": "https://cdn.example/saved2.mp3"}
+          }
+        }
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l3", "from": {"node": "s-image", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "l4", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "c", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "lips", "architecture": {"input_modalities": ["video", "audio"]}, "supported_parameters": {"parameters": {}}},
+        {"id": "own", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"audio_url": {"required": true}}}},
+        {
+          "id": "couple",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {
+            "parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {"showWhen": {"people": "two"}}}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "lips", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audioUrl": "https://cdn.example/saved.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "own", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "audio_url": "https://cdn.example/saved.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "couple",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "audioUrl": "https://cdn.example/audio.mp3",
+            "people": "two",
+            "left_audio": "https://cdn.example/saved.mp3",
+            "right_audio": "https://cdn.example/saved2.mp3"
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "clip-and-sound-are-too-large-together",
+    "note": "a clip and a sound in the graph that do not fit in one request are refused before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "clip", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "lips", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "video"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l2", "from": {"node": "file", "port": "audio"}, "to": {"node": "e", "port": "audio"}},
+        {"id": "l3", "from": {"node": "w", "port": "text"}, "to": {"node": "e", "port": "prompt"}}
+      ]
+    },
+    "assets": {"clip": {"bytes": 2500000, "mime": "video/mp4"}, "wav": {"bytes": 2500000, "mime": "audio/wav"}},
+    "catalog": {"video": [{"id": "lips", "architecture": {"input_modalities": ["video", "audio"]}, "supported_parameters": {"parameters": {}}}]},
+    "expect": {"exit": 1, "runError": "body-too-large", "refused": "e"}
+  },
+  {
+    "name": "large-sound-that-is-left-out",
+    "note": "a sound that the model does not take is not sent, so its size stops nothing",
+    "graph": {
+      "nodes": [
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "no-sound", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l2", "from": {"node": "file", "port": "audio"}, "to": {"node": "e", "port": "audio"}}
+      ]
+    },
+    "assets": {"wav": {"bytes": 4000000, "mime": "audio/wav"}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "no-sound", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {}}}]},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"e": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "no-sound", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}}],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "two-voices",
+    "note": "an avatar model for two people gets both voices under their own names. With one speaker the second voice is left out",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "s-audio2", "type": "text", "fields": {"text": "https://cdn.example/audio2.mp3"}},
+        {"id": "a", "type": "lipsync", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"people": "two"}}},
+        {"id": "b", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "c", "type": "lipsync", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "l3", "from": {"node": "s-audio2", "port": "text"}, "to": {"node": "a", "port": "audio2"}},
+        {"id": "l4", "from": {"node": "s-image", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l5", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "b", "port": "audio"}},
+        {"id": "l6", "from": {"node": "s-audio2", "port": "text"}, "to": {"node": "b", "port": "audio2"}},
+        {"id": "l7", "from": {"node": "s-image", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "l8", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "c", "port": "audio"}},
+        {"id": "l9", "from": {"node": "s-audio2", "port": "text"}, "to": {"node": "c", "port": "audio2"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {
+            "parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {"showWhen": {"people": "two"}}}
+          }
+        },
+        {
+          "id": "m2",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {"parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {}}}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "people": "two",
+            "left_audio": "https://cdn.example/audio.mp3",
+            "right_audio": "https://cdn.example/audio2.mp3"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "audioUrl": "https://cdn.example/audio.mp3"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m2", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "audioUrl": "https://cdn.example/audio.mp3"}
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "second-voice-is-missing",
+    "note": "a model for two people without the second voice is refused before an earlier step is paid for, and the message says which voice",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "l", "type": "lipsync", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"people": "two"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "l", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "l", "port": "audio"}},
+        {"id": "l3", "from": {"node": "w", "port": "text"}, "to": {"node": "l", "port": "prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {
+            "parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {"showWhen": {"people": "two"}}}
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "right voice"}}, "refused": "l"}
+  },
+  {
+    "name": "one-saved-voice-is-not-enough",
+    "note": "a saved right voice without a left one is no pair, so the second voice has to be wired",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
+        {"id": "l", "type": "lipsync", "fields": {"model": "couple", "prompt": "p", "modelOpts": {"people": "two", "right_audio": "https://cdn.example/saved2.mp3"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "l", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-audio", "port": "text"}, "to": {"node": "l", "port": "audio"}},
+        {"id": "l3", "from": {"node": "w", "port": "text"}, "to": {"node": "l", "port": "prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "couple",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {
+            "parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {"showWhen": {"people": "two"}}}
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "l"}
+  },
+  {
+    "name": "voices-are-too-large-together",
+    "note": "two voices in the graph that fit in a request alone but not together are refused before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "file2", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "l", "type": "lipsync", "fields": {"model": "couple", "prompt": "p", "modelOpts": {"people": "two"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "l", "port": "image"}},
+        {"id": "l2", "from": {"node": "file", "port": "audio"}, "to": {"node": "l", "port": "audio"}},
+        {"id": "l3", "from": {"node": "file2", "port": "audio"}, "to": {"node": "l", "port": "audio2"}},
+        {"id": "l4", "from": {"node": "w", "port": "text"}, "to": {"node": "l", "port": "prompt"}}
+      ]
+    },
+    "assets": {"wav": {"bytes": 2500000, "mime": "audio/wav"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "couple",
+          "capabilities": {"image_to_video": true},
+          "supported_parameters": {
+            "parameters": {"people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"}, "left_audio": {}, "right_audio": {"showWhen": {"people": "two"}}}
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "body-too-large", "refused": "l"}
+  },
+  {
+    "name": "named-people",
+    "note": "the picture and the voice of a presenter and a guest go to a model that lists them",
+    "graph": {
+      "nodes": [
+        {"id": "s-presenter_image", "type": "text", "fields": {"text": "https://cdn.example/presenter_image.png"}},
+        {"id": "s-presenter_audio", "type": "text", "fields": {"text": "https://cdn.example/presenter_audio.mp3"}},
+        {"id": "s-guest_image", "type": "text", "fields": {"text": "https://cdn.example/guest_image.png"}},
+        {"id": "s-guest_audio", "type": "text", "fields": {"text": "https://cdn.example/guest_audio.mp3"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-presenter_image", "port": "text"}, "to": {"node": "a", "port": "presenter_image"}},
+        {"id": "l2", "from": {"node": "s-presenter_audio", "port": "text"}, "to": {"node": "a", "port": "presenter_audio"}},
+        {"id": "l3", "from": {"node": "s-guest_image", "port": "text"}, "to": {"node": "a", "port": "guest_image"}},
+        {"id": "l4", "from": {"node": "s-guest_audio", "port": "text"}, "to": {"node": "a", "port": "guest_audio"}},
+        {"id": "l5", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l6", "from": {"node": "s-presenter_image", "port": "text"}, "to": {"node": "b", "port": "presenter_image"}},
+        {"id": "l7", "from": {"node": "s-guest_image", "port": "text"}, "to": {"node": "b", "port": "guest_image"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"presenter_image": {}, "presenter_audio": {}, "guest_audio": {}}}}]},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "presenter_image": "https://cdn.example/presenter_image.png",
+            "presenter_audio": "https://cdn.example/presenter_audio.mp3",
+            "guest_audio": "https://cdn.example/guest_audio.mp3"
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "presenter_image": "https://cdn.example/presenter_image.png"}
+        }
+      ],
+      "warnings": ["input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "list-of-shots",
+    "note": "a list an LLM wrote goes out as compact JSON text without its code fence, and with 3.0 as 3. A list that would have to replace the prompt, and one the entry does not take as text, are left out",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}},
+        {"id": "l2", "from": {"node": "s-image", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l3", "from": {"node": "w", "port": "text"}, "to": {"node": "b", "port": "element_list"}},
+        {"id": "l4", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "multi_prompt"}},
+        {"id": "l5", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "keyframes"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"multi_prompt": {"type": "text"}, "element_list": {"type": "string"}}}},
+        {
+          "id": "m2",
+          "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Send either prompt or multi_prompt."}, "keyframes": {"type": "array"}}}
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": {"choices": [{"message": {"content": "```json\n[ {\"prompt\": \"a café\"},\n  {\"prompt\": \"a dog\", \"seconds\": 3.0} ]\n```"}}], "cost": 0.01}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"method": "POST", "path": {"$contains": "/chat/completions"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "multi_prompt": "[{\"prompt\":\"a café\"},{\"prompt\":\"a dog\",\"seconds\":3}]"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "element_list": "[{\"prompt\":\"a café\"},{\"prompt\":\"a dog\",\"seconds\":3}]"
+          }
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m2", "prompt": "p"}}
+      ],
+      "warnings": ["input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "list-of-shots-that-is-none",
+    "note": "words that are not a JSON list, and an empty list, are never sent to a video model",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}],
+      "links": [{"id": "l1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}}]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"multi_prompt": {"type": "text"}}}}]},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "[]"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"w": "done", "a": "error"},
+      "errors": [{"nodeId": "a", "code": "invalid-input"}],
+      "requests": [{"method": "POST", "path": {"$contains": "/chat/completions"}}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "typed-list-that-is-none",
+    "note": "a list in a Text step is read before the run starts, so a mistake in it costs nothing",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "words", "type": "text", "fields": {"text": "a cat, then a dog"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "words", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}},
+        {"id": "l2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"multi_prompt": {"type": "text"}}}}]},
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "a"}
+  },
+  {
+    "name": "sound-the-model-cannot-fetch",
+    "note": "an entry that asks for a public link and does not mention data URLs gets no uploaded file. That is known before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "file", "port": "audio"}, "to": {"node": "a", "port": "refaudio"}},
+        {"id": "l2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}},
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"reference_audios": {"description": "HTTPS links to sounds."}}}}]},
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "a"}
+  },
+  {
+    "name": "left-voice-the-model-cannot-fetch",
+    "note": "the same for the first of two voices, and the message calls it the left voice",
+    "graph": {
+      "nodes": [
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-audio2", "type": "text", "fields": {"text": "https://cdn.example/audio2.mp3"}},
+        {"id": "l", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "l", "port": "image"}},
+        {"id": "l2", "from": {"node": "file", "port": "audio"}, "to": {"node": "l", "port": "audio"}},
+        {"id": "l3", "from": {"node": "s-audio2", "port": "text"}, "to": {"node": "l", "port": "audio2"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}},
+    "catalog": {
+      "video": [{"id": "m1", "capabilities": {"image_to_video": true}, "supported_parameters": {"parameters": {"left_audio": {"description": "Public URL."}, "right_audio": {}}}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "left voice"}}, "refused": "l"}
+  },
+  {
+    "name": "sounds-as-links-and-data",
+    "note": "a hosted sound goes to a model that wants a public link, and a file to one that also takes data URLs",
+    "graph": {
+      "nodes": [
+        {"id": "file", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "s-refaudio", "type": "text", "fields": {"text": "https://cdn.example/refaudio.mp3"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "links", "prompt": "p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "either", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-refaudio", "port": "text"}, "to": {"node": "a", "port": "refaudio"}},
+        {"id": "l2", "from": {"node": "file", "port": "audio"}, "to": {"node": "b", "port": "refaudio"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "links", "supported_parameters": {"parameters": {"reference_audios": {"description": "HTTPS links to sounds."}}}},
+        {"id": "either", "supported_parameters": {"parameters": {"reference_audios": {"description": "HTTPS links or data URLs."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "links", "prompt": "p", "reference_audios": ["https://cdn.example/refaudio.mp3"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "either", "prompt": "p", "reference_audios": ["{{data:wav}}"]}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "end-frame-and-references",
+    "note": "a model that takes an end frame or references, not both, is refused before anything is paid",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "i", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "i", "port": "endframe"}},
+        {"id": "l3", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "i", "port": "ref"}},
+        {"id": "l4", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"last_image": {}, "reference_images": {}}}}]},
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "i"}
+  },
+  {
+    "name": "end-frame-beside-references",
+    "note": "both go out when the entry says that end_image can be combined with references. References the model does not take rule nothing out",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "a", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "ivideo", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "a", "port": "endframe"}},
+        {"id": "l3", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l4", "from": {"node": "s-image", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l5", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "b", "port": "endframe"}},
+        {"id": "l6", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"end_image": {"description": "Can be combined with reference images."}, "reference_images": {}}}},
+        {"id": "m2", "supported_parameters": {"parameters": {"end_image": {}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "end_image": "https://cdn.example/endframe.png",
+            "reference_images": ["https://cdn.example/ref.png"]
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m2", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "end_image": "https://cdn.example/endframe.png"}
+        }
+      ],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "large-references-share-the-room",
+    "note": "references are made smaller like other pictures: two photos that are each over the limit go out together, each in half of the room",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:first}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:last}}"}},
+        {"id": "t", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "a", "port": "image"}, "to": {"node": "t", "port": "ref"}},
+        {"id": "l2", "from": {"node": "b", "port": "image"}, "to": {"node": "t", "port": "ref2"}}
+      ]
+    },
+    "assets": {
+      "first": {"ffmpeg": ["-f", "lavfi", "-i", "color=gray:size=3000x2000", "-frames:v", "1", "-vf", "noise=alls=100:allf=t", "-q:v", "2"], "ext": "jpg"},
+      "last": {"ffmpeg": ["-f", "lavfi", "-i", "color=gray:size=2000x3000", "-frames:v", "1", "-vf", "noise=alls=100:allf=t", "-q:v", "2"], "ext": "jpg"},
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"t": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "body": {
+            "reference_images": [
+              {"$media": "image/jpeg", "width": {"min": 512, "max": 2999}, "bytes": {"max": 1700000}},
+              {"$media": "image/jpeg", "height": {"min": 512, "max": 2999}, "bytes": {"max": 1700000}}
+            ]
+          }
+        }
+      ],
+      "warnings": ["image-resized", "image-resized"]
+    },
+    "requires": ["ffmpeg"]
+  }
+]

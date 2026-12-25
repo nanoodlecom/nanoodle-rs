@@ -85,7 +85,8 @@
         "runId": { "type": ["string", "null"], "description": "Job id at the provider." },
         "skipReason": { "enum": ["branch", "gated", "error"] },
         "gatedBy": { "type": "string", "description": "Id of the gate that kept this step from running." },
-        "gate": { "$ref": "#/$defs/gateAnswer" }
+        "gate": { "$ref": "#/$defs/gateAnswer" },
+        "thinking": { "type": "string", "description": "What the model thought, only on an LLM step with showThinking." }
       }
     },
     "gateAnswer": {
@@ -157,6 +158,7 @@
         "open": { "type": "boolean", "description": "true: options are suggestions, other values work too." },
         "min": { "type": "number" },
         "max": { "type": "number" },
+        "when": { "type": "array", "description": "Two items: a field of the same step and the value it must have for this setting to do anything." },
         "locked": { "type": "boolean" },
         "title": { "type": "string" }
       }
@@ -173,7 +175,7 @@
           "items": {
             "type": "object",
             "required": ["name", "type"],
-            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d"] } }
+            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d", "game"] } }
           }
         }
       }

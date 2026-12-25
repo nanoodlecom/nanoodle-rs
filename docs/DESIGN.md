@@ -174,18 +174,29 @@ Source, by task:
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `model_settings`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `audio_params`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video, Video lettering and sprites, and making a picture small enough for a request |
 | `render3d`, `render3d-assets/` | Render 3D |
-| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends |
+| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends. Pages for `makers` reach nothing |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `provider_tests` | Tests that need private parts |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.
 
 [`model_rules.rs`](../src/model_rules.rs) and [`prompt_caps.rs`](../src/prompt_caps.rs) carry the same tables as nanoodle-js. `vendor/avif/` is the C source of the AVIF decoder, which `build.rs` compiles. [`src/page-assets`](../src/page-assets/README.md) and `src/render3d-assets` are part of the program. Their originals are in nanoodle-js, and `conformance/sync.mjs` copies and checks them.
+
+## Game, Draw 2D and Build 3D
+
+The prompts, checks, repairs and finished files of these steps are nanoodle-js's own code. It runs in a page, and this crate answers its questions. The [protocol](../src/page-assets/makers/README.md) says what is asked and what must be refused.
+
+- [`makers.rs`](../src/makers.rs) makes the job and answers with files, pictures, plays and chat requests. [`makers/loop_page.rs`](../src/makers/loop_page.rs) drives the page and refuses what it may not ask for. [`makers/plays.rs`](../src/makers/plays.rs) plays pages, up to four side by side.
+- There are two Chromiums, both from [`chromium/closed.rs`](../src/chromium/closed.rs): one for the page, and one for what a model wrote. That one is hostile. It has a sandbox, no network and none of our keys, and nothing it returns is trusted.
+- The driver stays on the thread of the step. While it waits for the first browser, a play or a chat answer, a stop is noticed at once, and dropping the browsers ends them and deletes their folders.
+- A model's text can hold half of an emoji. [`json_text.rs`](../src/json_text.rs) keeps it, and all JSON for the page is ASCII.
+- The steps cannot be changed here. Change nanoodle-js, make the page there with `node scripts/makers-page.mjs`, and sync.
 
 ## Money and keys in the code
 

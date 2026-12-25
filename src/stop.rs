@@ -172,15 +172,21 @@ impl Stop {
 
     /// Do blocking work that cannot be interrupted, on a thread of its own.
     /// When the step has to stop first, the thread is left to finish alone
-    /// and its result is dropped.
-    pub fn wait_for<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+    /// and its result is dropped. `meanwhile` is called again and again until
+    /// the work is done, and once after it. When it fails, nobody waits any
+    /// longer.
+    pub fn wait_for<T: Send + 'static>(
+        &self, work: impl FnOnce() -> T + Send + 'static, mut meanwhile: impl FnMut() -> Result<()>,
+    ) -> Result<T> {
         self.check()?;
         let (done, result) = sync_channel(1);
         std::thread::Builder::new().name("nanoodle-io".into())
             .spawn(move || { let _ = done.send(work()); })
             .map_err(|e| NanoodleError::new(format!("couldn't start a thread: {e}")))?;
         loop {
-            match result.recv_timeout(TICK.min(self.time_left())) {
+            let result = result.recv_timeout(TICK.min(self.time_left()));
+            meanwhile()?;
+            match result {
                 Ok(value) => return Ok(value),
                 Err(RecvTimeoutError::Timeout) => self.check()?,
                 Err(RecvTimeoutError::Disconnected) => return Err(NanoodleError::new("the request stopped without a result")),
@@ -225,7 +231,7 @@ mod tests {
         let limit = Deadline::after(Duration::from_millis(30), "node");
         let stop = Stop::default().with_step_limit(limit);
         let start = Instant::now();
-        let error = stop.wait_for(|| std::thread::sleep(Duration::from_secs(5))).unwrap_err();
+        let error = stop.wait_for(|| std::thread::sleep(Duration::from_secs(5)), || Ok(())).unwrap_err();
         assert_eq!(error.message, "node timed out after 30ms");
         assert!(start.elapsed() < Duration::from_secs(3));
     }

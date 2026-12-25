@@ -1,0 +1,134 @@
+[
+  {
+    "name": "inpaint",
+    "note": "a GIF that can be sent as it is takes more room as a PNG. Its copy becomes a JPEG of the same size then, and the mask fits it",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "photo": {"ffmpeg": ["-f", "lavfi", "-i", "nullsrc=s=3240x2500,format=rgb24,noise=alls=100:allf=u", "-frames:v", "1"], "ext": "gif"}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "mask": "{{data:pic}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "bodyText": {"$len": {"max": 4613734}},
+          "body": {
+            "imageDataUrl": {"$media": ["image/jpeg", "image/png"], "width": 3240, "height": 2500},
+            "maskDataUrl": {"$media": "image/png", "width": 3240, "height": 2500}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "reference",
+    "note": "the same for a reference picture of a video. This one is a photo with an old name for its kind, so it is drawn as a PNG too",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "photo": {
+        "ffmpeg": ["-f", "lavfi", "-i", "color=gray:s=1200x1100,format=rgb24,noise=alls=100:allf=u", "-frames:v", "1", "-q:v", "4"],
+        "mime": "image/jfif",
+        "ext": "jpg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "look"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "ref1"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "bodyText": {"$len": {"max": 4613734}},
+          "body": {"reference_images": [{"$media": "image/jpeg", "width": 1200, "height": 1100}]}
+        }
+      ]
+    }
+  },
+  {
+    "name": "references-together",
+    "note": "references share the room like all other pictures, whatever kind they are",
+    "requires": ["ffmpeg"],
+    "assets": {"photo": {"png": [1100, 1000, "opaque-noise"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "look"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "ref1"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "ref2"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "bodyText": {"$len": {"max": 4613734}},
+          "body": {
+            "reference_images": [
+              {"$media": "image/jpeg", "width": 1100, "height": 1000},
+              {"$media": "image/jpeg", "width": 1100, "height": 1000}
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "clip-with-a-reference",
+    "note": "a reference beside a clip gets the room that the clip leaves",
+    "requires": ["ffmpeg"],
+    "assets": {"photo": {"png": [1100, 1000, "opaque-noise"]}, "clip": {"bytes": 1500000, "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "n", "type": "vedit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "ref1"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "bodyText": {"$len": {"max": 4613734}},
+          "body": {"videoDataUrl": "{{data:clip}}", "reference_images": [{"$media": "image/jpeg", "width": 1100, "height": 1000}]}
+        }
+      ]
+    }
+  }
+]

@@ -42,6 +42,8 @@ pub enum Kind {
     Video,
     /// A 3D file.
     Model3d,
+    /// A browser game: an HTML page with everything in it.
+    Game,
 }
 
 impl Kind {
@@ -60,18 +62,19 @@ impl Kind {
             Kind::Audio => "audio",
             Kind::Video => "video",
             Kind::Model3d => "model3d",
+            Kind::Game => "game",
         }
     }
 
     /// Is it a file, rather than text or a number?
     pub fn is_media(self) -> bool {
-        matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d)
+        matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game)
     }
 
     fn parse(text: &str) -> Kind {
         [
             Kind::Text, Kind::Textarea, Kind::Model, Kind::Number, Kind::Boolean, Kind::Select,
-            Kind::Color, Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d,
+            Kind::Color, Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d, Kind::Game,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == text)
@@ -149,7 +152,7 @@ impl FieldSpec {
             Kind::Color => Some(Reading::Color),
             Kind::Boolean => Some(Reading::YesNo),
             Kind::Select if !self.options.is_empty() && !self.open => Some(Reading::OneOf(&self.options)),
-            Kind::Select | Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d => None,
+            Kind::Select | Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game => None,
         }
     }
 }
@@ -383,7 +386,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 38);
+        assert_eq!(node_type_names().len(), 45);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -407,10 +410,12 @@ mod coverage {
     fn media_ports_are_known_by_name() {
         for (ty, spec) in specs() {
             for input in spec.inputs.iter().filter(|input| spec.is_input_port(input.field)) {
-                assert_eq!(inputs::is_media_port(input.field), input.kind.is_media(), "{ty}.{}", input.field);
+                // The text of a saved page is a game too.
+                let is_media = input.kind.is_media() || input.field == "game";
+                assert_eq!(inputs::is_media_port(input.field), is_media, "{ty}.{}", input.field);
             }
             for port in &spec.input_ports {
-                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || spec.runs == Runs::Never;
+                let text = ["text", "prompt", "system", "a", "b", "in", "multi_prompt", "element_list", "keyframes"].contains(port) || spec.runs == Runs::Never;
                 assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
             }
         }
@@ -438,6 +443,7 @@ mod coverage {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" => true,
                 "aupload" | "choice" | "composite" | "join" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
                 | "trim" | "upload" | "vupload" => false,
+                "mask" | "mixaudio" | "qr" | "trimvideo" => continue, // not in this executor yet
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };
             assert_eq!(needs, expected, "{ty}");

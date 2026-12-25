@@ -11,28 +11,59 @@
     "note": "the thinking of an empty reply is kept",
     "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": true}}], "links": []},
     "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "", "reasoning": "r"}}], "cost": 0.01}}],
-    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "```thinking\nr\n```\n\n"}, "costUsd": 0.01, "costExact": true}
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": ""}, "nodes": {"n": {"thinking": "r"}}, "costUsd": 0.01, "costExact": true}
   },
   {
     "name": "thinking",
-    "note": "thinking goes before the answer in a fenced block",
+    "note": "thinking is kept beside the answer, not in it",
     "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": "true"}}], "links": []},
     "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
-    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "```thinking\nr\n```\n\na"}, "costUsd": 0.01, "costExact": true}
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "a"}, "nodes": {"n": {"thinking": "r"}}, "costUsd": 0.01, "costExact": true}
   },
   {
     "name": "thinking-off",
     "note": "thinking is left out unless asked for",
     "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
     "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
-    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "a"}, "costUsd": 0.01, "costExact": true}
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "a"}, "nodes": {"n": {"thinking": {"$absent": true}}}, "costUsd": 0.01, "costExact": true}
   },
   {
     "name": "thinking-list",
     "note": "reasoning sent as a list of texts reads as text",
     "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": true}}], "links": []},
     "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": ["r"]}}], "cost": 0.01}}],
-    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "```thinking\nr\n```\n\na"}, "costUsd": 0.01, "costExact": true}
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "a"}, "nodes": {"n": {"thinking": "r"}}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "thinking-without-any",
+    "note": "a model that tells no thoughts leaves nothing beside its answer",
+    "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "showThinking": true}}], "links": []},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": null}}], "cost": 0.01}}],
+    "expect": {"statuses": {"n": "done"}, "outputs": {"Out": "a"}, "nodes": {"n": {"thinking": {"$absent": true}}}, "costUsd": 0.01, "costExact": true}
+  },
+  {
+    "name": "thinking-stays-off-the-wire",
+    "note": "the next step gets the answer alone",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m1", "prompt": "hi", "showThinking": true}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "match": "\"m1\"",
+        "json": {"choices": [{"message": {"content": "a", "reasoning": "first\n```\nthen"}}], "cost": 0.01}
+      },
+      {"path": "^/api/v1/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "b"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"Out": "b"},
+      "nodes": {"w": {"thinking": "first\n```\nthen"}},
+      "requests": [{"body": {"model": "m1"}}, {"body": {"model": "m2", "messages": {"$contains": {"role": "user", "content": "a"}}}}]
+    }
   },
   {
     "name": "content-parts",

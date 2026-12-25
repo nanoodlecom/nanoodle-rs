@@ -1,0 +1,472 @@
+[
+  {
+    "name": "nearest-size",
+    "note": "the listed size nearest to the shape of the picture, not the one that is saved",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024*1024", "1280*720", "720*1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1024*1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1280*720", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "nearest-aspect",
+    "note": "a model with a shape of its own keeps the size",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "16:9", "9:16", "4:3"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "2k", "aspect": "1:1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "2k", "aspect_ratio": "9:16"}}]}
+  },
+  {
+    "name": "shape-over-an-older-setting",
+    "note": "also when modelOpts holds a shape",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "16:9", "9:16", "4:3"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {
+          "id": "n",
+          "type": "edit",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "2k", "aspect": "1:1", "modelOpts": {"aspect_ratio": "4:3"}}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "2k", "aspect_ratio": "9:16"}}]}
+  },
+  {
+    "name": "automatic",
+    "note": "a model that finds the shape itself is asked to",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "auto", "9:16"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1k", "aspect": "1:1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1k", "aspect_ratio": "auto"}}]}
+  },
+  {
+    "name": "automatic-by-another-name",
+    "note": "whatever it calls that",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1:1", "match_input_image", "9:16"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1:1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "match_input_image", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "adaptive",
+    "note": "adaptive is the third name",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "adaptive"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "adaptive", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "one-shape-only",
+    "note": "sizes of one shape leave nothing to choose",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "2048x2048"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "2048x2048"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "2048x2048", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "tiers-are-no-shapes",
+    "note": "1k and 2k are sizes, not squares",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "2k", "1024x1536"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "2k"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "2k", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "named-sizes",
+    "note": "words can be shapes",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["square_hd", "portrait_16_9", "landscape_16_9"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "square_hd"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "landscape_16_9", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "closest-in-pixels",
+    "note": "of two sizes with that shape, the one closest to the saved size",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "2048x2048", "1280x720", "2560x1440"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "2048x2048"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "2560x1440", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "closest-to-the-size-used",
+    "note": "a saved size that the model does not list counts as its first one, which is what goes out without matchSource",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "2560x1440"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "2048x2048"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1280x720", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "shape-before-pixels",
+    "note": "however many pixels the saved size has, the shape comes first",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["4096x4096", "640x360", "4096x3072"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "4096x4096"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "640x360", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "about-as-near",
+    "note": "a size within 3% of the nearest shape is as good, so the pixels decide",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "2048x1536", "1360x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1360x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "nearest-of-the-near",
+    "note": "without pixels to compare the nearest shape wins",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1:1", "15:11", "4:3", "21:16"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1:1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "4:3", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "saved-size-that-is-no-shape",
+    "note": "a saved size without known pixels does not count",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["auto-ish", "1360x1024", "2048x1536", "1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "auto-ish"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "2048x1536", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "camera-rotation",
+    "note": "the rotation that a camera stored counts",
+    "assets": {
+      "wide": {"png": [64, 36, "#ff0000"]},
+      "tall": {"png": [36, 64, "#0000ff"]},
+      "photo": {"png": [40, 30, "#00ff00"]},
+      "turned": {"fixture": "../media/fixtures/turned.jpg"}
+    },
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x640", "640x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:turned}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "640x1280", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "flag-off",
+    "note": "false is the same as no flag",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "auto"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": false, "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "no-flag",
+    "note": "without the flag the saved size goes out",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "not-in-the-catalog",
+    "note": "for an unknown model the saved size goes out",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "other", "prompt": "a hat", "matchSource": true, "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "no-catalog",
+    "note": "and without a catalog",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "matchSource": true, "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "first-of-two",
+    "note": "the first picture counts",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix", "size": "1024x1024", "matchSource": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "720x1280", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "inpaint",
+    "note": "an inpaint does the same",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "inpaint",
+          "name": "Out",
+          "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true, "image": "{{data:tall}}", "mask": "{{data:tall}}"}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "720x1280", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "image-step",
+    "note": "a step without a source picture has no shape to follow",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "auto"]}}]},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}}], "links": []},
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "link",
+    "note": "a linked picture is looked at first, and goes out as the link",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{other}}/p.png"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/p\\.png$", "record": false, "asset": "tall"},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "720x1280", "imageDataUrl": "{{other}}/p.png"}}], "noCredentialsAtOther": true}
+  },
+  {
+    "name": "link-that-cannot-be-read",
+    "note": "a link that gives no picture leaves the saved size",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{other}}/p.png"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/p\\.png$", "record": false, "status": 404, "text": "gone"},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "link-to-something-else",
+    "note": "nor does a page",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{other}}/p.png"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/p\\.png$", "record": false, "text": "<html>"},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "slow-link",
+    "note": "after ten seconds the saved size goes out",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{other}}/p.png"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/p\\.png$", "record": false, "hang": true},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1024x1024", "aspect_ratio": {"$absent": true}}}], "elapsedMs": {"$min": 9500, "$max": 25000}}
+  },
+  {
+    "name": "stop-while-looking",
+    "note": "a stop does not wait for the picture, and nothing is paid",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{other}}/p.png"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/p\\.png$", "record": true, "hang": true},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
+    ],
+    "expect": {"exit": 130, "runError": "cancelled", "costUsd": 0, "costExact": true, "elapsedMs": {"$max": 8000}, "forbidden": [{"path": "/v1/images/generations"}]},
+    "interrupt": {"requests": 1, "delayMs": 200}
+  },
+  {
+    "name": "result-is-not-looked-at",
+    "note": "a paid picture goes on as its link. Nothing waits for it to load",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "1280x720", "720x1280"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "edit", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "matchSource": true}},
+        {"id": "v", "type": "vision", "name": "Out", "fields": {"model": "v", "q": "what?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "n", "port": "image"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"url": "{{other}}/made.png"}], "cost": 0.02}},
+      {"origin": "other", "path": "^/made\\.png$", "hang": true},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a hat"}}], "cost": 0.01}}
+    ],
+    "expect": {"statuses": {"n": "done", "v": "done"}, "outputs": {"Out": "a hat"}, "costUsd": 0.03, "costExact": true, "forbidden": [{"path": "/made.png"}]}
+  }
+]

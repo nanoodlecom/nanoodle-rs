@@ -225,7 +225,7 @@ pub(super) fn download_recording(raw: &str) -> Result<String> {
 }
 
 fn fetch_recording(raw: &str) -> Result<String> {
-    let mut current = Url::parse(raw).map_err(|_| refused("expected a link to a clip"))?;
+    let mut current = Url::parse(raw).map_err(|_| refused("expected a link to a file"))?;
     for _ in 0..MAX_HOPS {
         check_file_url(&current)?;
         let request = Request { redirects: Redirects::Manual, ..Request::get(current.as_str()) };

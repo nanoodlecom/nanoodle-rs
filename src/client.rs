@@ -4,6 +4,7 @@ use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::io::{self, Read};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::http::HeaderMap;
@@ -214,6 +215,9 @@ pub(crate) struct Request {
     pub stall: Option<Duration>,
     pub redirects: Redirects,
     pub max_bytes: u64,
+    /// Gets the body of a chat stream while it arrives. The answer then has
+    /// none.
+    pub pieces: Option<Sender<Vec<u8>>>,
 }
 
 /// Whether a request can have reached its server. Shared by the thread that
@@ -295,6 +299,7 @@ impl Request {
             stall: Some(STALL_LIMIT),
             redirects: Redirects::Any,
             max_bytes: MAX_RESPONSE_BYTES,
+            pieces: None,
         }
     }
 
@@ -317,9 +322,25 @@ impl Request {
 
     /// The same, for a caller that has to know whether it was sent.
     pub fn send_tracked(self, agents: &Agents, delivery: &Arc<Delivery>) -> Result<std::result::Result<Response, SendError>> {
+        self.send_waiting(agents, delivery, || Ok(()))
+    }
+
+    /// The same, for a caller that wants a chat stream while it arrives.
+    /// When `heard` fails, nobody waits for the rest.
+    pub fn send_heard(
+        mut self, agents: &Agents, delivery: &Arc<Delivery>, mut heard: impl FnMut(&[u8]) -> Result<()>,
+    ) -> Result<std::result::Result<Response, SendError>> {
+        let (pieces, arrived) = channel();
+        self.pieces = Some(pieces);
+        self.send_waiting(agents, delivery, || arrived.try_iter().try_for_each(|piece: Vec<u8>| heard(&piece)))
+    }
+
+    fn send_waiting(
+        self, agents: &Agents, delivery: &Arc<Delivery>, meanwhile: impl FnMut() -> Result<()>,
+    ) -> Result<std::result::Result<Response, SendError>> {
         let agent = agents.take();
         let (used, tracked) = (agent.clone(), delivery.clone());
-        let answer = stop::current().wait_for(move || self.send_now(&used, &tracked));
+        let answer = stop::current().wait_for(move || self.send_now(&used, &tracked), meanwhile);
         match &answer {
             Ok(_) => agents.put_back(agent),
             Err(_) => {
@@ -385,7 +406,11 @@ impl Request {
         if let Some(price) = header_cost(&parts.headers) {
             delivery.state().price = Some(price);
         }
-        let body = body.with_config().limit(self.max_bytes).read_to_vec();
+        let body = body.with_config().limit(self.max_bytes);
+        let body = match &self.pieces {
+            Some(pieces) if parts.status.is_success() && is_chat_stream(&parts.headers) => hand_on(body.reader(), pieces),
+            _ => body.read_to_vec(),
+        };
         Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
     }
 
@@ -407,6 +432,31 @@ impl Request {
         }
         Ok(Some(to.into()))
     }
+}
+
+/// Give each piece away as it comes.
+fn hand_on(mut body: impl Read, pieces: &Sender<Vec<u8>>) -> std::result::Result<Vec<u8>, ureq::Error> {
+    let mut piece = vec![0; 64 * 1024];
+    loop {
+        match body.read(&mut piece) {
+            Ok(0) => return Ok(Vec::new()),
+            // Nobody listens any more once the step has stopped.
+            Ok(length) => drop(pieces.send(piece[..length].to_vec())),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+/// A provider may answer in one piece although a stream was asked for.
+pub(crate) fn is_chat_stream(headers: &HeaderMap) -> bool {
+    mime_of(headers) == "text/event-stream"
+}
+
+/// The media type, lowercase and without parameters. Empty when not given.
+fn mime_of(headers: &HeaderMap) -> String {
+    let value = headers.get("content-type").and_then(|value| value.to_str().ok()).unwrap_or("");
+    value.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
 }
 
 /// A URL without what may be secret in it: login, query and fragment.
@@ -543,8 +593,7 @@ impl Response {
 
     /// The media type, lowercase and without parameters. Empty when not given.
     pub fn mime(&self) -> String {
-        let value = self.header("content-type").unwrap_or("");
-        value.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
+        mime_of(&self.headers)
     }
 }
 

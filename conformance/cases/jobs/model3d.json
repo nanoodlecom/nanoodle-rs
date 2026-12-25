@@ -369,7 +369,7 @@
   },
   {
     "name": "views-limit-and-key",
-    "note": "the catalog names the key for the views and how many it takes. The report warns about what was left out",
+    "note": "more pictures than the catalog allows are refused before anything is sent, not left out",
     "graph": {
       "nodes": [
         {"id": "i1", "type": "text", "fields": {"text": "https://cdn.example/1.png"}},
@@ -395,26 +395,11 @@
     "catalog": {
       "model3d": [{"id": "m1", "supported_parameters": {"parameters": {"image_urls": {"type": "array", "minItems": 1, "maxItems": 2}}}, "modalities": ["image"]}]
     },
-    "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
-      "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "auth": true,
-          "bodyExact": {"model": "m1", "image_urls": ["https://cdn.example/1.png", "https://cdn.example/2.png"]}
-        },
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}},
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
-    }
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v"}
   },
   {
     "name": "too-few-views",
-    "note": "below the smallest number of views only the first image is sent. The report warns about what was left out",
+    "note": "so are fewer than the list needs",
     "graph": {
       "nodes": [
         {"id": "i1", "type": "text", "fields": {"text": "https://cdn.example/1.png"}},
@@ -438,17 +423,7 @@
     "catalog": {
       "model3d": [{"id": "m1", "supported_parameters": {"parameters": {"images": {"type": "array", "minItems": 3, "maxItems": 4}}}, "modalities": ["image"]}]
     },
-    "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
-      "requests": [
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "imageDataUrl": "https://cdn.example/1.png"}},
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}},
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
-    }
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
   },
   {
     "name": "views-without-a-catalog",

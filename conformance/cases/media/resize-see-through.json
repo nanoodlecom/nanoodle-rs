@@ -1,0 +1,171 @@
+[
+  {
+    "name": "webp",
+    "note": "a see-through WebP becomes a PNG, so it stays see-through",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"},
+      "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "glass": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABEAcQ/Y8CBgCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "holed": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAILjAMJh8q6DnxOqgIAOw==", "mime": "image/gif", "ext": "gif"},
+      "red": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:glass}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 4}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 4, "height": 3, "pixels": [[1, 1, "#ff000080", 6]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "solid-webp",
+    "note": "one without see-through parts becomes a JPEG as before",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"},
+      "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "glass": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABEAcQ/Y8CBgCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "holed": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAILjAMJh8q6DnxOqgIAOw==", "mime": "image/gif", "ext": "gif"},
+      "red": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:webp}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 4}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "width": 4, "height": 3}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "gif",
+    "note": "a GIF with a hole becomes a PNG",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"},
+      "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "glass": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABEAcQ/Y8CBgCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "holed": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAILjAMJh8q6DnxOqgIAOw==", "mime": "image/gif", "ext": "gif"},
+      "red": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:holed}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 8}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 8, "height": 6, "pixels": [[1, 3, "#ff0000ff", 6]], "pixfmt": "rgba"}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "drawing",
+    "note": "a drawing is drawn at the new size",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "assets": {
+      "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"},
+      "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "glass": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABEAcQ/Y8CBgCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "holed": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAILjAMJh8q6DnxOqgIAOw==", "mime": "image/gif", "ext": "gif"},
+      "red": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}},
+        {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 100, "height": 200, "mode": "exact"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 100, "height": 200, "pixels": [[50, 95, "#ff0000ff", 2], [50, 105, "#00000000", 2]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "drawing-fit",
+    "note": "fit does not enlarge a drawing either",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "assets": {
+      "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"},
+      "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "glass": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABEAcQ/Y8CBgCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "holed": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAILjAMJh8q6DnxOqgIAOw==", "mime": "image/gif", "ext": "gif"},
+      "red": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 100}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 10, "height": 20}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "solid-drawing",
+    "note": "one that covers everything becomes a JPEG",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "assets": {
+      "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"},
+      "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "glass": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABEAcQ/Y8CBgCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"},
+      "holed": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAILjAMJh8q6DnxOqgIAOw==", "mime": "image/gif", "ext": "gif"},
+      "red": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"20\"><rect width=\"40\" height=\"20\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:red}}"}}, {"id": "x", "type": "resize", "name": "Out", "fields": {"width": 20}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "width": 20, "height": 10}}, "costUsd": 0, "requests": []}
+  }
+]

@@ -5,6 +5,7 @@ use nanoodle::{Ctx, Workflow};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::path::PathBuf;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -16,6 +17,14 @@ pub fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"));
     command.env_remove("NANOGPT_API_KEY").env("NANOGPT_BASE_URL", "http://127.0.0.1:9");
     command
+}
+
+pub fn on_path(name: &str) -> Option<PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(name)).find(|file| file.is_file())
+}
+
+pub fn chromium() -> Option<PathBuf> {
+    std::env::var_os("NANOODLE_CHROME").map(PathBuf::from).or_else(|| on_path("chromium"))
 }
 
 /// A request as it arrived.

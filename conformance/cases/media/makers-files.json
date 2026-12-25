@@ -1,0 +1,497 @@
+[
+ {
+  "name": "given-sound",
+  "note": "a sound that no request could carry is fine for a game: it goes into the page, not to the model",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "song": {
+    "bytes": 5000000,
+    "mime": "audio/wav"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "Song",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "g",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "inputs": {
+   "Song": "@{{file:song}}"
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requestCount": 1
+  }
+ },
+ {
+  "name": "given-model",
+  "note": "a large 3D file is not refused for its size either. This one is no GLB, which the step says",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "m": {
+    "bytes": 5000000,
+    "mime": "model/gltf-binary"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "mupload",
+     "name": "Mesh",
+     "fields": {}
+    },
+    {
+     "id": "b",
+     "type": "build3d",
+     "fields": {
+      "model": "m",
+      "prompt": "add a hat"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "u",
+      "port": "model"
+     },
+     "to": {
+      "node": "b",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "inputs": {
+   "Mesh": "@{{file:m}}"
+  },
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "b": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "b",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0,
+   "requests": []
+  }
+ },
+ {
+  "name": "asked-for-as-glb",
+  "note": "a 3D model for a game is asked for as GLB, which is all that the game reads",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "catalog": {
+   "model3d": [
+    {
+     "id": "mesh",
+     "architecture": {
+      "input_modalities": [
+       "text"
+      ],
+      "output_modalities": [
+       "3d"
+      ]
+     },
+     "supported_parameters": {
+      "parameters": {
+       "format": {
+        "type": "select",
+        "label": "Format",
+        "options": [
+         {
+          "value": "fbx",
+          "label": "fbx"
+         },
+         {
+          "value": "glb",
+          "label": "glb"
+         }
+        ],
+        "default": "fbx"
+       }
+      },
+      "defaults": {
+       "format": "fbx"
+      }
+     }
+    }
+   ],
+   "chat": [
+    {
+     "id": "m"
+    }
+   ]
+  },
+  "assets": {
+   "other": {
+    "text": "no model",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "model3d",
+     "fields": {
+      "model": "mesh",
+      "prompt": "a tower"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "v",
+      "port": "model"
+     },
+     "to": {
+      "node": "g",
+      "port": "mesh2"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "^/api/generate-video$",
+    "json": {
+     "runId": "run-1",
+     "cost": 0.5
+    }
+   },
+   {
+    "path": "^/api/video/status",
+    "json": {
+     "data": {
+      "status": "COMPLETED",
+      "output": {
+       "kind": "3d",
+       "format": "glb",
+       "model_url": "{{other}}/m.glb"
+      }
+     }
+    }
+   },
+   {
+    "origin": "other",
+    "path": "^/m\\.glb$",
+    "asset": "other",
+    "record": false
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "v": "done",
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "invalid-input"
+    }
+   ],
+   "ordered": true,
+   "requests": [
+    {
+     "method": "POST",
+     "path": "/api/generate-video",
+     "body": {
+      "model": "mesh",
+      "format": "glb"
+     }
+    },
+    {
+     "path": "/api/video/status?requestId=run-1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "drawing-for-the-model",
+  "note": "models read no SVG, so it goes out as a PNG, as from every other step",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "svg": {
+    "text": "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><rect width='20' height='20' fill='#ff0000'/></svg>",
+    "mime": "image/svg+xml"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:svg}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "u",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text"
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/png",
+            "width": 1024,
+            "height": 512
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "linked-picture",
+  "note": "a linked picture is put into the page, so it is made smaller like one that the graph holds",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "big": {
+    "png": [
+     2600,
+     2000,
+     "opaque-noise"
+    ]
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "upload",
+     "fields": {
+      "image": "{{other}}/big.png"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "u",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "origin": "other",
+    "path": "^/big\\.png$",
+    "asset": "big",
+    "record": false
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text"
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg",
+            "bytes": {
+             "max": 3400000
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]

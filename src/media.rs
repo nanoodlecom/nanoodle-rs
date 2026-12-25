@@ -25,7 +25,6 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent).with_decode_allow_trailing_bits(true),
 );
 
-#[cfg(test)]
 pub(crate) fn b64_encode(bytes: &[u8]) -> String {
     BASE64.encode(bytes)
 }
@@ -193,7 +192,7 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("glb", "model/gltf-binary"), ("gltf", "model/gltf+json"),
     ("ply", "model/ply"), ("ply", "application/ply"), ("ply", "application/x-ply"),
     ("fbx", "model/fbx"), ("obj", "model/obj"), ("stl", "model/stl"), ("usdz", "model/vnd.usdz+zip"), ("3mf", "model/3mf"),
-    ("txt", "text/plain"), ("json", "application/json"),
+    ("txt", "text/plain"), ("json", "application/json"), ("html", "text/html"),
 ];
 
 /// The ending for a type, without a dot. `bin` when unknown.
@@ -201,11 +200,11 @@ pub(crate) fn extension_for(mime: &str) -> &'static str {
     EXTENSIONS.iter().find(|(_, listed)| listed.eq_ignore_ascii_case(mime)).map_or("bin", |(extension, _)| extension)
 }
 
-/// The type a file's ending stands for. Text and JSON are no media, whatever
-/// they are called.
+/// The type a file's ending stands for. Text, JSON and pages are no media,
+/// whatever they are called.
 fn media_type_for(extension: &str) -> Option<&'static str> {
     EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime)
-        .filter(|mime| !matches!(*mime, "text/plain" | "application/json"))
+        .filter(|mime| !matches!(*mime, "text/plain" | "application/json" | "text/html"))
 }
 
 pub(crate) fn is_generic(mime: &str) -> bool {

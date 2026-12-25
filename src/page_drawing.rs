@@ -171,7 +171,10 @@ mod tests {
             }
         }
         let name = |file: &std::path::PathBuf| format!("/{}", file.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/"));
-        let mut names: Vec<_> = files.iter().map(name).filter(|name| !name.ends_with(".md") && !name.ends_with(".txt")).collect();
+        // The loop page of `makers` is packed there, and QR codes are not in
+        // this executor yet.
+        let elsewhere = |name: &str| ["/makers/", "/qr/"].iter().any(|folder| name.starts_with(folder));
+        let mut names: Vec<_> = files.iter().map(name).filter(|name| !name.ends_with(".md") && !name.ends_with(".txt") && !elsewhere(name)).collect();
         names.sort();
         let mut packed: Vec<_> = PAGE.assets.iter().map(|(name, _)| *name).collect();
         packed.sort();

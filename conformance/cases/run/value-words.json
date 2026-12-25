@@ -35,7 +35,7 @@
   },
   {
     "name": "show-thinking-yes",
-    "note": "yes shows the thinking, saved or wired",
+    "note": "yes keeps the thinking, saved or wired",
     "graph": {
       "nodes": [
         { "id": "a", "type": "llm", "name": "Saved", "fields": { "model": "c", "prompt": "x", "showThinking": "yes" } },
@@ -50,7 +50,8 @@
       { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok", "reasoning": "hmm" } }], "usage": { "cost": 0.01 } } }
     ],
     "expect": {
-      "outputs": { "Saved": { "$contains": "hmm" }, "Wired": { "$contains": "hmm" } }
+      "outputs": { "Saved": "ok", "Wired": "ok" },
+      "nodes": { "a": { "thinking": "hmm" }, "b": { "thinking": "hmm" } }
     }
   },
   {

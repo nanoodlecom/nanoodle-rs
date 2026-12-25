@@ -136,6 +136,33 @@
     "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v"}
   },
   {
+    "name": "portrait-for-a-model-that-says-nothing",
+    "note": "an empty list of abilities does not say that the model refuses a portrait. The run starts, and tells that the picture stays out",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/in.png"}},
+        {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}, "capabilities": {}}]},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "audioUrl": "https://cdn.example/in.mp3"}}],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
     "name": "needs-no-portrait",
     "note": "a talking avatar that takes no portrait runs without one",
     "graph": {

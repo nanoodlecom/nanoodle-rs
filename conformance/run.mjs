@@ -92,14 +92,14 @@ function parseArgs(argv) {
 
 const CASE_KEYS = ["name", "note", "command", "graph", "graphFile", "graphText", "graphArg", "inputs", "settings", "timeoutMs", "submitTimeoutMs",
   "maxConcurrency", "pollIntervalMs", "catalog", "saveSteps", "apiKey", "baseUrl", "args", "argv", "env", "assets", "routes",
-  "requires", "hide", "programs", "interrupt", "ignoreHangup", "stdio", "killAfterMs", "serial", "slow", "expect"];
+  "requires", "hide", "programs", "interrupt", "ignoreHangup", "stdio", "killAfterMs", "serial", "slow", "again", "expect"];
 const ROUTE_KEYS = ["note", "path", "method", "origin", "match", "body", "header", "times", "holdFor", "delayMs", "hang", "reset", "status", "headers",
-  "json", "text", "base64", "asset", "redirect", "slice", "truncate", "stall", "drip", "record"];
+  "json", "text", "base64", "asset", "redirect", "slice", "truncate", "stall", "drip", "record", "turns", "say", "reasoning", "cost", "stream", "events"];
 const EXPECT_KEYS = ["exit", "stdout", "stdoutText", "stderr", "clean", "statuses", "nodes", "outputs", "outputKeys", "costUsd", "costTolerance", "costExact",
   "errors", "runError", "refused", "gated", "promptTrims", "warnings", "report", "files", "requests", "ordered", "requestCount", "forbidden",
   "maxInFlight", "connections", "noCredentialsAtOther", "outside", "allowUnrouted", "elapsedMs"];
 const REQUEST_KEYS = ["note", "method", "path", "origin", "headers", "auth", "body", "bodyExact", "bodyText", "form", "times"];
-const ASSET_KEYS = ["png", "wav", "mp4", "bytes", "text", "repeat", "json", "base64", "fixture", "ffmpeg", "ext", "mime"];
+const ASSET_KEYS = ["png", "wav", "mp4", "bytes", "text", "repeat", "json", "base64", "fixture", "swap", "ffmpeg", "ext", "mime"];
 const INTERRUPT_KEYS = ["requests", "file", "delayMs", "signal"];
 const STDIO_KEYS = ["stdout", "stderr"], FULL_DEVICE = "/dev/full";
 // Expectations that need a report. Without one they would pass unseen.
@@ -126,6 +126,7 @@ export function checkCase(c) {
     if (r.match) regex(r.match, `routes[${i}].match`);
     if ("body" in r) bad.push(...checkMatcher(r.body, `routes[${i}].body`));
     if (r.asset && !c.assets?.[r.asset]) bad.push(`routes[${i}]: no asset "${r.asset}"`);
+    for (const turn of r.turns ?? []) if (typeof turn !== "string") keys(turn, ROUTE_KEYS, `routes[${i}].turns`);
   }
   for (const step of [c.interrupt ?? []].flat()) keys(step, INTERRUPT_KEYS, "interrupt");
   if (c.stdio && keys(c.stdio, STDIO_KEYS, "stdio")) {
@@ -145,7 +146,7 @@ export function checkCase(c) {
     if (e.ordered && typeof r.times === "object") bad.push(`${at}: a times range needs an unordered list`);
   }
   for (const k of ["nodes", "outputs", "report", "stderr", "stdoutText", "runError", "errors", "files"]) if (k in e) bad.push(...checkMatcher(e[k], `expect.${k}`));
-  for (const m of JSON.stringify(c).matchAll(/\{\{(data|b64|file):([^}]*)\}\}/g)) if (!c.assets?.[m[2]]) bad.push(`no asset "${m[2]}" for ${m[0]}`);
+  for (const m of JSON.stringify(c).matchAll(/\{\{(data|b64|file|text):([^}]*)\}\}/g)) if (!c.assets?.[m[2]]) bad.push(`no asset "${m[2]}" for ${m[0]}`);
   return bad;
 }
 
@@ -212,11 +213,11 @@ async function pathWithout(names, root) {
   const hidden = new Set(names.flatMap((n) => n === "ffmpeg" ? ["ffmpeg", "ffprobe"] : n === "chrome" ? CHROME : [n]));
   const key = [...hidden].sort().join();
   if (!shadows.has(key)) shadows.set(key, (async () => {
-    const dirs = [];
+    const dirs = [], number = shadows.size; // read before anything is awaited: another list may be on its way
     for (const [i, d] of pathDirs().entries()) {
       if (![...hidden].some((n) => onPath(n, [d]))) { dirs.push(d); continue; }
       if (WINDOWS) continue;
-      const copy = join(root, `path-${shadows.size}-${i}`);
+      const copy = join(root, `path-${number}-${i}`);
       await mkdir(copy);
       for (const f of await readdir(d)) if (!hidden.has(f)) await symlink(join(d, f), join(copy, f));
       dirs.push(copy);
@@ -238,7 +239,13 @@ async function makeAsset(a, name, casePath, text) {
   else if (a.text != null) { bytes = Buffer.from(text(a.text).repeat(a.repeat ?? 1)); mime ??= "text/plain"; }
   else if ("json" in a) { bytes = Buffer.from(JSON.stringify(text(a.json))); mime ??= "application/json"; }
   else if (a.base64 != null) bytes = Buffer.from(a.base64, "base64");
-  else if (a.fixture) { bytes = await readFile(resolve(dirname(casePath), a.fixture)); ext ??= a.fixture.split(".").at(-1); }
+  else if (a.fixture) {
+    bytes = await readFile(resolve(dirname(casePath), a.fixture)); ext ??= a.fixture.split(".").at(-1);
+    for (const [old, now] of Object.entries(a.swap ?? {})) {
+      if (!bytes.includes(old)) throw new Error(`asset "${name}": ${a.fixture} does not hold ${old}`);
+      bytes = Buffer.from(bytes.toString().replace(old, () => now));
+    }
+  }
   else throw new Error(`asset "${name}" has no content`);
   mime ??= sniff(bytes) || Object.keys(EXT).find((k) => EXT[k] === ext) || "application/octet-stream";
   return { bytes, mime, ext: ext ?? EXT[mime] ?? "bin" };
@@ -254,6 +261,7 @@ function expander(vars, assets, dir) {
     if (!a) return all;
     if (kind === "data") return `data:${a.mime};base64,${a.bytes.toString("base64")}`;
     if (kind === "b64") return a.bytes.toString("base64");
+    if (kind === "text") return a.bytes.toString();
     return kind === "file" ? join(dir, `${ref}.${a.ext}`) : all;
   };
   const go = (v) => typeof v === "string" ? v.replace(/\{\{([\w-]+(?::[^{}]+)?)\}\}/g, token)
@@ -405,11 +413,21 @@ async function runCase(entry, cmd, root, keep) {
 
     // Resolve the program first: a hidden PATH must not hide the executor itself.
     const program = /[\\/]/.test(cmd.argv[0]) ? cmd.argv[0] : onPath(cmd.argv[0]) ?? cmd.argv[0];
-    const run = await execute([program, ...cmd.argv.slice(1), ...args],
+    const start = (given) => execute([program, ...cmd.argv.slice(1), ...given],
       { cwd, env, killAfterMs: c.killAfterMs ?? KILL_MS, interrupt: c.interrupt && expand(c.interrupt), ignoreHangup: c.ignoreHangup, stdio: c.stdio, requests: mock.state.requests, lookForStrays: c.expect.clean });
+    const run = await start(args);
     const tempLeft = c.expect.clean ? await readdir(temp) : [];
     const requests = mock.state.requests.filter((r) => r.record);
+    const second = c.again ? await start(args.map((a) => a === outDir ? `${outDir}-again` : a)) : null;
     const { failures, report } = await judge({ c, command, run, mock, requests, expect: expand(c.expect), cwd, outDir, key, tempLeft });
+
+    if (second) {
+      const sent = (list) => list.map((r) => `${r.method} ${r.origin} ${r.path} ${r.text ?? ""}`).sort();
+      const repeated = sent(mock.state.requests.filter((r) => r.record && !requests.includes(r))), first = sent(requests);
+      if (second.code !== run.code) failures.push({ at: "again.exit", expected: run.code, actual: second.code ?? second.signal, note: second.stderr.trim().slice(-300) });
+      const odd = Array.from({ length: Math.max(first.length, repeated.length) }, (_, i) => i).find((i) => first[i] !== repeated[i]);
+      if (odd !== undefined) failures.push({ at: "again.requests", expected: first[odd], actual: repeated[odd], note: "the second run has to send the same bytes" });
+    }
 
     const hideNames = (text) => text.replaceAll(mock.vars.base, "{{base}}").replaceAll(mock.vars.other, "{{other}}")
       .replaceAll(mock.vars.closed, "{{closed}}").replaceAll(outDir, "{{out}}").replaceAll(files, "{{files}}");
@@ -440,7 +458,7 @@ function clip(v) {
   return s.length > 700 ? s.slice(0, 700) + "…" : s;
 }
 const view = (r) => ({
-  method: r.method, path: r.path, ...(r.origin === "other" ? { origin: "other" } : {}), auth: hasAuth(r), ...(r.record ? {} : { record: false }),
+  method: r.method, path: r.path, ...(r.origin === "base" ? {} : { origin: r.origin }), auth: hasAuth(r), ...(r.record ? {} : { record: false }),
   ...(r.body !== undefined ? { body: r.body } : r.form ? { form: r.form } : r.text ? { bodyText: r.text } : {}),
 });
 const hasAuth = (r) => !!(r.headers.authorization || r.headers["x-api-key"]);
@@ -631,12 +649,12 @@ async function judge({ c, command, run, mock, requests, expect: e, cwd, outDir, 
   // These hold for every case. The key goes to the base URL only and is never printed.
   if (key && key.trim().length > 5) {
     const secret = key.trim();
-    for (const r of state.requests) if (r.origin === "other" && [r.path, r.text, JSON.stringify(r.headers)].some((s) => s.includes(secret))) {
+    for (const r of state.requests) if (r.origin !== "base" && [r.path, r.text, JSON.stringify(r.headers)].some((s) => s.includes(secret))) {
       add("credentials", "the API key never reaches {{other}}", `${r.method} ${r.path}`, "the provider key was sent to another origin");
     }
     if (run.stdout.includes(secret) || run.stderr.includes(secret)) add("credentials", "the API key is not printed", run.stdout.includes(secret) ? "found on stdout" : "found on stderr");
   }
-  if (e.noCredentialsAtOther) for (const r of state.requests) if (r.origin === "other" && (hasAuth(r) || r.headers.cookie || r.headers["proxy-authorization"])) {
+  if (e.noCredentialsAtOther) for (const r of state.requests) if (r.origin !== "base" && (hasAuth(r) || r.headers.cookie || r.headers["proxy-authorization"])) {
     add("credentials", "no credential of any kind reaches {{other}}", `${r.method} ${r.path}`);
   }
   for (const r of state.requests) if (r.body !== undefined) {

@@ -26,18 +26,20 @@ mod sprite_orientation;
 mod sprite_sequence;
 mod sprite_stack;
 mod sprite_webp;
+mod stills;
 #[cfg(test)]
 mod tests;
 pub(crate) mod vlettering;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
-pub(crate) use fit::{fit_image_inline, smallest_inline, INLINE_IMAGE_BUDGET};
+pub(crate) use fit::{drawn_for_models, fit_image_inline, smallest_inline, INLINE_IMAGE_BUDGET};
 pub(crate) use picture::{fit_image_jpeg, mask_to_source};
 #[cfg(test)]
 pub(crate) use png::decode_png;
 pub(crate) use sound::cut_sound;
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
+pub(crate) use stills::video_stills;
 
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
@@ -110,6 +112,8 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl 
         "vlettering" if has("video") => &[Chromium, Ffmpeg, H264, Ffprobe],
         "vlettering" => &[Chromium, Ffmpeg, H264],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
+        "game" if has("vid") => &[Chromium, Ffmpeg, Ffprobe],
+        "game" | "draw2d" | "build3d" => &[Chromium],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
         _ => &[],

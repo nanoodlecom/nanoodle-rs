@@ -1,7 +1,8 @@
 //! What a running step may use: the provider, and a record of what it spent.
 
+use crate::chat_stream::{ChatStream, Hear};
 use crate::client::{
-    cost_of, header_cost, http_error, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
+    cost_of, header_cost, http_error, is_chat_stream, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
 use crate::media::MEDIA_INLINE_MAX;
@@ -199,14 +200,27 @@ impl<'a> Step<'a> {
     /// Send a request that can bill, once. Its price is recorded before its
     /// body is used, so an answer that turns out unusable still counts.
     pub fn send_billed(&self, request: Request, expect: Expect) -> Result<Answer> {
+        self.send_heard(request, expect, None)
+    }
+
+    /// The same for a request that may be answered with a chat stream, which
+    /// `hear` then hears grow. When that fails, the answer is given up.
+    fn send_heard(&self, request: Request, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
         let request = Request { timeout: Some(self.request_timeout), ..request };
         crate::stop::current().check()?;
         self.sending();
         self.refusal.take();
         let delivery = Arc::<Delivery>::default();
-        let answer = request.send_tracked(&self.agents, &delivery);
+        let mut stream = hear.is_some().then(ChatStream::default);
+        let answer = match hear.zip(stream.as_mut()) {
+            Some((hear, stream)) => request.send_heard(&self.agents, &delivery, |piece| {
+                if stream.push(piece) { hear(&stream.text, &stream.reasoning) } else { Ok(()) }
+            }),
+            None => request.send_tracked(&self.agents, &delivery),
+        };
         if !matches!(answer, Ok(Ok(_))) {
-            match delivery.price() {
+            // A stream tells its price before its end.
+            match delivery.price().or_else(|| stream.as_ref()?.price()) {
                 Some(usd) => self.paid(usd),
                 None if !delivery.was_sent() => self.settled(),
                 None => {}
@@ -231,16 +245,25 @@ impl<'a> Step<'a> {
             }
             return Err(http_error(response.status, headers, &response.body.unwrap_or_default()));
         }
-        let content = response.body.map_err(|error| match error {
+        let body = response.body.map_err(|error| match error {
             ureq::Error::Timeout(_) => SendError::while_reading(error).billable(self.request_timeout),
             _ => read_error(&error),
-        }).and_then(|bytes| {
-            if expect != Expect::Either || mime == "application/json" || mime.ends_with("+json") {
-                parse_json(&bytes).map(Content::Json).map_err(|error| empty_result(error.message))
-            } else {
-                Ok(Content::Bytes(bytes))
-            }
         });
+        let mut broken = None;
+        let content = match stream.filter(|_| is_chat_stream(headers)) {
+            Some(stream) => {
+                let (answer, error) = stream.end(body.err());
+                broken = error;
+                Ok(Content::Json(answer))
+            }
+            None => body.and_then(|bytes| {
+                if expect != Expect::Either || mime == "application/json" || mime.ends_with("+json") {
+                    parse_json(&bytes).map(Content::Json).map_err(|error| empty_result(error.message))
+                } else {
+                    Ok(Content::Bytes(bytes))
+                }
+            }),
+        };
         let answer = match &content {
             Ok(Content::Json(answer)) => Some(answer),
             _ => None,
@@ -257,6 +280,7 @@ impl<'a> Step<'a> {
         if let Some(usd) = balance {
             self.ledger.borrow_mut().balance = Some((Instant::now(), usd));
         }
+        broken.map_or(Ok(()), Err)?;
         Ok(Answer { mime, content: content? })
     }
 
@@ -279,6 +303,10 @@ impl<'a> Step<'a> {
     /// POST JSON to a NanoGPT path. A body the provider would refuse for its
     /// size is not sent.
     pub fn post(&self, path: &str, body: &Value, expect: Expect) -> Result<Answer> {
+        self.post_heard(path, body, expect, None)
+    }
+
+    fn post_heard(&self, path: &str, body: &Value, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
         let bytes = json_bytes(body);
         if bytes.len() > MEDIA_INLINE_MAX {
             return Err(NanoodleError::with_code(
@@ -287,7 +315,7 @@ impl<'a> Step<'a> {
             ));
         }
         let request = Request::post(format!("{}{path}", self.base_url), "application/json", bytes);
-        let answer = self.send_billed(self.authorized(request), expect);
+        let answer = self.send_heard(self.authorized(request), expect, hear);
         // A refusal that names a job may have started it.
         if answer.is_err() && matches!(path, "/api/generate-video" | "/api/v1/audio/speech") {
             if let Some(id) = self.refusal.borrow_mut().job.take() {
@@ -338,6 +366,12 @@ impl<'a> Step<'a> {
     /// POST JSON to a NanoGPT path and parse the answer.
     pub fn post_json(&self, path: &str, body: &Value) -> Result<Value> {
         self.post(path, body, Expect::Json)?.json()
+    }
+
+    /// Ask a chat model. `hear` hears the answer grow, when the body asks for
+    /// a stream and the provider sends one.
+    pub fn post_chat(&self, body: &Value, hear: Option<Hear>) -> Result<Value> {
+        self.post_heard("/api/v1/chat/completions", body, Expect::Json, hear)?.json()
     }
 
     /// Wait for a job the provider accepted. `result` reads what it made.

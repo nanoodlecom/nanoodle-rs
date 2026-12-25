@@ -1,0 +1,384 @@
+[
+  {
+    "name": "bare-yes-keeps-the-typed-prompt",
+    "note": "a branching Decide without text has only its answer to pass on: it says whether the step runs, and the typed prompt goes out",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "a red fox"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "i", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {"statuses": {"i": "done"}, "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}, {"body": {"model": "m", "prompt": "a red fox"}}]}
+  },
+  {
+    "name": "bare-no-leaves-the-yes-side-closed",
+    "note": "it still chooses the route",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "y", "type": "llm", "fields": {"model": "m", "prompt": "typed yes"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed no"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "y", "port": "prompt"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"y": "skipped", "n": "done"},
+      "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "typed no"}}}}]
+    }
+  },
+  {
+    "name": "bare-yes-where-nothing-is-typed",
+    "note": "with nothing typed, the answer is the text",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "  "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "yes"}}}}]
+    }
+  },
+  {
+    "name": "bare-yes-keeps-the-model",
+    "note": "the model is a field like any other",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "v", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "typed"}}}}]
+    }
+  },
+  {
+    "name": "bare-yes-into-a-join",
+    "note": "a data input has no typed value, so it gets the answer",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "t", "type": "text", "fields": {"text": "sir"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {"sep": ", "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {"outputs": {"Out": "yes, sir"}, "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}]}
+  },
+  {
+    "name": "text-that-says-yes-is-text",
+    "note": "judged text is passed on, also when it is the word yes",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "yes"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"body": {"model": "d", "state": "yes"}}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "yes"}}}}]
+    }
+  },
+  {
+    "name": "blank-text-makes-a-bare-yes",
+    "note": "text of spaces is nothing to pass on either",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t", "type": "text", "fields": {"text": "  "}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "3", "from": {"node": "g", "port": "yes"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "typed"}}}}]
+    }
+  },
+  {
+    "name": "two-picture-checks-in-a-row",
+    "note": "a Decide never judges the answer of another one, and its own answer is bare then",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "h", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "ok?", "branch": true}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "h", "port": "img1"}},
+        {"id": "3", "from": {"node": "g", "port": "yes"}, "to": {"node": "h", "port": "text"}},
+        {"id": "4", "from": {"node": "h", "port": "yes"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {"body": {"model": "d", "state": {"$type": "array"}}},
+        {"body": {"model": "d2", "state": [{"type": "image_url"}]}},
+        {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "typed"}}}}
+      ]
+    }
+  },
+  {
+    "name": "question-asked-after-a-bare-yes",
+    "note": "without a picture the second one asks its question alone",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "h", "type": "decide", "fields": {"mode": "yesno", "model": "d2", "question": "sure?", "branch": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "g", "port": "img1"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "h", "port": "text"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {"statuses": {"h": "done"}, "requests": [{"body": {"model": "d", "state": {"$type": "array"}}}, {"body": {"model": "d2", "state": ""}}]}
+  },
+  {
+    "name": "bare-decision-port",
+    "note": "the details on the port decision say that the answer was bare",
+    "graph": {
+      "nodes": [
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "g", "port": "decision"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.75}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "outputs": {
+        "Out": "{\"mode\":\"yesno\",\"model\":\"d\",\"cost\":0.001,\"rows\":[{\"label\":\"yes\",\"p\":0.75,\"win\":true},{\"label\":\"no\",\"p\":0.25,\"win\":false}],\"yes\":0.75,\"branch\":\"yes\",\"bare\":true}"
+      }
+    }
+  },
+  {
+    "name": "empty-optional-text",
+    "note": "an optional Text step left empty is no answer: what is typed stays, in every field",
+    "graph": {
+      "nodes": [
+        {"id": "o", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed", "system": "be brief", "temperature": "0.3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "o", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "2", "from": {"node": "o", "port": "text"}, "to": {"node": "v", "port": "system"}},
+        {"id": "3", "from": {"node": "o", "port": "text"}, "to": {"node": "v", "port": "model"}},
+        {"id": "4", "from": {"node": "o", "port": "text"}, "to": {"node": "v", "port": "temperature"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"bodyExact": {"model": "m", "messages": [{"role": "system", "content": "be brief"}, {"role": "user", "content": "typed"}], "temperature": 0.3}}]
+    }
+  },
+  {
+    "name": "optional-text-of-spaces",
+    "note": "spaces are empty, and optional may be saved as text",
+    "graph": {
+      "nodes": [{"id": "o", "type": "text", "fields": {"text": " \n", "optional": "true"}}, {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}],
+      "links": [{"id": "1", "from": {"node": "o", "port": "text"}, "to": {"node": "v", "port": "prompt"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"v": "done"}, "requests": [{"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "typed"}}}}]}
+  },
+  {
+    "name": "optional-text-filled-in",
+    "note": "with something in it, it replaces what is typed",
+    "graph": {
+      "nodes": [{"id": "o", "type": "text", "fields": {"text": "", "optional": true}}, {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}],
+      "links": [{"id": "1", "from": {"node": "o", "port": "text"}, "to": {"node": "v", "port": "prompt"}}]
+    },
+    "inputs": {"o.text": "mine"},
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"v": "done"}, "requests": [{"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "mine"}}}}]}
+  },
+  {
+    "name": "empty-text-that-is-not-optional",
+    "note": "only an optional step may be left empty like this. A blank wire from another step still counts as blank",
+    "graph": {
+      "nodes": [
+        {"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/blank", "mode": "json", "prompt": "p"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed", "system": "be brief"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "system"}}]
+    },
+    "routes": [{"path": "^/blank$", "json": {"text": " "}}, {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"origin": "other"}, {"bodyExact": {"model": "m", "messages": [{"role": "user", "content": "typed"}], "temperature": 0.8}}]}
+  },
+  {
+    "name": "endpoint-chat-prompt",
+    "note": "the text input of a custom endpoint is its prompt, so an empty optional Text leaves the typed one",
+    "graph": {
+      "nodes": [
+        {"id": "o", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "typed"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "o", "port": "text"}, "to": {"node": "e", "port": "text"}}]
+    },
+    "routes": [{"path": "^/chat$", "json": {"choices": [{"message": {"content": "ok"}}]}}],
+    "expect": {"statuses": {"e": "done"}, "requests": [{"origin": "other", "body": {"messages": {"$contains": {"role": "user", "content": "typed"}}}}]}
+  },
+  {
+    "name": "endpoint-audio-prompt",
+    "note": "so does a bare yes, in every mode but json",
+    "graph": {
+      "nodes": [
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{other}}/clip", "mode": "audio", "prompt": "typed"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "g", "port": "yes"}, "to": {"node": "e", "port": "text"}}]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "^/clip$", "base64": "T2dnUw==", "headers": {"content-type": "audio/ogg"}}
+    ],
+    "expect": {"statuses": {"e": "done"}, "requests": [{"body": {"model": "d"}}, {"origin": "other", "body": {"input": "typed"}}]}
+  },
+  {
+    "name": "endpoint-json-takes-the-answer",
+    "note": "json mode has no prompt, so the answer is the text, also when a wire picks the mode",
+    "graph": {
+      "nodes": [
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "c", "type": "choice", "fields": {"options": "json", "selected": "json"}},
+        {"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{other}}/json", "mode": "chat", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "g", "port": "yes"}, "to": {"node": "e", "port": "text"}},
+        {"id": "2", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}, {"path": "^/json$", "json": {"text": "ok"}}],
+    "expect": {"statuses": {"e": "done"}, "requests": [{"body": {"model": "d"}}, {"origin": "other", "bodyExact": {"text": "yes"}}]}
+  },
+  {
+    "name": "endpoint-json-without-text",
+    "note": "an empty optional Text gives json mode no text at all",
+    "graph": {
+      "nodes": [
+        {"id": "o", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{other}}/json", "mode": "json", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "o", "port": "text"}, "to": {"node": "e", "port": "text"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [{"path": "^/json$", "json": {"text": "ok"}}],
+    "expect": {"statuses": {"e": "done"}, "requests": [{"origin": "other", "bodyExact": {"image": "{{data:pic}}"}}]}
+  },
+  {
+    "name": "two-sides-meet-again",
+    "note": "both sides of a Decide may lead into one input, because only one of them runs",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "ask"}},
+        {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "a", "prompt": "side A"}},
+        {"id": "b", "type": "llm", "fields": {"model": "b", "prompt": "side B"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}},
+        {"id": "2", "from": {"node": "g", "port": "yes"}, "to": {"node": "a", "port": "system"}},
+        {"id": "3", "from": {"node": "g", "port": "no"}, "to": {"node": "b", "port": "system"}},
+        {"id": "4", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "5", "from": {"node": "b", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "\"a\"", "json": {"choices": [{"message": {"content": "from A"}}], "cost": 0.01}},
+      {"path": "/chat/completions$", "match": "\"m\"", "json": {"choices": [{"message": {"content": "end"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "skipped", "v": "done"},
+      "requests": [
+        {"body": {"model": "d", "state": "ask"}},
+        {"body": {"model": "a", "messages": {"$contains": {"role": "user", "content": "side A"}}}},
+        {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "from A"}}}}
+      ]
+    }
+  }
+]

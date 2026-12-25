@@ -246,7 +246,7 @@
   },
   {
     "name": "wired-blank",
-    "note": "a blank that arrives by wire is blank. The recipe does not come back",
+    "note": "an empty optional Text leaves the saved recipe, which is drawn. Here nothing can draw it",
     "hide": ["chrome"],
     "apiKey": null,
     "graph": {
@@ -256,7 +256,7 @@
       ],
       "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "image"}}]
     },
-    "expect": {"exit": 1, "statuses": {"u": "error"}, "errors": [{"nodeId": "u", "code": "missing-input"}], "costUsd": 0, "requests": []}
+    "expect": {"exit": 1, "statuses": {"u": "error"}, "errors": [{"nodeId": "u", "code": "missing-tool"}], "costUsd": 0, "requests": []}
   },
   {
     "name": "step-timeout",

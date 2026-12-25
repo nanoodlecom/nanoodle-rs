@@ -1,5 +1,6 @@
 //! Chat steps: LLM and Vision.
 
+use crate::chat_stream::Hear;
 use crate::client::chat_model_can;
 use crate::inputs::Inputs;
 use crate::media::{check_inline_clip, clip_type, sound_format};
@@ -17,16 +18,32 @@ use std::borrow::Cow;
 
 /// The knobs of a chat request.
 #[derive(Default)]
-struct ChatOptions {
-    temperature: Option<f64>,
-    json: bool,
-    reasoning_effort: Option<Value>,
-    show_thinking: bool,
+pub(crate) struct ChatOptions {
+    pub temperature: Option<f64>,
+    pub json: bool,
+    pub reasoning_effort: Option<Value>,
+    pub show_thinking: bool,
     /// Sent only when the graph sets it.
-    max_tokens: Option<f64>,
+    pub max_tokens: Option<f64>,
 }
 
-fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<String> {
+impl ChatOptions {
+    /// What the step sets. The reasoning effort is chosen apart.
+    pub fn of(node: &Node, reasoning_effort: Option<Value>) -> Self {
+        let field = |name: &str| node.fields.get(name);
+        ChatOptions {
+            temperature: field("temperature").and_then(number),
+            json: node.field_str("format").as_deref() == Some("JSON"),
+            reasoning_effort,
+            show_thinking: is_true(field("showThinking")),
+            max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
+        }
+    }
+}
+
+/// Ask a chat model once. Gives its text and what it thought. With `hear` the
+/// answer is streamed.
+pub(crate) fn ask(step: &Step, model: &str, messages: Value, options: &ChatOptions, hear: Option<Hear>) -> Result<(String, String)> {
     let mut body = json!({ "model": model, "messages": messages });
     if let Some(tokens) = options.max_tokens {
         body["max_tokens"] = json_number(tokens);
@@ -42,14 +59,22 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -
     if let Some(effort) = options.reasoning_effort.as_ref().filter(|_| tunable) {
         body["reasoning_effort"] = effort.clone();
     }
-    let answer = step.post_json("/api/v1/chat/completions", &body)?;
+    if hear.is_some() {
+        body["stream"] = true.into();
+        body["stream_options"] = json!({ "include_usage": true });
+    }
+    let answer = step.post_chat(&body, hear)?;
     let message = &answer["choices"][0]["message"];
     let text = match &message["content"] {
         Value::String(text) => text.clone(),
         Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect(),
         _ => return Err(empty_result("no text in response")),
     };
-    let reasoning = answer_text(&message["reasoning"]);
+    Ok((text, answer_text(&message["reasoning"])))
+}
+
+fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<String> {
+    let (text, reasoning) = ask(step, model, messages.into(), options, None)?;
     Ok(if options.show_thinking && !reasoning.is_empty() { format!("```thinking\n{reasoning}\n```\n\n{text}") } else { text })
 }
 
@@ -89,16 +114,9 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     let pictures: Vec<Named> = inputs.numbered("img").into_iter().map(|url| (Some(url), "wired image")).collect();
     // Blank means none. The editor's default was filled in with the inputs.
     let system = trimmed(node, "system");
-    let field = |name: &str| node.fields.get(name);
     let model = model_of(node);
     let mut own = chat_settings(node, step.cat_item("chat", &model)).send(step);
-    let options = ChatOptions {
-        temperature: field("temperature").and_then(number),
-        json: node.field_str("format").as_deref() == Some("JSON"),
-        reasoning_effort: own.remove("reasoning_effort"),
-        show_thinking: is_true(field("showThinking")),
-        max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
-    };
+    let options = ChatOptions::of(node, own.remove("reasoning_effort"));
     // A chat model reads whole documents, so here the text needs room too.
     let sound = audio.as_ref().and_then(|part| part["input_audio"]["data"].as_str()).map_or(0, str::len);
     let clip = video.as_ref().and_then(|part| part["video_url"]["url"].as_str()).map_or(0, inline_length);

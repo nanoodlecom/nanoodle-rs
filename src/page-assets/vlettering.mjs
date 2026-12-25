@@ -13,27 +13,41 @@ const send = async (path, body, more) => {
 
 /* ---------- the film ---------- */
 
+/** Send one picture. On a busy computer Chromium now and then drops a request before its body is out, so that one is sent again. */
+async function hand(path, picture) {
+  try { return await send(path, picture); }
+  catch (e) {
+    if (!(e instanceof TypeError)) throw e; // the executor has answered
+    return send(path, picture);
+  }
+}
+
+// film.mjs only says that the browser can't save the video.
+let broke;
+
 /** Hands every finished picture over as raw RGBA, in order. film.mjs waits while more than four are on their way. */
 class Pictures {
   // Yes to the first kind of file that film.mjs asks for. After a failure it would start again with another kind.
   static async isConfigSupported(config) { return { supported: config.codec.startsWith("avc1.64"), config }; }
   encodeQueueSize = 0;
+  count = 0;
   sent = Promise.resolve();
   constructor({ output, error }) { Object.assign(this, { output, error }); }
   configure({ width, height, framerate }) { this.path = `film?width=${width}&height=${height}&fps=${framerate}`; }
   encode(frame, { keyFrame }) {
-    const { timestamp } = frame, copy = frame.clone();
+    const { timestamp } = frame, copy = frame.clone(), path = `${this.path}&picture=${this.count++}`;
     this.encodeQueueSize++;
     this.sent = this.sent.then(async () => {
       const pixels = new Uint8Array(copy.allocationSize({ format: "RGBA" }));
       await copy.copyTo(pixels, { format: "RGBA" });
       copy.close();
-      await send(this.path, pixels);
+      // As a Blob, because Playwright takes a copy of any other body.
+      await hand(path, new Blob([pixels]));
       this.encodeQueueSize--;
       this.output({ timestamp, type: keyFrame ? "key" : "delta", byteLength: 0, copyTo() {} }, { decoderConfig: { description: new ArrayBuffer(1) } });
       this.ondequeue?.();
     });
-    this.sent.catch((e) => this.error(e));
+    this.sent.catch((e) => { broke ??= e; this.error(e); });
   }
   flush() { return this.sent; }
   close() { this.state = "closed"; }
@@ -236,7 +250,7 @@ export async function makeFilm({ fields, clip: facts, background, audio, materia
   try {
     await card.run({ fields }, { video: clip && "data:,clip", background, audio, material },
       { localize, signal, progress: (done) => alive(parseInt(done, 10)) }, tools);
-  } catch (e) { throw coded(e.message); }
+  } catch (e) { throw coded(broke ? `the film broke off: ${broke.message}` : e.message); }
 }
 
 /** What the editor would say before the run about a card with these fields and these wired ports. It stops the run with an error. */

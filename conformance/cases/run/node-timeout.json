@@ -172,7 +172,7 @@
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "a", "type": "llm", "fields": {"model": "m1", "timeoutMs": 200}}
       ],
       "links": [

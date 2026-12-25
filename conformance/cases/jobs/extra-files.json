@@ -285,7 +285,7 @@
             { "label": "Validity mask", "url": "{{other}}/k.png", "kind": "image" },
             { "label": "cloud", "url": "{{other}}/p.ply", "kind": "model3d" },
             { "label": "Rigged", "url": "{{other}}/m2.glb", "kind": "model3d" },
-            { "label": "log", "url": "{{other}}/log.txt", "kind": "file" }
+            { "label": "log", "url": "{{other}}/log.txt", "kind": "text" }
           ]
         }
       }

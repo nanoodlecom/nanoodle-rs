@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{chat, graph, node, Provider, Reply};
+use common::{chat, chromium, graph, node, on_path, Provider, Reply};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
@@ -60,10 +60,6 @@ impl Drop for Bench {
 
 fn report(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("no report: {}", String::from_utf8_lossy(&output.stderr)))
-}
-
-fn on_path(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(name)).find(|file| file.is_file())
 }
 
 /// A paid step, then a local one that a video reaches.
@@ -268,7 +264,7 @@ fn at_work(groups: &[String]) -> Vec<String> {
 #[cfg(target_os = "linux")]
 fn film(bench: &Bench, seconds: &str, limit: Value, moment: &str, script: &str) -> Option<(Value, OsString)> {
     let (ffmpeg, _) = (on_path("ffmpeg")?, on_path("ffprobe")?);
-    std::env::var_os("NANOODLE_CHROME").map(PathBuf::from).or_else(|| on_path("chromium"))?;
+    chromium()?;
     let made = |name: &str, args: &str| {
         let file = bench.0.join(name);
         assert!(Command::new(&ffmpeg).args(["-v", "error", "-f", "lavfi", "-i"]).args(args.split(' ')).arg(&file).status().unwrap().success());
@@ -389,7 +385,7 @@ fn a_longer_film_takes_no_more_memory() {
 
 #[test]
 fn equal_recipes_of_a_run_are_drawn_once() {
-    let Some(chromium) = std::env::var_os("NANOODLE_CHROME").map(PathBuf::from).or_else(|| on_path("chromium")) else { return };
+    let Some(chromium) = chromium() else { return };
     let bench = Bench::new("once");
     let log = bench.0.join("log");
     bench.program("chrome", &format!("echo start >> '{}'\nexec '{}' \"$@\"", log.display(), chromium.display()));

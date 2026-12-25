@@ -537,6 +537,29 @@ fn a_depth_map_turns_a_picture_into_a_loop() {
 }
 
 #[test]
+fn stills_show_a_clip_from_start_to_end() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let dir = TempDir::new().unwrap();
+    // A step brighter every quarter of a second, with a sound that is longer.
+    let clip = make(&dir, "clip.mp4", "-f lavfi -i color=c=black:s=960x480:r=8:d=4,geq=lum='16+N*6':cb=128:cr=128 -f lavfi -i sine=d=5 -c:v mpeg4 -q:v 2 -c:a aac");
+    let found = video_stills(&data_url_from_file(&clip, Some("video/mp4")).unwrap()).unwrap();
+    assert_eq!([&found["width"], &found["height"], &found["seconds"], &found["sound"]], [&json!(960), &json!(480), &json!(4), &json!(true)]);
+    let lights: Vec<_> = found["stills"].as_array().unwrap().iter().map(|still| {
+        let (size, pixels) = picture::open_picture(still.as_str().unwrap()).unwrap();
+        assert_eq!(size, (480, 240));
+        pixel(&pixels, 240, 120)[0]
+    }).collect();
+    assert_eq!(lights.len(), 16);
+    assert!(lights.is_sorted_by(|a, b| a < b) && lights[0] < 20 && lights[15] > 170, "{lights:?}");
+
+    let sound = make(&dir, "sound.wav", "-f lavfi -i sine=d=1");
+    let error = video_stills(&data_url_from_file(&sound, Some("video/mp4")).unwrap()).unwrap_err();
+    assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::MediaFailed), "the file has no picture track"));
+}
+
+#[test]
 fn a_hosted_photo_is_fetched_once_and_turned_upright() {
     if !has_ffmpeg() {
         return;

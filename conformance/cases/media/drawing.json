@@ -138,8 +138,8 @@
     }
   },
   {
-    "name": "see-through-becomes-black",
-    "note": "a JPEG has no opacity: what was clear is black, as in the editor, and not the color stored under it, which is white here",
+    "name": "see-through-stays",
+    "note": "what was clear stays clear, whatever color is stored under it, which is white here. So the result is a PNG",
     "requires": ["ffmpeg"],
     "apiKey": null,
     "assets": {
@@ -168,9 +168,9 @@
     },
     "expect": {
       "outputs": {
-        "Webp": {"$media": "image/jpeg", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#000000ff", 20]]},
-        "Gif": {"$media": "image/jpeg", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#000000ff", 20]]},
-        "Avif": {"$media": "image/jpeg", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#000000ff", 20]]}
+        "Webp": {"$media": "image/png", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#00000000"]]},
+        "Gif": {"$media": "image/png", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#00000000"]]},
+        "Avif": {"$media": "image/png", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#00000000"]]}
       },
       "costUsd": 0,
       "requests": []

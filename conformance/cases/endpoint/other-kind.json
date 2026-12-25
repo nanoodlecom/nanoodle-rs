@@ -1,0 +1,228 @@
+[
+  {
+    "name": "nobody-takes-it",
+    "note": "a wire switched the endpoint to pictures. The step that is wired to its text does not run on its typed prompt",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "image · {{other}}/picture"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}},
+        {"id": "w", "type": "llm", "name": "Next", "fields": {"model": "m2", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "3", "from": {"node": "v", "port": "text"}, "to": {"node": "w", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "errors": [{"nodeId": "v", "code": "missing-input"}, {"nodeId": "w", "code": "upstream-failed"}],
+      "statuses": {"e": "done"},
+      "requests": [{"method": "POST", "origin": "other", "path": "/picture"}],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "another-step-takes-it",
+    "note": "when another step uses what did come back, the first one is only on the other route",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "image · {{other}}/picture"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}},
+        {"id": "w", "type": "llm", "name": "Next", "fields": {"model": "m2", "prompt": "typed"}},
+        {"id": "r", "type": "resize", "name": "Small", "fields": {"mode": "stretch", "width": 4, "height": 4}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "3", "from": {"node": "v", "port": "text"}, "to": {"node": "w", "port": "prompt"}},
+        {"id": "4", "from": {"node": "e", "port": "image"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "skipped", "w": "skipped", "r": "done"},
+      "nodes": {"v": {"skipReason": "branch"}, "w": {"skipReason": "branch"}},
+      "errors": [],
+      "outputs": {"Next": {"$none": true}, "Small": {"$media": "image/png", "width": 4, "height": 4}},
+      "requests": [{"method": "POST", "origin": "other", "path": "/picture"}]
+    }
+  },
+  {
+    "name": "everything-after-it-is-skipped",
+    "note": "a step after both of them is skipped too, because half of its inputs would be missing",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "image · {{other}}/picture"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "v", "type": "llm", "fields": {"model": "m", "prompt": "typed"}},
+        {"id": "r", "type": "resize", "fields": {"mode": "stretch", "width": 4, "height": 4}},
+        {"id": "z", "type": "llm", "name": "Out", "fields": {"model": "m2", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "3", "from": {"node": "e", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"id": "4", "from": {"node": "v", "port": "text"}, "to": {"node": "z", "port": "prompt"}},
+        {"id": "5", "from": {"node": "r", "port": "image"}, "to": {"node": "z", "port": "img1"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"r": "done", "v": "skipped", "z": "skipped"},
+      "errors": [],
+      "outputs": {"Out": {"$none": true}},
+      "requests": [{"method": "POST", "origin": "other", "path": "/picture"}],
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "switched-back",
+    "note": "with the kind of result that the step is wired to, it runs",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "chat · {{other}}/chat"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}},
+        {"id": "r", "type": "resize", "name": "Small", "fields": {"mode": "stretch", "width": 4, "height": 4}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "3", "from": {"node": "e", "port": "image"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "r": "skipped"},
+      "errors": [],
+      "requests": [{"method": "POST", "origin": "other", "path": "/chat"}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "from your server"}}}}]
+    }
+  },
+  {
+    "name": "one-of-two-wires",
+    "note": "one wire that brings something is enough",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "image · {{other}}/picture"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "3", "from": {"node": "e", "port": "image"}, "to": {"node": "v", "port": "img1"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {"method": "POST", "origin": "other", "path": "/picture"},
+        {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": [{"type": "text", "text": "typed"}, {"type": "image_url"}]}}}}
+      ]
+    }
+  },
+  {
+    "name": "a-free-step",
+    "note": "a step that costs nothing is no exception: half a text could go into a paid step after it",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "image · {{other}}/picture"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "t", "type": "text", "fields": {"text": "left"}},
+        {"id": "j", "type": "join", "fields": {}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}},
+        {"id": "4", "from": {"node": "j", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "errors": [{"nodeId": "j", "code": "missing-input"}, {"nodeId": "v", "code": "upstream-failed"}],
+      "requests": [{"method": "POST", "origin": "other", "path": "/picture"}],
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "another-wire-fills-the-input",
+    "note": "an input that another wire fills misses nothing",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "chat · {{other}}/chat\nimage · {{other}}/picture", "selected": "image · {{other}}/picture"}},
+        {"id": "e", "type": "endpoint", "name": "Mine", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "t", "type": "text", "fields": {"text": "instead"}},
+        {"id": "j", "type": "join", "fields": {}},
+        {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "mode"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "4", "from": {"node": "j", "port": "text"}, "to": {"node": "v", "port": "prompt"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "from your server"}}]}},
+      {"origin": "other", "path": "^/picture$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"j": "done", "v": "done"},
+      "errors": [],
+      "requests": [{"method": "POST", "origin": "other", "path": "/picture"}, {"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "instead"}}}}]
+    }
+  },
+  {
+    "name": "other-steps-may-leave-a-port-empty",
+    "note": "this is about custom endpoints: an empty optional picture still leaves a step running",
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "fields": {"optional": true}}, {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "typed"}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "img1"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"v": "done"}, "requests": [{"body": {"model": "m", "messages": {"$contains": {"role": "user", "content": "typed"}}}}]}
+  }
+]

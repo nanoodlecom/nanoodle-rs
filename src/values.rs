@@ -86,6 +86,24 @@ pub(crate) fn compact_json(v: &Value) -> String {
     String::from_utf8(json_bytes(v)).expect("JSON is UTF-8")
 }
 
+/// JSON with an escape for all that is not ASCII, half of a surrogate pair
+/// included. It is code of the same value in JavaScript.
+pub(crate) fn ascii_json(v: &Value) -> String {
+    let json = compact_json(v);
+    if json.is_ascii() {
+        return json;
+    }
+    let mut out = String::with_capacity(json.len() * 2);
+    for c in json.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            c.encode_utf16(&mut [0; 2]).iter().for_each(|unit| out.push_str(&format!("\\u{unit:04x}")));
+        }
+    }
+    out
+}
+
 /// JSON.stringify(v, null, 2).
 pub(crate) fn pretty_json(v: &Value) -> String {
     String::from_utf8(write_json(v, PrettyFormatter::new())).expect("JSON is UTF-8")
@@ -255,6 +273,14 @@ mod tests {
             assert_eq!(value_text(&value), text, "{value}");
         }
         assert_eq!(pretty_json(&json!({"b": [2.0]})), "{\n  \"b\": [\n    2\n  ]\n}");
+    }
+
+    #[test]
+    fn json_in_ascii_is_the_same_value() {
+        let half = crate::json_text::stand_in(0xD83D);
+        let value = json!({ "a\u{2028}": ["plain", "é🐝", half.to_string()] });
+        assert_eq!(ascii_json(&value), r#"{"a\u2028":["plain","\u00e9\ud83d\udc1d","\ud83d"]}"#);
+        assert_eq!(crate::json_text::parse(&ascii_json(&value)).ok(), Some(value));
     }
 
     #[test]

@@ -1,0 +1,347 @@
+[
+  {
+    "name": "drawing-to-edit",
+    "note": "models read no SVG. It is drawn as a PNG with a long side of 1024 or more, and stays see-through",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 512, "height": 1024, "pixels": [[256, 200, "#ff0000ff", 4], [256, 900, "#00000000", 4]]}}}]
+    }
+  },
+  {
+    "name": "wide-drawing",
+    "note": "one that is large enough keeps its size",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1500\" height=\"300\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 1500, "height": 300}}}]}
+  },
+  {
+    "name": "huge-drawing",
+    "note": "and 4096 is the most",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"8000\" height=\"4000\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 4096, "height": 2048}}}]}
+  },
+  {
+    "name": "drawing-without-a-size",
+    "note": "a drawing that has only a view box has the shape of that",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 512, "height": 1024}}}]}
+  },
+  {
+    "name": "drawing-behind-a-document-type",
+    "note": "drawing programs write a document type first",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<?xml version=\"1.0\"?>\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd\">\n<!-- made by hand -->\n<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 512, "height": 1024, "pixels": [[256, 200, "#ff0000ff", 4], [256, 900, "#00000000", 4]]}}}]
+    }
+  },
+  {
+    "name": "drawing-with-a-bare-percent-sign",
+    "note": "a data URL that somebody wrote by hand: a percent sign that starts no escape stands for itself, as in a browser",
+    "requires": ["chrome"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {"image": "data:image/svg+xml;utf8,<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"%23ff0000\"/></svg>"}
+        },
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 512, "height": 1024, "pixels": [[256, 200, "#ff0000ff", 4], [256, 900, "#00000000", 4]]}}}]
+    }
+  },
+  {
+    "name": "drawing-of-a-wall",
+    "note": "a drawing may say that it is far larger than any picture. It is drawn at 4096 all the same",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"30000\" height=\"21000\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:drawing}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 4096, "height": 2867}}}]}
+  },
+  {
+    "name": "gif-to-edit",
+    "note": "a GIF becomes a PNG of the same size",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 8, "height": 6, "pixels": [[4, 3, "#ff0000ff", 4]]}}}]
+    }
+  },
+  {
+    "name": "chat",
+    "note": "a chat model gets one too",
+    "requires": ["ffmpeg"],
+    "assets": {"gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "body": {
+            "messages": {"$contains": {"role": "user", "content": {"$contains": {"type": "image_url", "image_url": {"url": {"$media": "image/png", "width": 8, "height": 6}}}}}}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "vision",
+    "note": "and a Vision step",
+    "requires": ["ffmpeg"],
+    "assets": {"gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}},
+        {"id": "n", "type": "vision", "name": "Out", "fields": {"model": "m", "prompt": "look", "q": "what?"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "body": {
+            "messages": {"$contains": {"role": "user", "content": {"$contains": {"type": "image_url", "image_url": {"url": {"$media": "image/png", "width": 8, "height": 6}}}}}}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "video-from-a-picture",
+    "note": "the first picture of a video",
+    "requires": ["ffmpeg"],
+    "assets": {"gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}}, {"id": "n", "type": "ivideo", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 8, "height": 6}}}]}
+  },
+  {
+    "name": "reference",
+    "note": "a reference picture",
+    "requires": ["ffmpeg"],
+    "assets": {"gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}}, {"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "ref1"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"reference_images": [{"$media": "image/png", "width": 8, "height": 6}]}}]}
+  },
+  {
+    "name": "avatar",
+    "note": "the portrait of an avatar",
+    "requires": ["ffmpeg"],
+    "assets": {"gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}, "wav": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "n", "type": "lipsync", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 8, "height": 6}}}]}
+  },
+  {
+    "name": "model3d",
+    "note": "a picture for a 3D model",
+    "requires": ["ffmpeg"],
+    "assets": {"gif": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}}, {"id": "n", "type": "model3d", "name": "Out", "fields": {"model": "m", "prompt": ""}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{base}}/model.glb"}}, "record": false},
+      {"path": "/model.glb$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 8, "height": 6}}}]}
+  },
+  {
+    "name": "inpaint",
+    "note": "the picture to repaint; its mask gets the size of what goes out",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "drawing": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"100%\" height=\"50%\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "image": "{{data:drawing}}", "mask": "{{data:pic}}"}}],
+      "links": []
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [
+        {
+          "body": {
+            "imageDataUrl": {"$media": "image/png", "width": 512, "height": 1024, "pixels": [[256, 200, "#ff0000ff", 4], [256, 900, "#00000000", 4]]},
+            "maskDataUrl": {"$media": "image/png", "width": 512, "height": 1024}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "webp-stays",
+    "note": "a WebP goes out as it is",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "webp": {"base64": "UklGRiAAAABXRUJQVlA4TBQAAAAvB0ABAAcQ/Y/+BwCC8L9tIqL/IQ==", "mime": "image/webp", "ext": "webp"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:webp}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "{{data:webp}}"}}]}
+  },
+  {
+    "name": "link-stays",
+    "note": "so does a link, whatever is behind it",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "https://pictures.example/a.svg"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "https://pictures.example/a.svg"}}]}
+  },
+  {
+    "name": "cannot-be-drawn",
+    "note": "a broken GIF stops the step before it is paid for",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "gif": {"base64": "R0lGODhhAQABAA==", "mime": "image/gif", "ext": "gif"}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:gif}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "look"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "statuses": {"n": "error"}, "errors": [{"nodeId": "n", "code": "media-failed"}], "requests": [], "costUsd": 0, "costExact": true}
+  }
+]

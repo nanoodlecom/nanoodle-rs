@@ -141,12 +141,15 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "music" => "no prompt — describe the track",
         "tts" => "no text — give the Speech node something to say",
         "remix" => "no prompt — describe the cover / extension first",
+        "game" => "no game idea — describe the game to build, or the change to make",
+        "draw2d" => "nothing to draw — describe the drawing, or the change to make",
+        "build3d" => "nothing to build — describe the 3D model, or the change to make",
         _ => "",
     };
     if !no_prompt.is_empty() && !check.has_port_or_field("prompt") {
         return Err(missing(no_prompt));
     }
-    if matches!(ty, "llm" | "vision") && check.known("model") {
+    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d") && check.known("model") {
         check.chat_model()?;
     }
     check.request_settings()?;
@@ -286,11 +289,17 @@ impl Check<'_> {
     /// A chat model that cannot see or hear would be paid for an answer
     /// about nothing.
     fn chat_model(&self) -> Result<()> {
-        let model = self.model();
+        let (model, ty) = (self.model(), self.node.ty.as_str());
+        // The other steps play the sounds and clips themselves.
+        let sees = match ty {
+            "vision" => true,
+            "llm" => self.count("img") > 0,
+            _ => self.count("image") > 0,
+        };
         let needs = [
-            (self.node.ty == "vision" || self.count("img") > 0, "vision", "cannot see images — pick a model that can, or remove the image wire"),
-            (self.has("audio"), "audio_input", "cannot hear audio — pick a model that can, or remove the audio wire"),
-            (self.has("video"), "video_input", "cannot watch video — pick a model that can, or remove the video wire"),
+            (sees, "vision", "cannot see images — pick a model that can, or remove the image wire"),
+            (ty == "llm" && self.has("audio"), "audio_input", "cannot hear audio — pick a model that can, or remove the audio wire"),
+            (ty == "llm" && self.has("video"), "video_input", "cannot watch video — pick a model that can, or remove the video wire"),
         ];
         match needs.iter().find(|(needed, ability, _)| *needed && !chat_model_can(self.given.catalog, &model, ability)) {
             Some((_, _, why)) => Err(unsupported(format!("{model} {why}"))),

@@ -1,0 +1,444 @@
+[
+  {
+    "name": "references-choose-their-job",
+    "note": "wired references ask for the job that uses them when the saved job or the default is another one",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"generation_mode": "text-to-video"}}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "parameters": {"generation_mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "text-to-video"}, "reference_images": {}}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "generation_mode": "reference-to-video", "reference_images": ["https://cdn.example/ref.png"]}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "generation_mode": "reference-to-video", "reference_images": ["https://cdn.example/ref.png"]}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "auto-finds-the-job-itself",
+    "note": "references leave the job auto alone, and a default that the wires need already is not sent",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "b", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "parameters": {"mode": {"options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "auto"}, "reference_images": {}}
+          }
+        },
+        {
+          "id": "m2",
+          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "reference-to-video"}, "reference_images": {}}}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/ref.png"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m2", "prompt": "p", "reference_images": ["https://cdn.example/ref.png"]}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "reference-the-model-does-not-take",
+    "note": "a reference the model does not take is not sent, so it does not change the job either. The report warns about it",
+    "graph": {
+      "nodes": [
+        {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "a", "port": "refvideo"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "text-to-video"}, "reference_images": {}}
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p"}}
+      ],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "references-of-a-video-edit",
+    "note": "on Video edit references do not change the job: the clip decides it",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "a", "port": "ref"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "video-edit"}, {"value": "reference-to-video"}], "default": "video-edit"}, "reference_images": {}}}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "reference_images": ["https://cdn.example/ref.png"]}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "first-job-the-step-can-do",
+    "note": "a default that starts from something else gives way to the first job in the list that the step can feed. When there is none, no job is added",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "t", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "i", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "n", "type": "tvideo", "fields": {"model": "m2", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "options": [{"value": "layout-to-render"}, {"value": "image-to-video"}, {"value": "motion-control"}, {"value": "text-to-video"}, {"value": "video-edit"}],
+                "default": "layout-to-render"
+              }
+            }
+          }
+        },
+        {"id": "m2", "supported_parameters": {"parameters": {"mode": {"options": [{"value": "edit"}, {"value": "extend"}], "default": "edit"}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"t": "done", "i": "done", "e": "done", "n": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "mode": "text-to-video"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "mode": "image-to-video"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "motion-control"}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m2", "prompt": "p"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "saved-job",
+    "note": "a saved job stays when the step can feed it, and gives way to the default when it cannot",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"mode": "video-extend"}}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"mode": "video-extend"}}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "text-to-video"}}}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-extend"}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "mode": "text-to-video"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "task-names-the-job",
+    "note": "a saved task picks the job that ends in its name. For generate that is one that neither edits nor extends; without one, no job is added",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"task": "extend"}}},
+        {"id": "b", "type": "vedit", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"task": "edit"}}},
+        {"id": "c", "type": "vedit", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"task": "generate"}}},
+        {"id": "d", "type": "tvideo", "fields": {"model": "m2", "prompt": "p", "modelOpts": {"task": "generate"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l3", "from": {"node": "s-video", "port": "text"}, "to": {"node": "c", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "text-to-video"}}}
+        },
+        {"id": "m2", "supported_parameters": {"parameters": {"mode": {"options": [{"value": "video-edit"}, {"value": "text-to-video"}], "default": "video-edit"}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "task": "extend", "mode": "video-extend"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "task": "edit", "mode": "video-edit"}
+        },
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "task": "generate"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m2", "prompt": "p", "task": "generate", "mode": "text-to-video"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "reference-job-of-a-clip",
+    "note": "on Video edit the clip can be what a reference job refers to, but not for a model that lists its clip and its reference clips apart",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "together", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "apart", "prompt": "p"}},
+        {"id": "c", "type": "vedit", "fields": {"model": "alias", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-video", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l3", "from": {"node": "s-video", "port": "text"}, "to": {"node": "c", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "together",
+          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}], "default": "text-to-video"}}}
+        },
+        {
+          "id": "apart",
+          "supported_parameters": {
+            "parameters": {
+              "videoUrl": {},
+              "reference_videos": {},
+              "mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}], "default": "text-to-video"}
+            }
+          }
+        },
+        {
+          "id": "alias",
+          "supported_parameters": {
+            "parameters": {
+              "videoUrl": {},
+              "reference_videos": {"aliases": ["videoUrl"]},
+              "mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "video-edit"}], "default": "text-to-video"}
+            }
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "together", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "reference-to-video"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "apart", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-edit"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "alias", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "reference-to-video"}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "jobs-of-other-steps",
+    "note": "jobs that need a clip are for Video edit, image is for the other two, and a job for a talking face or for a look picture is for none of the three",
+    "graph": {
+      "nodes": [
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "t", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "i", "type": "ivideo", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-image", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"id": "l2", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "parameters": {
+              "mode": {
+                "options": [
+                  {"value": "lipsync"},
+                  {"value": "talking-avatar"},
+                  {"value": "layout-to-render"},
+                  {"value": "image"},
+                  {"value": "hdr"},
+                  {"value": "text-to-video"},
+                  {"value": "edit"}
+                ],
+                "default": "lipsync"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"t": "done", "i": "done", "e": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "mode": "image"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "mode": "image"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "hdr"}}
+      ],
+      "warnings": 0
+    }
+  }
+]

@@ -1,0 +1,106 @@
+[
+  {
+    "name": "language",
+    "note": "a language that was saved for another model is not sent to one that does not list it",
+    "catalog": {
+      "audio": [
+        {"id": "heygen", "supported_parameters": {"language": {"values": ["ar", "en", "fr"]}}},
+        {"id": "other", "supported_parameters": {"language": {"values": ["en", "zh", "es"]}}}
+      ]
+    },
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "other", "prompt": "hi", "language": "ar"}}], "links": []},
+    "routes": [{"path": "^/api/v1/audio/speech$", "base64": "SUQzBAAA", "headers": {"content-type": "audio/mpeg", "x-cost": "0.01"}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["setting-dropped"], "requests": [{"body": {"model": "other", "language": {"$absent": true}}}]}
+  },
+  {
+    "name": "language-with-a-wired-model",
+    "note": "the model that runs counts, not the one that is saved",
+    "catalog": {
+      "audio": [
+        {"id": "heygen", "supported_parameters": {"language": {"values": ["ar", "en", "fr"]}}},
+        {"id": "other", "supported_parameters": {"language": {"values": ["en", "zh", "es"]}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "other"}},
+        {"id": "n", "type": "tts", "name": "Out", "fields": {"model": "heygen", "prompt": "hi", "language": "fr"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "base64": "SUQzBAAA", "headers": {"content-type": "audio/mpeg", "x-cost": "0.01"}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["setting-dropped"], "requests": [{"body": {"model": "other", "language": {"$absent": true}}}]}
+  },
+  {
+    "name": "language-first-of-the-list",
+    "note": "the first language of a model without a default is still left out when nobody picked it",
+    "catalog": {
+      "audio": [
+        {"id": "heygen", "supported_parameters": {"language": {"values": ["ar", "en", "fr"]}}},
+        {"id": "other", "supported_parameters": {"language": {"values": ["en", "zh", "es"]}}}
+      ]
+    },
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "other", "prompt": "hi", "language": "en"}}], "links": []},
+    "routes": [{"path": "^/api/v1/audio/speech$", "base64": "SUQzBAAA", "headers": {"content-type": "audio/mpeg", "x-cost": "0.01"}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["setting-dropped"], "requests": [{"body": {"model": "other", "language": {"$absent": true}}}]}
+  },
+  {
+    "name": "language-as-a-setting",
+    "note": "a language that the run is given goes to a model that lists it",
+    "catalog": {
+      "audio": [
+        {"id": "heygen", "supported_parameters": {"language": {"values": ["ar", "en", "fr"]}}},
+        {"id": "other", "supported_parameters": {"language": {"values": ["en", "zh", "es"]}}}
+      ]
+    },
+    "settings": {"n.language": "fr"},
+    "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "heygen", "prompt": "hi"}}], "links": []},
+    "routes": [{"path": "^/api/v1/audio/speech$", "base64": "SUQzBAAA", "headers": {"content-type": "audio/mpeg", "x-cost": "0.01"}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "heygen", "language": "fr"}}]}
+  },
+  {
+    "name": "shape-of-an-image",
+    "note": "a shape saved for another model is not sent to one that lists none",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"resolutions": ["1024x1024", "1536x1024"], "max_input_images": 1}}]},
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "image", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "aspect": "9:16"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "m", "size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "shape-of-an-edit",
+    "note": "the same for an edit",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"resolutions": ["1024x1024", "1536x1024"], "max_input_images": 1}}]},
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "aspect": "9:16"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "m", "size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "shape-of-an-inpaint",
+    "note": "and an inpaint",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"resolutions": ["1024x1024", "1536x1024"], "max_input_images": 1}}]},
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "inpaint", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024", "aspect": "9:16", "mask": "{{data:pic}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "m", "size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  }
+]

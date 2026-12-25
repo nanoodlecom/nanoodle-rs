@@ -6,7 +6,8 @@ use super::jpeg::encode_jpeg;
 use super::picture::{open_picture, resize_plan};
 use super::png::{encode_png_rgba, PngImage};
 use super::MAX_IMAGE_DIM;
-use crate::media::{bytes_to_data_url, MEDIA_INLINE_MAX};
+use crate::media::{bytes_to_data_url, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
+use crate::page_drawing::draw_svg;
 use crate::stop;
 use crate::{ErrorCode, NanoodleError, Result};
 use std::borrow::Cow;
@@ -19,6 +20,10 @@ pub(crate) const INLINE_IMAGE_BUDGET: usize = MEDIA_INLINE_MAX - 128 * 1024;
 const SIDES: [u32; 7] = [4096, 2896, 2048, 1448, 1024, 724, 512];
 /// JPEG qualities to try at each size.
 const QUALITIES: [u32; 2] = [92, 80];
+/// The longer side of a picture that is drawn for a chat model: at most, and
+/// for one without pixels at least.
+const DRAWN_MOST: u32 = 4096;
+const DRAWN_LEAST: u32 = 1024;
 
 type Size = (u32, u32);
 
@@ -90,6 +95,46 @@ pub(crate) fn fit_image_inline(url: &str, budget: usize) -> Result<Option<Fitted
         }
     }
     Ok(None)
+}
+
+/// A PNG of an inline picture of a kind that chat models do not read. None
+/// for the kinds that they do, and for what is no picture.
+pub(crate) fn drawn_for_models(url: &str) -> Result<Option<String>> {
+    let head = url.split([';', ',']).next().unwrap_or_default().to_ascii_lowercase();
+    let Some(kind) = head.strip_prefix("data:").filter(|kind| kind.starts_with("image/")) else { return Ok(None) };
+    if matches!(kind, "image/png" | "image/jpeg" | "image/jpg" | "image/webp") {
+        return Ok(None);
+    }
+    let drawn = || {
+        let bytes = url_bytes(url)?;
+        if sniff_mime(&bytes) == "image/svg+xml" {
+            // It has no pixels of its own, and is not drawn small.
+            return draw_svg(&bytes, "image/png", |own| {
+                let to = within(own, own.0.max(own.1).max(DRAWN_LEAST));
+                Ok((to, [0.0, 0.0, to.0.into(), to.1.into()]))
+            });
+        }
+        let picture = Picture::open(url)?;
+        let to = within(picture.size, picture.size.0.max(picture.size.1));
+        picture.scaled(to).map(|pixels| png(&pixels))
+    };
+    drawn().map(Some).map_err(|e| {
+        if matches!(e.code, Some(ErrorCode::Timeout | ErrorCode::Cancelled)) {
+            return e;
+        }
+        let code = e.code.filter(|code| *code == ErrorCode::MissingTool).unwrap_or(ErrorCode::MediaFailed);
+        NanoodleError::with_code(code, format!(
+            "models read PNG, JPEG and WebP pictures, and this one ({kind}) could not be turned into a PNG ({}) — save it as a PNG first", e.message
+        ))
+    })
+}
+
+/// This shape with a longer side of `side`, but of no more than
+/// [`DRAWN_MOST`].
+fn within((width, height): Size, side: u32) -> Size {
+    let scale = f64::from(side.min(DRAWN_MOST)) / f64::from(width.max(height));
+    let scaled = |length: u32| (f64::from(length) * scale).round().max(1.0) as u32;
+    (scaled(width), scaled(height))
 }
 
 /// The length of the smallest version that [`fit_image_inline`] can make. A

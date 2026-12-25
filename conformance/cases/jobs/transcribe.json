@@ -1,0 +1,713 @@
+[
+  {
+    "name": "answers-later",
+    "note": "an answer with a run_id and no text is a job. It is asked for until it is done, and submitted once. Its price comes with the last answer",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      { "method": "POST", "path": "^/api/transcribe/status$", "json": { "status": "processing" }, "times": 2 },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "costUsd": 0.0043,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 3 }
+      ]
+    }
+  },
+  {
+    "name": "price-in-the-first-answer",
+    "note": "a price in the first answer counts, and the one at the end is not added. What the first answer says about the job goes back with each check",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": {
+          "runId": "run-1",
+          "cost": 0.02,
+          "paymentSource": "USD",
+          "isApiRequest": true,
+          "fileName": "i.mp3",
+          "fileSize": 1000,
+          "chargedDuration": 2,
+          "status": "pending"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          },
+          "cost": 0.02
+        }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "costUsd": 0.02,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        {
+          "method": "POST",
+          "path": "/api/transcribe/status",
+          "auth": true,
+          "bodyExact": {
+            "runId": "run-1",
+            "cost": 0.02,
+            "paymentSource": "USD",
+            "isApiRequest": true,
+            "fileName": "i.mp3",
+            "fileSize": 1000,
+            "chargedDuration": 2
+          },
+          "times": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "no-price-at-all",
+    "note": "a job without a price makes the total a minimum",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": { "status": "completed", "transcription": "Hello everyone. Hi there!" }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "speakers",
+    "note": "the checks repeat what was asked about speakers, and a finished job keeps its words in metadata",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "url": "https://files.example/interview.mp3", "output": "speakers" }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        },
+        "body": { "diarize": true }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "Speaker 1: Hello everyone.\nSpeaker 2: Hi there!" },
+      "costUsd": 0.0043,
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3", "diarize": true }
+        },
+        {
+          "method": "POST",
+          "path": "/api/transcribe/status",
+          "auth": true,
+          "bodyExact": { "runId": "run-1", "diarize": true },
+          "times": 1
+        }
+      ]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true, "diarization": true },
+          "supported_parameters": { "response_formats": ["json", "text"], "timestamp_granularities": [], "supports_remote_url": true }
+        }
+      ]
+    }
+  },
+  {
+    "name": "speakers-in-the-first-answer",
+    "note": "what the answer says about speakers counts more than what was asked",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "url": "https://files.example/interview.mp3", "output": "speakers" }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "status": "pending", "run_id": "run-1", "diarize": false } },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": { "$re": "^Speaker 1" } },
+      "requests": [
+        { "path": "/api/v1/audio/transcriptions" },
+        {
+          "method": "POST",
+          "path": "/api/transcribe/status",
+          "auth": true,
+          "bodyExact": { "runId": "run-1", "diarize": false },
+          "times": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "status-under-data",
+    "note": "the status and the text can stand under data, in any letter case",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      { "method": "POST", "path": "^/api/transcribe/status$", "json": { "data": { "status": "Processing" } }, "times": 1 },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": { "data": { "status": "COMPLETED", "transcription": "Hello everyone. Hi there!" }, "metadata": { "cost": 0.0043 } }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "costUsd": 0.0043,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 2 }
+      ]
+    }
+  },
+  {
+    "name": "an-uploaded-sound",
+    "note": "a file that was uploaded becomes a job in the same way",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "costUsd": 0.0043,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "form": { "model": "m1", "language": "auto", "file": { "$media": "audio/wav", "same": "{{data:clip}}" } }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 1 }
+      ]
+    },
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } }
+  },
+  {
+    "name": "checks-that-fail",
+    "note": "a check that fails for a passing reason is repeated, more often than for other jobs: only the time limit gives up a transcript that is paid for",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      { "method": "POST", "path": "^/api/transcribe/status$", "status": 503, "text": "busy", "times": 62 },
+      { "method": "POST", "path": "^/api/transcribe/status$", "status": 429, "text": "slow down", "times": 1 },
+      { "method": "POST", "path": "^/api/transcribe/status$", "status": 408, "text": "late", "times": 1 },
+      { "method": "POST", "path": "^/api/transcribe/status$", "reset": true, "times": 1 },
+      { "method": "POST", "path": "^/api/transcribe/status$", "text": "<html>", "times": 1 },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "costUsd": 0.0043,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 67 }
+      ]
+    }
+  },
+  {
+    "name": "waits-as-long-as-asked",
+    "note": "the answer to a check can ask for a longer pause before the next one",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": { "status": "processing" },
+        "headers": { "retry-after": "2" },
+        "times": 1
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 2 }
+      ],
+      "elapsedMs": { "min": 2000 }
+    }
+  },
+  {
+    "name": "waits-with-the-other-header",
+    "note": "x-poll-after does the same",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": { "status": "processing" },
+        "headers": { "x-poll-after": "2" },
+        "times": 1
+      },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "language": "eng",
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "nodes": { "t": { "status": "done", "runId": "run-1" } },
+      "outputs": { "Words": "Hello everyone. Hi there!" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 2 }
+      ],
+      "elapsedMs": { "min": 2000 }
+    }
+  },
+  {
+    "name": "refused-check",
+    "note": "another 4xx answer to a check ends the step at once. The report keeps the job, and that its price is unknown",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      { "method": "POST", "path": "^/api/transcribe/status$", "status": 404, "text": "not found" }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "t": { "status": "error", "runId": "run-1" } },
+      "errors": [{ "nodeId": "t", "code": "http" }],
+      "costUsd": 0,
+      "costExact": false,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "failed-job",
+    "note": "a failed job gives the provider's reason, and its price is kept",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "status": "pending", "run_id": "run-1", "cost": 0.02 } },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": { "status": "failed", "error": { "message": "no speech was found" } }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "t": { "status": "error", "runId": "run-1" } },
+      "errors": [{ "nodeId": "t", "code": "job-failed", "message": { "$re": "no speech was found" } }],
+      "costUsd": 0.02,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1", "cost": 0.02 }, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "finished-without-text",
+    "note": "a finished job without a text is an error that costs",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/transcriptions$",
+        "json": { "status": "pending", "run_id": "run-1", "request_id": "req-1" },
+        "status": 202
+      },
+      { "method": "POST", "path": "^/api/transcribe/status$", "json": { "status": "completed", "metadata": { "cost": 0.0043 } } }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "t": { "status": "error", "runId": "run-1" } },
+      "errors": [{ "nodeId": "t", "code": "empty-result" }],
+      "costUsd": 0.0043,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "auth": true, "bodyExact": { "runId": "run-1" }, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "job-id-in-a-refusal",
+    "note": "a 400 that names a job may have started it, so the file is not uploaded after it",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "error": "late", "run_id": "run-1" }, "status": 400 }
+    ],
+    "expect": {
+      "exit": 1,
+      "nodes": { "t": { "status": "error", "runId": "run-1" } },
+      "errors": [{ "nodeId": "t", "code": "http" }],
+      "costExact": false,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        }
+      ]
+    }
+  }
+]

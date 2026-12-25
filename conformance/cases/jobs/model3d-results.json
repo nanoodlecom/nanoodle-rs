@@ -1,0 +1,898 @@
+[
+  {
+    "name": "report",
+    "note": "a print check returns no file, only its findings. They are the text of the step",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "check", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "json", "printable": false, "issues": ["thin wall", "hole"] } } }
+      }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Out": { "$json": { "printable": false, "issues": ["thin wall", "hole"] } } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "report-in-one-field",
+    "note": "a single field is given without its name",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "check", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "json", "report": { "printable": true, "islands": 2 } } } }
+      }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Out": { "$json": { "printable": true, "islands": 2 } } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "report-in-words",
+    "note": "a report that is text stays as it is",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "check", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "json", "summary": "No problems found." } } }
+      }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Out": "No problems found." },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "report-without-a-catalog",
+    "note": "without a catalog, a reply without any file is a report",
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "check", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "report": { "printable": true } } } }
+      }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Out": { "$json": { "printable": true } } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "report-as-a-file",
+    "note": "a report behind a link is read, so that the next step gets its words and not the link",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "check", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "report_url": "{{other}}/report.json" } } }
+      },
+      {
+        "origin": "other",
+        "path": "^/report\\.json$",
+        "text": "{\"printable\": true}",
+        "headers": { "content-type": "application/json" }
+      }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Out": { "$json": { "printable": true } } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "picture-alone",
+    "note": "a relief can return its height map without a mesh",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "assets": { "pic": { "png": [2, 2, "#ff0000"] } },
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "relief", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "kind": "3d", "format": "glb", "model3d_assets": [{ "label": "Relief", "url": "{{other}}/h.png" }] }
+          }
+        }
+      },
+      { "origin": "other", "path": "^/h\\.png$", "asset": "pic", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Out": { "$media": "image/png" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "errors": [],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "only-picture",
+    "note": "the only picture of a model that returns one goes to the port that its description names, whatever its label. A preview is not that picture",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "assets": {
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "relief", "prompt": "p" } },
+        { "id": "n", "type": "ivideo", "name": "Next", "fields": { "model": "i", "prompt": "q" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "depth" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [{ "label": "Preview", "url": "{{other}}/t.png" }, { "label": "Relief", "url": "{{other}}/h.png" }]
+            }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-2", "cost": 0.1 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "{{other}}/v.mp4" }, "kind": "3d", "model_url": "{{other}}/next.glb" }
+          }
+        }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "record": false, "asset": "clip" },
+      { "origin": "other", "path": "^/next\\.glb$", "record": false, "asset": "model" }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "n": "done" },
+      "costUsd": 0.6,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" },
+        { "method": "POST", "path": "/api/generate-video", "body": { "model": "i", "imageDataUrl": "{{other}}/h.png" } },
+        { "path": "/api/video/status?requestId=run-2" }
+      ]
+    }
+  },
+  {
+    "name": "links-under-their-own-names",
+    "note": "without a list of files, each link counts under the name of its field",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "assets": {
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "scene", "prompt": "p" } },
+        { "id": "n", "type": "ivideo", "name": "Next", "fields": { "model": "i", "prompt": "q" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "normals" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "kind": "3d", "depth_map": { "url": "{{other}}/d.png" }, "normal_map": "{{other}}/n.png" }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-2", "cost": 0.1 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "{{other}}/v.mp4" }, "kind": "3d", "model_url": "{{other}}/next.glb" }
+          }
+        }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "record": false, "asset": "clip" },
+      { "origin": "other", "path": "^/next\\.glb$", "record": false, "asset": "model" }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "n": "done" },
+      "costUsd": 0.6,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" },
+        { "method": "POST", "path": "/api/generate-video", "body": { "model": "i", "imageDataUrl": "{{other}}/n.png" } },
+        { "path": "/api/video/status?requestId=run-2" }
+      ]
+    }
+  },
+  {
+    "name": "first-other-3d-file",
+    "note": "without a mesh, the first other 3D file is the model",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "assets": {
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "plain", "prompt": "p" } },
+        { "id": "n", "type": "model3d", "name": "Next", "fields": { "model": "hyper3d/rigging" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "model" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model3d_assets": [
+                { "label": "Thumbnail", "url": "{{other}}/t.png" },
+                { "label": "Print file", "url": "{{other}}/print.stl" },
+                { "label": "Second", "url": "{{other}}/b.stl" }
+              ]
+            }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-2", "cost": 0.1 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "{{other}}/v.mp4" }, "kind": "3d", "model_url": "{{other}}/next.glb" }
+          }
+        }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "record": false, "asset": "clip" },
+      { "origin": "other", "path": "^/next\\.glb$", "record": false, "asset": "model" }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "n": "done" },
+      "costUsd": 0.6,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" },
+        { "method": "POST", "path": "/api/generate-video", "body": { "model": "hyper3d/rigging", "model_url": "{{other}}/print.stl" } },
+        { "path": "/api/video/status?requestId=run-2" }
+      ]
+    }
+  },
+  {
+    "name": "second-file-without-a-mesh",
+    "note": "and the next one is the second",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "assets": {
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "plain", "prompt": "p" } },
+        { "id": "n", "type": "model3d", "name": "Next", "fields": { "model": "hyper3d/rigging" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "model2" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model3d_assets": [
+                { "label": "Print file", "url": "{{other}}/print.stl" },
+                { "label": "Second", "url": "{{other}}/b.stl" }
+              ]
+            }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-2", "cost": 0.1 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "{{other}}/v.mp4" }, "kind": "3d", "model_url": "{{other}}/next.glb" }
+          }
+        }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "record": false, "asset": "clip" },
+      { "origin": "other", "path": "^/next\\.glb$", "record": false, "asset": "model" }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "n": "done" },
+      "costUsd": 0.6,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" },
+        { "method": "POST", "path": "/api/generate-video", "body": { "model": "hyper3d/rigging", "model_url": "{{other}}/b.stl" } },
+        { "path": "/api/video/status?requestId=run-2" }
+      ]
+    }
+  },
+  {
+    "name": "picture-is-no-mesh",
+    "note": "a picture where the mesh should be is a picture",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "assets": {
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "relief", "prompt": "p" } },
+        { "id": "n", "type": "ivideo", "name": "Next", "fields": { "model": "i", "prompt": "q" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "depth" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "model_url": "{{other}}/h.png" } } }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-2", "cost": 0.1 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "{{other}}/v.mp4" }, "kind": "3d", "model_url": "{{other}}/next.glb" }
+          }
+        }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "record": false, "asset": "clip" },
+      { "origin": "other", "path": "^/next\\.glb$", "record": false, "asset": "model" }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "n": "done" },
+      "costUsd": 0.6,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" },
+        { "method": "POST", "path": "/api/generate-video", "body": { "model": "i", "imageDataUrl": "{{other}}/h.png" } },
+        { "path": "/api/video/status?requestId=run-2" }
+      ]
+    }
+  },
+  {
+    "name": "report-beside-the-files",
+    "note": "a model that returns a report too gives it as text beside its files",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "fields": { "model": "scene", "prompt": "p" } },
+        { "id": "n", "type": "llm", "name": "Next", "fields": { "model": "c1" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "text" }, "to": { "node": "n", "port": "prompt" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "model_url": "{{other}}/m.glb",
+              "model_mesh": { "url": "{{other}}/m.glb" },
+              "point_cloud": { "url": "{{other}}/p.ply" },
+              "depth_map": { "url": "{{other}}/d.png" },
+              "kind": "3d",
+              "format": "glb",
+              "model3d_assets": [
+                { "label": "Textured GLB", "url": "{{other}}/m.glb" },
+                { "label": "Colored point cloud PLY", "url": "{{other}}/p.ply" },
+                { "label": "Colorized depth PNG", "url": "{{other}}/d.png" },
+                { "label": "Surface normals PNG", "url": "{{other}}/n.png" },
+                { "label": "Validity mask PNG", "url": "{{other}}/k.png" }
+              ],
+              "camera": { "fov_x": 61.5 },
+              "note": "metric scale"
+            }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.1 } }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "n": "done" },
+      "costUsd": 0.6,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" },
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "body": {
+            "messages": [
+              { "role": "system" },
+              { "role": "user", "content": { "$json": { "camera": { "fov_x": 61.5 }, "note": "metric scale" } } }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "file-not-returned",
+    "note": "a step that is wired to a file the model left out is not run without it",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "scene", "prompt": "p" } },
+        { "id": "n", "type": "ivideo", "name": "Next", "fields": { "model": "i", "prompt": "q" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "depth" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "model_url": "{{other}}/m.glb" } } }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "v": "done", "n": "error" },
+      "errors": [{ "nodeId": "n", "code": "missing-input", "message": { "$re": "did not return \"depth\"" } }],
+      "costUsd": 0.5,
+      "costExact": true,
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "file-lost-on-the-way",
+    "note": "when the file was there but could not be downloaded, the message says that, and its link is kept",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "scene", "prompt": "p" } },
+        { "id": "n", "type": "ivideo", "name": "Next", "fields": { "model": "i", "prompt": "q" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "depth" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [
+                { "label": "Depth map", "url": "/v1/media/content?id=gone&sig=s3cret", "contentType": "image/png" },
+                { "label": "Normal map", "url": "{{other}}/n.png" }
+              ]
+            }
+          }
+        }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "gone" }, "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "v": "done", "n": "error" },
+      "errors": [
+        {
+          "nodeId": "n",
+          "code": "download",
+          "message": { "$re": "could not be downloaded" },
+          "url": { "$re": "/v1/media/content\\?id=gone&sig=s3cret$" }
+        }
+      ],
+      "costUsd": 0.5,
+      "costExact": true,
+      "warnings": ["download"],
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "prompt": "p" } },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "all-files-lost",
+    "note": "without a mesh the step fails only when none of its files could be collected",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "relief",
+          "description": "Relief from one picture, with a 16-bit depth map.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image"] }
+        },
+        {
+          "id": "scene",
+          "description": "Geometry with a depth map, surface normals, a validity mask and a colored point cloud.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d", "image", "json"] }
+        },
+        {
+          "id": "check",
+          "description": "Print analysis.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["json"] }
+        },
+        {
+          "id": "plain",
+          "description": "A mesh.",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] }
+        }
+      ]
+    },
+    "graph": { "nodes": [{ "id": "v", "type": "model3d", "name": "Out", "fields": { "model": "scene", "prompt": "p" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"p\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model3d_assets": [
+                { "label": "Depth map", "url": "/v1/media/content?id=gone" },
+                { "label": "Normal map", "url": "/v1/media/content?id=gone2" }
+              ]
+            }
+          }
+        }
+      },
+      { "path": "^/v1/media/content", "status": 404, "json": { "error": "gone" }, "record": false }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "nodes": { "v": { "status": "error", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "warnings": 0
+    }
+  }
+]

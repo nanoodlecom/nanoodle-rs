@@ -67,7 +67,7 @@ A wire goes from an output port to an input port:
 ```
 
 - `id` is optional and ignored.
-- The target can be an input port or a field. A wire into a field replaces the saved value for the run. A blank value that arrives by wire counts as blank. The saved value does not come back. When the wire brings nothing at all, because its step was skipped, the saved value is read as if there were no wire. One that cannot be read then counts as unset.
+- The target can be an input port or a field. A wire into a field replaces the saved value for the run. A blank value that arrives by wire counts as blank. The saved value does not come back. [Two kinds of wire](SPEC-engine.md#wires-that-leave-a-field-alone) leave the field alone. When the wire brings nothing at all, because its step was skipped, the saved value is read as if there were no wire. One that cannot be read then counts as unset.
 - One input takes one wire. Two wires into one input are refused when both are sure to deliver. They are allowed when a [route or gate](SPEC-engine.md#gates-and-routes) can switch one of them off, or when a source port can stay empty.
 - `onError` and `branch` cannot be wired.
 
@@ -78,6 +78,19 @@ A field that holds a picture, sound, video or 3D file takes a `data:` URL or an 
 - A path such as `examples/fox.png` is read as `https://nanoodle.com/examples/fox.png`.
 - Anything else, such as a local path or a note, is emptied on load with the warning `media-placeholder`. Leave the field `""` and supply the file when you run.
 - A saved graph can contain private files as `data:` URLs. Look before you share it.
+
+### Public links
+
+An `upload`, `aupload` or `vupload` can name a file that is already online in the field `url`. When `image`, `audio` or `video` is blank, or holds the same text as `url`, the link is the saved value of the step. Any other value there wins, and `url` is then not looked at. The link wins over a [Texture maker recipe](#texture-maker-recipes).
+
+The link is read as a browser reads an address (the WHATWG URL standard), after the white space around it is taken off. So the host counts in the spelling a browser gives it: in lower case, and `2130706433`, `0x7f.1` and `0177.0.0.1` are all `127.0.0.1`. Two things are refused with `invalid-input`:
+
+| Problem | Message |
+| --- | --- |
+| It is no complete address, or does not start with `https:` | `Use a full link that starts with https://.` |
+| Only [your own computer or network](SPEC-engine.md#links-to-this-computer-or-its-network) can open it | `Only your own computer or network can open this link. Use a public one.` |
+
+The [step hands the link on](SPEC-engine.md#files-from-links) in the browser's spelling. `url` is no input and no setting, and takes no wire. These rules are for `url` only: `image`, `audio` and `video` still take any `http(s)` address.
 
 ### Texture maker recipes
 
@@ -154,7 +167,7 @@ How to read the tables:
 
 - `img1…` stands for `img1`, `img2`, `img3` and so on. The number decides the order. Gaps are fine. The number may be missing for the first one (`img`).
 - `image2…` starts at 2. The first port is `image`.
-- Every name under **Fields** can also be the target of a wire, except `branch` and `keyframeTime`, which are only read from the file.
+- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime` and `matchSource`, which are only read from the file.
 - A model may return fewer files than there are output ports.
 - **Needs** says what must be wired or filled in. A run without it is refused with `missing-input`.
 
@@ -167,28 +180,32 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `text` | Text | — | text | text | text |
 | `choice` | Choice | — | text | options, selected | one option |
 | `join` | Join | a, b | text | sep | — |
-| `upload` | Image input | — | image | image | image |
-| `aupload` | Audio input | — | audio | audio | audio |
-| `vupload` | Video input | — | video | video | video |
-| `mupload` | 3D input | — | model | model | model |
+| `upload` | Image input | — | image | image | image or url |
+| `aupload` | Audio input | — | audio | audio | audio or url |
+| `vupload` | Video input | — | video | video | video or url |
+| `mupload` | 3D input | — | model | model | model or url |
 | `resize` | Resize / crop | image | image | mode, width, height | image |
 | `vframes` | Video → frames | video | frame1…frame48 | frames, gap, dir, startSec, endSec, stride | video |
 | `combine` | Combine videos | clip1…, vid1… | video | dedup | two clips |
-| `soundtrack` | Soundtrack | video, audio | video | loop | video, audio |
+| `soundtrack` | Soundtrack | video, audio | video | loop, keepSound, videoVolume, audioVolume | video, audio |
+| `mixaudio` | Mix audio | audio, audio2… | audio | mode, volume*, start* | one sound |
+| `trimvideo` | Trim video | video | video | start, length, size | video |
 | `trim` | Trim audio | audio | audio | start, length | audio |
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
-| `composite` | Composite images | image, image2… | image | layout, gap, background | two pictures |
+| `composite` | Composite images | image, image2… | image | layout, scale, x, y, gap, background | two pictures |
+| `mask` | Mask | image | image | from, level, grow, invert | image |
+| `qr` | QR code | image | image | text, look, place | text |
 | `lettering` | Lettering | material, background | image | text, font, finish, color, backgroundColor | text |
 | `vlettering` | Video lettering | video, background, audio, material | video | text, finish, font, color, backgroundColor, size, place, start, ending, aspect, duration | text |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
 
-A comment never runs. The editor does not have `composite` and `depthshift`.
+A comment never runs. The editor does not have `depthshift`.
 
-An `upload` can hold a [Texture maker recipe](#texture-maker-recipes) in place of a picture.
+An `upload` can hold a [Texture maker recipe](#texture-maker-recipes) in place of a picture. The `url` of an `upload`, `aupload` or `vupload` is a [public link](#public-links).
 
 ### Model calls
 
@@ -197,22 +214,26 @@ These call NanoGPT and can cost money. Except for `model3d` and `cleanvoice`, ea
 | Type | Title | Input ports | Output ports | Fields | Needs |
 | --- | --- | --- | --- | --- | --- |
 | `llm` | LLM | img1…, audio, video | text | model, prompt, system, temperature, maxTokens, format, reasoningEffort, showThinking | prompt |
+| `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `vision` | Vision | image | text | model, q | image |
 | `decide` | Decide | text, img1… | text, image, yes, no, decision | model, mode, question, options, levels, gate, branch | see [Decide](SPEC-engine.md#decide) |
 | `image` | Image | — | image, images | model, prompt, size, variations, seed, sel, aspect, negativePrompt, steps, guidance, promptExpansion, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | prompt |
-| `edit` | Edit | image, image2… | image, images, layers | model, prompt, size, seed, aspect, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, and a prompt for most models |
-| `inpaint` | Inpaint | image, mask | image, images, layers | model, prompt, image, mask, size, seed, aspect, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, mask, prompt |
-| `tvideo` | Text→Video | ref1… | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts | prompt |
-| `ivideo` | Image→Video | image, endframe | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts | image |
-| `vedit` | Video edit | video, image, keyframe, background, ref1… | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, fps, num_samples, keyframeTime, loraUrl, loraStrength, loras, modelOpts | video |
-| `lipsync` | Avatar / lipsync | image, audio | video | model, prompt, duration, aspect, resolution, fps, num_samples, modelOpts | audio, and image unless the catalog says otherwise |
-| `model3d` | 3D model | image, image2…, model | model, model2…, depth, normals, mask, points, assets | model, prompt, image, modelOpts | what the model takes: image, prompt or model |
+| `edit` | Edit | image, image2… | image, images, layers | model, prompt, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, and a prompt for most models |
+| `inpaint` | Inpaint | image, mask | image, images, layers | model, prompt, image, mask, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, mask, prompt |
+| `tvideo` | Text→Video | ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio, multi_prompt, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts | prompt |
+| `ivideo` | Image→Video | image, endframe, ref1…, refvideo1…, refaudio1…, multi_prompt, element_list, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts | image |
+| `vedit` | Video edit | video, image, keyframe, background, endframe, audio, ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, keyframeTime, loraUrl, loraStrength, loras, modelOpts | video, and audio when the catalog says so |
+| `lipsync` | Avatar / lipsync | image, audio, audio2 | video | model, prompt, duration, aspect, size, resolution, fps, num_samples, modelOpts | audio, and image unless the catalog says otherwise. audio2 for a model with two voices |
+| `model3d` | 3D model | image, image2…, model, reference | model, model2…, depth, normals, mask, points, text, assets | model, prompt, image, modelOpts | what the model takes: image, prompt or model |
 | `music` | Music | — | audio | model, prompt, lyrics, instrumental, duration, num_samples, negative_prompt, seed, response_format, extraJson | prompt, and lyrics for [some models](SPEC-engine.md#sound) |
-| `remix` | Remix audio | audio | audio | model, prompt, lyrics, duration, response_format, extraJson | audio, prompt, and lyrics for [some models](SPEC-engine.md#sound) |
+| `remix` | Remix audio | audio | audio | model, prompt, lyrics, duration, music_mode, strength, repainting_start, repainting_end, response_format, extraJson | audio, prompt, and lyrics for [some models](SPEC-engine.md#sound) |
 | `tts` | Speech | — | audio | model, prompt, voice, language, speed, instructions, response_format, extraJson | prompt |
-| `transcribe` | Transcribe | audio | text | model, language | audio |
+| `transcribe` | Transcribe | audio | text | model, language, output, url | audio or url |
 | `cleanvoice` | Clean voice | audio, video | audio | model, url | audio, video or url |
 
+- A video model takes some of the ports of its step, not all. [The catalog says which](SPEC-engine.md#the-extra-inputs-of-a-video-step).
 - On `model3d`, a text wire into `model` picks the model. A 3D wire into `model` supplies a mesh to work on.
 - A model takes only some of these fields. [Which ones go out](SPEC-engine.md#settings-that-only-some-models-take) is up to its row in the catalog, which can also give `num_samples` another name.
 - `edit` and `inpaint` may hold `steps`, `guidance` and `promptExpansion` too. They go out like those of `image`, but they are no settings and take no wire.
