@@ -576,6 +576,9 @@ impl SendError {
             SendError::Transport { error, sent: true } => NanoodleError::with_code(ErrorCode::Network, format!(
                 "the connection to {origin} was lost ({error}) — the endpoint may have done the work"
             )),
+            SendError::Transport { error: ureq::Error::Http(_), .. } => NanoodleError::with_code(ErrorCode::Network, format!(
+                "could not reach {origin} — a header (the key, for one) holds a line break or another character that cannot be sent"
+            )),
             SendError::Transport { error, .. } => NanoodleError::with_code(ErrorCode::Network, format!("could not reach {origin}: {error}")),
         }
     }

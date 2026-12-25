@@ -58,9 +58,13 @@
 - **A download that starts at a public address no longer follows a redirect to your own computer or network.** This applies to every download, also of links that were saved earlier. Downloads now follow up to 20 redirects.
 - A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file.
 - PNG pictures are smaller: a photo takes about a third less room.
-- A video that is too large to send can be given to an input that only feeds `trimvideo`, `extractaudio` or `vframes`, and a large sound to one that only feeds `mixaudio`, `trim` or `lipsync`. The message about any other file that is too large says which step helps.
+- A video that is too large to send can be given to an input that only feeds `trimvideo`, `extractaudio`, `vframes` or `vlettering`, and a large sound to one that only feeds `trim`, `mixaudio`, `vlettering` or `lipsync`. The message about any other file that is too large says which step helps.
+- A saved file that is empty or cut off is refused before anything is paid. It used to go out to the model.
+- An Image step asks for as many pictures as its model always makes, such as the four of Midjourney. It used to ask for one, and four were made and billed.
+- When the provider refuses a request, the message gives its reason in full, and no longer the start of the JSON around it.
 
 ### Fixed
+- **A playlist in place of a video, picture or sound is refused with `media-failed`.** ffmpeg opened every address and file that a DASH or HLS list named, also on the local network. A file from an address that ends in `.avs` no longer runs as a script where ffmpeg supports AviSynth.
 - **SVG, GIF, AVIF and other pictures are turned into PNG for models, which read only PNG, JPEG and WebP.** When the PNG is too large to send, it goes out as a JPEG of the same size.
 - **Pictures larger than a model takes are made smaller before they are sent**, with the warning `image-resized`.
 - `edit` and `inpaint` run without a prompt on models that take none, such as background removers.
@@ -71,9 +75,10 @@
 - `vframes` and `combine` show clips with wide or narrow pixels, such as DV, in their real shape.
 - `combine`, `soundtrack` and `vframes` work with ffmpeg 4.4 to 5.0, as in Ubuntu 22.04, and with ffmpeg 9.
 - `vframes` refuses a wired number of pictures of 0 or less. It used to take one picture.
-- `trim` and `extractaudio` take a PCM WAV of any length. Above about nine minutes of stereo they used to stop with an error.
+- `trim` and `extractaudio` take a PCM WAV of any length. Above about nine minutes of stereo they used to stop with an error. They leave the samples of a 16-bit WAV as they are, where each pass used to make them a trace quieter.
 - `resize` keeps the see-through parts of a WebP, GIF, AVIF or SVG by writing a PNG, as in the editor. They used to show the colors stored under them.
 - The first picture of an animated WebP is used in `resize`, `inpaint`, `composite`, `depthshift` and `decide`.
+- PNGs with 16 bits a color and plain 32-bit BMPs are read as in a browser.
 - An SVG that starts with a document type is recognised.
 - FBX, OBJ, STL, USDZ and 3MF models, APNG and icon pictures and more kinds of sound are saved with their own ending instead of `.bin`. Without a usable type from the server, the first bytes count, then the ending of the link. An AVIF picture, MOV clip or M4A sound without a type used to become an `.mp4`.
 - An LLM step and a custom endpoint in chat mode are told the real format of a sound, also when its type is missing. The endpoint was told `wav` for every sound, and the LLM step refused a sound without a type.

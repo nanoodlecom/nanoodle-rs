@@ -24,23 +24,34 @@ fn a_relative_link_belongs_to_the_endpoint() {
 fn an_endpoint_cannot_choose_what_the_key_opens() {
     let provider = Provider::echo();
     let secret = format!("{}/api/images/content?id=1", provider.url);
-    for (mode, answer, port) in [
-        ("image", json!({ "data": [{ "url": secret }] }), "image"),
-        ("chat", chat(&secret, 0.0), "text"),
-        ("chat", chat("/api/images/content?id=1", 0.0), "text"),
+    for (mode, answer, port, opened, code) in [
+        // The endpoint is on this computer, and so may return a file from it.
+        ("image", json!({ "data": [{ "url": secret }] }), "image", true, Some(ErrorCode::Download)),
+        // What it says in words is no file, so the link goes into the chat as it is.
+        ("chat", chat(&secret, 0.0), "text", false, None),
+        ("chat", chat("/api/images/content?id=1", 0.0), "text", false, Some(ErrorCode::InvalidInput)),
     ] {
         let before = provider.requests().len();
-        let relative = !answer.to_string().contains(&secret);
         let server = Provider::start(move |_| answer.clone());
         // A local step in between changes nothing.
         let nodes = [endpoint(&server, mode), node("pass", "join", json!({})), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];
         let result = provider.workflow(graph(&nodes, &[&format!("e.{port} > pass.a"), "pass.text > n.img1"])).run(RunOptions::new());
-        // The endpoint is on this computer, and so may give a link to it.
         let requests = &provider.requests()[before..];
-        assert!(requests.iter().all(|request| request.method == "GET" && request.header("authorization").or(request.header("x-api-key")).is_none()));
-        assert_eq!(requests.is_empty(), relative);
-        assert_eq!(result.unwrap_err().code, Some(if relative { ErrorCode::InvalidInput } else { ErrorCode::Download }));
+        let mut opens = requests.iter().filter(|request| request.method == "GET").peekable();
+        assert_eq!(opens.peek().is_some(), opened);
+        assert!(opens.all(|request| request.header("authorization").or(request.header("x-api-key")).is_none()));
+        assert_eq!(result.err().and_then(|failure| failure.code), code);
     }
+}
+
+#[test]
+fn a_key_that_no_header_can_hold_is_named_without_showing_it() {
+    let server = Provider::echo();
+    let mut step = endpoint(&server, "chat");
+    step["fields"]["auth"] = json!("secret\nword");
+    let failure = server.workflow(graph(&[step], &[])).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Network));
+    assert!(failure.message.contains("holds a line break") && !failure.message.contains("secret"), "{failure}");
 }
 
 #[test]
