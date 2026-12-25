@@ -35,7 +35,9 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | A model step without a model | `no-model` |
 | Required text or media that is neither wired, saved nor supplied | `missing-input` |
 | A song model that needs [lyrics](#sound), and there are none | `missing-input` |
-| Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes) | `invalid-input` |
+| A [`url`](SPEC-format.md#public-links) of an Image, Audio or Video input that is no full `https` link, or that only your own computer or network can open | `invalid-input` |
+| A picture that is [known](#pictures-that-are-known-before-the-run) to have no see-through parts for a `mask` that goes by transparency, or to be too small for a [`qr`](#qr-codes) | `media-failed` |
+| Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes), or a text that is too long for a [`qr`](#qr-codes) | `invalid-input` |
 | A Choice without options, a pick with fewer than two pictures, fewer than two labels or levels | `missing-input` |
 | A picture, sound or clip wired to a model that the [catalog](#catalogs) says cannot take it | `unsupported-model-input` |
 | Media in the graph that is [too large](#size) for `llm`, `remix`, `transcribe` or `inpaint` | `body-too-large` |
@@ -223,10 +225,11 @@ A result can be paid for and finished, and its link can still lead nowhere. What
 - A finished result at one of the provider's content paths is fetched with the key: `/api/generate-video/content`, `/api/images/content`, `/v1/audio/content` and `/v1/media/content`. If it leads to a file host, that link is the result, and the key does not go there.
 - Other API addresses in an answer are never fetched. The step fails with `download`.
 - Hosted files in your graph are fetched without the key.
+- A download follows up to 20 redirects, to other hosts too. When it starts at a public host and leads to one of [your own computer or network](SPEC-format.md#public-links), it stops there with `download`, and that host is not asked. At the 21st redirect it is `download` too. The same address may come more than once. A link that starts at your own computer or network may lead anywhere. In a browser the browser follows the redirects.
 
 ### Size
 
-A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent. Results have no size limit.
+A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent, with a message that names the step that helps: Trim video or Trim audio. A clip given to an input step is refused before the run when it is over the limit, unless nothing in the graph is a paid step or it only feeds steps that make something smaller of it: `trim`, `mixaudio` (any of its ports) and `lipsync` for a sound, `trimvideo`, `extractaudio` and `vframes` for a video. Results have no size limit.
 
 The pictures of a request go out as they are when each of their data URLs has at most 4,482,662 characters (the limit less 128 KiB for the rest of the request) and the whole request is within the limit. Otherwise they are made smaller. Links are never touched.
 
@@ -502,17 +505,17 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 
 | Step | Always needs |
 | --- | --- |
-| `extractaudio`, `soundtrack` | `ffmpeg` |
+| `extractaudio`, `soundtrack`, `mixaudio` | `ffmpeg` |
 | `vframes` | `ffmpeg`, `ffprobe` |
-| `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
+| `trimvideo`, `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
 | `depthshift` | `ffmpeg`, an H.264 encoder |
 | `render3d` | Chromium or Chrome. For a video also `ffmpeg` and an H.264 encoder. |
-| `lettering` | Chromium or Chrome |
+| `lettering`, and `qr` unless its `look` is `plain` | Chromium or Chrome |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
-| `resize`, `inpaint`, `composite`, `depthshift`, `decide` with an [SVG](#svg) | Chromium or Chrome |
+| `resize`, `mask`, `qr`, `inpaint`, `composite`, `depthshift`, `decide` with an [SVG](#svg) | Chromium or Chrome |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
-- Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`.
+- Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`. When a `qr` lacks it, the message also names the `look` that does without: `plain`.
 - The H.264 encoder is `libx264` when ffmpeg has it, then OpenH264, then an encoder of the graphics card or system. Each is tried on a test picture first.
 
 ### What the steps do
@@ -522,19 +525,29 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box and cuts both sides equally. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, black where they were see-through. At most 8192 pixels a side. |
 | `vframes` | 1 to 48 pictures. From the end, `frame1` is the last picture and each next one is what is on screen `gap` seconds earlier. From the start, each is the first picture at or after its time. `stride` counts pictures instead and wins over `gap`. `startSec` and `endSec` are inclusive. A wire from `frame5` raises a lower count to 5, `0` too. Without such a wire a count outside 1 to 48 is refused as it was given. |
 | `combine` | Clips play in port order. The first clip sets the size, as it is shown. Others are fitted with black bars. `dedup` leaves out the first picture of each later clip, and its sound. Pictures keep their times. One clip with sound gives the whole video sound. |
-| `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. |
+| `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. `keepSound` [adds the new sound to the video's own](#adding-sounds-up). |
+| `mixaudio` | One WAV from several sounds, `together` or in `sequence`. See [adding sounds up](#adding-sounds-up). |
+| `trimvideo` | A part of a clip, made small enough for a request or fitted into a size, as an MP4. See [trimming a video](#trimming-a-video). |
 | `trim`, `extractaudio` | 16 kHz mono WAV from `start`. A `trim` without a length takes 30 seconds, an `extractaudio` everything. |
-| `composite` | Two or more pictures, stacked (`over`), side by side (`row`) or in a grid (`grid`), as a PNG. |
+| `composite` | Two or more pictures as a PNG: stacked (`over`), side by side (`row`), in a grid (`grid`) or [all on the first one](#pictures-on-the-first-one) (`layer`). At most 8192 pixels a side. |
 | `depthshift` | A seamless loop from a picture and its depth map. |
 | `slice-3d` | Layers of a GLB, a self-contained glTF or a Gaussian PLY as one strip, with a layout and a preview. With `frames` above 1, one strip per pose of the animation `clip`. A PLY has no animation: `frames` above 1 or a `clip` is `invalid-setting`. |
 | `sprite-stack-render` | Draws the strip as a turned stack. An animated strip or `turntable` also gives a video. |
 | `render3d` | A picture or a turntable video of a GLB or a self-contained glTF. For a video a `transparent` background is drawn as `#000000`, so that soft edges blend into it. |
+| `mask` | A [black and white picture](#masks) of what is solid or bright in another one, for `inpaint`. A PNG of the same size. |
+| `qr` | A [QR code](#qr-codes) in black and white or grown out of two materials, alone or on a picture. The other looks are a JPEG. Black and white is a PNG, but a JPEG on a picture that is neither a PNG nor an SVG. Alone it is 1024 × 1024 pixels. |
 | `lettering` | Words cut from one material and sewn on another. A JPEG of 1024 × 1024 pixels. |
 | `upload` | Hands on its picture. A Texture maker recipe is drawn first: a JPEG of 1024 × 1024 pixels for `size` 1024, otherwise of 512 × 512. |
 
 The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`.
 
 A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`.
+
+### Files from links
+
+- An `upload`, `aupload` or `vupload` hands on a link as it is and fetches nothing. Model steps pass it on where the model opens links, also as the `background` of a `vedit`. A step that has to send the file itself fetches it.
+- Every local step takes a link where it takes a file, and downloads it itself. A failure is that step's, with the code `download` and the link in `url`.
+- For a picture, sound or video an empty answer is `download` too. So is one that the server calls HTML, XHTML or JSON (`text/html`, `application/xhtml+xml`, `application/json`, `text/json` and those that end in `+json`), unless its first bytes are those of a [known kind of file](SPEC-report.md#file-endings): some servers give every file one type.
 
 ### How pictures are drawn
 
@@ -548,6 +561,21 @@ A sample of 16 bits keeps its high byte, also in a mask.
 
 A PNG has to follow this rule in every executor, to within 2 levels of 255 for the opacity and for the colour of an opaque pixel. The colour of a pixel that is partly clear may be further off, the more the clearer it is, because some libraries store it multiplied by the opacity: 4 levels at half opacity. Pillow does all this with `RGBa`, `reduce` and a bilinear affine `transform`. For another format the program that reads it may do the scaling. The pixels can then be a few levels apart, but colours still count by their opacity. Laying the picture on black before it is scaled does that.
 
+#### Pictures on the first one
+
+With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it, the first picture is drawn on it at its own size, and then every later one, in the order of the ports. `gap` does nothing here. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
+
+```text
+k      = scale ÷ 100, where a scale below 1 is 1 and one above 1000 is 1000
+fit    = min(W ÷ w, H ÷ h) × k
+width  = round(w × fit), at least 1
+height = round(h × fit), at least 1
+left   = round((W − width) × (x ÷ 100))
+top    = round((H − height) × (y ÷ 100))
+```
+
+`round` gives the nearest whole number, and the higher one of two that are as near: 2.5 becomes 3 and −2.5 becomes −2. `scale`, `x` and `y` are 50 when they are not set, and may have fractions. `x` and `y` may be below 0 and above 100. What lies outside the first picture is cut off.
+
 #### SVG
 
 - **What is one:** a file whose first element is `<svg`, after a byte order mark, white space, an XML declaration, comments and a document type. Only the first 6144 bytes are looked at. The name and the declared type do not count.
@@ -558,9 +586,50 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 - **Chromium** draws it, on `page.html` in the package's `page-assets` or `page_assets` folder. The `README.md` there describes its jobs `svgSize` and `svgPicture`. No script in it runs. Nothing is fetched for it and no file is read: links to pictures, styles and fonts stay empty. HTML inside it is drawn, as in the editor. Letters come from the fonts of the computer.
 - **Without Chromium** the run is refused with `missing-tool` when the step is sure to get an SVG: a `data:` URL in the step itself or in an `upload` that is wired to it, given with `--input` or saved, or the port `image` or `images` of an `image`, `edit` or `inpaint` step whose model makes nothing else. Those models are `ideogram/vector` and `recraft-ai/recraft-vectorize/image-to-vector`. In any other case, also for a link, the step fails with `missing-tool` when the SVG arrives.
 
+### Pictures that are known before the run
+
+A `mask` that goes by transparency fails with a picture that has no see-through parts, and a `qr` fails with one that is too small. When the picture is known before the run, the run is refused before anything is paid. This much is known, by what is wired to the port `image` of the step:
+
+| Wired step | No see-through parts | Pixels of the shorter side |
+| --- | --- | --- |
+| `upload` that holds a PNG | when its color type is 0, 2 or 3 and no `tRNS` chunk comes before the first `IDAT` | in its `IHDR` |
+| `upload` that holds a JPEG | always | in its frame header, the first marker from `C0` to `CF` other than `C4`, `C8` and `CC` |
+| `upload` that holds a WebP whose first chunk is `VP8 ` | always | in that chunk |
+| `upload` with a [recipe](SPEC-format.md#texture-maker-recipes) | always | 1024 for `size` 1024, otherwise 512 |
+| `lettering` | always | 1024 |
+| `qr` | always | those of the picture it lies on, or 1024 |
+| `mask` | always | those of its own picture |
+| `resize` | when its own picture is known to have none | not known |
+
+- The picture is the one that the run will use: saved or given with `--input`, as a `data:` URL. Its first bytes tell what it is, not its stated type. What a damaged file does not say is not known.
+- No pixel is looked at. A PNG that has a channel for opacity, but only solid pixels, fails when the step runs.
+- The shorter side is the same when the file asks to be turned.
+- Nothing is known when several wires lead to the port, because one of them may bring nothing.
+- `mask` is checked when its `from` is known, and `qr` when its text is. Anything else is found out when the step runs.
+
+### Masks
+
+`mask` makes every pixel of a picture white (`#ffffff`) or black (`#000000`), always fully opaque. The sums are in 64-bit floating point. R, G, B and A are the pixel's colour and opacity, 0 to 255.
+
+1. **Value.** With `from` set to `brightness` it is `(0.299 × R + 0.587 × G + 0.114 × B) × A ÷ 255`, so that a clear pixel counts as dark. With anything else it is A.
+2. **Cut-off.** A pixel is white when `value + 0.000001 ≥ level × 2.55`. A `level` below 1 is 1 and one above 100 is 100. It may have a fraction. The small number makes up for rounding: the three parts of the grey 51 add up to 50.99999999999999, and a `level` of 20 asks for 51. It is the same with 102 at 40 and 204 at 80.
+3. **Swap.** With `invert`, black and white change places.
+4. **Grow.** `grow` is moved into −1000 to 1000 and then rounded: to the nearest whole number, and to the higher one of two that are as near, so 1.5 is 2 and −1.5 is −1. Above 0, every pixel becomes white that has a white one within that distance: one that lies `dx` pixels across and `dy` pixels down, with dx² + dy² ≤ grow². Below 0, every pixel becomes black that has a black one within the distance, by the same rule. What lies outside the picture is neither black nor white.
+
+`level` is 50 and `grow` is 0 when they are not set. A distance of up to 1000 pixels asks for a way that does not look at every pixel around every other one: first find the distance to the nearest white pixel up or down in each column, then see in each row how far to both sides such a column reaches.
+
+Two results are `media-failed`:
+
+| Problem | Message |
+| --- | --- |
+| Not by brightness, and no pixel of the picture is less than fully opaque | `This picture has no see-through parts. Connect a cutout, or go by brightness instead.` |
+| No pixel of the mask is white | `Nothing is white in this mask. Change the cut-off, or swap black and white.` |
+
+The first one stops the run before it starts when the [picture is known](#pictures-that-are-known-before-the-run) by then.
+
 ### Reading a clip
 
-`vframes`, `combine` and `soundtrack` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
+`vframes`, `combine`, `soundtrack` and `trimvideo` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
 
 **Size.** With a pixel shape other than 1:1 the narrow side grows, rounded to the nearest pixel. So 720x480 at 32:27 is 853x480, and 720x480 at 8:9 is 720x540. No stated shape, or one with a 0, is 1:1. A stored quarter turn swaps the sides afterwards. In ffmpeg the filter is `scale=round(iw*max(sar\,1)):round(ih/min(sar\,1)),setsar=1`; without `round` it cuts the fraction off. In `combine` it comes before the scale that fits a clip into the frame.
 
@@ -568,7 +637,7 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 
 - Take the format's `start_time` off each time and sort by time. Packets come in decoding order.
 - Leave out packets with `D` in `flags`. A cut clip still holds those pictures, but they are not shown.
-- When a packet has no time, as in an AVI with B-frames, the times are unknown. `vframes` then looks for the last picture 1.5 pictures before the stated length. `combine` goes by the stated rate and length. `soundtrack` plays the clip through once without an output file and reads the end from `-progress`, also when ffprobe is missing.
+- When a packet has no time, as in an AVI with B-frames, the times are unknown. `vframes` then looks for the last picture 1.5 pictures before the stated length. `combine` goes by the stated rate and length. `trimvideo` goes by the stated length. `soundtrack` plays the clip through once without an output file and reads the end from `-progress`, also when ffprobe is missing.
 - Compare times with half a millisecond to spare. WebM rounds them to a millisecond.
 - The last picture ends after its stated length. When that is missing or 1 ms, it lasts as long as the one before.
 - A recording by Chrome can state a length that ends where its last picture starts. A browser never shows that picture. These steps do.
@@ -593,6 +662,81 @@ A clip is even for certain when its video stream states a length and `avg_frame_
 | 5.1 | ffprobe knows the section `stream_side_data`. `stream_side_data_list` works in every version. |
 | 7 | `-r` together with `-fps_mode vfr` is an error. |
 
+### Adding sounds up
+
+`mixaudio` makes one sound from those on `audio`, `audio2`, `audio3` and so on. The number in a port belongs to its settings: `volume2` and `start2` are for `audio2`, also when `audio` is empty. `volume` and `start` are for `audio`.
+
+1. **Decode.** Take the first sound of each file at 44.1 kHz with at least 24 bits. One channel stays one. More than two become two, as a browser folds them: with 5.1 sound, left is left + 0.7071 × centre + 0.7071 × left rear. In ffmpeg this is `-map 0:a:0 -af aformat=sample_fmts=flt:sample_rates=44100:channel_layouts=mono|stereo`. AAC fills its last packet with silence, and ffmpeg decodes that too. So a sound in an MP4 or M4A file is cut after `(min(ticks, end) − start) ÷ timescale` seconds: `ticks` is the sum of the packet lengths (`stts`), and `start` and `end` are those of a plain edit list (`elst` with one entry), or 0 and no end without one. Other edits, and files that state no such length, such as raw AAC, keep what ffmpeg decodes.
+2. **Place.** With the `mode` `together` a sound begins at sample `round(start × 44100)`. With `sequence` each begins at the sample after the last one of the sound before it, in the order of the port numbers, and `start` does not count. A port that is empty or brings a blank is left out.
+3. **Add.** A sample of the result is the sum of the samples at that place, each times its volume ÷ 100. The result has two channels when any of the sounds has, otherwise one. A sound with one channel then goes to both sides at its full level, without the 3 dB that ffmpeg takes off. The result ends with the sound that ends last, also when its volume is 0.
+4. **Peak.** `p` is the largest absolute sample, and at least 1 (full scale). Every sample is `sum ÷ p × 32767`, rounded to the nearest whole number. So a mix that would be too loud becomes quieter as a whole, and one that fits stays as it is.
+
+The result is a 16-bit PCM WAV at 44.1 kHz.
+
+| Setting | Read as |
+| --- | --- |
+| `volume` | A number in percent. Below 0 is 0 and above 400 is 400. What is no number is 100. |
+| `start` | Seconds. Below 0 is 0. What is no number is 0. |
+
+- No sound at all is `missing-input`. The run is refused when that is sure before it starts.
+- The result can last 20 minutes. A longer one is `media-failed`. With `together` a `start` of 1200 or more on a port that is sure to get a sound refuses the run with `invalid-setting`.
+- A file in which no sound can be read, or that holds no samples, is `media-failed`.
+
+**How exact.** The samples of a WAV at 44.1 kHz come through unchanged, so results have to agree to within 2 of 32767. Sound with another rate goes through a converter, and MP3, AAC and Opus through a decoder, which differ a little. A steady level then has to agree to within 20 of 32767, the peak of a tone to within 1 dB and the length to within 0.06 seconds.
+
+**`soundtrack` with `keepSound`.** The result has the pictures of the video, and as its sound the new one added to the video's own. `videoVolume` and `audioVolume` are read as `volume` is. Without `keepSound` they do not count.
+
+- The mix has two channels at 48 kHz and is as long as the pictures: `round(length × 48000)` samples. Each sound is cut there, and silent after its own end. With `loop` only the new sound repeats, without a gap: it is decoded once and cut as in step 1, and after its last sample comes its first one again. Reading the file over and over (`-stream_loop`) leaves holes with MP3, AAC and Opus.
+- The length counts from the start of the file, also when the sound of the video begins before its first picture. (Without `keepSound` this library still leaves that time out for a clip with even pictures, and loses as much at the end.)
+- The video's own sound keeps its place in time. When it starts after the pictures, or has a hole, there is silence. In ffmpeg that is `aresample=async=1:first_pts=0`.
+- The peak rule is the same. The mix is then encoded as the new sound alone would be.
+- A video without a sound track gets the new sound alone, at `audioVolume`.
+- A sound track that is there but cannot be decoded, or is empty, is `media-failed`. The video is not made silent without a word. So is a new sound without samples.
+- A video of more than 20 minutes is `media-failed`.
+
+### Trimming a video
+
+`trimvideo` takes the part from `start` to `start + length` of a clip, on the clock that [reading a clip](#reading-a-clip) gives. The result is an MP4.
+
+| Setting | Read as |
+| --- | --- |
+| `start` | Seconds. Below 0, or no number, is 0. |
+| `length` | Seconds. 0 or less, or no number, is up to the end of the clip. A part never goes past that end. |
+| `size` | `send`, `keep`, or the longest side in pixels. Empty is `send`. Capital letters do not count. Any other word, and 0 or less, is 1280. |
+
+1. **The end of the clip** is where its last picture ends. A `start` less than 0.01 seconds before it, or after it, is `media-failed` with `The start is after the end of this video.`
+2. **Nothing to do.** The clip comes back as it was given, a link as that same link, when all of this is true: it is an MP4 or MOV file, the part begins before 0.01 seconds and ends less than 0.01 seconds before the end of the clip, and it already fits. With `keep` everything fits, with `send` a file of at most 3,000,000 bytes, and with a number a picture whose longest side is no longer than that.
+3. **Length.** Any other part of more than 600 seconds is `media-failed` with `The result would be longer than 10 minutes. Choose a shorter length.`
+4. **Sound**, as described below. Its size is the bytes of its packets, plus 16 for each packet.
+5. **Size and bit rate**, from the table below.
+6. **Pictures.** The first one is what is on screen at `start`, at time 0. Each other one keeps its time. A picture that comes sooner than 0.97 ÷ `cap` − 0.0005 seconds after the last one that was kept is left out. The half millisecond is there because MKV and WebM round times: 60 pictures a second are 16 or 17 ms apart in them, and all of them stay. The last picture stays until the end of the part. No picture is added. A part that ends less than 0.001 seconds after `start`, or after the first picture of the clip, has no picture and is `media-failed`.
+7. **Too large.** When a result for `send` has more than 3,000,000 bytes, `room` becomes `room × 0.92 × 3000000 ÷ bytes` and steps 5 to 7 run again. The fourth one that is too large is `media-failed` with `This part is too long to fit in 3 MB. Choose a shorter length, or another size.`
+
+**Size and bit rate.** `w` and `h` are the picture as it is shown, turned and with square pixels. `fps` is the number of pictures in the clip ÷ the seconds they last. To fit into a side means `k = min(1, side ÷ max(w, h))`, and then the width is `max(2, 2 × floor(w × k ÷ 2 + 0.5))` and the height the same of `h`. So nothing is enlarged, and both sides are even.
+
+| `size` | `cap` | Side | Bits a second |
+| --- | --- | --- | --- |
+| `send` | 30 | the first of 1920, 1280, 1024, 854, 640, 480 and 360 for which `bits ≥ w × h × rate × 0.07`, or 0.03 for 360 | the smaller of `bits` and `w × h × rate × 0.5` |
+| `keep` | 60 | 4096 | `w × h × rate × 0.2` |
+| a number | 60 | that number | `w × h × rate × 0.2` |
+
+Here `w` and `h` are the fitted sides, `rate = min(cap, fps)`, and `bits = (room × 0.92 − sound) × 8 ÷ seconds`, with `room` 3,000,000 at first. The products with 0.5 and 0.2 are kept between 200,000 and 40,000,000. When not even 360 will do, the step fails as in step 7, before anything is encoded.
+
+**Video.** H.264 in the baseline profile (no B-frames), 4:2:0, a key frame at least every 60 pictures. For `send` the bit rate is a limit: with `libx264` this library uses `-crf 18` and sets `-maxrate` and `-bufsize` both to `rate × seconds ÷ (seconds + 1)`, so that a simple clip does not take more bytes than it needs. Otherwise it is what the encoder aims at.
+
+**Colours.** They stay what they are, and the result names them: matrix, primaries and transfer. A clip that does not name one of the three is taken as a browser takes it: BT.709 when the stored picture, before it is turned, has 720 lines or more, and otherwise BT.601 (`smpte170m` in ffmpeg). The size of the result does not count, so 1920x1080 without a name that becomes 640x360 is named BT.709. RGB, as in a GIF, is converted by the same rule. The result always has the limited range. In ffmpeg: `scale=W:H:out_range=tv`, with `:in_color_matrix=X:out_color_matrix=X` when the matrix has no name, and `setparams=colorspace=…:color_primaries=…:color_trc=…` after `format=yuv420p`. The matrix has to be set in any case, because the scale filter forgets it when it changes the range. HDR is not converted: a clip in HLG or PQ becomes 8-bit video that still is, and says that it is, HLG or PQ.
+
+**Sound.**
+
+- AAC in an MP4 is copied, without decoding, with one packet more in front than the part needs. A decoder needs that one to get the next right. An edit list (`elst`) hides it, so that the sound starts exactly at `start`.
+- Sound of another kind, in another container, or that starts later than the part, is encoded as AAC at 48 kHz. So is AAC of more than 750,000 bytes when the size is `send`. The bit rate is `750000 × 8 ÷ seconds`, at least 24,000 and at most 128,000, and 128,000 for other sizes. More than two channels become two, and below 48,000 bits a second there is one. Silence fills the time before the sound starts.
+- A clip without a sound track, or whose sound ends before the part, gives a file without one.
+- When the sound has to be encoded and cannot be decoded, the packets are copied if they are AAC. Otherwise the step is `media-failed` with `Couldn’t read this video’s sound. Save it as an MP4 file and try again.`
+
+**The same bytes every time.** A paid step finds a job that it already started by exactly what it sent. So the same clip, `start`, `length` and `size` have to give the same bytes in every run of one executor on one computer. A fixed number of encoder threads does it, but not with `libx264` under a limit: there only one thread does. The file holds no date and no name of an encoder: the times in `mvhd`, `tkhd` and `mdhd` are 0, the name in the `avc1` entry is empty, and the messages (SEI) in the stream are removed (`-bsf:v filter_units=remove_types=6`). An encoder that cannot do this needs a cache under the SHA-256 of the clip together with `start`, `length` and `size`.
+
+**How exact.** Executors have to agree on the width and height, the number of pictures, the 3,000,000 bytes, the length of the video to within 0.02 seconds and that of the sound to within 0.05. AAC that is copied is right from the first sample on. A flat colour comes out to within 8 of 255 of what the source shows, and a clip full of noise takes the bytes of its bit rate, give or take a third. Bytes and pixels may differ from one executor, encoder or version of ffmpeg to the next. So may the width and height when the first try was too large: OpenH264 keeps to a bit rate less well than `libx264`.
+
 ### Lettering and Texture maker recipes
 
 Both are drawn by the editor's own modules in a local headless Chromium, so the pictures are the editor's. The files come with the package, in a folder named `page-assets` or `page_assets`. Nothing outside this computer is contacted, except to fetch a wired picture that is a link.
@@ -611,3 +755,68 @@ The drawing decides how many letters there are. Before the run, and before Chrom
 **Fonts and finishes.** `font` and `finish` are read in any case. An unknown one that is saved or wired counts as the default. Letters that the font lacks, such as Greek or Japanese ones and emoji, come from the fonts of the computer and can look different on another one.
 
 **Recipes.** The picture of a [recipe](SPEC-format.md#texture-maker-recipes) is used wherever a saved picture would be: a saved picture, `--input` and a wire win over it, a wired blank does not bring it back, and a blank `--input` keeps it unless the step is `optional`. Chromium is looked for before the run only when the recipe is sure to be drawn. Equal recipes in several steps of one run are drawn once.
+
+### QR codes
+
+**What it holds.** The text without white space at both ends. White space is what JavaScript's `\s` matches, U+FEFF included. A bare link gets `https://` in front, and everything else stays as it is. In a bare link only ASCII letters and digits count, and it has these parts in this order:
+
+1. Names of letters, digits and inner hyphens, each followed by a dot, and then an ending of two or more letters. Together they are the host.
+2. Possibly a colon and digits.
+3. Possibly `/`, `?` or `#` and any characters without white space, up to the end of the text.
+
+It also has no small letter, dot, capital and small letter in a row in its host, because `end.Then` is a missing space. And one of these is true:
+
+- Its ending, in any case, is one of `com org net edu gov info biz io ai app dev co me tv gg xyz shop store site online cafe page link bio art studio agency cloud tech club uk us ca au nz ie de fr es pt it nl be ch at dk se no fi pl cz gr eu jp kr cn in br mx ar cl za`.
+- The text starts with `www.`, in any case.
+- It has the third part, and its host has no capitals.
+
+| Text | Code | Message |
+| --- | --- | --- |
+| Nothing left | `missing-input` | `Type a link or some text for the QR code.` |
+| More than 666 bytes in UTF-8, with `https://` when it is added | `invalid-input` | `That’s too long for a QR code. Use a shorter link.` |
+
+Both stop the run before it starts when the text is known by then.
+
+**The code** follows ISO/IEC 18004: one segment of bytes, in UTF-8 and without a mark for that. Its version is the smallest from 3 to 20 that holds the text with level M. These hold 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624 and 666 bytes. Its level is the highest of H, Q and M that this version still has room for. Of the eight masks the one with the lowest penalty is used, and the first of several with the same. The penalty is counted on the finished code, with the format squares of that mask:
+
+- 3 for five squares of one color in a row or a column, and 1 for each more.
+- 3 for every 2 × 2 squares of one color. They may overlap.
+- 40 for every `10111010000` and every `00001011101` in a row or a column, where 1 is dark. For this, four light squares are added at both ends of the line. They may overlap.
+- 10 for every full 5 % that the share of dark squares is away from 50 %.
+
+Four light squares are left free on every side. A code with this border has n squares a side: 4 × version + 25.
+
+**Looks.** `look` is `snow` unless it is set, also when an unknown one was saved or wired. `plain` is black and white, and every executor draws it by itself. The others are drawn by the editor's own module in a local headless Chromium, like [Lettering](#lettering-and-texture-maker-recipes). One takes half a minute or so on a computer without a graphics card. A `seed` in the fields, a whole number from 0, changes their details. It is 1 otherwise. The module reads its drawing back, and a code that would not scan is `media-failed`.
+
+**Alone.** `plain` is 1024 × 1024 pixels, pure white. A square has c = ⌊1024 ÷ n⌋ pixels a side and the border starts at ⌊(1024 − n × c) ÷ 2⌋ from the left and the top. Dark squares are pure black.
+
+**On a picture.** The code lies on a white tile on the picture, which keeps its size. `place` says where. An unknown one is `bottom right`. With the picture W × H, the sums are:
+
+```text
+short = min(W, H)
+c     = round(short × 0.3 ÷ n), at least 6
+side  = c × n
+gap   = round(short × 0.045)
+left  = gap, or W − side − gap at the right, or ⌊(W − side) ÷ 2⌋ in the center
+top   = gap, or H − side − gap at the bottom, or ⌊(H − side) ÷ 2⌋ in the center
+```
+
+`round` gives the nearest whole number, and the higher one of two that are as near. When side is more than short × 0.6, the step fails with `media-failed` and `The picture is too small for this QR code. Use a larger picture or a shorter link.` This holds for every look. It stops the run before it starts when the text and the size of the [picture are known](#pictures-that-are-known-before-the-run) by then.
+
+For `plain`, each pixel of the result is worked out in one go, in floating point, and then rounded. P is the picture's color from 0 to 255, A its opacity from 0 to 1, and px and py are the middle of the pixel, half a pixel more than its number:
+
+```text
+result = P × A × (1 − 0.45 × across × down) × (1 − tile) + ink × tile
+across = S((px − left) ÷ b) − S((px − left − side) ÷ b)
+down   = S((py − top − 0.6 × c) ÷ b) − S((py − top − 0.6 × c − side) ÷ b)
+S(t)   = 1 ÷ (1 + e^(−1.7 × t))
+b      = 1.25 × c
+```
+
+- `ink` is 0 in a dark square and 255 elsewhere.
+- `tile` is 0 outside the tile and 1 on it, except in its round corners. In the square of 1.5 × c pixels at each corner it is 1.5 × c + 0.5 − d, moved into 0 to 1. d is the distance from the middle of the pixel to the corner of that square that points to the middle of the tile.
+- The shadow is too weak to change a pixel that is more than 6 × c away from the tile, so those need no sums.
+- The result is opaque. Where the picture is clear it becomes black, as in a JPEG.
+- On a PNG and on an SVG the result is a PNG, to within 1 level of these sums, and no other program is needed to write it. On any other picture it is a JPEG, written as `resize` writes one. A photo is several times larger as a PNG, often too large for a request.
+
+The other looks use the same place for the tile, and the browser's own shadow and scaling.

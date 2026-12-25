@@ -4,7 +4,7 @@ use super::clip::{Clip, Pictures};
 use super::combine::{AAC, MP4};
 use super::ffmpeg::{ffmpeg, h264_args, is_final, read_output, Args, Encode, TempDir};
 use super::media_failed;
-use crate::media::{bytes_to_data_url, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes};
 use crate::values::number_text;
 use crate::{ErrorCode, Result};
 use std::path::Path;
@@ -36,8 +36,8 @@ fn picture_seconds(file: &Path) -> Result<f64> {
 /// silence.
 pub(super) fn replace(video_url: &str, audio_url: &str, repeat: bool) -> Result<String> {
     let dir = TempDir::new()?;
-    let video = dir.write("video", &url_bytes(video_url)?, video_url)?;
-    let audio = dir.write("audio", &url_bytes(audio_url)?, audio_url)?;
+    let video = dir.write("video", &media_bytes(video_url)?, video_url)?;
+    let audio = dir.write("audio", &media_bytes(audio_url)?, audio_url)?;
     let out = dir.path("out.mp4");
     let seconds = number_text(picture_seconds(&video)?);
     // A repeated MP3 can bring its encoder delay on every pass. Count

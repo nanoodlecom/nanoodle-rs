@@ -41,7 +41,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 
 Exit code: 0 all passed or skipped, 1 something failed or no case matched, 2 wrong options.
 
-The cases that draw in a browser (`media/render3d`, `media/lettering`, `media/texture` and most of `media/svg`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
+The cases that draw in a browser (`media/render3d`, `media/lettering`, `media/texture`, three of `media/qr` and most of `media/svg`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
 
 No provider is called. Each case gets its own mock on 127.0.0.1, an empty home and working folder, and an environment without your keys. Proxy variables point at a trap that reports requests to real addresses. A program that ignores proxy variables gets past the trap, but it only ever has the key `test-key`.
 
@@ -112,6 +112,7 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `stdio` | `{ "stderr": "closed" }`: the reader of that stream goes away at the start. `"full"`: every write to it fails, as on a full disk (Linux). With `stdout`, use `"stdout": "any"` in `expect`. |
 | `killAfterMs` | Default 60000. |
 | `serial` | `true` runs the case alone, for tests of timing. |
+| `again` | `true` runs the command a second time, with `--out` in another folder. It has to end with the same exit code and send exactly the same requests, byte for byte. Everything else is checked for the first run only. A route's `times` counts both. |
 | `slow` | `true` for a case that takes minutes. Skipped without `--slow`. No case needs it now. |
 
 ### Tokens
@@ -127,7 +128,7 @@ These work in every string of the graph, inputs, settings, catalog, arguments, e
 | Content | |
 | --- | --- |
 | `"png": [width, height, color]` | Color `#rrggbb`, `#rrggbbaa` or, for large files that do not compress, `"noise"` (some of it see-through) or `"opaque-noise"`. |
-| `"wav": { "seconds", "rate", "channels", "hz" }` | Defaults 1, 8000, 1, 440. |
+| `"wav": { "seconds", "rate", "channels", "hz" }` | Defaults 1, 8000, 1, 440. `"level": [8000, -4000]` in place of a tone holds one 16-bit sample for each channel all the way. |
 | `"mp4": { "width", "height", "fps", "seconds", "color", "audio" }` | Defaults 64, 64, 10, 1, a test pattern, false. Adds `h264` to the requirements. |
 | `"ffmpeg": [arguments], "ext": "mp3"` | Made by ffmpeg. The output file is added for you. |
 | `"bytes": N`, `"text"`, `"json"`, `"base64"` | N filler bytes, or the content itself. `"repeat": N` repeats the text. |
@@ -142,7 +143,7 @@ The first route that fits answers. Without one the answer is 404 and the case fa
 | Key | Meaning |
 | --- | --- |
 | `path` | Required. Regular expression on path and query. |
-| `method`, `origin` | `origin` is `"base"` or `"other"`. Left out, both fit. |
+| `method`, `origin` | `origin` is `"base"` or `"other"`. Left out, both fit. A host name such as `"files.example"` plays that host for requests to `http://files.example/`, which arrive through the proxy variables. |
 | `match` | Regular expression on the raw body. |
 | `body` | A matcher on the JSON body, for what a regular expression cannot see, such as the size of a picture. |
 | `header` | `{ "range": "^bytes" }`: regular expressions on request headers. |
@@ -222,9 +223,15 @@ A plain value must be equal. Numbers compare by value, and `1` is not `"1"`. An 
 | `{ "$exact": x }` | No keys beyond those in x, at any depth. |
 | `{ "$media": "image/png", ... }` | A media file: a data URL, a saved path, `{ "file" }` or an uploaded form file. |
 
-Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1) and `lag` (seconds the picture starts after the sound). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
+Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `samples` (`[[second, channel, level, tolerance]]`: the 16-bit sample there, tolerance 2 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1), `lag` (seconds the picture starts after the sound) and `qr` (a [QR code](#qr-codes) in it). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
 
 An output that does not exist is null in one executor and missing in another. Use `{ "$none": true }`.
+
+#### QR codes
+
+`"qr": { "text": "https://nanoodle.com", "at": [121, 121], "cell": 27, "size": 29 }` reads the code back, by the standard and not by how the step draws it. `at` is the corner of its first square, `cell` the pixels of a square and `size` the squares of a side, all without the empty border. It reads bytes in sizes of up to 97 squares.
+
+`version`, `level` (`"H"`), and `mask` (0 to 7) are compared when they are given. `flaws` counts the wrong squares in the fixed parts and the wrong bytes that the code could repair. It has to be 0 unless the case says otherwise, such as `{ "max": 20 }` for a code that is drawn in a material.
 
 ## Add a case
 

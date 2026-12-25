@@ -5,7 +5,7 @@
 use super::ffmpeg::{ffmpeg, ffprobe, is_final, positive, read_output, Args, TempDir};
 use super::media_failed;
 use super::picture::js_round;
-use crate::media::{bytes_to_data_url, sniff_mime, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes, sniff_mime};
 use crate::values::number_text;
 use crate::{stop, ErrorCode, Result};
 
@@ -191,7 +191,7 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
 /// Cut a piece out of the sound of a clip as mono WAV at `rate` Hz. No
 /// length means up to the end.
 pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, rate: u32) -> Result<String> {
-    let bytes = url_bytes(url)?;
+    let bytes = media_bytes(url)?;
     stop::current().check()?;
     let wav = if sniff_mime(&bytes) == WAV { parse_wav(&bytes) } else { None };
     let piece = match wav {

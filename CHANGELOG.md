@@ -5,6 +5,11 @@
 ### New
 - **The Lettering step runs.** `lettering` cuts words from cloth or from a wired picture and sews them onto cloth or another picture. It is free and local, and needs Chromium like `render3d`. Its pictures are the editor's, because the editor's own module draws them.
 - **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
+- **The Mask step runs.** `mask` makes a black and white picture of what is solid or bright in another one, for `inpaint`. It can swap the colors and grow or narrow the white. It is free and local. A picture that is sure to have no see-through parts is refused before anything is paid.
+- **The QR code step runs.** `qr` makes a code from a link or a text, alone or on a picture. Black and white needs no other program, except FFmpeg on a picture that is not a PNG. Six looks such as `snow` and `marble` need Chromium and about half a minute. A picture that is too small for the code is refused before anything is paid when its size is known.
+- `composite` has a new layout, `layer`: it lays the other pictures on the first one, with `scale`, `x` and `y` in percent.
+- **Image, audio and video inputs can hold a public `https` link in `url`**, as the editor saves it. It is used when no file is saved or given. A link that only your own computer or network can open is refused before the run.
+- Some settings matter only while another one has a certain value. `inspect` says so with `when: [field, value]`, and the library in `Setting::when`.
 - **An SVG works in `resize`, `inpaint`, `composite`, `depthshift` and `decide`.** It is drawn at the size the editor gives it, which needs Chromium. Scripts in it do not run, and nothing is fetched for it.
 - **A video can be wired into an LLM step.** An `https` link goes out as it is, any other clip inline, up to about 4 MB. With `--catalog`, a model that cannot watch video is refused before anything is paid.
 - `--catalog` takes a sixth list, `decision`. A Decide step reads its picture limits there first, then under `chat`. A text-only model in that list is refused before anything is paid.
@@ -21,6 +26,9 @@
 - **A song model that needs lyrics and has none stops the run before it starts**: Mureka Generate Song and Yue2, in Music and Remix. The provider used to refuse the request, after the steps before it were paid.
 - A missing Chromium is reported in the same words for every step that needs it.
 - `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
+- **A download that starts at a public address no longer follows a redirect to your own computer or network.** This applies to every download, also of links that were saved earlier. Downloads now follow up to 20 redirects.
+- A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file.
+- PNG pictures are smaller: a photo takes about a third less room.
 
 ### Fixed
 - **A picture that is made much smaller keeps its thin lines, and a cut-out gets no dark line at its edge.** Every pixel now counts in `resize`, `composite` and `inpaint`, and colors count by their opacity there and in `decide`. The pixels of such a picture differ from those of 0.4.

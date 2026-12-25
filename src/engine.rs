@@ -4,6 +4,7 @@
 
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
+use crate::known_picture::KnownPicture;
 use crate::nodes::{run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
 use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
@@ -273,7 +274,7 @@ impl<'g> Run<'_, 'g> {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
             stop.check()?;
-            check_requirements(node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: self.ctx.catalog.as_ref() })?;
+            check_requirements(node, &Given { ports: &inputs.ports(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: self.ctx.catalog.as_ref() })?;
             let outcome = guarded(|| run_node(node, inputs, &step))?;
             // Local work can overrun its limit unnoticed. A result that was
             // paid for is kept even when it came late.

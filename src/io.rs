@@ -2,14 +2,14 @@
 
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
-use crate::spec::{Kind, MAX_FRAMES};
-use crate::texture_recipe::saved_picture;
+use crate::spec::{port_number, Kind, MAX_FRAMES};
+use crate::texture_recipe::saved_file;
 use crate::values::{hex_color, is_word, lines, value_text, whole_number, yes_no_word};
 use crate::video::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 pub use crate::spec::Port;
@@ -74,6 +74,9 @@ pub struct Setting {
     pub min: Option<f64>,
     /// The largest number allowed.
     pub max: Option<f64>,
+    /// It counts only while this field of the step has this value. A form can
+    /// hide it otherwise.
+    pub when: Option<(String, Value)>,
     /// The name of the step it belongs to.
     pub title: String,
     /// The author locked the step: listed for reading, but a run refuses to override it.
@@ -170,7 +173,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 label,
                 kind,
                 optional: optional || node.optional(),
-                default: saved_picture(node).map(Cow::Owned).or(match stored {
+                default: saved_file(node).map(|(_, value)| Cow::Owned(value)).or(match stored {
                     Some(v @ (Value::Number(_) | Value::Bool(_))) => Some(Cow::Owned(value_text(v).into())),
                     Some(v) => Some(Cow::Borrowed(v)),
                     None => fallback.map(Cow::Borrowed),
@@ -344,6 +347,12 @@ impl Node {
     }
 }
 
+/// The ports of a Mix audio step among these, in the order their sounds play.
+pub(crate) fn sound_ports<'p>(ports: impl Iterator<Item = &'p str>) -> impl Iterator<Item = &'p str> {
+    let sounds: BTreeSet<_> = ports.filter_map(|port| Some((port_number(port, "audio")?, port.len(), port))).collect();
+    sounds.into_iter().map(|(_, _, port)| port)
+}
+
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
     let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
     let wiring = Wiring::new(graph);
@@ -361,6 +370,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             open: false,
             min: None,
             max: None,
+            when: None,
             title: node.display_name(),
             locked: node.locked(),
         };
@@ -378,8 +388,21 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 open: item.open,
                 min,
                 max: item.max,
+                when: item.when.map(|(field, value)| (field.to_owned(), value.clone())),
                 ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
+        }
+        if node.ty == "mixaudio" {
+            for number in sound_ports(wiring.inbound[index].iter().map(|&link| graph.links[link].to_port.as_str())).map(|port| &port["audio".len()..]) {
+                let nth = if number.is_empty() { "1" } else { number };
+                let mut offer = |name: &str, label: String, default: &str, when| {
+                    let field = format!("{name}{number}");
+                    let default = stored(&field).unwrap_or_else(|| default.into());
+                    settings.push(Setting { when, ..setting(&field, Kind::Number, &label, Some(default)) });
+                };
+                offer("volume", format!("Volume {nth} (%)"), "100", None);
+                offer("start", format!("Start {nth} (s)"), "0", Some(("mode".to_owned(), "together".into())));
+            }
         }
         if node.ty == "image" && node.fields.get("model").and_then(Value::as_str) == Some("custom-civitai") {
             let default = stored("customCivitaiAir").unwrap_or_else(|| "".into());

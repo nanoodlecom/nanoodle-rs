@@ -1,6 +1,7 @@
 //! Texture maker recipes. The editor keeps one beside the picture of an Image
 //! input, and a share link carries only the recipe.
 
+use crate::public_link::saved_link;
 use crate::values::{is_blank, json_number};
 use crate::Node;
 use serde_json::{Map, Value};
@@ -40,8 +41,10 @@ fn is_code(value: &Value) -> bool {
     matches!(text.len(), 43 | 86) && text.as_bytes().chunks(43).all(is_half)
 }
 
-/// The recipe that stands for the saved picture of an Image input without one.
-pub(crate) fn saved_picture(node: &Node) -> Option<Value> {
+/// The field of an Image, Audio or Video input without a file, and what
+/// stands for the saved one: its public link or, of a picture, its recipe.
+pub(crate) fn saved_file(node: &Node) -> Option<(&'static str, Value)> {
     let is_empty = node.ty == "upload" && is_blank(node.fields.get("image"));
-    node.fields.get("texture").filter(|_| is_empty).and_then(texture_recipe)
+    let recipe = || node.fields.get("texture").filter(|_| is_empty).and_then(texture_recipe).map(|recipe| ("image", recipe));
+    saved_link(node).or_else(recipe)
 }

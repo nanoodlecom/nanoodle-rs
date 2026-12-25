@@ -131,7 +131,7 @@ pub(crate) fn takes_audio_url(model: &str) -> bool {
 }
 
 pub(crate) fn source_too_large() -> NanoodleError {
-    NanoodleError::with_code(ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip")
+    NanoodleError::with_code(ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — cut it with a Trim audio step")
 }
 
 // ------------------------------------------------------------- transcribe
@@ -148,7 +148,7 @@ const TRANSCRIBE_MAX: usize = 3_670_016;
 fn too_long_to_transcribe() -> NanoodleError {
     NanoodleError::with_code(
         ErrorCode::BodyTooLarge,
-        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; use a shorter clip",
+        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; cut it with a Trim audio step",
     )
 }
 

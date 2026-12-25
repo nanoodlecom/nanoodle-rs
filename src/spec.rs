@@ -139,6 +139,8 @@ pub(crate) struct FieldSpec {
     pub open: bool,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    /// It counts only while this field has this value.
+    pub when: Option<(&'static str, &'static Value)>,
 }
 
 impl FieldSpec {
@@ -361,6 +363,7 @@ fn field_spec(v: &'static Value) -> FieldSpec {
         open: v["open"] == true,
         min: v["min"].as_f64(),
         max: v["max"].as_f64(),
+        when: v["when"].as_array().map(|when| (when[0].as_str().expect("a field"), &when[1])),
     }
 }
 
@@ -383,7 +386,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 37);
+        assert_eq!(node_type_names().len(), 41);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -435,8 +438,9 @@ mod coverage {
             let graph: Graph = crate::materialize(&serde_json::json!({ "nodes": [{ "id": "n", "type": ty }], "links": [] })).unwrap();
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, true).is_empty();
             let expected = match ty {
-                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" => true,
-                "aupload" | "choice" | "composite" | "join" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
+                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "qr"
+                | "mixaudio" | "trimvideo" => true,
+                "aupload" | "choice" | "composite" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
                 | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };

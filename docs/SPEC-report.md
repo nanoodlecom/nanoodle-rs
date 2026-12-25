@@ -332,10 +332,11 @@ A run stopped with Ctrl-C while a video was rendering. `runId` finds the job at 
 | `contract` | `1` |
 | `inputs` | `key`, `nodeId`, `field`, `kind`, `label`, `optional`, `title`, and when there are any `def` and `options` |
 | `outputs` | `key`, `nodeId`, `type` (of the step), `ports` with `name` and `type`. The first port is the output's value. |
-| `settings` | `key`, `nodeId`, `field`, `kind`, `label`, `title`, and when there are any `def`, `options`, `open`, `min`, `max`, `locked` |
+| `settings` | `key`, `nodeId`, `field`, `kind`, `label`, `title`, and when there are any `def`, `options`, `open`, `min`, `max`, `when`, `locked` |
 | `nodes` | `id`, `type`, `name` (`null` when the author gave none), in file order |
 | `warnings` | as in the run report |
 
+- `when` is a field of the same step and a value, such as `["layout", "layer"]` or `["keepSound", true]`. The setting does something only while that field has that value. It is listed and can be set in any case.
 - `kind` of an input is `text`, `textarea`, `choice`, `image`, `audio`, `video` or `model3d`. `kind` of a setting is `model`, `number`, `select`, `boolean`, `textarea`, `text` or `color`.
 - `def` is the saved value or the default. For an `upload` with a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in place of a picture it is the recipe: an object with the keys `v`, `a`, `b`, `mix`, `seed` and `size`, or `v`, `a`, `b`, `pattern`, `surface`, `wear`, `seed` and `size`. `inspect` draws nothing.
 - With `open: true` the options are suggestions.
@@ -525,7 +526,7 @@ This is the only list. Anything else that differs is a bug.
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
 | Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart | its own. A few levels apart |
-| A video wired where a picture belongs, in a local step other than `lettering` | its first picture is used | `media-failed` | its first picture is used |
+| A video wired where a picture belongs, in a local step other than `lettering` and a `qr` that Chromium draws | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | `competing-input-wires` warnings on a graph that is refused anyway | one | sometimes more than one | one |

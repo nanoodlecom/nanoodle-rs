@@ -36,8 +36,8 @@ pub(crate) struct Inputs {
 pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
-        "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-    ) || ["img", "image", "vid", "clip", "ref", "frame"].iter().any(|family| port_number(port, family).is_some())
+        "video" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
+    ) || ["img", "image", "audio", "vid", "clip", "ref", "frame"].iter().any(|family| port_number(port, family).is_some())
 }
 
 /// Do these ports of a step take a list of pictures on one wire? The others

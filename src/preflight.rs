@@ -5,14 +5,16 @@
 use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
+use crate::known_picture::{picture_head, KnownPicture};
 use crate::local_media::Tool;
-use crate::media::{is_svg_url, MEDIA_INLINE_MAX};
+use crate::media::{is_svg_url, make_smaller, MEDIA_INLINE_MAX};
 use crate::model_rules::SVG_MODELS;
 use crate::nodes::pictures::inline_length;
+use crate::qr_code::or_plain;
 use crate::requirements::{check_requirements, held_media, normal_field, sound_too_long, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
-use crate::texture_recipe::saved_picture;
-use crate::values::{is_blank, number};
+use crate::texture_recipe::{saved_file, texture_recipe};
+use crate::values::{has_prefix, is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
 use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -103,8 +105,8 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
 
     let order = wiring.order(graph)?;
     let branches = BranchPlan::new(graph, &wiring, &order)?;
-    let recipe = |node| saved_picture(node).map(|recipe| ("image".to_owned(), Some(recipe)));
-    let mut changes: Vec<Changes> = graph.nodes.iter().map(|node| recipe(node).into_iter().collect()).collect();
+    let saved = |node| saved_file(node).map(|(field, value)| (field.to_owned(), Some(value)));
+    let mut changes: Vec<Changes> = graph.nodes.iter().map(|node| saved(node).into_iter().collect()).collect();
     for (node, field, value) in settings {
         choose(&mut changes[node], &field, value);
     }
@@ -297,26 +299,30 @@ fn fill_inputs(
     Ok(())
 }
 
-/// Does this clip only feed Trim steps, whose sound is what reaches a request,
-/// or avatars, for which [`Known::check_avatar_sounds`] looks?
+/// Does this clip only feed steps whose output is what reaches a request, or
+/// avatars, for which [`Known::check_avatar_sounds`] looks?
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
+    let (port, steps): (_, &[&str]) = match graph.nodes[entry.node].ty.as_str() {
+        "aupload" => ("audio", &["trim", "mixaudio", "lipsync"]),
+        "vupload" => ("video", &["trimvideo", "extractaudio", "vframes"]),
+        _ => return false,
+    };
     let uses = &wiring.outbound[entry.node];
-    graph.nodes[entry.node].ty == "aupload" && !uses.is_empty() && uses.iter().all(|&link| {
+    !uses.is_empty() && uses.iter().all(|&link| {
         let link = &graph.links[link];
-        link.to_port == "audio" && matches!(graph.nodes[wiring.target(link)].ty.as_str(), "trim" | "lipsync")
+        port_number(&link.to_port, port).is_some() && steps.contains(&graph.nodes[wiring.target(link)].ty.as_str())
     })
 }
 
 /// Pictures may shrink before they are sent, and a 3D file can stay local.
 fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
-    let inline = value.as_str().filter(|url| crate::values::has_prefix(url, "data:"));
-    if matches!(entry.kind, Kind::Audio | Kind::Video) && inline.is_some_and(|url| url.len() > MEDIA_INLINE_MAX) {
-        return Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, format!(
-            "input \"{}\": media is too large to send inline (~4 MB max). nanoodle sends media as base64 in the request body (NanoGPT has no upload endpoint) — use a smaller file.",
-            entry.key
-        )));
-    }
-    Ok(())
+    let inline = value.as_str().filter(|url| has_prefix(url, "data:"));
+    let Some(clip) = inline.filter(|url| matches!(entry.kind, Kind::Audio | Kind::Video) && url.len() > MEDIA_INLINE_MAX) else { return Ok(()) };
+    let kind = ["audio", "video"].into_iter().find(|kind| has_prefix(clip, &format!("data:{kind}/")));
+    Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, format!(
+        "input \"{}\": media is too large to send inline (~4 MB max). nanoodle sends media as base64 in the request body (NanoGPT has no upload endpoint) — {}.",
+        entry.key, kind.map_or("use a smaller file", make_smaller)
+    )))
 }
 
 /// What is known about the steps before any of them runs.
@@ -345,6 +351,28 @@ impl Known<'_, '_> {
         (!value.is_some_and(Value::is_object)).then(|| value.and_then(Value::as_str).unwrap_or_default())
     }
 
+    /// What is known of the picture that reaches the port `image`. Of several,
+    /// one comes, because the others may fail.
+    fn picture(&self, node: usize) -> KnownPicture {
+        let mut wires = self.wires(node).filter(|link| link.to_port == "image");
+        let (Some(link), None) = (wires.next(), wires.next()) else { return KnownPicture::default() };
+        let source = self.wiring.source(link);
+        let node = &self.nodes[source];
+        let drawn = |short| KnownPicture { solid: true, short };
+        match node.ty.as_str() {
+            "upload" => match node.fields.get("image").and_then(texture_recipe) {
+                Some(recipe) => drawn(Some(if recipe["size"] == 1024 { 1024 } else { 512 })),
+                None => self.held(link).map(picture_head).unwrap_or_default(),
+            },
+            "lettering" => drawn(Some(1024)),
+            "qr" if self.wires(source).any(|link| link.to_port == "image") => drawn(self.picture(source).short),
+            "qr" => drawn(Some(1024)),
+            "mask" => drawn(self.picture(source).short),
+            "resize" => KnownPicture { short: None, ..self.picture(source) },
+            _ => KnownPicture::default(),
+        }
+    }
+
     /// Is this wire sure to bring an SVG?
     fn brings_svg(&self, link: &Link) -> bool {
         let source = self.wiring.source(link);
@@ -368,7 +396,7 @@ impl Known<'_, '_> {
             let ports: HashMap<&str, Option<&str>> = wires().map(|link| (link.to_port.as_str(), self.held(link))).collect();
             let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
             let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
-            check_requirements(node, &Given { ports: &filled, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))?;
+            check_requirements(node, &Given { ports: &filled, media: &media, picture: &|| self.picture(index), pending, catalog }).map_err(|e| e.at_node(&node.id))?;
 
             let has_picture = filled.iter().any(|(port, filled)| *filled && port_number(port, "img").is_some());
             let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has_picture);
@@ -408,7 +436,9 @@ fn check_tools(tools: Vec<(Tool, &Node)>) -> Result<()> {
     let mut found = HashSet::new();
     for (tool, node) in tools {
         if found.insert(tool) {
-            local_media::missing_tool(tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
+            if let Some(e) = local_media::missing_tool(tool)? {
+                return Err(if node.ty == "qr" { or_plain(e) } else { e }.at_node(&node.id));
+            }
         }
     }
     Ok(())

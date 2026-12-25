@@ -1,5 +1,6 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
+use crate::public_link::is_own_host;
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -184,11 +185,16 @@ const USER_AGENT: &str = concat!("nanoodle-rs/", env!("CARGO_PKG_VERSION"));
 
 /// Requests one call may take when its server keeps redirecting it.
 pub(crate) const MAX_HOPS: usize = 5;
+/// Redirects that a download follows, as many as in a browser.
+const DOWNLOAD_REDIRECTS: usize = 20;
 
 /// Which redirects a request follows.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Redirects {
-    /// All. Only for downloads, which carry no key and cannot bill.
+    /// As many as a browser follows, to other hosts too. Only for downloads,
+    /// which carry no key and cannot bill. A link to somebody else's server
+    /// may not lead to this computer or its network, where whoever wrote the
+    /// link could choose what is read.
     Any,
     /// Those within its origin: the key and the body must not reach another
     /// host. As in a browser, a POST that is answered with 301, 302 or 303
@@ -334,16 +340,19 @@ impl Request {
     fn send_now(mut self, agent: &ureq::Agent, delivery: &Delivery) -> std::result::Result<Response, SendError> {
         let failed = |error| SendError::Transport { error, sent: delivery.was_sent() };
         let deadline = self.timeout.and_then(|limit| Instant::now().checked_add(limit));
-        for _ in 0..MAX_HOPS {
+        let start = Url::parse(&self.url).ok();
+        let is_download = self.redirects == Redirects::Any;
+        for _ in 0..if is_download { DOWNLOAD_REDIRECTS + 1 } else { MAX_HOPS } {
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
             let response = self.send_hop(agent, left, delivery).map_err(failed)?;
-            if !matches!(self.redirects, Redirects::AtHome | Redirects::Whole) {
+            if self.redirects == Redirects::Manual {
                 return Ok(response);
             }
             if response.redirect().is_some() {
                 delivery.state().redirected = true;
             }
-            let Some(next) = self.next_at_home(&response)? else { return Ok(response) };
+            let Some((from, to)) = self.redirect_target(&response)? else { return Ok(response) };
+            let next = if is_download { next_download(start.as_ref(), to)? } else { self.next_at_home(&from, to, response.status)? };
             // Nobody waits any more, so nothing else goes out.
             if delivery.state().abandoned {
                 return Err(failed(io::Error::other("the step stopped before it could follow a redirect").into()));
@@ -355,7 +364,10 @@ impl Request {
                 self.headers.retain(|(name, _)| *name != "Content-Type");
             }
         }
-        Err(SendError::Redirect(format!("{} redirected the request {MAX_HOPS} times", origin_of(&self.url))))
+        Err(SendError::Redirect(match start {
+            Some(start) if is_download => format!("the link to {} redirected more than {DOWNLOAD_REDIRECTS} times", origin_of(start.as_str())),
+            _ => format!("{} redirected the request {MAX_HOPS} times", origin_of(&self.url)),
+        }))
     }
 
     /// One exchange. ureq never repeats a request by itself, also not when a
@@ -367,8 +379,7 @@ impl Request {
         }
         macro_rules! run {
             ($request:expr) => {{
-                let config = agent.configure_request($request).timeout_global(limit).timeout_per_read(self.stall);
-                agent.run(if self.redirects == Redirects::Any { config } else { config.max_redirects(0) }.build())
+                agent.run(agent.configure_request($request).timeout_global(limit).timeout_per_read(self.stall).max_redirects(0).build())
             }};
         }
         let sent = if self.method == "GET" {
@@ -385,27 +396,44 @@ impl Request {
         if let Some(price) = header_cost(&parts.headers) {
             delivery.state().price = Some(price);
         }
-        let body = body.with_config().limit(self.max_bytes).read_to_vec();
-        Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
+        let mut response = Response { status: parts.status.as_u16(), headers: parts.headers, body: Ok(Vec::new()) };
+        // Nobody reads what comes with the redirect of a download.
+        if self.redirects != Redirects::Any || response.redirect().is_none() {
+            response.body = body.with_config().limit(self.max_bytes).read_to_vec();
+        }
+        Ok(response)
     }
 
-    /// Where a request that must stay at home goes next, None at the end.
-    fn next_at_home(&self, response: &Response) -> std::result::Result<Option<String>, SendError> {
+    /// Where an answer comes from and where it sends the request, None when
+    /// it is no redirect.
+    fn redirect_target(&self, response: &Response) -> std::result::Result<Option<(Url, Url)>, SendError> {
         let Some(location) = response.redirect() else { return Ok(None) };
-        let refused = |why: String| Err(SendError::Redirect(why));
         let from = Url::parse(&self.url).ok();
-        let Some((from, to)) = from.and_then(|from| from.join(location).ok().map(|to| (from, to))) else {
-            return refused(format!("{} redirected to no usable location", origin_of(&self.url)));
-        };
+        from.and_then(|from| from.join(location).ok().map(|to| Some((from, to))))
+            .ok_or_else(|| SendError::Redirect(format!("{} redirected to no usable location", origin_of(&self.url))))
+    }
+
+    /// Where a request that must stay at home goes next.
+    fn next_at_home(&self, from: &Url, to: Url, status: u16) -> std::result::Result<String, SendError> {
         if to.origin() != from.origin() {
-            return refused(format!("redirected to another host ({}), so the request was not followed", origin_of(to.as_str())));
+            return Err(SendError::Redirect(format!("redirected to another host ({}), so the request was not followed", origin_of(to.as_str()))));
         }
-        if self.redirects == Redirects::Whole && self.method != "GET" && !matches!(response.status, 307 | 308) {
-            return refused(format!(
-                "HTTP {} redirect to {} was not followed, because it would drop the request body", response.status, shown_url(&to)
-            ));
+        if self.redirects == Redirects::Whole && self.method != "GET" && !matches!(status, 307 | 308) {
+            return Err(SendError::Redirect(format!(
+                "HTTP {status} redirect to {} was not followed, because it would drop the request body", shown_url(&to)
+            )));
         }
-        Ok(Some(to.into()))
+        Ok(to.into())
+    }
+}
+
+/// Where a download that began at `start` goes next.
+fn next_download(start: Option<&Url>, to: Url) -> std::result::Result<String, SendError> {
+    match start.filter(|start| is_own_host(&to) && !is_own_host(start)) {
+        Some(start) => Err(SendError::Redirect(format!(
+            "the link to {} leads to your own computer or network, so it was not followed. Use a public one", origin_of(start.as_str())
+        ))),
+        None => Ok(to.into()),
     }
 }
 
@@ -509,6 +537,7 @@ pub(crate) fn fetch_file(request: &Request, agents: &Agents) -> Result<Response>
                 Err(read_error(&error))
             }
             Err(SendError::Transport { error, .. }) if silent(&error) => return Err(gave_up()),
+            Err(SendError::Redirect(why)) if request.redirects == Redirects::Any => return Err(NanoodleError::with_code(ErrorCode::Download, why)),
             answer => answer.map_err(NanoodleError::from),
         };
         if attempt == 3 || outcome.as_ref().is_ok_and(|response| !may_pass(response.status)) {
@@ -822,4 +851,21 @@ pub(crate) fn cost_of(j: &Value, header_cost: Option<f64>) -> Option<f64> {
         return Some(c);
     }
     top.or(header_cost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_download_never_leads_from_somebody_elses_server_to_the_readers_own_network() {
+        let public = Url::parse("https://files.example/a?sig=1").unwrap();
+        for to in ["http://127.0.0.1:8787/secret", "http://169.254.169.254/latest", "https://nas.local/a", "//localhost./x", "http://0x7f.1/", "file:///etc/passwd"] {
+            let to = public.join(to).unwrap();
+            let Err(SendError::Redirect(why)) = next_download(Some(&public), to.clone()) else { panic!("{to} was followed") };
+            assert_eq!(why, "the link to https://files.example leads to your own computer or network, so it was not followed. Use a public one");
+            assert_eq!(next_download(Url::parse("http://localhost:1/").ok().as_ref(), to.clone()).unwrap(), to.as_str());
+        }
+        assert_eq!(next_download(Some(&public), public.join("//cdn.example/c").unwrap()).unwrap(), "https://cdn.example/c");
+    }
 }

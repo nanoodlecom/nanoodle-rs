@@ -3,6 +3,7 @@
 use crate::inputs::Inputs;
 use crate::io::choice_options;
 use crate::nodes::NodeOutcome;
+use crate::public_link::input_media;
 use crate::step::Step;
 use crate::texture_recipe::texture_recipe;
 use crate::values::{object, value_text};
@@ -12,10 +13,10 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
     let (port, value) = match node.ty.as_str() {
         "upload" => ("image", match node.fields.get("image").and_then(texture_recipe) {
             Some(recipe) => step.drawings.picture(recipe)?,
-            None => node.field_str("image").unwrap_or_default(),
+            None => input_media(node, "image")?,
         }),
-        "aupload" => ("audio", node.field_str("audio").unwrap_or_default()),
-        "vupload" => ("video", node.field_str("video").unwrap_or_default()),
+        "aupload" => ("audio", input_media(node, "audio")?),
+        "vupload" => ("video", input_media(node, "video")?),
         "mupload" => ("model", node.field_str("model").unwrap_or_default()),
         "choice" => {
             let options = choice_options(node.fields.get("options"));

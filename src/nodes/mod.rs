@@ -11,7 +11,7 @@ use crate::inputs::Inputs;
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
-use crate::{audio, endpoint, local_media, page_drawing, prompt_caps, provider_media, render3d, video};
+use crate::{audio, endpoint, local_media, page_drawing, prompt_caps, provider_media, qr_code, render3d, video};
 use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -59,9 +59,10 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "cleanvoice" => audio::run_cleanvoice(node, inputs, step),
         "endpoint" => endpoint::run_endpoint(node, inputs, step),
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
-        "resize" | "composite" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs),
+        "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs),
         "render3d" => render3d::run_render3d(node, inputs),
         "lettering" => page_drawing::run_lettering(node, inputs),
+        "qr" => qr_code::run_qr(node, inputs),
         "inpaint" => image::run_inpaint(node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),

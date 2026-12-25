@@ -40,7 +40,8 @@
       "audio"
      ],
      "fields": [
-      "audio"
+      "audio",
+      "url"
      ],
      "unless": "optional"
     }
@@ -220,7 +221,10 @@
     "background",
     "gap",
     "layout",
-    "timeoutMs"
+    "scale",
+    "timeoutMs",
+    "x",
+    "y"
    ],
    "outputs": [
     {
@@ -252,11 +256,42 @@
      "label": "Layout",
      "kind": "select",
      "options": [
+      "layer",
       "over",
       "row",
       "grid"
      ],
      "default": "over"
+    },
+    {
+     "field": "scale",
+     "label": "Size (%)",
+     "kind": "number",
+     "when": [
+      "layout",
+      "layer"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "x",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "when": [
+      "layout",
+      "layer"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "y",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "when": [
+      "layout",
+      "layer"
+     ],
+     "default": "50"
     },
     {
      "field": "gap",
@@ -1302,6 +1337,139 @@
     }
    ]
   },
+  "mask": {
+   "title": "Mask",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "from",
+    "grow",
+    "invert",
+    "level",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ]
+    }
+   ],
+   "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "from",
+     "label": "White is",
+     "kind": "select",
+     "options": [
+      "transparency",
+      "brightness"
+     ],
+     "default": "transparency"
+    },
+    {
+     "field": "level",
+     "label": "Cut-off (%)",
+     "kind": "number",
+     "default": "50"
+    },
+    {
+     "field": "grow",
+     "label": "Grow the white (px)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "invert",
+     "label": "Swap black and white",
+     "kind": "boolean",
+     "default": false
+    }
+   ]
+  },
+  "mixaudio": {
+   "title": "Mix audio",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [
+    "^audio\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "mode",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio*"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "mode",
+     "label": "Play them",
+     "kind": "select",
+     "options": [
+      "together",
+      "sequence"
+     ],
+     "default": "together"
+    }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "volume*",
+     "label": "Volume * (%)",
+     "kind": "number",
+     "default": "100",
+     "when": "the audio port with that number is wired"
+    },
+    {
+     "field": "start*",
+     "label": "Start * (s)",
+     "kind": "number",
+     "default": "0",
+     "when": "the audio port with that number is wired, and listed with when: [mode, together]"
+    }
+   ]
+  },
   "model3d": {
    "title": "3D model",
    "runs": "network",
@@ -1509,6 +1677,85 @@
      "field": "seed",
      "label": "Seed",
      "kind": "number"
+    }
+   ]
+  },
+  "qr": {
+   "title": "QR code",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "look",
+    "place",
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "fields": [
+      "text"
+     ]
+    }
+   ],
+   "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "look is not plain, or the picture is an SVG. The default look is not plain"
+    }
+   ],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Link or text",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "look",
+     "label": "Look",
+     "kind": "select",
+     "options": [
+      "snow",
+      "lawn",
+      "marble",
+      "walnut",
+      "velvet",
+      "cotton",
+      "plain"
+     ],
+     "default": "snow"
+    },
+    {
+     "field": "place",
+     "label": "Place on the picture",
+     "kind": "select",
+     "options": [
+      "bottom right",
+      "bottom left",
+      "top right",
+      "top left",
+      "center"
+     ],
+     "default": "bottom right"
     }
    ]
   },
@@ -1941,8 +2188,11 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "audioVolume",
+    "keepSound",
     "loop",
-    "timeoutMs"
+    "timeoutMs",
+    "videoVolume"
    ],
    "outputs": [
     {
@@ -1974,6 +2224,32 @@
      "label": "Loop audio to fill video",
      "kind": "boolean",
      "default": false
+    },
+    {
+     "field": "keepSound",
+     "label": "Keep the video’s own sound",
+     "kind": "boolean",
+     "default": false
+    },
+    {
+     "field": "videoVolume",
+     "label": "Video volume (%)",
+     "kind": "number",
+     "when": [
+      "keepSound",
+      true
+     ],
+     "default": "100"
+    },
+    {
+     "field": "audioVolume",
+     "label": "New audio volume (%)",
+     "kind": "number",
+     "when": [
+      "keepSound",
+      true
+     ],
+     "default": "100"
     }
    ]
   },
@@ -2211,6 +2487,69 @@
     }
    ]
   },
+  "trimvideo": {
+   "title": "Trim video",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "length",
+    "size",
+    "start",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "start",
+     "label": "Start (s)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "length",
+     "label": "Length (s)",
+     "kind": "number"
+    },
+    {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "options": [
+      "send",
+      "keep",
+      "1920",
+      "1280",
+      "854",
+      "640"
+     ],
+     "default": "send"
+    }
+   ]
+  },
   "tts": {
    "title": "Speech",
    "runs": "network",
@@ -2413,6 +2752,7 @@
      ],
      "fields": [
       "image",
+      "url",
       "texture"
      ],
      "unless": "optional"
@@ -2678,7 +3018,8 @@
       "video"
      ],
      "fields": [
-      "video"
+      "video",
+      "url"
      ],
      "unless": "optional"
     }

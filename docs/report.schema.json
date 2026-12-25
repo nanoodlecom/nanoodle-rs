@@ -157,6 +157,7 @@
         "open": { "type": "boolean", "description": "true: options are suggestions, other values work too." },
         "min": { "type": "number" },
         "max": { "type": "number" },
+        "when": { "type": "array", "description": "Two items: a field of the same step and the value it must have for this setting to do anything." },
         "locked": { "type": "boolean" },
         "title": { "type": "string" }
       }

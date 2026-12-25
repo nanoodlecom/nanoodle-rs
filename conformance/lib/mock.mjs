@@ -1,5 +1,5 @@
 // A private pretend provider for one case: {{base}}, a second origin {{other}}, and a
-// trap proxy that notices requests to the real internet.
+// trap proxy that notices requests to the real internet and can play a host of it.
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { match } from "./match.mjs";
@@ -105,10 +105,24 @@ export async function startMock() {
     return server;
   };
   const base = make("base"), other = make("other");
-  const refuse = (req, res) => { state.outside.push(new URL(req.url).host); res.writeHead(403).end(); };
-  const trap = createServer(refuse).on("connect", (req, socket) => {
-    state.outside.push(req.url);
+  // A route whose origin is a host name plays that host for plain http requests, which come here through the proxy variables.
+  const played = (host) => routes.some((r) => r.origin === host), stages = [];
+  const trap = createServer((req, res) => {
+    const { host, pathname, search } = new URL(req.url);
+    if (!played(host)) { state.outside.push(host); res.writeHead(403).end(); return; }
+    req.url = pathname + search;
+    handle(host)(req, res);
+  }).on("connect", (req, socket) => {
+    const host = req.url.replace(/:80$/, "");
     socket.on("error", () => {});
+    if (played(host)) {
+      const stage = make(host);
+      stages.push(stage);
+      socket.write("HTTP/1.1 200 Connection established\r\n\r\n");
+      stage.emit("connection", socket);
+      return;
+    }
+    state.outside.push(req.url);
     socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
   });
   const [basePort, otherPort, trapPort] = await Promise.all([base, other, trap].map(listen));
@@ -118,6 +132,6 @@ export async function startMock() {
     vars: { base: `http://127.0.0.1:${basePort}`, other: `http://127.0.0.1:${otherPort}`, closed: `http://127.0.0.1:${CLOSED_PORT}`, basePort, otherPort },
     trapUrl: `http://127.0.0.1:${trapPort}`,
     serve(list, expandFn, assetMap) { routes = list; expand = expandFn; assets = assetMap; },
-    close() { for (const s of [base, other, trap]) { s.close(); s.closeAllConnections(); } },
+    close() { for (const s of [base, other, trap, ...stages]) { s.close(); s.closeAllConnections(); } },
   };
 }

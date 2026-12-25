@@ -173,14 +173,16 @@ Source, by task:
 | `workflow`, `preflight`, `engine`, `branches`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes and gates, results, events, time limits |
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
-| `requirements`, `model_settings`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `requirements`, `known_picture`, `model_settings`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `audio_params`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture small enough for a request |
 | `render3d`, `render3d-assets/` | Render 3D |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
-| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
+| `public_link` | The public link of an Image, Audio or Video input, and which hosts are not public |
+| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
+| `qr_code`, `qr_code/` | What the code of a QR step holds, and its squares |
 | `provider_tests` | Tests that need private parts |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.

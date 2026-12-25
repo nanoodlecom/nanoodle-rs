@@ -146,13 +146,16 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | NanoGPT | llm (incl. picture, sound and video input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
-**composite** (several pictures into one), **depthshift** (a picture with a depth map
-into a moving video) and **lettering** (words cut from cloth or any picture) are local too.
-They need no key.
+**composite** (several pictures into one), **mask** (black and white, for inpaint), **qr** (a QR
+code, also on a picture), **lettering** (words cut from cloth or any picture) and **depthshift**
+(a picture with a depth map into a moving video) are local too. They need no key.
 
 Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
 pictures are compressed, and made smaller only when that is not enough. The report then has a
 warning with both sizes. Other files are refused before paying.
+
+A saved graph can name a file that is online in the `url` of an image, audio or video input.
+The link has to start with `https://`, and it must not lead to your own computer or network.
 
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
@@ -165,8 +168,8 @@ warning with both sizes. Other files are refused before paying.
 - ‡ **model3d:** turns a picture or a prompt into a GLB. The output port is `model`.
 - § **cleanvoice:** needs a public `http(s)` link to the sound or video.
 
-**render3d**, **lettering** and an image input that holds a recipe of the editor's Texture
-maker need Chromium. Set `NANOODLE_CHROME` when it is not found.
+**render3d**, **lettering**, **qr** in another `look` than `plain` and an image input that holds a
+recipe of the editor's Texture maker need Chromium. Set `NANOODLE_CHROME` when it is not found.
 
 ## Local examples
 
@@ -200,6 +203,10 @@ cargo run --locked --example four_frames > stills.html
 ```
 
 ### Draw words and textures
+
+`qr` makes a code out of a link or a text. With `"look": "plain"` it is black and white and
+needs no other program, except FFmpeg to lay it on a picture that is not a PNG. The other looks,
+such as `snow` and `marble`, need Chromium and about half a minute.
 
 `lettering` sews words onto cloth. Wire a picture to `material` or `background` to make the
 letters or the ground from it. An image input can hold a recipe of the editor's Texture maker

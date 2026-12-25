@@ -262,6 +262,11 @@ pub(crate) fn sound_format(url: &str) -> Option<String> {
     }.to_owned())
 }
 
+/// What to do about a clip, `audio` or `video`, that no request can carry.
+pub(crate) fn make_smaller(what: &str) -> &'static str {
+    if what == "audio" { "cut it with a Trim audio step" } else { "make it smaller with a Trim video step" }
+}
+
 /// Refuse a clip, `audio` or `video`, that no chat request can carry.
 pub(crate) fn check_inline_clip(url: &str, what: &str) -> Result<()> {
     if !has_prefix(url, "data:") || !url.contains(',') {
@@ -269,7 +274,7 @@ pub(crate) fn check_inline_clip(url: &str, what: &str) -> Result<()> {
     }
     if url.len() > MEDIA_INLINE_MAX {
         return Err(NanoodleError::with_code(
-            ErrorCode::BodyTooLarge, format!("{what} clip is too large to inline (~4 MB send limit) — use a shorter clip"),
+            ErrorCode::BodyTooLarge, format!("{what} clip is too large to inline (~4 MB send limit) — {}", make_smaller(what)),
         ));
     }
     if clip_type(url).is_none() {
@@ -319,13 +324,39 @@ pub(crate) fn url_bytes(url: &str) -> Result<Vec<u8>> {
     }
 }
 
-/// [`url_bytes`] of a file for Chromium: at most 64 MiB, and here in `time`.
+/// [`url_bytes`] of a picture, sound or video.
+pub(crate) fn media_bytes(url: &str) -> Result<Vec<u8>> {
+    if is_hosted(url) { a_file(url, download(url)?) } else { url_bytes(url) }
+}
+
+/// A link to a file that brings a page or nothing is a failed download. Some
+/// servers give every file one type, so the first bytes of a file count too.
+fn a_file(url: &str, (bytes, mime): (Vec<u8>, String)) -> Result<Vec<u8>> {
+    if !bytes.is_empty() && !(is_page(&mime) && is_generic(sniff_mime(&bytes))) {
+        return Ok(bytes);
+    }
+    let what = if bytes.is_empty() { "nothing" } else { "a page or message" };
+    Err(not_fetched(url, format!("the link answered with {what} instead of a file")))
+}
+
+/// [`url_bytes`] of a 3D file for Chromium: at most 64 MiB, and here in
+/// `time`.
 pub(crate) fn url_bytes_within(url: &str, what: &str, time: Duration) -> Result<Vec<u8>> {
+    small_file(url, what, time, |(bytes, _)| Ok(bytes))
+}
+
+/// The same of a picture.
+pub(crate) fn media_bytes_within(url: &str, what: &str, time: Duration) -> Result<Vec<u8>> {
+    small_file(url, what, time, |answer| a_file(url, answer))
+}
+
+fn small_file(url: &str, what: &str, time: Duration, read: impl FnOnce((Vec<u8>, String)) -> Result<Vec<u8>>) -> Result<Vec<u8>> {
     const LIMIT: usize = 64 << 20;
     let too_large = || NanoodleError::with_code(ErrorCode::MediaFailed, format!("{what} exceeds 64 MiB"));
     if is_hosted(url) {
-        let request = Request { timeout: Some(time), max_bytes: LIMIT as u64, ..Request::get(url) };
-        return fetch(request)?.body.map_err(|_| too_large());
+        let response = fetch(Request { timeout: Some(time), max_bytes: LIMIT as u64, ..Request::get(url) })?;
+        let mime = response.mime();
+        return read((response.body.map_err(|_| too_large())?, mime));
     }
     // Text in a data: URL takes up to three characters for a byte.
     if url.len() > LIMIT * 3 + 256 {

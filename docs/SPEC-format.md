@@ -79,6 +79,26 @@ A field that holds a picture, sound, video or 3D file takes a `data:` URL or an 
 - Anything else, such as a local path or a note, is emptied on load with the warning `media-placeholder`. Leave the field `""` and supply the file when you run.
 - A saved graph can contain private files as `data:` URLs. Look before you share it.
 
+### Public links
+
+An `upload`, `aupload` or `vupload` can name a file that is already online in the field `url`. When `image`, `audio` or `video` is blank, or holds the same text as `url`, the link is the saved value of the step. Any other value there wins, and `url` is then not looked at. The link wins over a [Texture maker recipe](#texture-maker-recipes).
+
+The link is read as a browser reads an address (the WHATWG URL standard), after the white space around it is taken off. So the host counts in the spelling a browser gives it: in lower case, and `2130706433`, `0x7f.1` and `0177.0.0.1` are all `127.0.0.1`. Two things are refused with `invalid-input`:
+
+| Problem | Message |
+| --- | --- |
+| It is no complete address, or does not start with `https:` | `Use a full link that starts with https://.` |
+| Only your own computer or network can open it | `Only your own computer or network can open this link. Use a public one.` |
+
+These hosts belong to your own computer or network. One dot at the end of the host does not count.
+
+- IPv4 addresses in 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12 and 192.168.0.0/16
+- IPv6 addresses that, in their shortest spelling, start with `::`, `fc`, `fd`, `fe8`, `fe9`, `fea` or `feb`
+- names without a dot, such as `localhost` and `nas`
+- names that end in `.localhost`, `.local`, `.internal`, `.lan`, `.home`, `.corp` or `.home.arpa`
+
+The [step hands the link on](SPEC-engine.md#files-from-links) in the browser's spelling. `url` is no input and no setting, and takes no wire. These rules are for `url` only: `image`, `audio` and `video` still take any `http(s)` address.
+
 ### Texture maker recipes
 
 The editor's Texture maker saves how it drew a picture in the field `texture` of an `upload` step, beside the picture in `image`. A share link carries only the recipe. When `image` is blank and the recipe is valid, the recipe's picture is the saved picture of the step. It is [drawn when the step runs](SPEC-engine.md#lettering-and-texture-maker-recipes).
@@ -167,27 +187,31 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `text` | Text | — | text | text | text |
 | `choice` | Choice | — | text | options, selected | one option |
 | `join` | Join | a, b | text | sep | — |
-| `upload` | Image input | — | image | image | image |
-| `aupload` | Audio input | — | audio | audio | audio |
-| `vupload` | Video input | — | video | video | video |
+| `upload` | Image input | — | image | image | image or url |
+| `aupload` | Audio input | — | audio | audio | audio or url |
+| `vupload` | Video input | — | video | video | video or url |
 | `mupload` | 3D input | — | model | model | model |
 | `resize` | Resize / crop | image | image | mode, width, height | image |
 | `vframes` | Video → frames | video | frame1…frame48 | frames, gap, dir, startSec, endSec, stride | video |
 | `combine` | Combine videos | clip1…, vid1… | video | dedup | two clips |
-| `soundtrack` | Soundtrack | video, audio | video | loop | video, audio |
+| `soundtrack` | Soundtrack | video, audio | video | loop, keepSound, videoVolume, audioVolume | video, audio |
+| `mixaudio` | Mix audio | audio, audio2… | audio | mode, volume*, start* | one sound |
+| `trimvideo` | Trim video | video | video | start, length, size | video |
 | `trim` | Trim audio | audio | audio | start, length | audio |
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
-| `composite` | Composite images | image, image2… | image | layout, gap, background | two pictures |
+| `composite` | Composite images | image, image2… | image | layout, scale, x, y, gap, background | two pictures |
+| `mask` | Mask | image | image | from, level, grow, invert | image |
+| `qr` | QR code | image | image | text, look, place | text |
 | `lettering` | Lettering | material, background | image | text, font, finish, color, backgroundColor | text |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
 
-A comment never runs. The editor does not have `composite` and `depthshift`.
+A comment never runs. The editor does not have `depthshift`.
 
-An `upload` can hold a [Texture maker recipe](#texture-maker-recipes) in place of a picture.
+An `upload` can hold a [Texture maker recipe](#texture-maker-recipes) in place of a picture. The `url` of an `upload`, `aupload` or `vupload` is a [public link](#public-links).
 
 ### Model calls
 

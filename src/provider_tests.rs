@@ -27,7 +27,7 @@ fn run_node(node: &crate::Node, values: &HashMap<String, Value>, ctx: &Ctx) -> s
     let changes = fields.into_iter().map(|(field, value)| (field, Some(value))).collect();
     let node = crate::preflight::with_changes(node, changes);
     let inputs = Inputs::from(data);
-    check_requirements(&node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: ctx.catalog.as_ref() })
+    check_requirements(&node, &Given { ports: &inputs.ports(), media: &[], picture: &Default::default, pending: &[], catalog: ctx.catalog.as_ref() })
         .and_then(|()| crate::nodes::run_node(&node, &inputs, &step))
         .map_err(|e| NodeFailure { message: e.message, cost: step.cost() })
 }

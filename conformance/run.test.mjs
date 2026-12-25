@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { EXT, h264Encoder, makeMp4, makePng, makeWav, mediaInfo, pixelReader, sniff } from "./lib/media.mjs";
+import { EXT, h264Encoder, makeMp4, makePng, makeWav, mediaInfo, pixelReader, sampleReader, sniff } from "./lib/media.mjs";
 import { checkMatcher, match } from "./lib/match.mjs";
 import { checkCase, loadCases, parseCommand, runAll, splitCommand, unroll } from "./run.mjs";
 
@@ -37,9 +37,10 @@ if (mode === "closed") await fetch(flag("--input").slice(2)).catch((e) => consol
 if (mode === "newsockets") for (let i = 0; i < 3; i++) await fetch(base + "/chat", { method: "POST", headers: { ...auth, connection: "close" }, body: '{"model":"m","n":1}' }).then((r) => r.text());
 if (mode === "hang") await new Promise((r) => setTimeout(r, 60000));
 if (mode === "wait") await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { clearTimeout(t); r(); }); post({ model: "m", n: 1 }); });
-const reply = mode === "wait" ? { text: "hi", file: null } : await post(mode === "float" ? '{"model":"m","n":1.0}' : { model: mode === "body" ? "wrong" : "m", n: 1, ...(mode === "extrakey" ? { more: true } : {}) });
+const reply = mode === "wait" ? { text: "hi", file: null } : await post(mode === "changing" ? { model: "m", n: 1, run: out.endsWith("again") } : mode === "float" ? '{"model":"m","n":1.0}' : { model: mode === "body" ? "wrong" : "m", n: 1, ...(mode === "extrakey" ? { more: true } : {}) });
 if (mode === "extra") await post({ model: "m", n: 1 });
 if (mode === "unrouted") await fetch(base + "/surprise");
+if (mode === "hosts") for (const host of ["a.example", "b.example"]) await fetch("http://" + host + "/x?y=1", { headers: { "x-note": key } }).then(async (r) => console.error(await r.text()), () => console.error("refused"));
 if (mode === "outside") await fetch("https://provider.invalid/v1").catch(() => {});
 if (mode === "parallel") await Promise.all([1, 2, 3].map(() => post({ model: "m", n: 1 })));
 let file = null;
@@ -55,6 +56,7 @@ if (mode === "shape") delete report.costExact;
 if (mode === "error") { report.errors.push({ nodeId: "a", name: "A", code: "http", message: "boom" }); report.runError = { code: "http", message: "boom" }; process.exitCode = 1; }
 if (mode === "wait") { report.runError = { code: "cancelled", message: "stopped" }; process.exitCode = 130; }
 if (mode === "exit") process.exitCode = 1;
+if (mode === "tired" && out.endsWith("again")) process.exitCode = 1;
 if (mode === "lostcost") report.nodes.a.costUsd = null;
 if (mode === "reason") { report.nodes.a.status = "skipped"; report.nodes.a.skipReason = "gated"; }
 if (mode === "warning") report.warnings.push({ code: "input-dropped", message: "left out", nodeId: "a" });
@@ -193,6 +195,14 @@ test("caught: programs and temporary files left behind", { skip: process.platfor
   assert.deepEqual(places(await go("litter", { expect: { clean: true } })), ["clean"]);
 });
 
+test("a second run has to send the same bytes and end the same way", async () => {
+  assert.deepEqual((await go("good", { again: true })).failures, []);
+  const expect = { requests: [{ method: "POST" }, { origin: "other" }] };
+  assert.deepEqual((await go("changing", { expect })).failures, []);
+  assert.deepEqual(places(await go("changing", { again: true, expect })), ["again.requests"]);
+  assert.deepEqual(places(await go("tired", { again: true })), ["again.exit"]);
+});
+
 test("text on stdout", async () => {
   const text = (stdoutText) => go("--version", { argv: [], expect: { ...Object.fromEntries(Object.keys(GOOD.expect).map((k) => [k, undefined])), stdoutText } });
   assert.deepEqual((await text({ $re: "1\\.2\\.3" })).failures, []);
@@ -294,6 +304,12 @@ test("a lost link is kept in url only", async () => {
   assert.deepEqual(places(await go("unfetched")), ["unfetched"]);
 });
 
+test("a host on the internet can be played", async () => {
+  const routes = [...GOOD.routes, { origin: "a.example", path: "^/x\\?y=1$", text: "played" }];
+  const r = await go("hosts", { routes, expect: { requests: [...GOOD.expect.requests, { origin: "a.example", path: "/x?y=1" }], outside: ["b.example:80"], stderr: { $re: "played\nrefused" } } });
+  assert.deepEqual(places(r), ["credentials"], JSON.stringify(r.failures)); // a key is as wrong there as at {{other}}
+});
+
 test("the environment is clean", async () => {
   process.env.NANOGPT_API_KEY = "real-key-from-the-shell";
   try {
@@ -354,6 +370,12 @@ test("test media", async () => {
   assert.deepEqual(await mediaInfo(makePng(5, 7)), { width: 5, height: 7, pixfmt: "rgba" });
   assert.deepEqual((await pixelReader(makePng(2, 2, "#01020304")))(1, 1), [1, 2, 3, 4]);
   assert.deepEqual(await mediaInfo(makeWav({ seconds: 0.5, rate: 16000 })), { rate: 16000, channels: 1, seconds: 0.5 });
+  const stereo = makeWav({ seconds: 0.5, rate: 100, level: [500, -7] }), sample = await sampleReader(stereo);
+  assert.deepEqual(await mediaInfo(stereo), { rate: 100, channels: 2, seconds: 0.5 });
+  assert.deepEqual([sample(0, 0), sample(0.49, 1), sample(0.5, 0), sample(0, 2)], [500, -7, NaN, NaN]);
+  const wav = "data:audio/wav;base64," + stereo.toString("base64");
+  assert.deepEqual(await match(wav, { $media: "audio/wav", samples: [[0.2, 0, 502], [0.2, 1, 0, 7]] }, "x"), []);
+  assert.deepEqual((await match(wav, { $media: "audio/wav", samples: [[0.2, 0, 503], [0.5, 1, -7]] }, "x")).map((f) => f.actual), [500, NaN]);
   assert.ok(makePng(200, 200, "noise").length > 150_000);
   assert.ok(makePng(200, 200, "opaque-noise").length > 110_000);
   const solid = await pixelReader(makePng(200, 200, "opaque-noise"));

@@ -10,7 +10,7 @@ use super::ffmpeg::{ffmpeg, ffprobe, is_final, read_output, Args, TempDir};
 use super::png::{decode_png, encode_png_fast, encode_png_rgba, png_size, PngImage};
 use super::sprite_codecs::{decode_image, decode_image_up_to};
 use super::{bad_setting, media_failed, sprite_orientation, MAX_IMAGE_DIM};
-use crate::media::{bytes_to_data_url, data_url_bytes, sniff_mime, url_bytes};
+use crate::media::{bytes_to_data_url, data_url_bytes, media_bytes, sniff_mime};
 use crate::page_drawing::draw_svg;
 use crate::stop::{self, Stop};
 use crate::values::whole_number;
@@ -124,22 +124,42 @@ fn or_decoded(own: Option<PngImage>, bytes: &[u8], url: &str) -> Result<((u32, u
 
 /// Upright pixels of any picture that is not too large to work on.
 pub(super) fn load_pixels(url: &str) -> Result<PngImage> {
-    let bytes = url_bytes(url)?;
+    load_typed(url).map(|(image, _)| image)
+}
+
+/// The same, and the type of the file.
+pub(super) fn load_typed(url: &str) -> Result<(PngImage, &'static str)> {
+    let bytes = media_bytes(url)?;
     stop::current().check()?;
     let (size, image) = or_decoded(own_pixels(&bytes, None)?, &bytes, url)?;
-    check_size(size).map(|()| image)
+    check_size(size).map(|()| (image, sniff_mime(&bytes)))
 }
 
 /// The size of any picture, and its upright pixels or those of a copy that is
 /// not too large to work on.
 pub(super) fn open_picture(url: &str) -> Result<((u32, u32), PngImage)> {
-    let bytes = url_bytes(url)?;
+    let bytes = media_bytes(url)?;
     stop::current().check()?;
     let own = match own_pixels(&bytes, None) {
         Err(e) if is_too_large(&e) && sniff_mime(&bytes) == PNG => None,
         own => own?,
     };
     or_decoded(own, &bytes, url)
+}
+
+/// The pixels of a file of type `mime` as a `data:` URL, once something opaque
+/// was drawn over all of it. A PNG or SVG becomes a PNG, which needs no other
+/// program. Anything else becomes a JPEG: a photo is several times larger as a
+/// PNG, too large for a request.
+pub(super) fn drawn_picture(image: &PngImage, mime: &str) -> Result<String> {
+    if matches!(mime, PNG | SVG) {
+        return Ok(bytes_to_data_url(&encode_png_rgba(image), Some(PNG)));
+    }
+    let dir = TempDir::new()?;
+    let (pixels, out) = (dir.write("pixels", &image.rgba, "")?, dir.path("out.jpg"));
+    ffmpeg(Args::new("-f rawvideo -pixel_format rgba -video_size").arg(format!("{}x{}", image.width, image.height)).opts("-i").arg(&pixels)
+        .opts("-frames:v 1 -pix_fmt yuvj420p -q:v 2").arg(&out))?;
+    Ok(bytes_to_data_url(&read_output(&out)?, Some(JPEG)))
 }
 
 // ---------------------------------------------------------------- drawing
@@ -247,7 +267,7 @@ impl Canvas {
 }
 
 /// js_round for a byte. Adding 0.5 would make 1 of the number just below 0.5.
-fn rounded(value: f64) -> u8 {
+pub(super) fn rounded(value: f64) -> u8 {
     (value + 0.5_f64.next_down()) as u8
 }
 
@@ -314,7 +334,7 @@ pub(super) fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)
 /// size is limited in pixels only: whether the result fits into a request is
 /// up to the step that sends it.
 pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String> {
-    let bytes = url_bytes(url)?;
+    let bytes = media_bytes(url)?;
     let kind = sniff_mime(&bytes);
     if kind == SVG {
         return draw_svg(&bytes, JPEG, |own| resize_plan(own, mode, target).map(|(size, at)| (size, [at.x, at.y, at.w, at.h])));
@@ -351,7 +371,7 @@ fn too_large(message: impl Into<String>) -> NanoodleError {
 /// not turn black. Quality goes down first, then the size.
 pub(crate) fn fit_image_jpeg(url: &str, max_side: i64, budget: usize) -> Result<String> {
     let dir = TempDir::new()?;
-    let picture = Stored::write(&dir, "image", &url_bytes(url)?, url)?;
+    let picture = Stored::write(&dir, "image", &media_bytes(url)?, url)?;
     let (sw, sh) = (f64::from(picture.size.0), f64::from(picture.size.1));
     let mut scale = (max_side as f64 / sw.max(sh)).min(1.0);
     let out = dir.path("out.jpg");
@@ -381,7 +401,7 @@ pub(crate) fn fit_image_jpeg(url: &str, max_side: i64, budget: usize) -> Result<
 /// The mask on opaque black at the source picture's size: white is painted
 /// over, black is kept. Two PNGs need no other program.
 pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
-    let (source, mask) = (url_bytes(source_url)?, url_bytes(mask_url)?);
+    let (source, mask) = (media_bytes(source_url)?, media_bytes(mask_url)?);
     // Name the picture that failed, unless something else ended the work.
     let reading = |what: &'static str| move |e: NanoodleError| {
         if is_final(&e) || is_too_large(&e) { e } else { media_failed(format!("couldn't read the {what}")) }
@@ -440,6 +460,30 @@ fn composite_plan(sizes: &[(f64, f64)], layout: &str, gap: f64) -> ((f64, f64), 
         }
     }).collect();
     (if layout == "row" { (end - gap, tallest) } else { (widest, end - gap) }, places)
+}
+
+/// Where a picture lies on the first one. `scale` is in percent of the largest
+/// size that fits, `x` and `y` in percent of the room that is left. The order
+/// of the sums is that of the website: 45 pixels at 70 % are 31.499…, not 31.5.
+fn layer_place((width, height): (f64, f64), (w, h): (f64, f64), [scale, x, y]: [f64; 3]) -> Place {
+    let fit = (width / w).min(height / h) * (scale.clamp(1.0, 1000.0) / 100.0);
+    let (w, h) = (js_round(w * fit).max(1.0), js_round(h * fit).max(1.0));
+    Place { x: js_round((width - w) * (x / 100.0)), y: js_round((height - h) * (y / 100.0)), w, h }
+}
+
+/// Lay pictures on the first one. That is the canvas, so one after the other
+/// can be drawn and let go.
+pub(super) fn layer(urls: &[&str], place: [f64; 3], background: &str) -> Result<String> {
+    let mut canvas: Option<Canvas> = None;
+    for url in urls {
+        let image = load_pixels(url)?;
+        let size = |image: &PngImage| (f64::from(image.width), f64::from(image.height));
+        let (w, h) = size(&image);
+        let at = canvas.as_ref().map_or(Place { x: 0.0, y: 0.0, w, h }, |canvas| layer_place(size(&canvas.0), (w, h), place));
+        canvas.get_or_insert_with(|| Canvas::new((image.width, image.height), background_colour(background)))
+            .draw(&image, at, &stop::current())?;
+    }
+    Ok(canvas.map(Canvas::into_url).unwrap_or_default())
 }
 
 /// Transparent, unless it is a colour we know or #rrggbb.
@@ -511,6 +555,15 @@ mod tests {
         assert_eq!(composite_plan(&sizes, "over", 2.0), ((20.0, 74.0), vec![place(0., 0., 20., 40.), place(0., 42., 20., 10.), place(0., 54., 20., 20.)]));
         assert_eq!(composite_plan(&sizes, "row", 0.0), ((70.0, 20.0), vec![place(0., 0., 10., 20.), place(10., 0., 40., 20.), place(50., 0., 20., 20.)]));
         assert_eq!(composite_plan(&sizes, "grid", 1.0), ((41.0, 41.0), vec![place(5., 0., 10., 20.), place(21., 5., 20., 10.), place(0., 21., 20., 20.)]));
+    }
+
+    #[test]
+    fn a_layer_keeps_its_shape_and_can_stick_out() {
+        let place = |x, y, w, h| Place { x, y, w, h };
+        assert_eq!(layer_place((40.0, 20.0), (30.0, 30.0), [50.0; 3]), place(15., 5., 10., 10.));
+        assert_eq!(layer_place((40.0, 20.0), (30.0, 30.0), [2000.0, 100.0, 100.0]), place(-160., -180., 200., 200.));
+        assert_eq!(layer_place((45.0, 45.0), (45.0, 45.0), [70.0, 0.0, 0.0]), place(0., 0., 31., 31.));
+        assert_eq!(layer_place((10.0, 10.0), (1000.0, 1.0), [-5.0, 150.0, -50.0]), place(14., -4., 1., 1.));
     }
 
     #[test]

@@ -283,7 +283,7 @@ impl<'a> Step<'a> {
         if bytes.len() > MEDIA_INLINE_MAX {
             return Err(NanoodleError::with_code(
                 ErrorCode::BodyTooLarge,
-                "request body is too large (~4 MB max) — nanoodle sends media inline as base64; use smaller/shorter media",
+                "request body is too large (~4 MB max) — nanoodle sends media inline as base64; make a video smaller with a Trim video step, or cut a sound with a Trim audio step",
             ));
         }
         let request = Request::post(format!("{}{path}", self.base_url), "application/json", bytes);

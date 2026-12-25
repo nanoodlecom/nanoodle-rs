@@ -4,7 +4,7 @@ use super::clip::{Clip, Pictures, SLACK, SQUARE};
 use super::ffmpeg::{ffmpeg, ffmpeg_or_older, h264_args, read_output, Args, Encode, TempDir};
 use super::media_failed;
 use super::mp4::join_mp4;
-use crate::media::{bytes_to_data_url, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes};
 use crate::values::number_text;
 use crate::Result;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ pub(super) fn join(urls: &[&str], drop_seams: bool) -> Result<String> {
     let mut kept = Vec::new();
     if !drop_seams {
         for url in urls {
-            kept.push(url_bytes(url)?);
+            kept.push(media_bytes(url)?);
         }
         if let Some(joined) = join_mp4(&kept) {
             return Ok(bytes_to_data_url(&joined, Some(MP4)));
@@ -63,7 +63,7 @@ pub(super) fn join(urls: &[&str], drop_seams: bool) -> Result<String> {
     let mut kept = kept.into_iter();
     // One clip in memory at a time, and each is fetched once.
     let files = urls.iter().enumerate().map(|(index, url)| {
-        let bytes = kept.next().map_or_else(|| url_bytes(url), Ok)?;
+        let bytes = kept.next().map_or_else(|| media_bytes(url), Ok)?;
         dir.write(&format!("clip{}", index + 1), &bytes, url)
     }).collect::<Result<Vec<_>>>()?;
     encode(&files, drop_seams, &dir)

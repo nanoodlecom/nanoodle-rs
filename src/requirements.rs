@@ -2,20 +2,22 @@
 //! twice: by the preflight, before a run sends anything, and by the engine
 //! once the step's wires have delivered.
 
-use crate::client::chat_model_can;
 use crate::audio_params::extra_json;
+use crate::client::chat_model_can;
+use crate::known_picture::KnownPicture;
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
 use crate::nodes::model_of;
 use crate::nodes::decide::{image_limits, question_for};
 use crate::nodes::pictures::inline_length;
+use crate::public_link::input_media;
 use crate::spec::{port_number, Kind, Runs};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
 use crate::air::air_params;
-use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
+use crate::{audio, endpoint, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
 const IMAGE: &str = "no image input";
@@ -25,8 +27,8 @@ const AUDIO: &str = "no audio input";
 /// Ports that must carry a value, with the message when one does not.
 fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
     match ty {
-        "resize" | "vision" | "ivideo" => &[("image", IMAGE)],
-        "vedit" | "vframes" | "extractaudio" => &[("video", VIDEO)],
+        "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
+        "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
         "soundtrack" => &[("video", VIDEO), ("audio", AUDIO)],
         "trim" | "transcribe" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
@@ -64,6 +66,8 @@ pub(crate) struct Given<'a> {
     pub ports: &'a [(&'a str, bool)],
     /// What a port will carry, where the graph already holds it.
     pub media: &'a [(&'a str, &'a str)],
+    /// What is known of the picture on the port `image`.
+    pub picture: &'a dyn Fn() -> KnownPicture,
     /// Fields a wire decides later, so nothing about them is known yet.
     pub pending: &'a [&'a str],
     pub catalog: Option<&'a Value>,
@@ -80,6 +84,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if let Some((field, message)) = held_media(ty) {
         if check.known("optional") && check.known(field) && check.is_empty(field) && !node.optional() {
             return Err(missing(message));
+        }
+        if check.known(field) {
+            input_media(node, field)?;
         }
     }
     if check.known("model") && check.has("image") {
@@ -127,6 +134,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         _ => {}
     }
     check.held_media()?;
+    if ty == "mask" && check.known("from") {
+        local_media::check_mask_source(node, &(given.picture)())?;
+    }
     let no_prompt = match ty {
         "llm" | "image" | "tvideo" => "no prompt",
         "inpaint" => "no prompt — say what to paint into the masked area",
@@ -143,7 +153,8 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     }
     check.request_settings()?;
     check.limits()?;
-    local_media::check_settings(node, |field| check.known(field))
+    local_media::check_settings(node, |field| check.known(field))?;
+    if ty == "qr" && check.known("text") { qr_code::check_picture(node, &(given.picture)()) } else { Ok(()) }
 }
 
 /// Does this lip-sync model need a portrait? True unless the catalog says

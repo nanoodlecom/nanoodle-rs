@@ -26,11 +26,12 @@ const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
 //   when     only in this case
 // "no wire and no field" for a requirement is a certain failure, so it is refused before any request.
 const REQUIRED = {
-  upload: [{ ports: ["image"], fields: ["image", "texture"], unless: "optional" }],
-  aupload: [{ ports: ["audio"], fields: ["audio"], unless: "optional" }],
-  vupload: [{ ports: ["video"], fields: ["video"], unless: "optional" }],
+  upload: [{ ports: ["image"], fields: ["image", "url", "texture"], unless: "optional" }],
+  aupload: [{ ports: ["audio"], fields: ["audio", "url"], unless: "optional" }],
+  vupload: [{ ports: ["video"], fields: ["video", "url"], unless: "optional" }],
   mupload: [{ ports: ["model"], fields: ["model"], unless: "optional" }],
   resize: [{ ports: ["image"] }],
+  mask: [{ ports: ["image"] }],
   vision: [{ ports: ["image"] }],
   edit: [{ ports: ["image*"] }],
   inpaint: [{ ports: ["image"], fields: ["image"] }, { ports: ["mask"], fields: ["mask"] }],
@@ -51,23 +52,27 @@ const REQUIRED = {
   vframes: [{ ports: ["video"] }],
   combine: [{ ports: ["vid*", "clip*"], count: 2 }],
   soundtrack: [{ ports: ["video"] }, { ports: ["audio"] }],
+  mixaudio: [{ ports: ["audio*"] }],
+  trimvideo: [{ ports: ["video"] }],
   depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
   render3d: [{ ports: ["model"] }],
   lettering: [{ ports: ["text"], fields: ["text"] }],
+  qr: [{ ports: ["text"], fields: ["text"] }],
   "slice-3d": [{ ports: ["model"] }],
   "sprite-stack-render": [{ ports: ["sheet"] }],
   endpoint: [{ ports: ["text", "image", "audio", "video"], fields: ["prompt"] }],
 };
 
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
-const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"], lettering: ["chrome"] };
+const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"], lettering: ["chrome"] };
 
 // The same, but only in one case.
 const SVG = [{ program: "chrome", when: "a picture is an SVG" }];
 const NEEDS_WHEN = {
   combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }],
   upload: [{ program: "chrome", when: "its picture is drawn from a Texture maker recipe, the texture field" }],
-  resize: SVG, composite: SVG, inpaint: SVG, depthshift: SVG, decide: SVG,
+  qr: [{ program: "chrome", when: "look is not plain, or the picture is an SVG. The default look is not plain" }],
+  resize: SVG, mask: SVG, composite: SVG, inpaint: SVG, depthshift: SVG, decide: SVG,
 };
 
 // Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
@@ -108,6 +113,14 @@ const OVERRIDES = [
     why: "The JS setting list adds this in code, not in SETTING_SPECS.",
     path: ["image", "conditionalSettings"],
     value: [{ field: "customCivitaiAir", label: "CivitAI model", kind: "text", default: "", when: "model is custom-civitai" }],
+  },
+  {
+    why: "The JS setting list adds these in code, for each port that has a sound. volume belongs to audio and volume2 to audio2, and the star in the label is the number, 1 for audio.",
+    path: ["mixaudio", "conditionalSettings"],
+    value: [
+      { field: "volume*", label: "Volume * (%)", kind: "number", default: "100", when: "the audio port with that number is wired" },
+      { field: "start*", label: "Start * (s)", kind: "number", default: "0", when: "the audio port with that number is wired, and listed with when: [mode, together]" },
+    ],
   },
 ];
 

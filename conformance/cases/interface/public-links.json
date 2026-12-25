@@ -1,0 +1,933 @@
+[
+  {
+    "name": "inspect",
+    "note": "the link is the saved value of an input without a file. inspect judges it as little as any other value, and it is no input or setting of its own",
+    "command": "inspect",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "", "url": " https://files.example/a.png?sig=1 "}},
+        {"id": "a", "type": "aupload", "fields": {"url": "https://files.example/a.mp3"}},
+        {"id": "v", "type": "vupload", "fields": {"video": null, "url": "http://10.0.0.1/a.mp4"}},
+        {
+          "id": "file",
+          "type": "upload",
+          "fields": {"image": "https://files.example/file.png", "url": "https://files.example/a.png"}
+        },
+        {
+          "id": "recipe",
+          "type": "upload",
+          "fields": {
+            "image": "",
+            "url": "https://files.example/a.png",
+            "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}
+          }
+        },
+        {"id": "spaces", "type": "aupload", "fields": {"audio": "", "url": "  "}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": [],
+        "inputs": [
+          {"nodeId": "i", "field": "image", "optional": false, "def": "https://files.example/a.png?sig=1"},
+          {"nodeId": "a", "field": "audio", "def": "https://files.example/a.mp3"},
+          {"nodeId": "v", "field": "video", "def": "http://10.0.0.1/a.mp4"},
+          {"nodeId": "file", "def": "https://files.example/file.png"},
+          {"nodeId": "recipe", "def": "https://files.example/a.png"},
+          {"nodeId": "spaces", "def": {"$none": true}}
+        ]
+      },
+      "warnings": 0
+    }
+  },
+  {
+    "name": "clip-and-background",
+    "note": "Video edit gets the links themselves, the background too. Spaces around them go, and the host is spelled as a browser does",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "", "url": " HTTPS://Files.Example/a.mp4?sig=a%2Fb\n"}},
+        {"id": "b", "type": "upload", "fields": {"url": "https://files.example/b.png"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "v", "port": "video"}, "to": {"node": "e", "port": "video"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "e", "port": "background"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "videoUrl": "https://files.example/a.mp4?sig=a%2Fb",
+            "background_image": "https://files.example/b.png"
+          }
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "sound",
+    "note": "an avatar gets a linked sound and a linked picture as links",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "", "url": "https://files.example/a.mp3"}},
+        {"id": "i", "type": "upload", "fields": {"image": "", "url": "https://files.example/a.png"}},
+        {"id": "l", "type": "lipsync", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "l", "port": "audio"}},
+        {"from": {"node": "i", "port": "image"}, "to": {"node": "l", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "", "imageDataUrl": "https://files.example/a.png", "audioUrl": "https://files.example/a.mp3"}
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "file-wins",
+    "note": "a file of the step's own comes first, and then nothing asks what is in url",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/own.mp4", "url": "http://localhost/a.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"from": {"node": "v", "port": "video"}, "to": {"node": "e", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://files.example/own.mp4"}
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "same-in-both",
+    "note": "the editor's app can put the link into both fields",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "https://FILES.example/a.mp4", "url": "https://FILES.example/a.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"from": {"node": "v", "port": "video"}, "to": {"node": "e", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://files.example/a.mp4"}
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "input-wins",
+    "note": "a file that is given for the run takes the place of the link, and is not held to its rules",
+    "inputs": {"Clip": "https://files.example/given.mp4"},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "name": "Clip", "fields": {"video": "", "url": "ftp://files.example/a.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"from": {"node": "v", "port": "video"}, "to": {"node": "e", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://files.example/given.mp4"}
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "blank-input-keeps-it",
+    "note": "a blank value for a required input keeps what is saved",
+    "inputs": {"Clip": ""},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "name": "Clip", "fields": {"video": "", "url": "https://files.example/a.mp4"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"from": {"node": "v", "port": "video"}, "to": {"node": "e", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://files.example/a.mp4"}
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "blank-input-clears-it",
+    "note": "a blank value for an optional input takes the link away too",
+    "inputs": {"Look": ""},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "", "url": "https://files.example/a.mp4"}},
+        {
+          "id": "i",
+          "type": "upload",
+          "name": "Look",
+          "fields": {"image": "", "url": "https://files.example/a.png", "optional": true}
+        },
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "v", "port": "video"}, "to": {"node": "e", "port": "video"}},
+        {"from": {"node": "i", "port": "image"}, "to": {"node": "e", "port": "background"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://files.example/a.mp4"}
+        },
+        {"path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "optional-link",
+    "note": "a step whose input may be left out still hands on its link",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "", "url": "https://files.example/a.mp3", "optional": true}},
+        {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
+      {
+        "path": "^/a\\.(mp3|wav)$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": {"content-type": "audio/mpeg"}
+      }
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "outputs": {"Out": {"$media": "audio/mpeg"}},
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "elevenlabs/audio-isolation", "input": "", "duration": 60, "audio": "https://files.example/a.mp3"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "needs-a-full-link",
+    "note": "other schemes, half an address and one that is none",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "n00", "type": "vupload", "fields": {"video": "", "url": "a.mp4", "onError": "skip"}},
+        {"id": "n01", "type": "vupload", "fields": {"video": "", "url": "files.example/a.mp4", "onError": "skip"}},
+        {"id": "n02", "type": "vupload", "fields": {"video": "", "url": "http://files.example/a.mp4", "onError": "skip"}},
+        {"id": "n03", "type": "vupload", "fields": {"video": "", "url": "ftp://files.example/a.mp4", "onError": "skip"}},
+        {"id": "n04", "type": "vupload", "fields": {"video": "", "url": "javascript:alert(1)", "onError": "skip"}},
+        {"id": "n05", "type": "vupload", "fields": {"video": "", "url": "data:audio/wav;base64,AAAA", "onError": "skip"}},
+        {"id": "n06", "type": "vupload", "fields": {"video": "", "url": "file:///etc/passwd", "onError": "skip"}},
+        {"id": "n07", "type": "vupload", "fields": {"video": "", "url": "https://", "onError": "skip"}},
+        {"id": "n08", "type": "vupload", "fields": {"video": "", "url": "https://1.2.3.256/a.mp4", "onError": "skip"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "requests": [],
+      "costUsd": 0,
+      "runError": {"code": "invalid-input"},
+      "errors": [
+        {"nodeId": "n00", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n01", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n02", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n03", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n04", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n05", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n06", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n07", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}},
+        {"nodeId": "n08", "code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}}
+      ]
+    }
+  },
+  {
+    "name": "own-computer-or-network",
+    "note": "in every spelling that a browser takes for the same host",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "n00", "type": "vupload", "fields": {"video": "", "url": "https://localhost/a.mp4", "onError": "skip"}},
+        {"id": "n01", "type": "vupload", "fields": {"video": "", "url": "https://localhost:8787/a.mp4", "onError": "skip"}},
+        {"id": "n02", "type": "vupload", "fields": {"video": "", "url": "https://LOCALHOST/a.mp4", "onError": "skip"}},
+        {"id": "n03", "type": "vupload", "fields": {"video": "", "url": "https://localhost./a.mp4", "onError": "skip"}},
+        {"id": "n04", "type": "vupload", "fields": {"video": "", "url": "https://app.localhost/a.mp4", "onError": "skip"}},
+        {"id": "n05", "type": "vupload", "fields": {"video": "", "url": "https://127.0.0.1/a.mp4", "onError": "skip"}},
+        {"id": "n06", "type": "vupload", "fields": {"video": "", "url": "https://127.9.9.9/a.mp4", "onError": "skip"}},
+        {"id": "n07", "type": "vupload", "fields": {"video": "", "url": "https://2130706433/a.mp4", "onError": "skip"}},
+        {"id": "n08", "type": "vupload", "fields": {"video": "", "url": "https://0x7f.1/a.mp4", "onError": "skip"}},
+        {"id": "n09", "type": "vupload", "fields": {"video": "", "url": "https://0177.0.0.1/a.mp4", "onError": "skip"}},
+        {"id": "n10", "type": "vupload", "fields": {"video": "", "url": "https://0.0.0.0/a.mp4", "onError": "skip"}},
+        {"id": "n11", "type": "vupload", "fields": {"video": "", "url": "https://10.1.2.3/a.mp4", "onError": "skip"}},
+        {"id": "n12", "type": "vupload", "fields": {"video": "", "url": "https://10.1.2.3./a.mp4", "onError": "skip"}},
+        {"id": "n13", "type": "vupload", "fields": {"video": "", "url": "https://172.16.0.1/a.mp4", "onError": "skip"}},
+        {"id": "n14", "type": "vupload", "fields": {"video": "", "url": "https://172.31.255.1/a.mp4", "onError": "skip"}},
+        {"id": "n15", "type": "vupload", "fields": {"video": "", "url": "https://192.168.1.20:9000/a.mp4", "onError": "skip"}},
+        {"id": "n16", "type": "vupload", "fields": {"video": "", "url": "https://169.254.169.254/a.mp4", "onError": "skip"}},
+        {"id": "n17", "type": "vupload", "fields": {"video": "", "url": "https://100.64.0.1/a.mp4", "onError": "skip"}},
+        {"id": "n18", "type": "vupload", "fields": {"video": "", "url": "https://100.127.255.255/a.mp4", "onError": "skip"}},
+        {"id": "n19", "type": "vupload", "fields": {"video": "", "url": "https://[::1]/a.mp4", "onError": "skip"}},
+        {"id": "n20", "type": "vupload", "fields": {"video": "", "url": "https://[::]/a.mp4", "onError": "skip"}},
+        {"id": "n21", "type": "vupload", "fields": {"video": "", "url": "https://[::ffff:192.168.1.1]/a.mp4", "onError": "skip"}},
+        {"id": "n22", "type": "vupload", "fields": {"video": "", "url": "https://[fc00::1]/a.mp4", "onError": "skip"}},
+        {"id": "n23", "type": "vupload", "fields": {"video": "", "url": "https://[fd00::1]/a.mp4", "onError": "skip"}},
+        {"id": "n24", "type": "vupload", "fields": {"video": "", "url": "https://[fe80::1]/a.mp4", "onError": "skip"}},
+        {"id": "n25", "type": "vupload", "fields": {"video": "", "url": "https://[febf::1]/a.mp4", "onError": "skip"}},
+        {"id": "n26", "type": "vupload", "fields": {"video": "", "url": "https://nas/a.mp4", "onError": "skip"}},
+        {"id": "n27", "type": "vupload", "fields": {"video": "", "url": "https://nas.local/a.mp4", "onError": "skip"}},
+        {"id": "n28", "type": "vupload", "fields": {"video": "", "url": "https://NAS.Local./a.mp4", "onError": "skip"}},
+        {"id": "n29", "type": "vupload", "fields": {"video": "", "url": "https://printer.lan/a.mp4", "onError": "skip"}},
+        {"id": "n30", "type": "vupload", "fields": {"video": "", "url": "https://db.internal/a.mp4", "onError": "skip"}},
+        {"id": "n31", "type": "vupload", "fields": {"video": "", "url": "https://pc.home/a.mp4", "onError": "skip"}},
+        {"id": "n32", "type": "vupload", "fields": {"video": "", "url": "https://box.corp/a.mp4", "onError": "skip"}},
+        {"id": "n33", "type": "vupload", "fields": {"video": "", "url": "https://router.home.arpa/a.mp4", "onError": "skip"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "requests": [],
+      "costUsd": 0,
+      "runError": {"code": "invalid-input"},
+      "errors": [
+        {
+          "nodeId": "n00",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n01",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n02",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n03",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n04",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n05",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n06",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n07",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n08",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n09",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n10",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n11",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n12",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n13",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n14",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n15",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n16",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n17",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n18",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n19",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n20",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n21",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n22",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n23",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n24",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n25",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n26",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n27",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n28",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n29",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n30",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n31",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n32",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        },
+        {
+          "nodeId": "n33",
+          "code": "invalid-input",
+          "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+        }
+      ]
+    }
+  },
+  {
+    "name": "public-hosts",
+    "note": "hosts that only look like the refused ones are asked",
+    "apiKey": null,
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "n00", "type": "vupload", "fields": {"video": "", "url": "https://93.184.216.34/a.mp4"}},
+        {"id": "n01", "type": "vupload", "fields": {"video": "", "url": "https://172.32.0.1/a.mp4"}},
+        {"id": "n02", "type": "vupload", "fields": {"video": "", "url": "https://172.15.0.1/a.mp4"}},
+        {"id": "n03", "type": "vupload", "fields": {"video": "", "url": "https://100.128.0.1/a.mp4"}},
+        {"id": "n04", "type": "vupload", "fields": {"video": "", "url": "https://100.63.0.1/a.mp4"}},
+        {"id": "n05", "type": "vupload", "fields": {"video": "", "url": "https://192.169.0.1/a.mp4"}},
+        {"id": "n06", "type": "vupload", "fields": {"video": "", "url": "https://[2606:4700::1111]/a.mp4"}},
+        {"id": "n07", "type": "vupload", "fields": {"video": "", "url": "https://localhost.example/a.mp4"}},
+        {"id": "n08", "type": "vupload", "fields": {"video": "", "url": "https://local.example/a.mp4"}},
+        {"id": "n09", "type": "vupload", "fields": {"video": "", "url": "https://fd.example/a.mp4"}},
+        {"id": "n10", "type": "vupload", "fields": {"video": "", "url": "https://10.example/a.mp4"}},
+        {"id": "x00", "type": "extractaudio", "fields": {}},
+        {"id": "x01", "type": "extractaudio", "fields": {}},
+        {"id": "x02", "type": "extractaudio", "fields": {}},
+        {"id": "x03", "type": "extractaudio", "fields": {}},
+        {"id": "x04", "type": "extractaudio", "fields": {}},
+        {"id": "x05", "type": "extractaudio", "fields": {}},
+        {"id": "x06", "type": "extractaudio", "fields": {}},
+        {"id": "x07", "type": "extractaudio", "fields": {}},
+        {"id": "x08", "type": "extractaudio", "fields": {}},
+        {"id": "x09", "type": "extractaudio", "fields": {}},
+        {"id": "x10", "type": "extractaudio", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "n00", "port": "video"}, "to": {"node": "x00", "port": "video"}},
+        {"from": {"node": "n01", "port": "video"}, "to": {"node": "x01", "port": "video"}},
+        {"from": {"node": "n02", "port": "video"}, "to": {"node": "x02", "port": "video"}},
+        {"from": {"node": "n03", "port": "video"}, "to": {"node": "x03", "port": "video"}},
+        {"from": {"node": "n04", "port": "video"}, "to": {"node": "x04", "port": "video"}},
+        {"from": {"node": "n05", "port": "video"}, "to": {"node": "x05", "port": "video"}},
+        {"from": {"node": "n06", "port": "video"}, "to": {"node": "x06", "port": "video"}},
+        {"from": {"node": "n07", "port": "video"}, "to": {"node": "x07", "port": "video"}},
+        {"from": {"node": "n08", "port": "video"}, "to": {"node": "x08", "port": "video"}},
+        {"from": {"node": "n09", "port": "video"}, "to": {"node": "x09", "port": "video"}},
+        {"from": {"node": "n10", "port": "video"}, "to": {"node": "x10", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "requests": [],
+      "errors": [
+        {"nodeId": "x00", "code": "download"},
+        {"nodeId": "x01", "code": "download"},
+        {"nodeId": "x02", "code": "download"},
+        {"nodeId": "x03", "code": "download"},
+        {"nodeId": "x04", "code": "download"},
+        {"nodeId": "x05", "code": "download"},
+        {"nodeId": "x06", "code": "download"},
+        {"nodeId": "x07", "code": "download"},
+        {"nodeId": "x08", "code": "download"},
+        {"nodeId": "x09", "code": "download"},
+        {"nodeId": "x10", "code": "download"}
+      ],
+      "runError": "download",
+      "outside": [
+        "93.184.216.34:443",
+        "172.32.0.1:443",
+        "172.15.0.1:443",
+        "100.128.0.1:443",
+        "100.63.0.1:443",
+        "192.169.0.1:443",
+        "[2606:4700::1111]:443",
+        "localhost.example:443",
+        "local.example:443",
+        "fd.example:443",
+        "10.example:443"
+      ]
+    }
+  },
+  {
+    "name": "before-paying",
+    "note": "a link that is no good stops the run before the first paid request",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m1", "prompt": "hi"}},
+        {"id": "v", "type": "vupload", "fields": {"url": "https://192.168.1.20/a.mp4"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "v",
+      "runError": {
+        "code": "invalid-input",
+        "message": {"$contains": "Only your own computer or network can open this link. Use a public one."}
+      }
+    }
+  },
+  {
+    "name": "before-paying-as-input",
+    "note": "also when it is the same link that is given for the run",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m1", "prompt": "hi"}},
+        {"id": "v", "type": "vupload", "name": "Clip", "fields": {"video": "", "url": "http://files.example/a.mp4"}}
+      ],
+      "links": []
+    },
+    "inputs": {"Clip": "http://files.example/a.mp4"},
+    "expect": {
+      "exit": 1,
+      "refused": "v",
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use a full link that starts with https://."}}
+    }
+  },
+  {
+    "name": "no-wire-and-no-setting",
+    "note": "nothing can change url for one run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "https://files.example/b.mp4"}},
+        {"id": "v", "type": "vupload", "fields": {"url": "https://files.example/a.mp4"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "url"}}]
+    },
+    "expect": {"exit": 1, "refused": true, "runError": "invalid-target-port"}
+  },
+  {
+    "name": "no-setting",
+    "note": "nor is it a setting",
+    "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"url": "https://files.example/a.mp4"}}], "links": []},
+    "settings": {"v.url": "https://files.example/b.mp4"},
+    "expect": {"exit": 1, "refused": true, "runError": "unknown-setting"}
+  },
+  {
+    "name": "local-steps",
+    "note": "every local step opens the link itself, and says so when it cannot",
+    "apiKey": null,
+    "requires": ["ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "image", "type": "upload", "fields": {"image": "", "url": "https://files.example/image"}},
+        {"id": "audio", "type": "aupload", "fields": {"audio": "", "url": "https://files.example/audio"}},
+        {"id": "video", "type": "vupload", "fields": {"video": "", "url": "https://files.example/video"}},
+        {"id": "resize", "type": "resize", "fields": {"width": 10}},
+        {"id": "composite", "type": "composite", "fields": {}},
+        {"id": "trim", "type": "trim", "fields": {}},
+        {"id": "extractaudio", "type": "extractaudio", "fields": {}},
+        {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "combine", "type": "combine", "fields": {}},
+        {"id": "soundtrack", "type": "soundtrack", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "resize", "port": "image"}},
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "composite", "port": "image"}},
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "composite", "port": "image2"}},
+        {"from": {"node": "audio", "port": "audio"}, "to": {"node": "trim", "port": "audio"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "extractaudio", "port": "video"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "vframes", "port": "video"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "combine", "port": "clip1"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "combine", "port": "clip2"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "soundtrack", "port": "video"}},
+        {"from": {"node": "audio", "port": "audio"}, "to": {"node": "soundtrack", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "requests": [],
+      "errors": [
+        {"nodeId": "resize", "code": "download", "url": {"$re": "^https://files.example/"}},
+        {"nodeId": "composite", "code": "download", "url": {"$re": "^https://files.example/"}},
+        {"nodeId": "trim", "code": "download", "url": {"$re": "^https://files.example/"}},
+        {"nodeId": "extractaudio", "code": "download", "url": {"$re": "^https://files.example/"}},
+        {"nodeId": "vframes", "code": "download", "url": {"$re": "^https://files.example/"}},
+        {"nodeId": "combine", "code": "download", "url": {"$re": "^https://files.example/"}},
+        {"nodeId": "soundtrack", "code": "download", "url": {"$re": "^https://files.example/"}}
+      ],
+      "runError": "download",
+      "outside": ["files.example:443"]
+    }
+  },
+  {
+    "name": "page-in-place-of-a-file",
+    "note": "a login page is no picture, sound or video",
+    "apiKey": null,
+    "requires": ["ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "image", "type": "upload", "fields": {"image": "{{other}}/image"}},
+        {"id": "audio", "type": "aupload", "fields": {"audio": "{{other}}/audio"}},
+        {"id": "video", "type": "vupload", "fields": {"video": "{{other}}/video"}},
+        {"id": "resize", "type": "resize", "fields": {"width": 10}},
+        {"id": "composite", "type": "composite", "fields": {}},
+        {"id": "trim", "type": "trim", "fields": {}},
+        {"id": "extractaudio", "type": "extractaudio", "fields": {}},
+        {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "combine", "type": "combine", "fields": {}},
+        {"id": "soundtrack", "type": "soundtrack", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "resize", "port": "image"}},
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "composite", "port": "image"}},
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "composite", "port": "image2"}},
+        {"from": {"node": "audio", "port": "audio"}, "to": {"node": "trim", "port": "audio"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "extractaudio", "port": "video"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "vframes", "port": "video"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "combine", "port": "clip1"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "combine", "port": "clip2"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "soundtrack", "port": "video"}},
+        {"from": {"node": "audio", "port": "audio"}, "to": {"node": "soundtrack", "port": "audio"}}
+      ]
+    },
+    "routes": [{"origin": "other", "path": ".", "record": false, "text": "<html>log in</html>", "headers": {"content-type": "text/html"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {"nodeId": "resize", "code": "download"},
+        {"nodeId": "composite", "code": "download"},
+        {"nodeId": "trim", "code": "download"},
+        {"nodeId": "extractaudio", "code": "download"},
+        {"nodeId": "vframes", "code": "download"},
+        {"nodeId": "combine", "code": "download"},
+        {"nodeId": "soundtrack", "code": "download"}
+      ],
+      "runError": "download"
+    }
+  },
+  {
+    "name": "nothing-in-place-of-a-file",
+    "note": "nor is an empty answer",
+    "apiKey": null,
+    "requires": ["ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "image", "type": "upload", "fields": {"image": "{{other}}/image"}},
+        {"id": "audio", "type": "aupload", "fields": {"audio": "{{other}}/audio"}},
+        {"id": "video", "type": "vupload", "fields": {"video": "{{other}}/video"}},
+        {"id": "resize", "type": "resize", "fields": {"width": 10}},
+        {"id": "composite", "type": "composite", "fields": {}},
+        {"id": "trim", "type": "trim", "fields": {}},
+        {"id": "extractaudio", "type": "extractaudio", "fields": {}},
+        {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "combine", "type": "combine", "fields": {}},
+        {"id": "soundtrack", "type": "soundtrack", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "resize", "port": "image"}},
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "composite", "port": "image"}},
+        {"from": {"node": "image", "port": "image"}, "to": {"node": "composite", "port": "image2"}},
+        {"from": {"node": "audio", "port": "audio"}, "to": {"node": "trim", "port": "audio"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "extractaudio", "port": "video"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "vframes", "port": "video"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "combine", "port": "clip1"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "combine", "port": "clip2"}},
+        {"from": {"node": "video", "port": "video"}, "to": {"node": "soundtrack", "port": "video"}},
+        {"from": {"node": "audio", "port": "audio"}, "to": {"node": "soundtrack", "port": "audio"}}
+      ]
+    },
+    "routes": [{"origin": "other", "path": ".", "record": false, "text": "", "headers": {"content-type": "video/mp4"}}],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {"nodeId": "resize", "code": "download"},
+        {"nodeId": "composite", "code": "download"},
+        {"nodeId": "trim", "code": "download"},
+        {"nodeId": "extractaudio", "code": "download"},
+        {"nodeId": "vframes", "code": "download"},
+        {"nodeId": "combine", "code": "download"},
+        {"nodeId": "soundtrack", "code": "download"}
+      ],
+      "runError": "download"
+    }
+  },
+  {
+    "name": "file-of-the-wrong-type",
+    "note": "a server that calls every file a page still gave one",
+    "apiKey": null,
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{other}}/pic"}},
+        {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 4}}
+      ],
+      "links": [{"from": {"node": "i", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/pic$", "asset": "pic", "headers": {"content-type": "text/html"}, "record": false}],
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 4, "height": 3}}}
+  },
+  {
+    "name": "redirect",
+    "note": "a link may lead on to another public host",
+    "apiKey": null,
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "http://files.example/a.png?sig=1"}},
+        {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 4}}
+      ],
+      "links": [{"from": {"node": "i", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "files.example", "path": "^/a\\.png\\?sig=1$", "redirect": "/b.png"},
+      {"origin": "files.example", "path": "^/b\\.png$", "redirect": "http://cdn.example/c.png"},
+      {"origin": "cdn.example", "path": "^/c\\.png$", "asset": "pic"},
+      {"origin": "other", "path": "^/c\\.png$", "asset": "pic"}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 4}},
+      "requests": [
+        {"origin": "files.example", "path": "/a.png?sig=1", "auth": false},
+        {"origin": "files.example", "path": "/b.png", "auth": false},
+        {"origin": "cdn.example", "path": "/c.png"}
+      ]
+    }
+  },
+  {
+    "name": "redirect-to-own-network",
+    "note": "but not to the computer or network of whoever runs the workflow",
+    "apiKey": null,
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "http://files.example/a.png?sig=1"}},
+        {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 4}}
+      ],
+      "links": [{"from": {"node": "i", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "files.example", "path": "^/a\\.png\\?sig=1$", "redirect": "/b.png"},
+      {"origin": "files.example", "path": "^/b\\.png$", "redirect": "{{other}}/c.png"},
+      {"origin": "cdn.example", "path": "^/c\\.png$", "asset": "pic"},
+      {"origin": "other", "path": "^/c\\.png$", "asset": "pic"}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "r", "code": "download", "url": "http://files.example/a.png?sig=1"}],
+      "runError": "download",
+      "requests": [
+        {"origin": "files.example", "path": "/a.png?sig=1", "auth": false},
+        {"origin": "files.example", "path": "/b.png", "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "twenty-redirects",
+    "note": "it may lead on twenty times, also to an address that was asked before",
+    "apiKey": null,
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "http://files.example/a.png"}},
+        {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 4}}
+      ],
+      "links": [{"from": {"node": "i", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "files.example", "path": "^/a\\.png$", "times": 20, "redirect": "/a.png"},
+      {"origin": "files.example", "path": "^/a\\.png$", "asset": "pic"}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 4}},
+      "requests": [{"origin": "files.example", "path": "/a.png", "times": 21}]
+    }
+  },
+  {
+    "name": "too-many-redirects",
+    "note": "after twenty it is given up, and not started again",
+    "apiKey": null,
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "http://files.example/a.png"}},
+        {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 4}}
+      ],
+      "links": [{"from": {"node": "i", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "files.example", "path": "^/a\\.png$", "times": 21, "redirect": "/a.png"},
+      {"origin": "files.example", "path": "^/a\\.png$", "asset": "pic"}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "r", "code": "download", "url": "http://files.example/a.png"}],
+      "runError": "download",
+      "requests": [{"origin": "files.example", "path": "/a.png", "times": 21}]
+    }
+  }
+]

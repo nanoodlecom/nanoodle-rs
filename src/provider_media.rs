@@ -2,7 +2,7 @@
 //! Keep signed file links intact. Only a content route at the configured
 //! provider can receive credentials, including after any redirect.
 
-use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, MAX_HOPS};
+use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, Response, MAX_HOPS};
 use crate::inputs::Inputs;
 use crate::media::{bytes_to_data_url, is_generic, is_page};
 use crate::values::{has_prefix, is_hosted};
@@ -203,11 +203,12 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
     }
     for _ in 0..MAX_HOPS {
         let request = ctx.authorized_file(Request::get(current.as_str()));
-        let answer = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
-        match answer {
-            Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
-            Fetched::Moved(next) => current = next,
+        let response = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
+        if !matches!(response.status, 300..=399) {
+            return file_url(response, &current);
         }
+        let next = response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| current.join(to).ok());
+        current = next.ok_or_else(|| refused(format!("{} redirected to no usable location", shown_url(&current))))?;
         if !needs_key(&base, &current)? {
             // Hand the signed link to the next step. No request to the file host.
             return Ok(current.into());
@@ -225,35 +226,23 @@ pub(super) fn download_recording(raw: &str) -> Result<String> {
 }
 
 fn fetch_recording(raw: &str) -> Result<String> {
-    let mut current = Url::parse(raw).map_err(|_| refused("expected a link to a clip"))?;
-    for _ in 0..MAX_HOPS {
-        check_file_url(&current)?;
-        let request = Request { redirects: Redirects::Manual, ..Request::get(current.as_str()) };
-        match fetch(request, media_agents(), &current)? {
-            Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
-            Fetched::Moved(next) => current = next,
-        }
-    }
-    Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
+    let link = Url::parse(raw).map_err(|_| refused("expected a link to a clip"))?;
+    check_file_url(&link)?;
+    file_url(fetch(Request::get(link.as_str()), media_agents(), &link)?, &link)
 }
 
-enum Fetched {
-    /// With its type, unless that says nothing.
-    File(Vec<u8>, Option<String>),
-    Moved(Url),
-}
-
-fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
+fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Response> {
     let shown = shown_url(url);
-    let response = fetch_file(&request, agents).map_err(|error| match error.code {
+    fetch_file(&request, agents).map_err(|error| match error.code {
         Some(ErrorCode::Network | ErrorCode::Timeout) => refused(format!("couldn't fetch {shown} (the connection failed three times)")),
         Some(ErrorCode::Download) => refused(format!("couldn't fetch {shown} ({})", error.message)),
         _ => error,
-    })?;
-    if matches!(response.status, 300..=399) {
-        return response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| url.join(to).ok()).map(Fetched::Moved)
-            .ok_or_else(|| refused(format!("{shown} redirected to no usable location")));
-    }
+    })
+}
+
+/// The file in an answer, as a `data:` URL.
+fn file_url(response: Response, url: &Url) -> Result<String> {
+    let shown = shown_url(url);
     // Nothing asked for a part of the file.
     if !response.ok() || response.status == 206 {
         return Err(refused(format!("couldn't fetch {shown} (HTTP {})", response.status)));
@@ -267,7 +256,7 @@ fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
         return Err(refused(format!("{shown} answered with a page or message instead of a media file")));
     }
     let usable = !is_generic(&mime) && mime.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b));
-    Ok(Fetched::File(bytes, usable.then_some(mime)))
+    Ok(bytes_to_data_url(&bytes, usable.then_some(mime.as_str())))
 }
 
 #[cfg(test)]
