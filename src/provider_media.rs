@@ -3,7 +3,7 @@
 //! provider can receive credentials, including after any redirect.
 
 use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, MAX_HOPS};
-use crate::inputs::Inputs;
+use crate::inputs::{Inputs, MediaLink};
 use crate::media::{bytes_to_data_url, is_generic, is_page};
 use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
@@ -138,23 +138,29 @@ fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, Result<
     Ok(())
 }
 
-/// Resolve provider links that arrive on media wires, such as one kept in a
-/// Text step, before the step puts them in a request.
-pub(super) fn resolve_inputs<'i>(ctx: &Ctx, inputs: &'i Inputs) -> Result<Cow<'i, Inputs>> {
+/// Open the links on media wires that the step's request cannot carry: those
+/// that need the provider's key, such as one kept in a Text step, and those
+/// to this computer or its network.
+pub(super) fn resolve_inputs<'i>(step: &Step, ty: &str, inputs: &'i Inputs) -> Result<Cow<'i, Inputs>> {
     let mut found = Cow::Borrowed(inputs);
-    for (port, place, link) in inputs.media_links() {
-        let resolved = resolve_url(ctx, link).map_err(|error| match absolute(ctx, link) {
-            Some(whole) => {
-                let named = file_id(&whole).map(|file| format!(" — NanoGPT file id {file}")).unwrap_or_default();
-                NanoodleError { message: format!("{}{named}", error.message), ..error }.with_url(whole)
-            }
-            None => error,
-        })?;
-        if resolved != link {
-            found.to_mut().replace(port, place, resolved);
+    for MediaLink { port, place, link, foreign } in inputs.media_links() {
+        let reachable = if foreign { link.into() } else { resolve_wired(step, link)?.into() };
+        let opened = step.local_files.open(step, ty, port, reachable, foreign)?;
+        if opened != link {
+            found.to_mut().replace(port, place, opened.into_owned());
         }
     }
     Ok(found)
+}
+
+fn resolve_wired(ctx: &Ctx, link: &str) -> Result<String> {
+    resolve_url(ctx, link).map_err(|error| match absolute(ctx, link) {
+        Some(whole) => {
+            let named = file_id(&whole).map(|file| format!(" — NanoGPT file id {file}")).unwrap_or_default();
+            NanoodleError { message: format!("{}{named}", error.message), ..error }.with_url(whole)
+        }
+        None => error,
+    })
 }
 
 /// The exact paths that answer with a file. A prefix is not enough.

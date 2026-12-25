@@ -1,0 +1,353 @@
+[
+  {
+    "name": "without-reasoning",
+    "note": "a wire names a model that cannot reason or answer in JSON, so the settings saved for the other model stay out",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "plain"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "medium", "format": "JSON", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "nodes": {"n": {"thinking": {"$absent": true}}},
+      "requests": [{"bodyExact": {"model": "plain", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.5, "max_tokens": 99}}]
+    }
+  },
+  {
+    "name": "effort-not-listed",
+    "note": "an effort that the model does not list is left to the model",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "two-efforts"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "medium", "format": "JSON", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "nodes": {"n": {"thinking": "r"}},
+      "warnings": ["setting-dropped"],
+      "requests": [
+        {
+          "bodyExact": {"model": "two-efforts", "messages": [{"role": "user", "content": "hi"}], "temperature": 0.5, "max_tokens": 99, "response_format": {"type": "json_object"}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "effort-listed",
+    "note": "one that it lists goes out",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "two-efforts"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "high", "format": "JSON", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "two-efforts",
+            "messages": [{"role": "user", "content": "hi"}],
+            "temperature": 0.5,
+            "max_tokens": 99,
+            "response_format": {"type": "json_object"},
+            "reasoning_effort": "high"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-list-of-efforts",
+    "note": "an empty list says nothing",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "no-list"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "medium", "format": "JSON", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "no-list",
+            "messages": [{"role": "user", "content": "hi"}],
+            "temperature": 0.5,
+            "max_tokens": 99,
+            "response_format": {"type": "json_object"},
+            "reasoning_effort": "medium"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "without-capabilities",
+    "note": "neither does a row without capabilities",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "silent"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "medium", "format": "JSON", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "silent",
+            "messages": [{"role": "user", "content": "hi"}],
+            "temperature": 0.5,
+            "max_tokens": 99,
+            "response_format": {"type": "json_object"},
+            "reasoning_effort": "medium"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "not-in-the-catalog",
+    "note": "a model that is not in the catalog gets every setting",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "elsewhere"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "medium", "format": "JSON", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a", "reasoning": "r"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Out": "a"},
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "elsewhere",
+            "messages": [{"role": "user", "content": "hi"}],
+            "temperature": 0.5,
+            "max_tokens": 99,
+            "response_format": {"type": "json_object"},
+            "reasoning_effort": "medium"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "the-saved-model",
+    "note": "for the model saved in the step an effort that it does not list becomes a listed one: medium, else the first",
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "two-efforts",
+            "prompt": "hi",
+            "system": " ",
+            "temperature": "0.5",
+            "maxTokens": "99",
+            "reasoningEffort": "medium",
+            "format": "JSON",
+            "showThinking": true
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "warnings": ["setting-dropped"],
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "two-efforts",
+            "messages": [{"role": "user", "content": "hi"}],
+            "temperature": 0.5,
+            "max_tokens": 99,
+            "response_format": {"type": "json_object"},
+            "reasoning_effort": "none"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "carbon",
+    "note": "gemini-4-carbon takes neither a temperature nor an effort, also without a catalog",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "google/gemini-4-carbon"}},
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {"model": "thinks", "prompt": "hi", "system": " ", "temperature": "0.5", "maxTokens": "99", "reasoningEffort": "medium", "format": "", "showThinking": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"bodyExact": {"model": "google/gemini-4-carbon", "messages": [{"role": "user", "content": "hi"}], "max_tokens": 99}}]}
+  },
+  {
+    "name": "vision-cannot-see",
+    "note": "a wired model that cannot see is refused before it is paid for",
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "plain"}},
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "v", "type": "vision", "fields": {"model": "thinks", "q": "what?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "model"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "errors": [{"nodeId": "v", "code": "unsupported-model-input"}], "requests": [], "costUsd": 0, "costExact": true}
+  },
+  {
+    "name": "vision-not-in-the-catalog",
+    "note": "one that is not in the catalog is asked",
+    "catalog": {
+      "chat": [
+        {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
+        {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
+        {"id": "silent"}
+      ]
+    },
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "elsewhere"}},
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "v", "type": "vision", "name": "Out", "fields": {"model": "plain", "q": "what?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "model"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"model": "elsewhere"}}]}
+  }
+]

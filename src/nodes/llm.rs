@@ -8,7 +8,7 @@ use crate::model_settings::chat_settings;
 use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
-use crate::step::{answer_text, empty_result, Step};
+use crate::step::{empty_result, Step};
 use crate::unset::is_unset;
 use crate::values::{has_prefix, is_hosted, is_true, json_number, number, object};
 use crate::{Node, Result};
@@ -26,7 +26,18 @@ struct ChatOptions {
     max_tokens: Option<f64>,
 }
 
-fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<String> {
+/// A text, or the texts of a list of parts. `plain` reads a part that is no
+/// object with a `text`. None when there is neither.
+fn said(value: &Value, plain: fn(&Value) -> Option<&str>) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Array(parts) => Some(parts.iter().filter_map(|part| part["text"].as_str().or_else(|| plain(part))).collect()),
+        _ => None,
+    }
+}
+
+/// A chat answer: `text`, and `thinking` when it was asked for and told.
+fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<NodeOutcome> {
     let mut body = json!({ "model": model, "messages": messages });
     if let Some(tokens) = options.max_tokens {
         body["max_tokens"] = json_number(tokens);
@@ -44,13 +55,12 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -
     }
     let answer = step.post_json("/api/v1/chat/completions", &body)?;
     let message = &answer["choices"][0]["message"];
-    let text = match &message["content"] {
-        Value::String(text) => text.clone(),
-        Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect(),
-        _ => return Err(empty_result("no text in response")),
-    };
-    let reasoning = answer_text(&message["reasoning"]);
-    Ok(if options.show_thinking && !reasoning.is_empty() { format!("```thinking\n{reasoning}\n```\n\n{text}") } else { text })
+    let mut out = object("text", said(&message["content"], |_| None).ok_or_else(|| empty_result("no text in response"))?);
+    // Some providers send thoughts as a list of plain texts.
+    if let Some(thinking) = said(&message["reasoning"], Value::as_str).filter(|thinking| options.show_thinking && !thinking.is_empty()) {
+        out.insert("thinking".into(), thinking.into());
+    }
+    Ok(NodeOutcome::Done(out))
 }
 
 /// A wired sound or clip as a `data:` URL that a chat request can carry.
@@ -102,7 +112,7 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     // A chat model reads whole documents, so here the text needs room too.
     let sound = audio.as_ref().and_then(|part| part["input_audio"]["data"].as_str()).map_or(0, str::len);
     let clip = video.as_ref().and_then(|part| part["video_url"]["url"].as_str()).map_or(0, inline_length);
-    let text = send_pictures(step, &pictures, sound + clip + text_length(&prompt) + text_length(&system), |images| {
+    send_pictures(step, node, &pictures, sound + clip + text_length(&prompt) + text_length(&system), |images| {
         let content = if images.is_empty() && audio.is_none() && video.is_none() {
             json!(prompt)
         } else {
@@ -111,13 +121,12 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
         };
         let system = Some(&system).filter(|system| !system.is_empty()).map(|system| json!({ "role": "system", "content": system }));
         chat(step, &model, system.into_iter().chain([json!({ "role": "user", "content": content })]).collect(), &options)
-    }, |_| None)?;
-    Ok(NodeOutcome::Done(object("text", text)))
+    }, |_| None)
 }
 
 pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let question = Some(trimmed(node, "q")).filter(|q| !q.is_empty()).unwrap_or_else(|| "Describe this image.".into());
-    let text = send_pictures(step, &[(inputs.text("image"), "image")], text_length(&question), |images| {
+    send_pictures(step, node, &[(inputs.text("image"), "image")], text_length(&question), |images| {
         let messages = vec![json!({
             "role": "user",
             "content": [
@@ -126,6 +135,5 @@ pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
             ]
         })];
         chat(step, &model_of(node), messages, &ChatOptions::default())
-    }, |_| None)?;
-    Ok(NodeOutcome::Done(object("text", text)))
+    }, |_| None)
 }

@@ -1,0 +1,307 @@
+[
+  {
+    "name": "longest-side",
+    "note": "a picture over the model's limit is made smaller and keeps its shape. The report says so",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [300, 120, "#aa3300"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 200, "height": 80}}}]}
+  },
+  {
+    "name": "tall",
+    "note": "the same for a tall one",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [120, 301, "#aa3300"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 80, "height": 200}}}]}
+  },
+  {
+    "name": "see-through",
+    "note": "one that is see-through stays so",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [300, 120, "#aa330080"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 200, "height": 80}}}]}
+  },
+  {
+    "name": "fits",
+    "note": "one within the limit goes out as it is, and is never enlarged",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [200, 80, "#aa3300"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "{{data:big}}"}}]}
+  },
+  {
+    "name": "pixels",
+    "note": "a limit in pixels",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [400, 200, "#aa3300"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_total_pixels": 20000}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 199, "height": 100}}}]}
+  },
+  {
+    "name": "route-limit",
+    "note": "the limit of NanoGPT itself is for the provider to say",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [300, 120, "#aa3300"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"route": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "{{data:big}}"}}]}
+  },
+  {
+    "name": "no-catalog",
+    "note": "without a catalog there is no limit",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [300, 120, "#aa3300"]}},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "{{data:big}}"}}]}
+  },
+  {
+    "name": "upscaler",
+    "note": "an upscaler has a limit on what comes out: twice the sides is four times the pixels",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [600, 500, "#aa3300"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "m",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["scale", "1024x1024"],
+            "max_output_pixels": 1000000,
+            "upscale_factor": {"type": "integer", "minimum": 1, "maximum": 4, "default": 2, "applies_to": "scale"}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "scale"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 547, "height": 456}}}]}
+  },
+  {
+    "name": "upscaler-factor",
+    "note": "with the factor that is chosen",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [600, 500, "#aa3300"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "m",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["scale", "1024x1024"],
+            "max_output_pixels": 1000000,
+            "upscale_factor": {"type": "integer", "minimum": 1, "maximum": 4, "default": 2, "applies_to": "scale"}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "scale", "modelOpts": {"upscale_factor": 4}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 273, "height": 228}}}]}
+  },
+  {
+    "name": "upscaler-to-a-size",
+    "note": "with a size instead of a factor only the picture itself counts",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [600, 500, "#aa3300"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "m",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["scale", "1024x1024"],
+            "max_output_pixels": 1000000,
+            "upscale_factor": {"type": "integer", "minimum": 1, "maximum": 4, "default": 2, "applies_to": "scale"}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "{{data:big}}"}}]}
+  },
+  {
+    "name": "fixed-factor",
+    "note": "a factor that is not a choice",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [600, 500, "#aa3300"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "resolutions": ["scale"], "max_output_pixels": 1000000, "fixed_upscale_factor": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "size": "scale"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 273, "height": 228}}}]}
+  },
+  {
+    "name": "drawing-within-the-limit",
+    "note": "a drawing is drawn at the size that the model takes",
+    "requires": ["chrome"],
+    "assets": {
+      "pic": {"png": [8, 6, "#336699"]},
+      "big": {
+        "text": "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"10\" height=\"20\"><rect width=\"10\" height=\"10\" fill=\"#ff0000\"/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"imageDataUrl": {"$media": "image/png", "width": 100, "height": 200}}}]}
+  },
+  {
+    "name": "inpaint",
+    "note": "the mask gets the size of the smaller picture",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [8, 6, "#336699"]}, "big": {"png": [300, 120, "#aa3300"]}, "mask": {"png": [300, 120, "#ffffff"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {"nodes": [{"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "a hat", "image": "{{data:big}}", "mask": "{{data:mask}}"}}], "links": []},
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": ["image-resized"],
+      "requests": [
+        {
+          "body": {
+            "imageDataUrl": {"$media": "image/*", "width": 200, "height": 80},
+            "maskDataUrl": {"$media": "image/png", "width": 200, "height": 80, "pixels": [[100, 40, "#ffffffff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "model3d",
+    "note": "a 3D model has its limit beside its price",
+    "requires": ["ffmpeg"],
+    "assets": {"big": {"png": [300, 120, "#aa3300"]}},
+    "catalog": {"model3d": [{"id": "m", "architecture": {"input_modalities": ["image"]}, "pricing": {"per_run": 0.1, "max_input_width": 200, "max_input_height": 200}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}}, {"id": "n", "type": "model3d", "name": "Out", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{base}}/result.glb"}}, "record": false},
+      {"path": "/result", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 200, "height": 80}}}]}
+  },
+  {
+    "name": "dreamactor",
+    "note": "ByteDance DreamActor V2 takes 1920 by 1080, or 1080 by 1920. The catalog says so only in words",
+    "requires": ["ffmpeg"],
+    "assets": {"big": {"png": [2000, 1500, "#aa3300"]}, "clip": {"mp4": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "n", "type": "vedit", "name": "Out", "fields": {"model": "bytedance/dreamactor-v2", "prompt": "move"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/result.mp4"}}}, "record": false},
+      {"path": "/result", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 1440, "height": 1080}}}]}
+  },
+  {
+    "name": "dreamactor-tall",
+    "note": "a tall one",
+    "requires": ["ffmpeg"],
+    "assets": {"big": {"png": [1500, 4000, "#aa3300"]}, "clip": {"mp4": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "n", "type": "vedit", "name": "Out", "fields": {"model": "bytedance/dreamactor-v2", "prompt": "move"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/result.mp4"}}}, "record": false},
+      {"path": "/result", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "warnings": ["image-resized"], "requests": [{"body": {"imageDataUrl": {"$media": "image/*", "width": 720, "height": 1920}}}]}
+  },
+  {
+    "name": "link",
+    "note": "a link goes out as it is: the provider reads the picture",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_input_images": 4, "input_image_constraints": {"provider": {"max_width": 200, "max_height": 200}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "https://pictures.example/large.png"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"imageDataUrl": "https://pictures.example/large.png"}}]}
+  }
+]

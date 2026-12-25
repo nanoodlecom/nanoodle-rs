@@ -1,11 +1,12 @@
 //! Pictures in a request. NanoGPT has no upload: they travel inside a body of
 //! limited size, beside each other and beside clips, sounds and long texts.
 
-use crate::local_media::{fit_image_inline, INLINE_IMAGE_BUDGET};
+use crate::local_media::{fit_image_inline, model_image, Fitted, PictureLimit, INLINE_IMAGE_BUDGET};
 use crate::media::MEDIA_INLINE_MAX;
+use crate::nodes::model_of;
 use crate::step::Step;
 use crate::values::{has_prefix, json_bytes};
-use crate::{ErrorCode, Event, NanoodleError, Result};
+use crate::{ErrorCode, Event, NanoodleError, Node, Result};
 use std::borrow::Cow;
 
 /// A picture is not worth sending in fewer characters than this.
@@ -41,13 +42,31 @@ fn equal_share(mut lengths: Vec<usize>, other: usize) -> Option<usize> {
     None
 }
 
+/// Pictures as the step's model takes them, before they share the room in the
+/// request.
+pub(crate) fn model_pictures<'p>(step: &Step, node: &Node, pictures: &[Named<'p>]) -> Result<Vec<Option<Cow<'p, str>>>> {
+    let limit = PictureLimit::of(step, node);
+    pictures.iter().map(|&(url, what)| {
+        let Some(url) = url else { return Ok(None) };
+        let Some(made) = model_image(url, limit.as_ref())? else { return Ok(Some(url.into())) };
+        let Fitted { url, from, to } = made;
+        if from != to {
+            step.warn(ErrorCode::ImageResized, format!(
+                "{what} made smaller for {}, which takes no larger one: {}×{} instead of {}×{}", model_of(node), to.0, to.1, from.0, from.1
+            ));
+        }
+        Ok(Some(url.into()))
+    }).collect()
+}
+
 fn too_large(message: &str) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::BodyTooLarge, message)
 }
 
-/// Send a request with pictures in it. They go out as they are when
-/// everything fits. Otherwise the originals are made to fit into the room
-/// that the rest of the request leaves, each into the same share of it.
+/// Send a request with pictures in it, as the step's model takes them. When
+/// everything fits, they go out like that. Otherwise they are made to fit
+/// into the room that the rest of the request leaves, each into the same
+/// share of it.
 ///
 /// `other` is what the sound, clips and long texts beside them take, which
 /// are never made smaller. `send` posts the request, once: it is only asked
@@ -55,11 +74,14 @@ fn too_large(message: &str) -> NanoodleError {
 /// a better error when it cannot be made to fit.
 pub(crate) fn send_pictures<T>(
     step: &Step,
-    pictures: &[Named],
+    node: &Node,
+    given: &[Named],
     other: usize,
     send: impl Fn(Vec<Option<Cow<str>>>) -> Result<T>,
     refused: impl Fn(Option<NanoodleError>) -> Option<NanoodleError>,
 ) -> Result<T> {
+    let drawn = model_pictures(step, node, given)?;
+    let pictures: Vec<Named> = drawn.iter().zip(given).map(|(url, (_, what))| (url.as_deref(), *what)).collect();
     let lengths: Vec<usize> = pictures.iter().map(|(url, _)| url.map_or(0, inline_length)).collect();
     let inline: usize = lengths.iter().sum();
     let as_they_are = || pictures.iter().map(|(url, _)| url.map(Cow::from)).collect();
@@ -84,7 +106,7 @@ pub(crate) fn send_pictures<T>(
 
     let mut urls = Vec::with_capacity(pictures.len());
     let mut changed = Vec::new();
-    for (url, what) in pictures {
+    for &(url, what) in &pictures {
         let Some(large) = url.filter(|url| inline_length(url) > share) else {
             urls.push(url.map(Cow::from));
             continue;

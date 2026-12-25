@@ -321,7 +321,7 @@ fn extra_wires<'a>(node: &Node, inputs: &'a Inputs, step: &Step, job: &VideoJob)
 /// Post a video request with its extra wires. All its pictures are made to
 /// fit beside its clips and sounds. `image` is the picture that the step
 /// always sends, `keyframe` a still for one moment of a clip, and that moment.
-fn send_video(step: &Step, job: VideoJob, image: Named, keyframe: Option<(&str, Value)>, wires: Vec<Wire>) -> Result<NodeOutcome> {
+fn send_video(node: &Node, step: &Step, job: VideoJob, image: Named, keyframe: Option<(&str, Value)>, wires: Vec<Wire>) -> Result<NodeOutcome> {
     let (stills, others): (Vec<Wire>, Vec<Wire>) = wires.into_iter().partition(|wire| wire.kind == Kind::Image);
     let names: Vec<String> = stills.iter().map(|wire| port_name(wire.port)).collect();
     let stills_named = stills.iter().zip(&names).map(|(wire, name)| (Some(&*wire.value), name.as_str()));
@@ -329,7 +329,7 @@ fn send_video(step: &Step, job: VideoJob, image: Named, keyframe: Option<(&str, 
     let pictures: Vec<Named> = [image, (still, "keyframe image")].into_iter().chain(stills_named).collect();
     let beside = job.wires.iter().filter_map(|(_, value)| value.as_str()).chain(others.iter().map(|wire| &*wire.value));
     let other = beside.map(inline_length).sum();
-    send_pictures(step, &pictures, other, |urls| {
+    send_pictures(step, node, &pictures, other, |urls| {
         let mut urls = urls.into_iter();
         let mut job = job.clone();
         job.wires.extend(urls.next().flatten().map(|url| ("imageDataUrl", json!(url))));
@@ -349,13 +349,13 @@ fn send_video(step: &Step, job: VideoJob, image: Named, keyframe: Option<(&str, 
 pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let job = video_job(node, inputs, step)?;
     let wires = extra_wires(node, inputs, step, &job)?;
-    send_video(step, job, (None, ""), None, wires)
+    send_video(node, step, job, (None, ""), None, wires)
 }
 
 pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let job = video_job(node, inputs, step)?;
     let wires = extra_wires(node, inputs, step, &job)?;
-    send_video(step, job, (inputs.text("image"), "source image"), None, wires)
+    send_video(node, step, job, (inputs.text("image"), "source image"), None, wires)
 }
 
 /// Does this edit model take keyframes? A wire to one that is not in the
@@ -430,7 +430,7 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     }
     let wires = extra_wires(node, inputs, step, &job)?;
     job.wires.push((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, json!(video)));
-    send_video(step, job, (character, "character image"), still.map(|url| (url, keyframe_time(node))), wires)
+    send_video(node, step, job, (character, "character image"), still.map(|url| (url, keyframe_time(node))), wires)
 }
 
 /// The model a 3D step uses. A blank field means the default, as in the
@@ -527,7 +527,7 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         }
     }
     let prompt = if takes_text { prompt } else { String::new() };
-    send_pictures(step, &pictures, mesh.map_or(0, inline_length), |mut images| {
+    send_pictures(step, node, &pictures, mesh.map_or(0, inline_length), |mut images| {
         let wires = match views_key {
             Some(key) => vec![(key, json!(images))],
             None => images.remove(0).map(|url| ("imageDataUrl", json!(url))).into_iter().collect(),
@@ -586,7 +586,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let wires = extra_wires(node, inputs, step, &job)?;
     if !wires.is_empty() {
         // Two people: each voice goes out under its own name, and neither is cut.
-        return send_video(step, job, (picture, "portrait image"), None, wires);
+        return send_video(node, step, job, (picture, "portrait image"), None, wires);
     }
     // The picture as it went out last.
     let portrait = RefCell::new(None);
@@ -596,7 +596,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         run_job("video", step, VideoJob { wires, ..job.clone() })
     };
     let submit = |audio: &str, refused: &dyn Fn(Option<NanoodleError>) -> Option<NanoodleError>| {
-        send_pictures(step, &[(picture, "portrait image")], inline_length(audio), |images| {
+        send_pictures(step, node, &[(picture, "portrait image")], inline_length(audio), |images| {
             portrait.replace(images.into_iter().next().flatten().map(Cow::into_owned));
             post(audio)
         }, refused)

@@ -14,7 +14,7 @@ const listen = (server) => new Promise((resolve, reject) => {
   server.listen({ port: 0, host: "127.0.0.1", backlog: 4096 }, () => resolve(server.address().port));
 });
 
-/** Form fields: text as strings, files as { formFile, filename, mime, bytes }. */
+/** Form fields: text as strings, files as { formFile, filename, mime, bytes }. A name that is sent more than once has a list. */
 function parseForm(raw, type) {
   const boundary = /boundary="?([^";]+)"?/i.exec(type)?.[1];
   if (!boundary) return null;
@@ -26,7 +26,8 @@ function parseForm(raw, type) {
     const head = part.subarray(0, gap).toString(), bytes = part.subarray(gap + 4);
     const name = /[; ]name="([^"]*)"/i.exec(head)?.[1], filename = /filename="([^"]*)"/i.exec(head)?.[1];
     const mime = /content-type:\s*([^\s;]+)/i.exec(head)?.[1]?.toLowerCase();
-    if (name != null) form[name] = filename == null ? bytes.toString() : { formFile: true, filename, mime: mime || "", bytes };
+    const value = filename == null ? bytes.toString() : { formFile: true, filename, mime: mime || "", bytes };
+    if (name != null) form[name] = Object.hasOwn(form, name) ? [form[name], value].flat() : value;
     at = next;
   }
   return form;

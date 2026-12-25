@@ -87,6 +87,13 @@ pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str
     capabilities.and_then(Value::as_object).is_none_or(|listed| listed.get(ability) == Some(&Value::Bool(true)))
 }
 
+/// Does the catalog say that this image model works from the picture alone,
+/// such as one that removes the background?
+pub(crate) fn takes_no_prompt(catalog: Option<&Value>, model: &str) -> bool {
+    catalog.and_then(|catalog| cat_item(catalog, "image", model))
+        .is_some_and(|row| row["supported_parameters"]["prompt_length"]["status"] == "not_applicable")
+}
+
 /// Where and how to reach NanoGPT: URL, key and kept connections. One can
 /// serve any number of runs.
 pub struct Ctx {
@@ -361,7 +368,10 @@ impl Request {
     /// One exchange. ureq never repeats a request by itself, also not when a
     /// kept connection turns out to be closed.
     fn send_hop(&self, agent: &ureq::Agent, limit: Option<Duration>, delivery: &Delivery) -> std::result::Result<Response, ureq::Error> {
-        let mut request = ureq::http::Request::builder().method(self.method).uri(&self.url);
+        let url = &self.url;
+        #[cfg(test)]
+        let url = &stand_in(url);
+        let mut request = ureq::http::Request::builder().method(self.method).uri(url);
         for (name, value) in &self.headers {
             request = request.header(*name, value);
         }
@@ -409,9 +419,27 @@ impl Request {
     }
 }
 
+/// The mock that plays every host but 127.0.0.1 in unit tests. It gets the
+/// name of the host as the first part of the path.
+#[cfg(test)]
+pub(crate) static STAND_IN: Mutex<String> = Mutex::new(String::new());
+
+#[cfg(test)]
+fn stand_in(url: &str) -> String {
+    match url.split_once("://") {
+        Some((_, rest)) if !rest.starts_with("127.0.0.1") => format!("{}/{rest}", STAND_IN.lock().unwrap()),
+        _ => url.to_owned(),
+    }
+}
+
 /// A URL without what may be secret in it: login, query and fragment.
 pub(crate) fn shown_url(url: &Url) -> String {
     if url.has_host() { format!("{}{}", url.origin().ascii_serialization(), url.path()) } else { format!("a {}: address", url.scheme()) }
+}
+
+/// The same for a text that may be no URL.
+pub(crate) fn redacted(link: &str) -> String {
+    Url::parse(link).map_or_else(|_| link.split(['?', '#']).next().unwrap_or_default().chars().take(120).collect(), |url| shown_url(&url))
 }
 
 fn origin_of(url: &str) -> String {

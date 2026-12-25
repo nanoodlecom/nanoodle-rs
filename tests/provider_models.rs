@@ -8,7 +8,7 @@ use nanoodle::{ErrorCode, RunFailure, RunOptions, RunResult, Workflow};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PIC: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const CLIP: &str = "data:audio/wav;base64,UklGRiQAAABXQVZF";
@@ -418,6 +418,49 @@ fn pictures_that_cannot_be_made_to_fit_are_refused() {
     assert_eq!(refused(json!({}), step("edit", json!({})), &[("image", &unreadable), ("image2", &unreadable)]), ErrorCode::BodyTooLarge);
 }
 
+/// The size in the header of a PNG.
+fn png_size(url: &Value) -> [u32; 2] {
+    let (_, bytes) = url.as_str().unwrap().split_once("base64,").unwrap();
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, bytes).unwrap();
+    [16, 20].map(|at| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()))
+}
+
+#[test]
+fn a_redrawn_picture_that_has_to_lose_pixels_takes_its_mask_along() {
+    if std::process::Command::new("ffmpeg").arg("-version").output().is_err() { return; }
+    // See-through noise: as a PNG it is far over the limit, and it cannot
+    // become a JPEG.
+    let file = std::env::temp_dir().join(format!("nanoodle-noise-{}.tiff", std::process::id()));
+    let made = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .args(["nullsrc=s=1300x1000,format=rgba,geq=r='random(1)*255':g='random(1)*255':b='random(1)*255':a='random(1)*255'", "-frames:v", "1", "-pix_fmt", "rgba"])
+        .arg(&file).status().unwrap();
+    assert!(made.success());
+    let picture = data_url("image/tiff", &std::fs::read(&file).unwrap());
+    std::fs::remove_file(file).unwrap();
+    let provider = provider();
+    let result = run(&provider, json!({}), step("inpaint", json!({ "prompt": "p", "mask": PIC })), &[("image", &picture)]).unwrap();
+    let [request] = &provider.requests()[..] else { panic!("one request") };
+    let size = png_size(&request.body["imageDataUrl"]);
+    assert_eq!(size, png_size(&request.body["maskDataUrl"]));
+    assert!(size[0] < 1300 && request.raw.len() < 4_500_000, "{size:?}, {} bytes", request.raw.len());
+    let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
+    assert_eq!(codes, [ErrorCode::ImageResized]);
+}
+
+#[test]
+fn a_slow_link_does_not_hold_up_an_edit_once_the_run_is_stopped() {
+    let host = Provider::start(|_| Reply { delay: Duration::from_secs(5), ..Reply::status(404) });
+    let provider = provider();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(json!({ "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1:1", "16:9"] } }] }));
+    let nodes = [node("u", "upload", json!({ "image": format!("{}/a.png", host.url) })), step("edit", json!({ "prompt": "p", "matchSource": true }))];
+    let workflow = Workflow::from_json(&graph(&nodes, &["u.image > n.image"]).to_string()).unwrap().with_ctx(ctx);
+    let start = Instant::now();
+    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(100))).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Timeout));
+    assert!(start.elapsed() < Duration::from_secs(3) && host.requests().len() == 1 && provider.requests().is_empty());
+}
+
 #[test]
 fn pick_asks_both_orders_at_once_and_counts_both() {
     let decision = |first: f64| json!({
@@ -467,7 +510,7 @@ fn an_empty_language_means_auto_and_lists_read_as_text() {
     }
     let provider = Provider::start(|_| json!({ "choices": [{ "message": { "content": "a", "reasoning": ["r", "s"] } }] }));
     let result = run(&provider, json!({}), step("llm", json!({ "showThinking": true })), &[]).unwrap();
-    assert_eq!(result.outputs["n"], "```thinking\nr,s\n```\n\na");
+    assert_eq!((&result.outputs["n"], &result.nodes["n"].out["thinking"]), (&json!("a"), &json!("rs")));
 }
 
 #[test]

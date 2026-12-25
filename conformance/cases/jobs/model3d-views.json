@@ -1,0 +1,1960 @@
+[
+  {
+    "name": "fixed-order",
+    "note": "a model with a fixed order gets the views in it",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "fixed",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, left, back, right.",
+                "minItems": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "image3", "type": "text", "fields": { "text": "https://cdn.example/image3.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } },
+        { "id": "3", "from": { "node": "image3", "port": "text" }, "to": { "node": "v", "port": "image3" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "fixed",
+            "images": ["https://cdn.example/image.png", "https://cdn.example/image2.png", "https://cdn.example/image3.png"]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "hole-in-a-fixed-order",
+    "note": "a missing side would move the next one to its place, so nothing is sent. image3 is the third side, whatever else is wired",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "fixed",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, left, back, right.",
+                "minItems": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image3", "type": "text", "fields": { "text": "https://cdn.example/image3.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image3", "port": "text" }, "to": { "node": "v", "port": "image3" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "left view" } }, "refused": "v" }
+  },
+  {
+    "name": "fixed-order-without-the-front",
+    "note": "the front view is needed too, even with a prompt",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "fixed",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, left, back, right.",
+                "minItems": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "image3", "type": "text", "fields": { "text": "https://cdn.example/image3.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } },
+        { "id": "2", "from": { "node": "image3", "port": "text" }, "to": { "node": "v", "port": "image3" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "front view" } }, "refused": "v" }
+  },
+  {
+    "name": "named-sides",
+    "note": "a model that names its sides gets each view with its side, and the front as the single picture. A side may be left out",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image4", "type": "text", "fields": { "text": "https://cdn.example/image4.png" } },
+        { "id": "image7", "type": "text", "fields": { "text": "https://cdn.example/image7.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "named" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image4", "port": "text" }, "to": { "node": "v", "port": "image4" } },
+        { "id": "3", "from": { "node": "image7", "port": "text" }, "to": { "node": "v", "port": "image7" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "named",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "view_images": [
+              { "view": "right", "image_url": "https://cdn.example/image4.png" },
+              { "view": "left_front", "image_url": "https://cdn.example/image7.png" }
+            ]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "wire-beats-a-named-setting",
+    "note": "a wire wins over the link for the same side in the settings",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image4", "type": "text", "fields": { "text": "https://cdn.example/image4.png" } },
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Mesh",
+          "fields": {
+            "model": "named",
+            "modelOpts": { "view_right": "https://cdn.example/old.png", "view_back": "https://cdn.example/old-back.png" }
+          }
+        }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image4", "port": "text" }, "to": { "node": "v", "port": "image4" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "named",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "view_back": "https://cdn.example/old-back.png",
+            "view_images": [{ "view": "right", "image_url": "https://cdn.example/image4.png" }]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "named-sides-without-the-front",
+    "note": "named sides need the front view too, even with a prompt",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "named", "prompt": "p" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }]
+    },
+    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "front view" } }, "refused": "v" }
+  },
+  {
+    "name": "past-the-named-sides",
+    "note": "a view that the model has no side for is refused",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image9", "type": "text", "fields": { "text": "https://cdn.example/image9.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "named" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image9", "port": "text" }, "to": { "node": "v", "port": "image9" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "unsupported-model-input", "message": { "$re": "at most 8 pictures" } },
+      "refused": "v"
+    }
+  },
+  {
+    "name": "no-sides-first-wired",
+    "note": "without named sides, the first wired picture takes the first place",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image3", "type": "text", "fields": { "text": "https://cdn.example/image3.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "image3", "port": "text" }, "to": { "node": "v", "port": "image3" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "loose", "imageDataUrl": "https://cdn.example/image3.png" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "no-sides-packed",
+    "note": "and the others follow in port order",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "image5", "type": "text", "fields": { "text": "https://cdn.example/image5.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } },
+        { "id": "2", "from": { "node": "image5", "port": "text" }, "to": { "node": "v", "port": "image5" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "loose", "image_urls": ["https://cdn.example/image2.png", "https://cdn.example/image5.png"] }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "stored-first-picture",
+    "note": "a picture stored in the step is the first view",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose", "image": "https://cdn.example/stored.png" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "loose", "image_urls": ["https://cdn.example/stored.png", "https://cdn.example/image2.png"] }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "one-picture-only",
+    "note": "several pictures are refused by a model that takes one",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "single",
+          "architecture": { "input_modalities": ["image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_url": { "type": "string" },
+              "file_format": {
+                "type": "select",
+                "label": "Format",
+                "options": [{ "value": "GLB", "label": "GLB" }, { "value": "FBX", "label": "FBX" }],
+                "default": "FBX"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "single" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "unsupported-model-input", "message": { "$re": "takes one picture, and 2 are wired" } },
+      "refused": "v"
+    }
+  },
+  {
+    "name": "reference",
+    "note": "a reference picture goes out under the name that the model lists",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "loose",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "texture_image_url": "https://cdn.example/reference.png"
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "reference-beside-views",
+    "note": "with several views it has a name of its own on this model",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } },
+        { "id": "3", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "loose",
+            "image_urls": ["https://cdn.example/image.png", "https://cdn.example/image2.png"],
+            "texture_image_urls": ["https://cdn.example/reference.png"]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "reference-beside-named-sides",
+    "note": "also when the views go out with their sides",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image4", "type": "text", "fields": { "text": "https://cdn.example/image4.png" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "named" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image4", "port": "text" }, "to": { "node": "v", "port": "image4" } },
+        { "id": "3", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "named",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "view_images": [{ "view": "right", "image_url": "https://cdn.example/image4.png" }],
+            "texture_image_urls": ["https://cdn.example/reference.png"]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "reference-for-a-mesh",
+    "note": "a style picture for a mesh",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "dress",
+          "architecture": { "input_modalities": ["3d", "text", "image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": { "model_url": { "type": "string", "required": true }, "style_image": { "type": "text" } }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "dress" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "3", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "dress",
+            "model_url": "https://cdn.example/in.glb",
+            "imageDataUrl": "https://cdn.example/image.png",
+            "style_image": "https://cdn.example/reference.png"
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "reference-wins-over-a-setting",
+    "note": "and a mask picture, which wins over a stored one",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "split",
+          "architecture": { "input_modalities": ["3d"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": { "model_url": { "type": "string", "required": true }, "ref_image": { "type": "text" } }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Mesh",
+          "fields": { "model": "split", "modelOpts": { "ref_image": "https://cdn.example/old.png" } }
+        }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "split", "model_url": "https://cdn.example/in.glb", "ref_image": "https://cdn.example/reference.png" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "no-reference",
+    "note": "a model that lists none of the names is not paid for without the picture",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "fixed",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, left, back, right.",
+                "minItems": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "unsupported-model-input", "message": { "$re": "takes no reference picture" } },
+      "refused": "v"
+    }
+  },
+  {
+    "name": "reference-without-a-catalog",
+    "note": "without a catalog the name is not known, and it is not guessed",
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "unsupported-model-input", "message": { "$re": "without a model catalog" } },
+      "refused": "v"
+    }
+  },
+  {
+    "name": "mesh-and-views",
+    "note": "one key takes several views beside a mesh",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "paint",
+          "architecture": { "input_modalities": ["3d", "image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "model_url": { "type": "string", "required": true },
+              "multiview_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "One to four views. First is front.",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "paint" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "3", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "paint",
+            "model_url": "https://cdn.example/in.glb",
+            "multiview_image_urls": ["https://cdn.example/image.png", "https://cdn.example/image2.png"]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "mesh-or-views",
+    "note": "the others take a mesh or several views",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "hyper3d/lowpoly",
+          "architecture": { "input_modalities": ["3d", "text", "image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "model_url": { "type": "string" },
+              "image_urls": {
+                "type": "array",
+                "maxItems": 5,
+                "items": { "type": "string" },
+                "description": "References. Use instead of model_url.",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "hyper3d/lowpoly" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "3", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": { "code": "unsupported-model-input", "message": { "$re": "not both" } }, "refused": "v" }
+  },
+  {
+    "name": "mesh-only-and-pictures",
+    "note": "a model that works on a 3D file takes no pictures. Paying for a result without them would be a surprise",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "convert",
+          "architecture": { "input_modalities": ["3d"], "output_modalities": ["3d"] },
+          "supported_parameters": { "parameters": { "model_url": { "type": "string" } } }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "convert" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "3", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "v" }
+  },
+  {
+    "name": "mesh-only-and-one-picture",
+    "note": "the picture at the first port may be left from another model, so it is only left out, with a warning",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "convert",
+          "architecture": { "input_modalities": ["3d"], "output_modalities": ["3d"] },
+          "supported_parameters": { "parameters": { "model_url": { "type": "string" } } }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "convert" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb" } } }
+      },
+      { "origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false }
+    ],
+    "assets": { "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" } },
+    "expect": {
+      "statuses": { "v": "done" },
+      "costUsd": 0.5,
+      "report": { "warnings": [{ "code": "input-dropped", "nodeId": "v" }] },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "auth": true,
+          "bodyExact": { "model": "convert", "model_url": "https://cdn.example/in.glb" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
+      ]
+    }
+  },
+  {
+    "name": "mesh-beside-views-from-scratch",
+    "note": "nor does a model that takes several pictures and no 3D file run when both are wired",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "scratch",
+          "architecture": { "input_modalities": ["image"], "output_modalities": ["3d"] },
+          "supported_parameters": { "parameters": { "images": { "type": "array", "items": { "type": "string" }, "maxItems": 4 } } }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "scratch" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } },
+        { "id": "2", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "3", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "v" }
+  },
+  {
+    "name": "low-poly-mesh",
+    "note": "the low-poly model is told to work on the mesh",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "hyper3d/lowpoly",
+          "architecture": { "input_modalities": ["3d", "text", "image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "model_url": { "type": "string" },
+              "image_urls": {
+                "type": "array",
+                "maxItems": 5,
+                "items": { "type": "string" },
+                "description": "References. Use instead of model_url.",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "https://cdn.example/in.glb" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "hyper3d/lowpoly" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "v", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "hyper3d/lowpoly", "model_url": "https://cdn.example/in.glb", "input_mode": "mesh" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "low-poly-from-pictures",
+    "note": "it makes a mesh of its own when none is wired",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "hyper3d/lowpoly",
+          "architecture": { "input_modalities": ["3d", "text", "image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "model_url": { "type": "string" },
+              "image_urls": {
+                "type": "array",
+                "maxItems": 5,
+                "items": { "type": "string" },
+                "description": "References. Use instead of model_url.",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "hyper3d/lowpoly" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "hyper3d/lowpoly", "image_urls": ["https://cdn.example/image.png", "https://cdn.example/image2.png"] }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "low-poly-without-its-mesh",
+    "note": "but not when it is set to work on one",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "hyper3d/lowpoly",
+          "architecture": { "input_modalities": ["3d", "text", "image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "model_url": { "type": "string" },
+              "image_urls": {
+                "type": "array",
+                "maxItems": 5,
+                "items": { "type": "string" },
+                "description": "References. Use instead of model_url.",
+                "minItems": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Mesh",
+          "fields": { "model": "hyper3d/lowpoly", "prompt": "p", "modelOpts": { "input_mode": "mesh" } }
+        }
+      ],
+      "links": []
+    },
+    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "model" } }, "refused": "v" }
+  },
+  {
+    "name": "model-from-a-wire",
+    "note": "when an earlier step names the model, the views keep the sides that the ports had: left is the second for the one and the third for the other",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "fixed",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, left, back, right.",
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "id": "six",
+          "architecture": { "input_modalities": ["image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 6,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, back, left, right, top, bottom. The first is required."
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image2", "type": "text", "fields": { "text": "https://cdn.example/image2.png" } },
+        { "id": "image3", "type": "text", "fields": { "text": "https://cdn.example/image3.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed" } },
+        { "id": "c", "type": "text", "fields": { "text": "six" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image2", "port": "text" }, "to": { "node": "v", "port": "image2" } },
+        { "id": "3", "from": { "node": "image3", "port": "text" }, "to": { "node": "v", "port": "image3" } },
+        { "id": "4", "from": { "node": "c", "port": "text" }, "to": { "node": "v", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "six",
+            "images": ["https://cdn.example/image.png", "https://cdn.example/image3.png", "https://cdn.example/image2.png"]
+          }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "model-from-a-wire-lacks-a-side",
+    "note": "a side that the named model does not have stops the step before its request",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "fixed",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "images": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object: front, left, back, right.",
+                "minItems": 2
+              }
+            }
+          }
+        },
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image7", "type": "text", "fields": { "text": "https://cdn.example/image7.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "named" } },
+        { "id": "c", "type": "text", "fields": { "text": "fixed" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image7", "port": "text" }, "to": { "node": "v", "port": "image7" } },
+        { "id": "3", "from": { "node": "c", "port": "text" }, "to": { "node": "v", "port": "model" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "v", "code": "unsupported-model-input", "message": { "$re": "left front view" } }],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "model-from-a-wire-without-sides",
+    "note": "a model without sides takes the pictures in port order",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "named",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references."
+              },
+              "view_right": { "type": "string" },
+              "view_images": {
+                "type": "array",
+                "maxItems": 7,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "view": { "type": "string", "enum": ["back", "left", "right", "top", "bottom", "left_front", "right_front"] },
+                    "image_url": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "image4", "type": "text", "fields": { "text": "https://cdn.example/image4.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "named" } },
+        { "id": "c", "type": "text", "fields": { "text": "loose" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "image4", "port": "text" }, "to": { "node": "v", "port": "image4" } },
+        { "id": "3", "from": { "node": "c", "port": "text" }, "to": { "node": "v", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "outputs": { "Mesh": { "$media": "*", "same": "{{data:model}}" } },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "loose", "image_urls": ["https://cdn.example/image.png", "https://cdn.example/image4.png"] }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "broken-json-setting",
+    "note": "a setting that should be an object and is still text has a mistake in its JSON",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose", "modelOpts": { "style": "{\"mood\": \"dark\"" } } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } }]
+    },
+    "expect": { "exit": 1, "runError": { "code": "invalid-setting", "message": { "$re": "JSON of \"Style\"" } }, "refused": "v" }
+  },
+  {
+    "name": "glb-for-a-local-step",
+    "note": "a model that is opened here is asked for as GLB when the usual format is another",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "single",
+          "architecture": { "input_modalities": ["image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_url": { "type": "string" },
+              "file_format": {
+                "type": "select",
+                "label": "Format",
+                "options": [{ "value": "GLB", "label": "GLB" }, { "value": "FBX", "label": "FBX" }],
+                "default": "FBX"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "single" } },
+        { "id": "s", "type": "slice-3d", "name": "Next", "fields": { "layers": 4 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "v", "port": "model" }, "to": { "node": "s", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "s": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "single", "imageDataUrl": "https://cdn.example/image.png", "file_format": "GLB" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "glb-instead-of-a-choice",
+    "note": "also when another one was chosen, and then the report says so",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "single",
+          "architecture": { "input_modalities": ["image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_url": { "type": "string" },
+              "file_format": {
+                "type": "select",
+                "label": "Format",
+                "options": [{ "value": "GLB", "label": "GLB" }, { "value": "FBX", "label": "FBX" }],
+                "default": "FBX"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "single", "modelOpts": { "file_format": "FBX" } } },
+        { "id": "s", "type": "slice-3d", "name": "Next", "fields": { "layers": 4 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "v", "port": "model" }, "to": { "node": "s", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "s": "done" },
+      "warnings": ["setting-dropped"],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "single", "imageDataUrl": "https://cdn.example/image.png", "file_format": "GLB" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "glb-in-a-list",
+    "note": "it is added to a list of formats",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose", "modelOpts": { "target_formats": ["fbx"] } } },
+        { "id": "s", "type": "slice-3d", "name": "Next", "fields": { "layers": 4 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "v", "port": "model" }, "to": { "node": "s", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "s": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "loose", "imageDataUrl": "https://cdn.example/image.png", "target_formats": ["fbx", "glb"] }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "glb-is-the-default",
+    "note": "nothing is sent when it is among the usual ones",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "loose",
+          "architecture": { "input_modalities": ["image", "text"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Ordered views of one object, JPG or PNG.",
+                "minItems": 1
+              },
+              "texture_image_url": { "type": "text" },
+              "texture_image_urls": {
+                "type": "array",
+                "maxItems": 4,
+                "items": { "type": "string" },
+                "description": "Texture references for multi-image input only."
+              },
+              "style": { "type": "object", "label": "Style" },
+              "target_formats": {
+                "type": "multiselect",
+                "label": "Format",
+                "options": [{ "value": "glb", "label": "glb" }, { "value": "obj", "label": "obj" }, { "value": "fbx", "label": "fbx" }],
+                "default": ["glb", "obj"]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "loose" } },
+        { "id": "s", "type": "slice-3d", "name": "Next", "fields": { "layers": 4 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "v", "port": "model" }, "to": { "node": "s", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "s": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "loose", "imageDataUrl": "https://cdn.example/image.png" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "glb-not-offered",
+    "note": "nor when the model does not offer it",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "no-glb",
+          "architecture": { "input_modalities": ["image"], "output_modalities": ["3d"] },
+          "supported_parameters": {
+            "parameters": {
+              "image_url": { "type": "string" },
+              "file_format": {
+                "type": "select",
+                "label": "Format",
+                "options": [{ "value": "OBJ", "label": "OBJ" }, { "value": "FBX", "label": "FBX" }],
+                "default": "FBX"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "no-glb" } },
+        { "id": "s", "type": "slice-3d", "name": "Next", "fields": { "layers": 4 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "2", "from": { "node": "v", "port": "model" }, "to": { "node": "s", "port": "model" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done", "s": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "no-glb", "imageDataUrl": "https://cdn.example/image.png" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  }
+]

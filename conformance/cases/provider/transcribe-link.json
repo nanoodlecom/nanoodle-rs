@@ -1,0 +1,237 @@
+[
+  {
+    "name": "public-link",
+    "note": "with nothing wired, the step's own link goes out. NanoGPT opens it itself, so nothing is downloaded or uploaded here",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": " https://files.example/interview.mp3 " } }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "hello", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "hello" },
+      "costUsd": 0.01,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "link-as-a-setting",
+    "note": "the link can be given for a run",
+    "graph": { "nodes": [{ "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1" } }], "links": [] },
+    "settings": { "t.url": "https://files.example/interview.mp3" },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "hello", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "hello" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired-link-text",
+    "note": "the link can come from a text step",
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "text", "fields": { "text": "https://files.example/interview.mp3" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/old.mp3" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "x", "port": "text" }, "to": { "node": "t", "port": "url" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "hello", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "hello" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired-sound-that-is-a-link",
+    "note": "a wired sound that is an https link goes out as a link too",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "https://files.example/interview.mp3" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "language": "de" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "hello", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "hello" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "de", "file_url": "https://files.example/interview.mp3" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired-sound-wins",
+    "note": "the wired sound is used, not the link",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "hello", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "hello" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "form": { "model": "m1", "language": "auto", "file": { "$media": "audio/wav", "same": "{{data:clip}}" } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "empty-optional-sound",
+    "note": "an optional sound that was left empty gives way to the link",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "", "optional": true } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "https://files.example/interview.mp3" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "text": "hello", "cost": 0.01 } }],
+    "expect": {
+      "outputs": { "Words": "hello" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "link-without-https",
+    "note": "the link must start with https://. That is checked before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "llm", "fields": { "model": "c1", "prompt": "which language?" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1", "url": "http://files.example/interview.mp3" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "p", "port": "text" }, "to": { "node": "t", "port": "language" } }]
+    },
+    "expect": { "exit": 1, "runError": "invalid-input", "refused": "t" }
+  },
+  {
+    "name": "model-that-opens-no-links",
+    "note": "the catalog says that the model takes no links, so the file would have to be uploaded. It cannot be read, and nothing is sent",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "url": "https://127.0.0.1:{{otherPort}}/interview.mp3" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "category": "audio_stt",
+          "capabilities": { "speech_to_text": true },
+          "supported_parameters": {
+            "response_formats": ["json", "text", "verbose_json"],
+            "timestamp_granularities": ["word", "segment"],
+            "supports_remote_url": false
+          }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "download", "costUsd": 0, "costExact": true, "requests": [] }
+  },
+  {
+    "name": "file-over-the-limit",
+    "note": "a sound that has to be uploaded is not read to its end when it is over the limit. This host says how large the file is and stops in the middle of it",
+    "assets": { "clip": { "bytes": 6000000, "mime": "audio/mpeg" } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/clip" } },
+        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/clip$", "asset": "clip", "stall": 100000 }],
+    "killAfterMs": 20000,
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [{ "origin": "other", "path": "/clip", "auth": false }]
+    }
+  },
+  {
+    "name": "refused-link-that-cannot-be-read",
+    "note": "a link that the provider refuses is uploaded when it can be read from here. This one cannot: nothing more is sent, and the error is the provider's",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "m1", "url": "https://127.0.0.1:{{otherPort}}/interview.mp3" }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "error": "the link names a private host" }, "status": 400 }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "t", "code": "http", "message": { "$re": "private host" } }],
+      "costUsd": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "auth": true,
+          "headers": { "content-type": { "$re": "^application/json" } },
+          "bodyExact": { "model": "m1", "language": "auto", "file_url": "https://127.0.0.1:{{otherPort}}/interview.mp3" }
+        }
+      ]
+    }
+  }
+]

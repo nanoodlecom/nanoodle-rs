@@ -199,8 +199,8 @@
       ]
     },
     "assets": {
-      "named": {"base64": "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI=", "mime": "image/avif", "ext": "avif"},
-      "unnamed": {"base64": "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI=", "mime": "image/avif", "ext": "part"},
+      "named": {"base64": "UklGRgQAAABXRUJQ", "mime": "image/webp", "ext": "webp"},
+      "unnamed": {"base64": "UklGRgQAAABXRUJQ", "mime": "image/webp", "ext": "part"},
       "pic": {"png": [8, 6, "#ff0000"]}
     },
     "inputs": {"u.image": "@{{file:named}}", "w.image": "@{{file:unnamed}}"},
@@ -210,7 +210,7 @@
         {
           "method": "POST",
           "path": "/v1/images/generations",
-          "body": {"imageDataUrl": ["data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI=", "data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI="]}
+          "body": {"imageDataUrl": ["data:image/webp;base64,UklGRgQAAABXRUJQ", "data:image/webp;base64,UklGRgQAAABXRUJQ"]}
         }
       ]
     }

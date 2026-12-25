@@ -25,10 +25,10 @@ A field is an input when callers are meant to fill it and no wire feeds it. Step
 | --- | --- |
 | `text`, `lettering` | `text` |
 | `choice` | `selected`: one of the lines in `options` |
-| `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model` |
+| `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `llm` | `prompt`, and `system`, which is optional |
 | `image`, `tvideo`, `music`, `remix`, `tts` | `prompt` |
-| `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. |
+| `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. `prompt` is optional when the catalog says that the model takes none. |
 | `model3d` | `prompt` or `image` or both, depending on the model. The picture is optional when the model also takes a prompt or a mesh, the prompt when it also takes a picture. |
 | `endpoint` | `prompt`. Optional when `text`, `image`, `audio` or `video` is wired, in every mode. |
 
@@ -90,7 +90,7 @@ What happens to a value that cannot be used:
 | `--set` or the library | Refused with `invalid-setting` before anything is sent | The same |
 | A wire | A number, a color, `modelOpts` or `loras` fails the step with `invalid-setting` before it sends anything. A yes/no or a choice is treated as if it were saved. | The same |
 
-A choice that is not in the list goes to the step unchanged, whether it was saved or wired. `clipAxis` of `render3d` and `upAxis` of `slice-3d` are then refused with `invalid-setting`. `background` of `render3d` and `composite` can be a color such as `#ff8800`. An unknown `mode` of `decide` is `pick`, and with an unknown `dir` a `vframes` step begins at the start.
+A choice that is not in the list goes to the step unchanged, whether it was saved or wired. `clipAxis` of `render3d`, `upAxis` of `slice-3d` and `output` of `transcribe` are then refused with `invalid-setting`. `background` of `render3d` and `composite` can be a color such as `#ff8800`. An unknown `mode` of `decide` is `pick`, and with an unknown `dir` a `vframes` step begins at the start.
 
 A wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
 
@@ -102,7 +102,7 @@ A wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `
 
 - A blank setting means "not set". The default applies. That holds for a yes/no and a choice too: a blank `outline` of `slice-3d` is a yes, because that is its default.
 - A blank value for a required input keeps the saved one. A blank value for an optional input clears it.
-- A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message.
+- A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message, unless the wire comes from an [optional Text step](SPEC-engine.md#wires-that-leave-a-field-alone).
 - For lengths, sizes and token limits, zero also means "not set": the empty text, `false`, `0`, `"0"`, and anything that is not text or a number. The step then uses its default or sends nothing. See [requests](SPEC-engine.md#empty-lengths-and-sizes).
 
 ### Files and the `@` sign
@@ -131,7 +131,7 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 
 `blank` is an empty text. "Suggested" lists are open: the model decides which values work. A `—` under Default means that nothing is set.
 
-The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidance`, `promptExpansion`, `resolution`, `fps`, `num_samples` and `language` of `tts` go out only to a model that is known to take them. The catalog also holds their real defaults and limits. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). `promptExpansion` is read as yes/no wherever it comes from, so a wired `false` turns it off, although the editor ignores a wired text there.
+The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidance`, `promptExpansion`, `resolution`, `fps`, `num_samples`, `language` of `tts` and the mode, strength and repainting range of `remix` go out only to a model that is known to take them. The catalog also holds their real defaults and limits. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). `promptExpansion` is read as yes/no wherever it comes from, so a wired `false` turns it off, although the editor ignores a wired text there.
 
 `model` has no default, except `tripo3d/v2.5` for `model3d`, `elevenlabs/audio-isolation` for `cleanvoice` and `local` for `endpoint`.
 
@@ -202,6 +202,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `music` | seed | number | — | — |
 | `remix` | lyrics | textarea | — | — |
 | `remix` | duration | number | — | — |
+| `remix` | music_mode | select | blank | — |
+| `remix` | strength | number | — | — |
+| `remix` | repainting_start | number | — | — |
+| `remix` | repainting_end | number | — | — |
 | `render3d` | mode | select | `image` | image, video |
 | `render3d` | azimuth | number | `35` | — |
 | `render3d` | elevation | number | `18` | — |
@@ -241,6 +245,8 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `sprite-stack-render` | yawStart | number | `0` | — |
 | `sprite-stack-render` | yawEnd | number | `360` | — |
 | `transcribe` | language | text | `auto` | — |
+| `transcribe` | output | select | `text` | text, times, srt, speakers |
+| `transcribe` | url | text | — | — |
 | `trim` | start | number | `0` | — |
 | `trim` | length | number | `30` | — |
 | `tts` | voice | text | — | — |

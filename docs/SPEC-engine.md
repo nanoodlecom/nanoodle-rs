@@ -62,7 +62,7 @@ Such a step is checked when its turn comes. A missing key is an exception: it al
 | `done` | It worked. |
 | `error` | It failed, or a step it depends on failed. |
 | `gated` | A Decide gate that answered no. It ran and may have cost money. |
-| `skipped` | It did not run, or it failed with `onError: "skip"`. `skipReason` says why: `gated`, `branch` or `error`. A comment is always `skipped`, without a reason. |
+| `skipped` | It did not run, or it failed with `onError: "skip"`. `skipReason` says why: `gated`, `branch` (also for [another kind of result](#custom-endpoints) of a custom endpoint) or `error`. A comment is always `skipped`, without a reason. |
 
 ### Failures
 
@@ -92,11 +92,21 @@ A `decide` step in yes/no mode can control what follows.
 | `branch: true` | Steps wired to `yes` run. | Steps wired to `no` run. |
 
 - A closed gate is a result, not a failure. The run succeeds. The output it held back is `null`.
-- On a route, the chosen port passes on the text that was judged, or the answer when there was none. Steps on the other route are `skipped` with the reason `branch`.
-- A step after both routes runs with the one that was taken.
+- On a route, the chosen port passes on the text that was judged. When there was none, it has only the answer, `yes` or `no`, which [leaves a filled-in field alone](#wires-that-leave-a-field-alone). Steps on the other route are `skipped` with the reason `branch`.
+- A step after both routes runs with the one that was taken. Wires from both sides may lead into one input, because only one side runs.
+- When two wires bring a value into one input for every set of answers with which a step runs, the graph is refused with `competing-input-wires` before anything is paid. Every set is tried for up to 8 branching Decides. With more of them, or for a step that a gate can switch off, the step fails when the run gets there.
 - With `branch`, an answer that is not a probability between 0 and 1 fails the step with `decide-branch`. Neither route opens.
 - Only `true` and `"true"` switch `gate` on. `yes` and `no` ports need `branch: true`.
 - When both a real failure and a closed gate reach a step, it is an `error`.
+
+### Wires that leave a field alone
+
+A wire into a field replaces what is saved there. Two kinds do not:
+
+- One from a `text` step with `optional` on that was left empty. Spaces count as empty. The step then runs as if this wire were not there, whatever is saved in the field.
+- One from the `yes` or `no` of a branching `decide` whose `text` input was missing or blank. It decides whether the step runs. The saved text stays, and the answer goes in only where the field is blank or not text. The answer never becomes the `text` that another `decide` judges, so that one passes on only its answer too.
+
+The input ports of a step have no saved value, so `join.a` gets the empty text or the answer. The `text` input of an `endpoint` counts as its field `prompt` here, except in json mode. The mode is worked out first, from the wired `url` and `mode` as well as the saved ones.
 
 ## Time limits
 
@@ -107,6 +117,7 @@ A `decide` step in yes/no mode can control what follows.
 | Answer to one request that can bill, and to a custom endpoint | 30 minutes | `--submit-timeout-ms` | `timeout` |
 | Waiting for an audio job | 5 minutes | library option | `timeout` |
 | Waiting for a 3D job | 25 minutes | library option | `timeout` |
+| Waiting for a transcription job | 30 minutes | library option | `timeout` |
 | Waiting for a video job | see [known differences](SPEC-report.md#known-differences) | library option | `timeout` |
 
 `0` means no limit. The nearest limit counts. A step's own clock starts when the step gets its turn.
@@ -170,7 +181,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
 | `music`, `remix`, `tts`, `cleanvoice` | `POST /api/v1/audio/speech`, then `GET /api/tts/status` when the answer is a job |
-| `transcribe` | `POST /api/v1/audio/transcriptions` as a form with a file |
+| `transcribe` | `POST /api/v1/audio/transcriptions`, then `POST /api/transcribe/status` when the answer is a job |
 
 Each carries `Authorization: Bearer KEY`, `x-api-key: KEY` and a `User-Agent` such as `nanoodle-js/0.18.0`, `nanoodle-py/0.11.0` or `nanoodle-rs/0.5.0`. The download of a finished result carries `Authorization` without `x-api-key`.
 
@@ -178,7 +189,7 @@ Spaces and line breaks around the key and the base URL are removed. A key with a
 
 ### Sent once
 
-A request that can bill is never sent again, whatever goes wrong. There is one exception. When a `lipsync` request is rejected because its audio is too long, and the answer names the longest length, the audio is cut and the request is sent once more. The warning `audio-trimmed` says how much was used. That needs all of these:
+A request that can bill is never sent again, whatever goes wrong. There are two exceptions. A [link to a sound](#a-sound-to-transcribe) that the provider cannot open is uploaded once. And when a `lipsync` request is rejected because its audio is too long, and the answer names the longest length, the audio is cut and the request is sent once more. The warning `audio-trimmed` says how much was used. That needs all of these:
 
 - The answer was 400, 413, 415 or 422 without a redirect before it.
 - The answer names no job, and no price above zero in its headers or its body. A refusal with a price was billed.
@@ -190,7 +201,7 @@ The audio is cut to its first part, 0.1 seconds shorter than the length in the a
 These cost nothing and are repeated after status 408, 409, 425, 429 or 5xx or a lost connection:
 
 - a finished result and a hosted file to send: up to three tries
-- a status check: until 60 in a row have failed
+- a status check: until 60 in a row have failed, and for a transcription until its time limit
 
 ### Jobs
 
@@ -199,14 +210,71 @@ Video, 3D and some audio answers name a job. The executor reports its id at once
 - A check that fails, breaks off, is not JSON or is redirected to another origin counts as failed. A good one sets the count back to zero.
 - After 60 failed checks in a row, or 60 in a row with a status word that nobody knows, the step fails with `poll-timeout`. The message names the job. The job may still finish.
 - A check answered with another 4xx status, such as 401 or 404, ends the step at once.
-- A failed job has the code `job-failed` and the provider's reason. A finished job without a usable link has `empty-result`. Price and job id are kept in both cases.
+- A failed job has the code `job-failed` and the provider's reason. A finished job without a usable link has `empty-result`; a 3D job only when it returned [no file and no report](#what-a-3d-job-returns). Price and job id are kept in both cases.
+
+A transcription differs from the others:
+
+- An answer with a `run_id` or `runId`, and without a `transcription` or `text`, is a job.
+- A check is a `POST` with `runId` and, when the first answer has them, `cost`, `paymentSource`, `isApiRequest`, `fileName`, `fileSize`, `chargedDuration` and `diarize`. When it has no `diarize`, the one of the request is used.
+- When an answer to a check has a number of seconds in `Retry-After`, or else in `X-Poll-After`, the next check waits that long, but at least 3 seconds (or `--poll-interval-ms`) and at most 60.
+- Only the time limit of 30 minutes gives up. Checks that fail or name an unknown status are repeated until then. Another 4xx status still ends the step at once.
+- The status is read at the top level and under `data`. It is finished when either says so.
+- The price is the one in the first answer. When that has none, it is the one in the last. It is never both.
+
+### What a 3D job returns
+
+The reply is `data.output` of the last status answer, else `output`. A 3D job succeeds when the reply has a mesh, a picture, another file that is no video or sound, or a report. A print check, for example, returns only a report.
+
+- **The mesh.** When `kind` is `3d` or `format` is `glb`: the first of `model_url`, `model.url`, `video.url` and `videoUrls[0]`. For `speridlabs/idol` it is `model_mesh.url`. A link to a picture, `.json` or `.txt` file there is not a mesh, and neither is any link of a model whose catalog entry lists `output_modalities` without `3d`. It counts as a file with the label `result`.
+- **The files.** `model3d_assets` and `processing_assets`, each with `label` (else `filename`), `url` and `contentType`. When there is no mesh and neither list has a link, every link in the reply is a file, with the name of its field as label and spaces for `_`. A link starts with `https://`, `http://`, `/api/` or `/v1/`.
+- **The kind of a file.** `image`, `video`, `audio`, `model3d`, `text` (JSON, `text/…`, `.json` and `.txt`) or `file`, by `contentType`, else by the ending of the link.
+- **A file whose link does not tell.** Many links have no ending, the provider's own among them. A file of the kind `file` is opened before the outputs are filled, whatever kind of link it has, and [tells its kind itself](#a-file-that-has-to-be-opened).
+
+The files go to the outputs in this order, each file to one output:
+
+| Output | File |
+| --- | --- |
+| `model` | the mesh |
+| `depth`, `normals`, `mask` | the first picture with `depth`, `normal` or `mask` in its label |
+| one of those | the first other picture without `thumb` or `preview` in its label, when `output_modalities` has `image` and the entry's `description` names exactly one of depth, normals and mask (or validity) |
+| `points` | the first 3D file with `point` in its label, or a `.ply` |
+| `model2`, `model3` … | the other 3D files. Without a mesh the first of them is `model`. |
+| `text` | the report, or else a `text` file: its content, not its link. A model that returns a mesh gives a file as `text` only when `output_modalities` has `json`. |
+| `assets` | the list of all files as JSON |
+
+The report is what else the reply says. It is read when `output_modalities` has `json`, or without a catalog entry when there is no file at all. The fields `kind`, `format`, `model`, `model_url`, `model_mesh`, `video`, `videoUrls` and the two lists are left out, and so are empty ones and those with a link. A single field is given by itself: a text as it is, anything else as JSON. Several fields are one JSON object. JSON is indented by two spaces.
+
+The first of these outputs that is there is the result of the step. When there is none but `assets`, the step is done with the warning `output-missing`.
+
+A step that is wired to an output that the job did not fill is not run, because it would be paid for without that input. It fails with `missing-input`, or with `download` and the link when the file was there but could not be downloaded. Another wire to the same port that brings something will do.
+
+### A file that has to be opened
+
+A content link is fetched with the key, and only once: the file that came is also the one that goes to the output. Any other link is opened without the key, and is itself what goes to the output. Its first 1024 bytes are enough. The first of these that says something decides:
+
+1. The media type of the answer, when it is a picture, a video, a sound or a 3D file (`model/…`, or `gltf` in it).
+2. The first bytes: PNG, JPEG, GIF, WebP, WAV, MP3, Ogg, FLAC, MP4, WebM, GLB, PLY, and the [other 3D files](#files-in-3d). JSON is a glTF when one of its keys is `asset`, `accessors`, `buffers`, `bufferViews`, `meshes`, `nodes`, `scene`, `scenes` or `extensionsUsed`.
+3. Text, when the type is JSON or `text/…`, or when the file has no zero byte.
+4. The label, with `_` read as a space. The first line with one of its words decides. Upper and lower case are the same.
+   - picture: `png`, `jpg`, `jpeg`, `webp`
+   - 3D file: `glb`, `gltf`, `fbx`, `obj`, `stl`, `ply`, `usdz`, `3mf`
+   - text: `json`, `txt`
+   - picture: `depth`, `normal`, `normals`, `mask`, `map`, `image`, `picture`, `preview`, `thumbnail`
+   - 3D file: `mesh`, `model`, `point`, `points`, `splat`
+   - text: `report`
+5. Without a mesh, the first file that is left is the 3D file.
+
+- A web page is no file. JSON is one only when `output_modalities` has `json` or there is no catalog entry: otherwise it is what a server says when it has no file.
+- A file that cannot be read goes by steps 4 and 5, so that the output it was for is known to be [lost](#results-that-are-lost).
+- The mesh itself is not opened. When its content link answers with the file, and that is a picture, it counts as a file with the label `result`. A file in the lists with the link of the mesh is that mesh.
+- When only videos and sounds are left, the step fails with `empty-result`.
 
 ### Results that are lost
 
 A result can be paid for and finished, and its link can still lead nowhere. What could be fetched is kept.
 
-- The main result decides. Without it the step fails with `download`. The message names the job, or the id of the file.
-- A file beside it, or one of several pictures, is left out with a `download` warning for each. The step is done.
+- The main result decides. Without it the step fails with `download`. The message names the job, or the id of the file. A 3D job without a mesh has no main result: it fails when there is no report and none of its files could be fetched.
+- A file beside it, or one of several pictures, is left out with a `download` warning for each. The step is done. That goes for a 3D file with no output of its own too. A next step that waits for an output that was not filled then fails with `download` and that link.
 - When the chosen picture is lost, the first that arrived takes its place. `layers` keeps only the notes of the pictures in `images`, in the same order.
 - The whole link is in `url` of the error or warning. It may be signed, so no message has its query, and nothing of it goes to stderr.
 
@@ -214,6 +282,7 @@ A result can be paid for and finished, and its link can still lead nowhere. What
 
 - The provider answers 402 with an invoice, the wallet is asked once, and the executor asks the invoice's `completeUrl` for the result. An invoice whose `completeUrl` is not a usable http(s) address is refused before the wallet is asked.
 - That question is repeated after 402, 408, 409, 425, 429, 5xx and a lost connection, until the invoice ends.
+- Its answer can be the result, and then the request is not sent again. A job is a result too, whether its id is `runId` or `run_id`: it was paid for, and only its status is asked for. An answer that only confirms the payment has neither, and then the request is sent once more with `x-x402-payment-id`.
 - Any other error status after the deposit is final, and so is one that is still there at the end. The code is `x402`, the message names the payment, and the request is never sent again.
 - When the invoice ends and the deposit was never seen, the code is `x402-expired`.
 
@@ -222,16 +291,17 @@ A result can be paid for and finished, and its link can still lead nowhere. What
 - A redirect within the provider's origin (scheme, host and port) is followed with the key. After a 307 or 308 the request keeps its method and body. After a 301, 302 or 303 it becomes a GET. Browsers do not say where a redirect leads, so there it is an error.
 - A redirect to another origin, also from http to https, is an error with the code `redirect`. Neither the key nor the request goes there.
 - A finished result at one of the provider's content paths is fetched with the key: `/api/generate-video/content`, `/api/images/content`, `/v1/audio/content` and `/v1/media/content`. If it leads to a file host, that link is the result, and the key does not go there.
+- A link of the provider whose path ends in `/content`, with a `sig` and a time in `expires` (seconds since 1970) that is still ahead, is a finished file that opens by itself. It is the result as it stands, also when a redirect leads to it: it is not fetched to find out, and never with the key. Paths with `/images/` in them are excepted.
 - Other API addresses in an answer are never fetched. The step fails with `download`.
 - Hosted files in your graph are fetched without the key.
 
 ### Size
 
-A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent. Results have no size limit.
+A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent. A hosted sound that has to be uploaded is not downloaded further than its limit. Results have no size limit.
 
 The pictures of a request go out as they are when each of their data URLs has at most 4,482,662 characters (the limit less 128 KiB for the rest of the request) and the whole request is within the limit. Otherwise they are made smaller. Links are never touched.
 
-**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip of `vedit`, the reference clips and all sounds of a video step, the sound and the clip of `llm`, a mesh for `model3d`. The texts of `llm` and `vision` count too, in bytes as they stand in the JSON. Those can be whole documents.
+**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip of `vedit`, the reference clips and all sounds of a video step, the sound and the clip of `llm`, a mesh for `model3d`, and the mask of `inpaint` beside a picture that was redrawn. The texts of `llm` and `vision` count too, in bytes as they stand in the JSON. Those can be whole documents.
 
 **The share of each picture.** Several pictures get equal shares of the room: the pictures of `edit` and `llm`, all the pictures of a video step (the first, the last, the character, the keyframe, the references that it sends, the presenter and the guest), the views of `model3d`. A picture that needs less than an equal share stays as it is, and leaves the rest to the others. For example, with room for 4,400,000 characters and pictures of 400,000, 5,000,000 and 6,000,000, the first stays and each of the others gets 2,000,000. Every picture is made from its original, never from a version that was already made smaller.
 
@@ -244,7 +314,28 @@ The pictures of a request go out as they are when each of their data URLs has at
 
 Encoders differ a little, so near a limit two executors may end up with different sizes.
 
-When the size in pixels changed, the warning `image-resized` gives both sizes. When only the file changed, a progress remark says so. The picture for `inpaint` is refused instead of made smaller, because it must match its mask. `decide` has limits of its own.
+When the size in pixels changed, the warning `image-resized` gives both sizes. When only the file changed, a progress remark says so. The picture for `inpaint` is refused instead of made smaller, because it must match its mask. That does not count for a copy that was redrawn for the model, as the next section says: the copy is made to fit beside its mask, and when its size in pixels changes, the mask gets that size too. `decide` has limits of its own.
+
+### Pictures as the model takes them
+
+This comes before the size of the request, and before anything is paid for the step. The result counts as the original in the section above. Links are never touched, and neither is what a custom endpoint gets.
+
+**Kinds.** Models read PNG, JPEG and WebP. A picture given as data that says it is something else (`image/gif`, `image/svg+xml`, `image/avif`, …) is drawn as a PNG, with its see-through parts. It keeps its size, but its longer side is at most 4096 pixels. That of an SVG is at least 1024 too: a small drawing is enlarged from its lines, not from its pixels, and one that says it is 30000 pixels wide is drawn at 4096 right away. Always [Chromium](#svg) draws an SVG, once, at the size that goes out. When a picture cannot be drawn, the step fails with `media-failed`, or with `missing-tool`, before anything is paid for it. An executor that cannot draw a kind does this too. It never sends the picture as it is.
+
+The PNG often takes more room than the file it was made from. A small AVIF photo becomes a PNG of many megabytes. That is no reason to refuse it: the copy is made to fit like any other picture, first as a JPEG of the same size.
+
+A data URL without `;base64` is percent-encoded. A percent sign without two hexadecimal digits after it stands for itself, as in a browser: `width="50%"`.
+
+**Limits.** A picture given as data that is larger than its model takes is made smaller, never larger, and keeps its shape. The warning is `image-resized`. The limits come from the catalog entry:
+
+| Limit | From |
+| --- | --- |
+| Width and height | `supported_parameters.input_image_constraints.provider`: `max_width`, `max_height`. Else `pricing.max_input_width` and `max_input_height`, as 3D models have them. The limits under `route` do not count. |
+| Pixels | `max_total_pixels` in the same place |
+| Pixels of the result | `supported_parameters.max_output_pixels`, divided by the square of the factor of an upscaler. The factor counts when `size` is `scale`: `modelOpts.upscale_factor`, else `fixed_upscale_factor`, else the default of `upscale_factor`, else 1. |
+| 1920 pixels on the longer and 1080 on the shorter side | `bytedance/dreamactor-v2`, also without a catalog |
+
+The longer side is the largest whole number within all limits, where a limit in pixels is first lowered by 0.2%, for rounding. The shorter side follows and is rounded, a half upwards. The copy is a JPEG with a quality of about 92, or a PNG when some of it is see-through. A picture whose size cannot be read goes out as it is. The mask of `inpaint` gets the size of the picture that goes out.
 
 ### A sound that is too long for an avatar
 
@@ -277,8 +368,31 @@ A length, size, shape, frame rate, number of samples or token limit is empty whe
 
 ### Media on a wire
 
-- A picture step can pass on all its pictures as a list, on the port `images`. `edit` sends all of them in order, a custom endpoint gets the list, and every other step uses the first.
+- A picture step can pass on all its pictures as a list, on the port `images`. `edit`, `llm` and `decide` send all of them in order, before the picture of the next port. A custom endpoint gets the list. Every other step uses the first.
 - A value on a media port that is no link and no file is refused with `invalid-input` before the request.
+- A hosted file that has to be read before the request, such as a sound for `llm` or `transcribe`, is read without a key. An error status or a page fails the step with `download`, and nothing is paid.
+- A link to this computer or its network has [rules of its own](#links-to-this-computer-or-its-network).
+
+### Links to this computer or its network
+
+These are `http` and `https` links whose host is `localhost`, `127.0.0.1`, `::1`, a private IPv4 address or a `.local` name, once a URL parser has read it: `http://2130706433/` is `127.0.0.1` too. NanoGPT cannot open one. And whoever writes one chooses what is read on the user's own network, and may get to see it. So it matters where the link comes from:
+
+| The link comes from | A step at the provider | Another custom endpoint | A local step |
+| --- | --- | --- | --- |
+| An `upload`, `aupload`, `vupload` or `mupload` step of the graph that holds exactly this link, or the saved `url` of a `transcribe` or `cleanvoice` step | gets the file | gets the link | opens it |
+| A [custom endpoint](#custom-endpoints) that is itself on this computer or its network | gets the file | gets the file | opens it |
+| Any other custom endpoint | fails with `download` | gets the link as text | fails with `download` |
+| Anything else, such as a text or a model | fails with `download` | gets the link | opens it |
+
+- An endpoint is on this computer or its network when the address that the step asks is such a link, also when `url` or `mode` came by wire.
+- A link that other steps passed on, such as a `join` or a `decide`, keeps the rule of the endpoint that it came from. When there are several, it has to be exactly a link that one of those on this network returned.
+- An `https` link in the `url` of `transcribe` or `cleanvoice` counts like one on its port `audio`, saved or by wire. With another kind of link the step is refused as [described there](#sound).
+- When an answer of the provider names such a link for a file of a 3D job, the file is not opened to see what it is, and a report behind one is left out with the warning `download`.
+- Where the table says that a step fails, nothing is opened, and the step at the provider is not paid for.
+- Saving an output opens its link, whoever returned it. That file stays on this computer.
+- An endpoint in `chat` mode gets the bytes of a sound and not its link. So with a link from the third row it fails with `download` before it is asked.
+- A file is read without a key, and once for all steps. Its type is the one that the server names, else what the bytes say. When it cannot be read, or is no picture, sound, clip or 3D file as the port needs, a step at the provider fails with `download` before it is paid for. When the link came from an endpoint, it tries once more before that. Another endpoint gets the link then.
+- When the base URL is such an address too, the provider can open these links. Then one from the first or the last row goes on as it is.
 
 ### Settings that only some models take
 
@@ -324,8 +438,10 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 | `voice` of `tts` | Sent when the row lists `voices` | Sent |
 | `response_format` | Goes out as `upload_audio_format` when the row has `upload_audio_format.options` (texts, or objects with a `value`), else as `output_format` when it has `output_format.values`. The default is `default`; without one it is the first option of `upload_audio_format`, and `mp3` for `output_format`. When the row lists neither, `music` and `tts` send `response_format` unless it is `mp3`, and `remix` sends nothing. | `mirelo-ai/sfx2…`: as `upload_audio_format`, one of `wav` (the default), `mp3`, `aac` and `flac`. Others: as `response_format`, unless it is `mp3` |
 | `language` of `tts` | [See below](#the-language-of-speech) | [See below](#the-language-of-speech) |
+| `music_mode` of `remix` | Sent when the row has a list `music_mode` with it. When the step has none, or one that is not in the list, the first one except `text` goes out, usually `cover`. `text` counts as not in the list, because it writes a new song. | Not sent |
+| `strength`, `repainting_start` and `repainting_end` of `remix` | Sent when the row has the key, held to its `min` and `max`. With `cover`, no repainting range goes out, not even from `extraJson`. | Not sent |
 
-- Where the table gives a list, a value in it goes out in the spelling of the list. Spaces around it do not count. The default is not sent, and any other value is left out.
+- Where the table names a default, a value in the list goes out in the spelling of the list. Spaces around it do not count. The default is not sent, and any other value is left out.
 - A list of formats or languages that is empty, or holds something other than text, counts as not there.
 
 **Text** (`llm`). A row whose `capabilities` do not have `reasoning` leaves `reasoningEffort` out. Where the row has `reasoning_efforts`, a list that is not empty, the effort is one of them, and `medium` is the default, or the first one in a list without it. `default` always means that no effort is sent. Without such a row the effort goes out as it was saved.
@@ -362,7 +478,7 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 | The value is not offered, so another one goes out or the model uses its default. A number that was rounded or moved into its range counts too. | Yes. It has both values, when the default is known. |
 | A value in `modelOpts` gives way to another one that the step sends under the same key | Yes. It has both values. |
 | The language of speech is one that nobody picked | [See below](#the-language-of-speech) |
-| The row of the model does not list the setting. The editor does not show it there either. The same goes for `lyrics` and `instrumental` of a sound effect. | No |
+| The row of the model does not list the setting. The editor does not show it there either. The same goes for `lyrics` and `instrumental` of a sound effect, and for the repainting range of a `cover`. | No |
 | The setting is blank, or what the model does without it: its default, `auto` as a `language`, `mp3` as a `response_format` | No |
 | The value that goes out for the key is the one in `modelOpts` or `extraJson`, or it is the negative prompt of an AIR model from the FLUX family | No |
 
@@ -388,9 +504,9 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 ### Text
 
 - `llm` sends the system message, then the prompt. With media, the content of the user message is a list in this order: the text, the pictures by port number (`image_url`), one sound (`input_audio`), one clip (`video_url`). Without media it is plain text. Temperature is 0.8 unless set.
-- `maxTokens` goes out as `max_tokens`, cut to a whole number. `format: JSON` asks for a JSON object. `reasoningEffort` goes out [when the model takes it](#settings-that-only-some-models-take).
+- `maxTokens` goes out as `max_tokens`, cut to a whole number. `format: JSON` asks for a JSON object. `reasoningEffort` goes out [when the model takes it](#settings-that-only-some-models-take). `google/gemini-4-carbon` gets neither a temperature nor an effort.
 - The answer is passed on exactly as it came. An empty answer is a result. A missing one is `empty-result`.
-- With `showThinking`, the model's thoughts stand before the answer in a fenced block.
+- With `showThinking`, the model's thoughts (`reasoning` in the reply) are kept beside the answer, as [`thinking`](SPEC-report.md#a-step-in-nodes) of the step. They are never part of the text, so the next step gets the answer alone.
 - `vision` sends one picture and a question, by default `Describe this image.`
 
 #### Sounds and clips for a chat model
@@ -400,7 +516,7 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 | `{"type": "input_audio", "input_audio": {"data", "format"}}` | the base64 bytes, never a link. A hosted sound is downloaded first, without the key. |
 | `{"type": "video_url", "video_url": {"url"}}` | an `https` link or a `data:` URL as it is. Any other link, such as `http`, is downloaded without the key and inlined as a `data:` URL. |
 
-- `format` is the second half of the media type: `audio/mpeg` is `mp3`, `audio/x-wav` and `audio/wave` are `wav`, and others are kept, so `audio/ogg` is `ogg` and `video/webm` is `webm`.
+- `format` is the second half of the media type without a leading `x-`: `mpeg` is called `mp3`, `wave` and `vnd.wave` are called `wav`, and others are kept, so `audio/ogg` is `ogg` and `video/webm` is `webm`.
 - Only a type that starts with `audio/` or `video/` counts. Any other, such as `application/octet-stream`, or none, is replaced by the sound or video type that [the first bytes](SPEC-report.md#file-endings) show, also in the `data:` URL of a clip.
 - When neither says what it is, `llm` refuses it with `invalid-input`.
 - The `data:` URL of a sound or a clip may have 4.4 MiB of characters. A longer one is `body-too-large`.
@@ -417,17 +533,21 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 
 - An answer that is not an object, or lacks what the mode reads, is `empty-result`. It was paid for.
 - `pick` asks twice, the second time in reverse order, and averages the answers. That is two prices.
+- A wire from `images` can bring enough pictures for a `pick` by itself. How many is known when they arrive. The run is refused before it starts only when there is sure to be a single one: the wire comes from an `image` step whose model is in the catalog without a `fixed_image_count` above 1, and `variations` or `max_output_images` is 1 or not given.
 - Pictures are made smaller to fit the model's limits, as JPEG on white. Colours count by their opacity, as in [the rule for drawing](#how-pictures-are-drawn), so a cut-out gets no dark line.
 - The limits are `decision_input` of the model's row in the [catalog](#catalogs), under `decision` or else under `chat`. The first row with `decision_input` counts.
 - The id of a retired model is replaced by its [successor](SPEC-format.md#older-files) before anything else is looked up: on load, and again when it comes from a wire or a setting. Reports and requests name the successor.
-- The port `decision` has the details as compact JSON: `mode`, `model`, `cost`, `rows`, and, depending on the mode, `yes`, `pick`, `score`, `levels` and `confidence`. `branch` is there only when the step branches.
+- The port `decision` has the details as compact JSON: `mode`, `model`, `cost`, `rows`, and, depending on the mode, `yes`, `pick`, `score`, `levels` and `confidence`. `branch` is there only when the step branches. So is `bare: true`, after `branch`, when there was no text to pass on.
 
 ### Pictures
 
 - `image` sends model, prompt, size and the number of pictures (`variations`). `sel` picks the one on the port `image`, counted from 0. All of them are on `images`.
-- `edit` sends its pictures in port order. The order can carry meaning: for a try-on model, `image` is the person and `image2` the garment.
+- `edit` sends its pictures in port order. The order can carry meaning. These models need both of the first two pictures: `flux-pro/v1/vto`, `google/virtual-try-on` and `bria/virtual-try-on` a person and a garment, `bria/product-holding` a person and a product. When one is missing, the step is refused before it is paid for (`missing-input`). So is a list of several pictures in one of these places (`invalid-input`).
 - `inpaint` [draws](#how-pictures-are-drawn) the mask on black at the size of the picture. White is repainted.
 - All three send the [settings that the model takes](#settings-that-only-some-models-take).
+- `matchSource: true` in `edit` and `inpaint` asks for [the shape of the first picture](#the-shape-of-the-source-picture).
+- A model with `prompt_length.status` `not_applicable` in the catalog works from the picture alone, such as one that removes the background. `edit` and `inpaint` need no instruction for it, and send none, also when the step holds one.
+- A model that needs a picture, a mask, a sound or a clip that the step has no input for is not refused, even when the catalog tells. The provider decides.
 - `modelOpts` adds the model's own keys. It cannot replace the model, prompt, size, count, picture or mask.
 
 ### Video and 3D
@@ -438,7 +558,7 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 - `lipsync` sends the sound and a portrait. Some models need no portrait. The catalog says which. It sends no LoRA, so LoRA fields that are left over from another type are neither sent nor checked.
 - The other ports of these four steps come and go with the model. [More below](#the-extra-inputs-of-a-video-step).
 - An answer to `lipsync` that asks for a left and a right track ends the step with `unsupported-model-input`. The message names the port `audio2`.
-- `model3d` sends a picture, a prompt or a mesh, depending on the model. Without a model it uses `tripo3d/v2.5`, which takes a picture only.
+- `model3d` sends pictures, a prompt or a mesh, depending on the model. [More below](#what-a-3d-model-is-given). Without a model it uses `tripo3d/v2.5`, which takes a picture only.
 - What a 3D model takes is in its catalog row: `3d` among the input kinds is a mesh. Without a row, or with one that names no input kinds, this is known: `hyper3d/rigging` takes a mesh or a picture, `hyper3d/lowpoly` all three, `tripo3d/segment` a mesh, `tripo3d/v2.5` a picture, and `wavespeed-ai/hunyuan-3d-v3.1-rapid` a prompt or a picture. Any other model may get a prompt, a picture and a wired mesh.
 - A wired mesh goes out as `model_url`. A model that takes one needs it, or the step ends with `missing-input`. Only `hyper3d/lowpoly` also builds from a prompt or a picture: it needs a mesh only when `modelOpts` has `input_mode` set to `mesh`. A wired mesh sets its `input_mode` to `mesh`, whatever is saved.
 
@@ -570,9 +690,112 @@ An entry that fits nothing gets a guess from its numbers. Limits and counts, suc
 ### Sound
 
 - `music`, `remix` and `tts` send the settings that are filled in and [that the model takes](#settings-that-only-some-models-take). `speed` 1 is not sent, and `instrumental` only when it is a yes. `extraJson` is added last and can replace any of them, `model` too. Keys that order several songs are removed, because the step keeps one.
+- `remix` sends its source track as `audio`, a link or the file itself. When the catalog entry lists `audio_url`, only a link will do, and it goes out under that name. A file is refused with `unsupported-model-input` before it is sent, and before the run when that is known by then. The result of a `trim` or `extractaudio` is always a file. `minimax/music-cover` takes a link as `audio_url` and a file as `audio`. An `audio_url` in `extraJson` wins over the wire for both.
 - Models with an id that ends in `/generate-song`, `yue2-3b/text-to-music` or `yue2-3b/music-to-music`, in any case, need lyrics, in a `music` and in a `remix` step. When `extraJson` has the key `lyrics`, that value counts, else the field. A blank is refused with `missing-input` before anything is sent. Lyrics that arrive by wire are judged when they arrive.
 - `cleanvoice` needs a public `http(s)` link. The provider cannot read an inline file.
-- `transcribe` sends the sound as a file. `language` is `auto` unless set.
+- `transcribe` sends a sound and gives its text. [More below](#a-sound-to-transcribe).
+
+### A sound to transcribe
+
+`transcribe` takes the wired sound. When there is none, it takes the link in `url`, which must start with `https://`. Another one is refused with `invalid-input` before the run. `language` is `auto` unless set.
+
+- An `https` link goes out as JSON, with `file_url`. NanoGPT opens it, so a long recording works. It is not downloaded here.
+- Everything else goes out as a form with the field `file`: a sound in the graph, an `http` link, which is downloaded for it, and an `https` link when the catalog entry says `supports_remote_url: false`. The file has the media type of the sound without parameters: `audio/webm`, not `audio/webm;codecs=opus`.
+- When the provider answers 400 to a link, it could not open it. If the file can be downloaded here, and is not a web page or JSON, it is uploaded once instead. Otherwise nothing more is sent, and the provider's answer is the error. An answer that names a job or a price above zero is final, and so is any other status.
+
+`output` says what the text looks like:
+
+| `output` | Needs, in the catalog entry | Adds to the request | Text |
+| --- | --- | --- | --- |
+| `text` | — | nothing | as it came |
+| `times` | `verbose_json` in `response_formats` | `response_format`, `timestamp_granularities` | `[m:ss] words` for each line, `[h:mm:ss]` from one hour on |
+| `srt` | the same | the same | subtitles: a number, `HH:MM:SS,mmm --> HH:MM:SS,mmm`, the words, an empty line. One line break at the end. |
+| `speakers` | `capabilities.diarization` | the same, and `diarize: true` | `Speaker 1: words` for each turn |
+
+An output that the entry does not list is refused with `invalid-setting` before the run. Without a catalog it is sent as if listed.
+
+- `response_format` is `verbose_json` when the entry lists that. `timestamp_granularities` is `["segment"]` for `times` and `srt` when that is listed, otherwise the whole list. Without a list it is not sent. A form carries each item in a field `timestamp_granularities[]`, and `diarize` as `true`.
+- The lines are the segments in `diarization.segments`, else those in `segments`. For `speakers`, only a list in which someone is named counts. They can stand at the top level, in `data` or in `metadata`.
+- Without segments, the lines are made of `words`. Items of the type `spacing` are left out. A new line starts when the speaker changes, after a pause of more than 1 second, when the line would last more than 6 seconds, and after `.`, `!`, `?`, `。`, `！` or `？`. There is a space between two words, but not before a punctuation mark, and not after a Japanese or Chinese character or comma.
+- Speakers are numbered as they first speak, always in English. What one says in a row is one line, joined with spaces.
+- Times are rounded to the millisecond for subtitles and then cut to the second for `times`. A subtitle without an end lasts until the next one begins, the last one for 3 seconds.
+- When the answer has no times or no speakers, the plain text is handed on with the warning `output-missing`. It was paid for.
+
+### A request that is too large
+
+The message of `body-too-large` names what fills the request, with advice that works for it: a 3D file with its size, whatever pictures go with it, or else the video, the sound, the pictures or the text, whichever takes the most room. Only sound can be cut with a `trim` step, so only a message about sound says that.
+
+### What a 3D model is given
+
+A single picture goes out as `imageDataUrl`: the one wired to `image`, else the one stored in the step. For the 3D file on the `model` port see [above](#video-and-3d).
+
+**Several pictures.** `image`, `image2`, `image3` … are views of one object. The model takes them under the first of these keys that its catalog entry lists as an array: `images`, `image_urls`, `view_images`, `multiview_image_urls`. The entry also tells whether the ports stand for sides:
+
+| The entry | The ports | The request |
+| --- | --- | --- |
+| lists sides in `items.properties.view.enum` | `image` is the front, `image2` the first side in the list, and so on | `imageDataUrl` with the front, and a list of `{ "view", "image_url" }` with the others. A side can be left out. A stored setting `view_<side>` gives way to the wire. |
+| has a text like `front, left, back, right` in the description of the key | in that order | the list, in that order. No side before the last one can be left out. |
+| names no sides | in port order | the list. The first wired picture takes the first place. |
+
+A list takes the place of `images`, `image_urls`, `imageDataUrl` and `image_url` in the settings. A single picture is never sent as a list.
+
+These are refused before anything is paid, because the result would lack a picture:
+
+| Problem | Code |
+| --- | --- |
+| The model names sides, and `image` is not there. A prompt does not change that. | `missing-input` |
+| A side is missing in a fixed order | `missing-input` |
+| Fewer pictures than `minItems` | `missing-input` |
+| More pictures than the model takes: `maxItems`, or 4 without it, or the number of named sides, or one | `unsupported-model-input` |
+| Any picture at `image2` or later, for a model that takes only a 3D file. One at `image` alone is left out with the warning `input-dropped`, because it is often left from another model. | `unsupported-model-input` |
+| A 3D file and several pictures, unless the key is `multiview_image_urls`. This also holds for a model that takes no 3D file, which would run without it beside a single picture. | `unsupported-model-input` |
+
+Without a catalog entry the key is not known, and it is not guessed: only the first picture is sent, and `input-dropped` tells about the others. `image` must be there.
+
+**A model from a wire.** The ports still show the sides of the model that is chosen in the step. When both that model and the one that runs name their sides, each picture goes to the port with its side on the one that runs. A side that this one lacks stops the step with `unsupported-model-input`.
+
+**A reference picture.** `reference` guides the look, or marks the parts. It goes out under the first of these keys that the entry lists: `texture_image`, `texture_image_url`, `style_image`, `ref_image`. When that is `texture_image_url`, several views go out, and the entry lists `texture_image_urls`, it goes out as a list with one item under that key. A model that lists none of them, or no entry, is refused with `unsupported-model-input`.
+
+**Settings.** A setting in `modelOpts` that the entry lists as `array` or `object` and that is still text has a mistake in its JSON. It is refused with `invalid-setting`.
+
+**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is not GLB, a single choice becomes GLB, and GLB is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
+
+### The shape of the source picture
+
+An `edit` or `inpaint` with `matchSource: true` keeps the shape of its first picture. Any other value is the same as none. The setting for the shape is `aspect` when the row lists one beside its sizes, as the [table of settings](#settings-that-only-some-models-take) says, else `size`. Its choices are that list. The value that this gives goes out in place of the one from the table, which is called the usual value here, and without a warning about the saved one. A copy in `modelOpts` gives way to it, with the warning. Without a list the usual values go out.
+
+1. When the choices have `auto`, `match_input_image` or `adaptive`, the first of these goes out. The picture is not looked at.
+2. Otherwise the shapes among the choices count: `1024x1536` (also with `*` or `×`), `2:3`, and the names in the table. `1k`, `2k` and the like are sizes. When all have the same ratio, rounded to two decimals, the usual value goes out.
+3. Each shape is as far off as the difference between ln(width ÷ height) of it and of the picture. Those within 0.03 of the nearest one stay.
+4. Of these, the one whose pixels are closest to those of the usual value goes out, by the ratio of the two numbers. A bare ratio such as `2:3` has no pixels, and counts as equal. Then the nearest shape decides, then the order of the list.
+
+| Name | Pixels |
+| --- | --- |
+| `square`, `square_hd` | 1024 × 1024, 1536 × 1536 |
+| `portrait`, `landscape` | 1024 × 1536, 1536 × 1024 |
+| `portrait_4_3`, `landscape_4_3` | 1024 × 1365, 1365 × 1024 |
+| `portrait_16_9`, `landscape_16_9` | 1080 × 1920, 1920 × 1080 |
+| `1k`, `2k`, `4k`, `8k`, only as the usual value | 1024, 2048, 4096 and 8192 square |
+
+The rotation that a camera stored counts. A linked picture is read for its size, without the key, and goes out as the link. When that takes more than ten seconds or does not work, the usual value goes out. A stop ends the wait.
+
+### Settings when a wire names the model
+
+A wire into `model` can name another model than the one whose settings are saved in the step. The step is then fitted to the row of this model in the catalog, before its [settings](#settings-that-only-some-models-take) are worked out. Without a row, or when the wire names the saved model, nothing is changed here.
+
+Left out without a warning:
+
+- `llm`: `format` when `structured_output` is `false`, and `showThinking` when `reasoning` is `false`.
+- `image`, `edit` and `inpaint`: every key of `modelOpts` that the model does not declare in `supported_parameters`, with a value that it offers. A list of texts, or one under `values` or `options`, names the values. A range has `min` and `max`, or `minimum` and `maximum`. `"type": "boolean"` and `"type": "string"` take anything. These are no such settings: `resolutions`, `aspect_ratio`, `image_size`, `seed`, `loras`, `markup`, `negative_prompt`, `num_inference_steps`, `guidance_scale` and `enable_prompt_expansion`, names that start with `max_`, `min_`, `fixed_`, `target_`, `exact_`, `quote_`, `input_`, `optional_` or `prompt_`, and names that end in `_algorithms`, `_dimensions` or `_constraints`.
+- A setting with `applies_to` or `formats` needs one of those values in the choice that offers them, which can be `size`. The settings that a model lists under one value of a choice, such as `gif`, need that value. For all this the saved `size` counts.
+
+Different from the saved model:
+
+- An effort of `llm` that is not in `reasoning_efforts`, a list that is not empty, is left to the model, with the warning `setting-dropped`. For the saved model it becomes a listed one.
+- A picture step without an `aspect` counts with the `aspect_ratio` in its saved `modelOpts`. The rules of the table then decide: a listed one stays, any other becomes the first.
+- `edit` and `inpaint` with an automatic shape: when the setting for the shape holds `auto`, `match_input_image` or `adaptive` for the saved model, the wired model gets the shape of the picture as with `matchSource: true`. Not when `matchSource` is `false`.
+
+`format: JSON` is left out for the saved model too when the catalog says that it has no `structured_output`: such an answer is billed and empty.
 
 ### Long prompts
 
@@ -582,8 +805,9 @@ Some picture, video and sound models limit the length of a prompt. The executors
 
 | Wired media | What happens |
 | --- | --- |
-| The catalog says that the model cannot take this kind: a picture for `llm`, `vision` or `decide`, a sound or clip for `llm`, a portrait for `lipsync`, a character image for `vedit`, a picture for `model3d` | Refused with `unsupported-model-input` before anything is paid |
-| Extras: a keyframe or one of the [extra inputs of a video step](#the-extra-inputs-of-a-video-step) that the model does not list, files over its limit, a mesh for a model that builds from scratch | Left out, with the warning `input-dropped` |
+| The catalog says that the model cannot take this kind: a picture for `llm`, `vision` or `decide`, a sound or clip for `llm`, a portrait for `lipsync`, a character image for `vedit`, a picture for a `model3d` model that takes only text, a file for a `remix` model that takes only links | Refused with `unsupported-model-input` before anything is paid |
+| Extras: a keyframe or one of the [extra inputs of a video step](#the-extra-inputs-of-a-video-step) that the model does not list, files over its limit, a mesh for a model that builds from scratch, the picture at `image` for a `model3d` model that takes only a 3D file | Left out, with the warning `input-dropped` |
+| Pictures for `model3d` that the model cannot take [as they are wired](#what-a-3d-model-is-given) | Refused before anything is paid |
 | The model is not in the catalog, or there is no catalog | Sent, each under its usual name. Also a mesh, unless the model is [known](#video-and-3d) to build from scratch. |
 
 ## Catalogs
@@ -623,6 +847,13 @@ In `chat` mode the parts have the same order as in an [`llm`](#text) request, wi
 
 `mode` can also carry an address, as in `image · /v1/images`. A path is joined to the host in `url`.
 
+The result can be a picture, clip or sound behind a [link to this computer or its network](#links-to-this-computer-or-its-network). The step is then done, with the link as its result. The steps after it get the file only when the endpoint is on this computer or its network itself.
+
+A wire into `mode` or `url` can switch the step to another kind of result than the next step is wired to. When none of the ports that a step is wired to came back, that step does not run on its saved fields. A wire whose input another wire fills does not count.
+
+- When another step is wired to something that did come back, it is `skipped` with the reason `branch`, like the other route of a Decide. So is every step after it, also one that has other inputs.
+- Otherwise it fails with `missing-input`.
+
 ## Local media
 
 ### Programs that local steps need
@@ -638,28 +869,46 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `render3d` | Chromium or Chrome. For a video also `ffmpeg` and an H.264 encoder. |
 | `lettering` | Chromium or Chrome |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
-| `resize`, `inpaint`, `composite`, `depthshift`, `decide` with an [SVG](#svg) | Chromium or Chrome |
+| `resize`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`.
 - The H.264 encoder is `libx264` when ffmpeg has it, then OpenH264, then an encoder of the graphics card or system. Each is tried on a test picture first.
 
+### Files in 3D
+
+- `mupload` gives its `model`, else its `url`, which must start with `https://`. Another address is refused with `invalid-input` before the run. The link is handed on as it is and never fetched by this step.
+- `render3d` opens GLB and self-contained glTF, `slice-3d` also a Gaussian PLY. For any other file they fail with `media-failed`, and the message names the kind of file and what the step opens. The kind is read from the first bytes: GLB, FBX, PLY, BLEND, USDZ, 3MF, ZIP, glTF, STL (also a binary one, by its size) or OBJ. When those do not tell and the file cannot be opened, the ending of the link does.
+- A linked 3D file that cannot be downloaded has the code `download`. The message says that the file behind the link cannot be read and should be uploaded.
+
 ### What the steps do
 
 | Step | Behaviour |
 | --- | --- |
-| `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box and cuts both sides equally. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, black where they were see-through. At most 8192 pixels a side. |
+| `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box and cuts both sides equally. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, or PNG when some of the result is see-through. At most 8192 pixels a side. |
 | `vframes` | 1 to 48 pictures. From the end, `frame1` is the last picture and each next one is what is on screen `gap` seconds earlier. From the start, each is the first picture at or after its time. `stride` counts pictures instead and wins over `gap`. `startSec` and `endSec` are inclusive. A wire from `frame5` raises a lower count to 5, `0` too. Without such a wire a count outside 1 to 48 is refused as it was given. |
 | `combine` | Clips play in port order. The first clip sets the size, as it is shown. Others are fitted with black bars. `dedup` leaves out the first picture of each later clip, and its sound. Pictures keep their times. One clip with sound gives the whole video sound. |
 | `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. |
-| `trim`, `extractaudio` | 16 kHz mono WAV from `start`. A `trim` without a length takes 30 seconds, an `extractaudio` everything. |
+| `trim`, `extractaudio` | WAV from `start`, [as good as the next step needs](#the-quality-of-a-cut-sound). A `trim` without a length takes 30 seconds, an `extractaudio` everything. |
 | `composite` | Two or more pictures, stacked (`over`), side by side (`row`) or in a grid (`grid`), as a PNG. |
 | `depthshift` | A seamless loop from a picture and its depth map. |
 | `slice-3d` | Layers of a GLB, a self-contained glTF or a Gaussian PLY as one strip, with a layout and a preview. With `frames` above 1, one strip per pose of the animation `clip`. A PLY has no animation: `frames` above 1 or a `clip` is `invalid-setting`. |
 | `sprite-stack-render` | Draws the strip as a turned stack. An animated strip or `turntable` also gives a video. |
-| `render3d` | A picture or a turntable video of a GLB or a self-contained glTF. For a video a `transparent` background is drawn as `#000000`, so that soft edges blend into it. |
+| `render3d` | A picture or a turntable video of a GLB or a self-contained glTF. For a video a `transparent` background is drawn as `#000000`, so that soft edges blend into it. A step that is wired to the video of a render set to a picture fails with `missing-input`, before the run when that is known by then. It does run when the picture of the same render, or another wire to the same port, goes to it too. |
 | `lettering` | Words cut from one material and sewn on another. A JPEG of 1024 × 1024 pixels. |
 | `upload` | Hands on its picture. A Texture maker recipe is drawn first: a JPEG of 1024 × 1024 pixels for `size` 1024, otherwise of 512 × 512. |
+
+#### The quality of a cut sound
+
+`trim` and `extractaudio` write 16-bit WAV. The steps that their result is wired to decide the rest, whether those run or not:
+
+| Wired to | Sound |
+| --- | --- |
+| any `transcribe`, `llm` or `lipsync` | 16 kHz mono |
+| else, any step that is not `trim` or `soundtrack` | its own rate with one or two channels. When its samples in base64 would pass 4,482,662 characters, 16 kHz mono. |
+| only `trim` and `soundtrack`, or nothing | its own rate with one or two channels. Above 256 MiB (23 minutes at 48 kHz in stereo), 16 kHz mono, because the result must fit in one text. |
+
+More than two channels become two. Without ffmpeg, a WAV file that has more becomes 16 kHz mono.
 
 The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`.
 
@@ -681,11 +930,11 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 
 - **What is one:** a file whose first element is `<svg`, after a byte order mark, white space, an XML declaration, comments and a document type. Only the first 6144 bytes are looked at. The name and the declared type do not count.
 - **Its size** is what a browser gives it: `width` and `height`. When one is missing, the other and the shape of the `viewBox` decide. When both are, that shape is fitted into 300 × 150. Without a `viewBox` a missing side is 300 or 150. A size of 0 is `media-failed`, like an SVG that is not valid XML.
-- **`resize`** works out the new size from this one and draws the SVG at the new size, so that edges stay sharp. `fit` does not make it larger. The result is a JPEG on black, and no other program is needed.
-- **`inpaint`** needs an SVG source only for its size, and sends it as it is. An SVG mask is drawn at the size of the source.
+- **`resize`** works out the new size from this one and draws the SVG at the new size, so that edges stay sharp. `fit` does not make it larger. No other program is needed.
+- **A step at the provider** sends it as a PNG, [as the model takes it](#pictures-as-the-model-takes-them). An SVG mask is drawn at the size of the source.
 - **Other local steps and `decide`** draw it at its own size, at most 8192 pixels a side, and go on as with a PNG.
 - **Chromium** draws it, on `page.html` in the package's `page-assets` or `page_assets` folder. The `README.md` there describes its jobs `svgSize` and `svgPicture`. No script in it runs. Nothing is fetched for it and no file is read: links to pictures, styles and fonts stay empty. HTML inside it is drawn, as in the editor. Letters come from the fonts of the computer.
-- **Without Chromium** the run is refused with `missing-tool` when the step is sure to get an SVG: a `data:` URL in the step itself or in an `upload` that is wired to it, given with `--input` or saved, or the port `image` or `images` of an `image`, `edit` or `inpaint` step whose model makes nothing else. Those models are `ideogram/vector` and `recraft-ai/recraft-vectorize/image-to-vector`. In any other case, also for a link, the step fails with `missing-tool` when the SVG arrives.
+- **Without Chromium** the run is refused with `missing-tool` when a step that has to draw is sure to get an SVG: a `data:` URL in the step itself or in an `upload` that is wired to it, given with `--input` or saved. For a local step and `decide` also the port `image` or `images` of an `image`, `edit` or `inpaint` step whose model makes nothing else. Those models are `ideogram/vector` and `recraft-ai/recraft-vectorize/image-to-vector`. In any other case, also for a link, the step fails with `missing-tool` when the SVG arrives.
 
 ### Reading a clip
 
@@ -739,4 +988,4 @@ The drawing decides how many letters there are. Before the run, and before Chrom
 
 **Fonts and finishes.** `font` and `finish` are read in any case. An unknown one that is saved or wired counts as the default. Letters that the font lacks, such as Greek or Japanese ones and emoji, come from the fonts of the computer and can look different on another one.
 
-**Recipes.** The picture of a [recipe](SPEC-format.md#texture-maker-recipes) is used wherever a saved picture would be: a saved picture, `--input` and a wire win over it, a wired blank does not bring it back, and a blank `--input` keeps it unless the step is `optional`. Chromium is looked for before the run only when the recipe is sure to be drawn. Equal recipes in several steps of one run are drawn once.
+**Recipes.** The picture of a [recipe](SPEC-format.md#texture-maker-recipes) is used wherever a saved picture would be: a saved picture, `--input` and a wire win over it, also a wire that brings a blank, unless it [leaves the field alone](#wires-that-leave-a-field-alone). A blank `--input` keeps it unless the step is `optional`. Chromium is looked for before the run only when the recipe is sure to be drawn. Equal recipes in several steps of one run are drawn once.

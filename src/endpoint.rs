@@ -7,8 +7,11 @@
 mod reply;
 mod target;
 
+pub(crate) use target::is_local_link;
+
 use crate::client::{Redirects, Request};
 use crate::inputs::Inputs;
+use crate::local_links::strangers_link;
 use crate::media::sound_format;
 use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
@@ -41,6 +44,21 @@ impl Mode {
 /// Refuse a stored address that no request may go to.
 pub(crate) fn check_stored(node: &Node) -> Result<()> {
     target::allowed(&target::resolve(node, &Inputs::default()).0).map(drop)
+}
+
+/// Is the prompt of this step its text input too? Only JSON is sent beside it.
+pub(crate) fn takes_prompt(node: &Node, route: &Inputs) -> bool {
+    target::resolve(node, route).1 != Mode::Json
+}
+
+/// Is the server on this computer or its own network? In a chat the sound
+/// itself goes out, so it must not come from a link that stays closed.
+pub(crate) fn check_target(node: &Node, inputs: &Inputs) -> Result<bool> {
+    let (address, mode) = target::resolve(node, inputs);
+    match inputs.closed_link("audio").filter(|_| mode == Mode::Chat) {
+        Some(link) => Err(strangers_link(link)),
+        None => Ok(is_local_link(&address)),
+    }
 }
 
 /// The port a step's stored settings lead to. A wire can still change it.
@@ -87,7 +105,7 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
                 // first, without anybody's login.
                 let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound)?) } else { Cow::Borrowed(&*sound) };
                 let data = sound.strip_prefix("data:").and_then(|rest| rest.split_once(',')).map_or(&*sound, |(_, data)| data);
-                let format = sound_format(&sound).unwrap_or_else(|| "wav".into());
+                let format = Some(sound_format(&sound)).filter(|format| !format.is_empty()).unwrap_or_else(|| "wav".into());
                 parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": format } }));
             }
             let content = if parts.is_empty() {

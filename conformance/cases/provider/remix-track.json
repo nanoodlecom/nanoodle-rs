@@ -1,0 +1,534 @@
+[
+  {
+    "name": "listed-link",
+    "note": "a model that lists audio_url gets the track there, and never as audio. Its first mode that works on a track is sent, because without one it could write a new song",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m1", "prompt": "sing", "extraJson": "{\"audio\":\"x\"}" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": { "model": "m1", "input": "sing", "audio_url": "{{other}}/in.mp3", "music_mode": "cover" }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "link-in-the-parameters",
+    "note": "an audio_url in the advanced parameters wins over the wire, also when a file is wired",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": { "model": "m1", "prompt": "sing", "extraJson": "{\"audio_url\":\"https://my.example/x.mp3\"}" }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": { "model": "m1", "input": "sing", "audio_url": "https://my.example/x.mp3", "music_mode": "cover" }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "mode-and-range",
+    "note": "the chosen mode and its numbers go out. A number may be text",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": {
+            "model": "m1",
+            "prompt": "sing",
+            "music_mode": "repaint",
+            "strength": "0.5",
+            "repainting_start": 5,
+            "repainting_end": 9
+          }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {
+            "model": "m1",
+            "input": "sing",
+            "audio_url": "{{other}}/in.mp3",
+            "music_mode": "repaint",
+            "strength": 0.5,
+            "repainting_start": 5,
+            "repainting_end": 9
+          }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "numbers-in-their-limits",
+    "note": "numbers past the listed limits are moved to them, with a warning for each",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": {
+            "model": "m1",
+            "prompt": "sing",
+            "music_mode": "extend",
+            "strength": 7,
+            "repainting_start": -900,
+            "repainting_end": 9000
+          }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {
+            "model": "m1",
+            "input": "sing",
+            "audio_url": "{{other}}/in.mp3",
+            "music_mode": "extend",
+            "strength": 1,
+            "repainting_start": -300,
+            "repainting_end": 600
+          }
+        }
+      ],
+      "warnings": ["setting-dropped", "setting-dropped", "setting-dropped"]
+    }
+  },
+  {
+    "name": "cover-without-a-range",
+    "note": "a cover takes the whole track, so a leftover range is not sent",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": { "model": "m1", "prompt": "sing", "strength": 0.5, "repainting_start": 5, "repainting_end": 9 }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": { "model": "m1", "input": "sing", "audio_url": "{{other}}/in.mp3", "music_mode": "cover", "strength": 0.5 }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "mode-in-the-parameters",
+    "note": "a mode in the advanced parameters wins",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": { "model": "m1", "prompt": "sing", "extraJson": "{\"music_mode\":\"extend\"}", "repainting_end": 9 }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": { "model": "m1", "input": "sing", "audio_url": "{{other}}/in.mp3", "music_mode": "extend", "repainting_end": 9 }
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "mode-not-listed",
+    "note": "a mode that the model does not list is left out with a warning, and the first one goes out",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m1", "prompt": "sing", "music_mode": "remaster" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "bodyExact": { "model": "m1", "input": "sing", "audio_url": "{{other}}/in.mp3", "music_mode": "cover" }
+        }
+      ],
+      "report": { "warnings": { "$contains": { "code": "setting-dropped", "nodeId": "n" } } }
+    }
+  },
+  {
+    "name": "nothing-listed",
+    "note": "a model that lists none of this gets the track as audio, and no leftover settings",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": { "model": "m2", "prompt": "sing", "music_mode": "repaint", "strength": 0.5, "repainting_start": 5 }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "bodyExact": { "model": "m2", "input": "sing", "audio": "{{other}}/in.mp3" } }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "without-a-catalog",
+    "note": "without a catalog the track is audio, and the settings that depend on the model stay here, with a warning for each",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        {
+          "id": "n",
+          "type": "remix",
+          "name": "Out",
+          "fields": { "model": "m1", "prompt": "sing", "music_mode": "repaint", "strength": 0.5 }
+        }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "bodyExact": { "model": "m1", "input": "sing", "audio": "{{other}}/in.mp3" } }
+      ],
+      "warnings": ["setting-dropped", "setting-dropped"]
+    }
+  },
+  {
+    "name": "file-for-a-link",
+    "note": "a file cannot go to a model that takes only links. That is noticed before an earlier step is paid for",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "llm", "fields": { "model": "c1", "prompt": "a style" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m1" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "p", "port": "text" }, "to": { "node": "n", "port": "prompt" } },
+        { "id": "2", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "n" }
+  },
+  {
+    "name": "trimmed-track-for-a-link",
+    "note": "the same for a track that a local step will make a file of",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "llm", "fields": { "model": "c1", "prompt": "a style" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 1 } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m1" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } },
+        { "id": "3", "from": { "node": "p", "port": "text" }, "to": { "node": "n", "port": "prompt" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "n" }
+  }
+]

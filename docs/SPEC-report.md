@@ -115,9 +115,10 @@ Other keys may be added. Ignore the ones you do not know.
 | `costUsd` | Its price, or `null` when none was reported. Local steps have `null`. |
 | `error` | Message or `null`. |
 | `runId` | Id of its job at the provider, or `null`. Keep it: the job goes on after the run has stopped. |
-| `skipReason` | Only on skipped steps: `branch`, `gated` or `error`. |
+| `skipReason` | Only on skipped steps: `branch`, `gated` or `error`. See [statuses](SPEC-engine.md#step-statuses). |
 | `gatedBy` | Only behind a closed gate: the id of the gate. |
 | `gate` | Only on a closed gate: `yes` and `message`. |
+| `thinking` | Only on an `llm` step with `showThinking` whose model told its thoughts. |
 
 ### All results of a step
 
@@ -127,15 +128,15 @@ A step can return more than its main output, and all of it was paid for. So ever
 | --- | --- |
 | `image`, `edit`, `inpaint`, `endpoint` | With several pictures: `image2`, `image3`, … are those that are not the main one, in the order they came. `edit` and `inpaint` also have `layers` when the model sent notes about its layers: the first note belongs to `image`, the second to `image2`, and so on. |
 | `tvideo`, `ivideo`, `vedit` | `matte`, `cutout`, `assets` |
-| `model3d` | `depth`, `normals`, `mask`, `points`, `model2`, `model3`, …, `assets` |
+| `model3d` | `depth`, `normals`, `mask`, `points`, `model2`, `model3`, …, `text`, `assets` |
 | `slice-3d` | `image`, `layout` |
 | `sprite-stack-render` | `video`, when something moves |
 | `decide` | `decision`, and in the mode `pick` the picture it picked as `image` |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |
 
-- The main output is the first port of the step. For `endpoint` and `render3d` it is the port that was filled.
+- The main output is the first port of the step. For `endpoint` and `render3d` it is the port that was filled, and for `model3d` the first one that was: a job need not return a mesh.
 - A port that only repeats something is left out: `images`, whose pictures are listed one by one, the `yes` and `no` of `decide`, and the `image` of `decide` in the other modes, which is a picture it was asked about.
-- `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files.
+- `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d`, a report, is a `.txt` file.
 - `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.
 - An empty port is not listed. The main output of an optional upload that was left out is empty text, and there is no file.
 - A result beside the main one counts like any other. When it cannot be saved it is `null`, its link is in `errors`, and the run ends with `output-save-failed`.
@@ -453,7 +454,7 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `timeout` | A time limit ended the wait. | maybe | Look for the job in `runId` first. |
 | `cancelled` | Ctrl-C, another signal or the caller stopped the run. | maybe | Look for the job in `runId` first. |
 | `job-failed` | The provider's job failed. | maybe | Read the reason. |
-| `poll-timeout` | 60 status checks in a row gave no usable answer. The job may still finish. | yes | Look for the job first. |
+| `poll-timeout` | 60 status checks in a row gave no usable answer. Transcriptions have only the time limit. The job may still finish. | yes | Look for the job first. |
 | `download` | A file or a finished result could not be fetched. The message names the address and the job. `url` has the whole link. | maybe | The result may still be at that address. |
 | `empty-result` | The answer had nothing usable in it. | yes | Costs again. |
 | `media-failed` | A local step could not read or process a file. | no | Use another file. |
@@ -484,8 +485,9 @@ A warning does not stop `inspect`. The codes in the first row refuse a run.
 | `media-placeholder` | A file field held something that is not a file. It counts as empty. |
 | `share-link-recovered` | The link was damaged. The steps and wires could be read. Copy it again to be sure. |
 | `input-dropped` | A wired file was left out because the model does not take it. |
-| `setting-dropped` | A chosen setting did not go out as it is. It was left out, or it gave way to a value that the model offers or that the step itself holds. The message names the setting and the model, and says what to do. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). |
-| `image-resized` | A picture was too large to send, so a copy with fewer pixels went out. The message has both sizes. |
+| `setting-dropped` | A chosen setting did not go out as it is. It was left out, or it gave way to a value that the model offers, that the step itself holds or that the next step can open. The message names the setting and says what to do. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). |
+| `output-missing` | The paid answer lacks what the step was set to give, such as times, speakers or a 3D file. The rest of it is handed on. |
+| `image-resized` | A picture was too large to send, or larger than the model takes, so a copy with fewer pixels went out. The message has both sizes. |
 | `audio-trimmed` | The provider takes only a shorter sound for this model, so the first part went out. The message has the seconds that were used. |
 | `download` | A file beside the main result, or one of several pictures, could not be collected. Its link is in `url`. The step still counts as done. |
 | `graph` | Another remark about the graph. |

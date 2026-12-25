@@ -172,13 +172,16 @@ Source, by task:
 | `lib`, `main` | What the crate exports, and the program |
 | `workflow`, `preflight`, `engine`, `branches`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes and gates, results, events, time limits |
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
+| `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
-| `requirements`, `model_settings`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `requirements`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `audio_params`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
 | `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
-| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture small enough for a request |
+| `local_links`, `local_links/` | Which links to this computer or its network are opened, and for whom |
+| `once` | What several steps need and one of them makes |
+| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture fit for a model and small enough for a request |
 | `render3d`, `render3d-assets/` | Render 3D |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |

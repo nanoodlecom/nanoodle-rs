@@ -1,0 +1,283 @@
+[
+  {
+    "name": "fbx",
+    "note": "the message names the real kind of the file, whatever type it was saved with, and the kinds that the step opens",
+    "apiKey": null,
+    "assets": { "m": { "base64": "S2F5ZGFyYSBGQlggQmluYXJ5ICAAGgA=", "mime": "model/gltf-binary" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "media-failed", "message": { "$re": "FBX.*GLB, glTF, PLY" } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "ply-in-a-render",
+    "note": "a render opens fewer kinds than the slices do",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "assets": { "m": { "base64": "cGx5CmZvcm1hdCBhc2NpaSAxLjAK", "mime": "model/gltf-binary" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "x", "type": "render3d", "name": "Out", "fields": { "width": 160, "height": 120 } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "media-failed", "message": { "$re": "PLY.*GLB, glTF(?!, PLY)" } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "obj-after-comments",
+    "note": "comment lines before the first word do not matter",
+    "apiKey": null,
+    "assets": { "m": { "base64": "IyBFeHBvcnRlZAojIGJ5IGhhbmQKCm10bGxpYiBhLm10bAp2IDAgMCAwCg==", "mime": "model/gltf-binary" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "expect": { "exit": 1, "runError": { "code": "media-failed", "message": { "$re": "OBJ" } }, "costUsd": 0, "requests": [] }
+  },
+  {
+    "name": "binary-stl",
+    "note": "a binary STL has no mark, but its size fits its number of triangles",
+    "apiKey": null,
+    "assets": {
+      "m": {
+        "base64": "ZXhwb3J0ZWQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "mime": "model/gltf-binary"
+      }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "expect": { "exit": 1, "runError": { "code": "media-failed", "message": { "$re": "STL" } }, "costUsd": 0, "requests": [] }
+  },
+  {
+    "name": "zipped-model",
+    "note": "a USDZ is told from another zip by the names in it",
+    "apiKey": null,
+    "assets": { "m": { "base64": "UEsDBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAc2NlbmUudXNkYw==", "mime": "model/gltf-binary" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "expect": { "exit": 1, "runError": { "code": "media-failed", "message": { "$re": "USDZ" } }, "costUsd": 0, "requests": [] }
+  },
+  {
+    "name": "ending-of-the-link",
+    "note": "when the bytes do not tell, the ending of the link does",
+    "apiKey": null,
+    "assets": { "m": { "base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "model/gltf-binary" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{other}}/a/Fox.FBX?x=1" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/a/Fox\\.FBX", "asset": "m" }],
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "media-failed", "message": { "$re": "FBX.*GLB, glTF, PLY" } },
+      "costUsd": 0,
+      "requests": [{ "origin": "other", "path": "/a/Fox.FBX?x=1", "auth": false }]
+    }
+  },
+  {
+    "name": "nothing-tells",
+    "note": "otherwise the message is about the content only",
+    "apiKey": null,
+    "assets": { "m": { "base64": "bm90aGluZyBrbm93bg==", "mime": "model/gltf-binary" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "media-failed", "message": { "$re": "^(?!.*this 3D file is )" } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "link-that-is-gone",
+    "note": "a link that cannot be read is told apart from a provider that is down, with a way out",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{other}}/gone.glb" } },
+        { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/gone", "status": 404, "text": "gone" }],
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "download", "message": { "$re": "behind this link cannot be read.*404.*upload" } },
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "link-field",
+    "note": "without a file the public link is handed on, and nothing fetches it first",
+    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d"] } }] },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "name": "Mesh in", "fields": { "url": " https://cdn.example/fox.glb " } },
+        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "*" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "t", "model_url": "https://cdn.example/fox.glb" } },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "file-beats-the-link",
+    "note": "an uploaded file wins",
+    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d"] } }] },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        {
+          "id": "u",
+          "type": "mupload",
+          "name": "Mesh in",
+          "fields": { "model": "data:model/gltf-binary;base64,Z2xURgIAAAAMAAAA", "url": "https://cdn.example/fox.glb" }
+        },
+        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "*" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "t", "model_url": "data:model/gltf-binary;base64,Z2xURgIAAAAMAAAA" }
+        },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "input-beats-the-link",
+    "note": "and so does a file that is given for the run",
+    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d"] } }] },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "name": "Mesh in", "fields": { "url": "https://cdn.example/fox.glb" } },
+        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "inputs": { "Mesh in": "https://cdn.example/other.glb" },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "*" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "t", "model_url": "https://cdn.example/other.glb" } },
+        { "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "link-without-tls",
+    "note": "another address is refused before the run",
+    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d"] } }] },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "name": "Mesh in", "fields": { "url": "http://cdn.example/fox.glb" } },
+        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": { "exit": 1, "runError": { "code": "invalid-input", "message": { "$re": "https://" } }, "refused": "u" }
+  },
+  {
+    "name": "no-file-and-no-link",
+    "note": "one of the two must be there",
+    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d"] } }] },
+    "assets": { "model": { "fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "name": "Mesh in", "fields": { "url": " " } },
+        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "n", "port": "model" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf" } } }
+      },
+      { "origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false }
+    ],
+    "expect": { "exit": 1, "runError": "missing-input", "refused": "u" }
+  }
+]

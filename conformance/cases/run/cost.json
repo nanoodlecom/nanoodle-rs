@@ -128,7 +128,7 @@
     "graph": {
       "nodes": [
         {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "a", "type": "llm", "name": "A", "fields": {"model": "m1", "prompt": "x"}}
       ],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "model"}}]

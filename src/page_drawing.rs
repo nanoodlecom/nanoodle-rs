@@ -8,12 +8,11 @@ use crate::lettering::{NO_WORDS, TOO_MANY_LETTERS};
 use crate::local_media::TempDir;
 use crate::media::{bytes_to_data_url, sniff_mime, url_bytes_within};
 use crate::nodes::NodeOutcome;
+use crate::once::Once;
 use crate::unset::js_trim;
 use crate::values::{compact_json, object, value_text};
-use crate::{stop, ErrorCode, NanoodleError, Node, Result};
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
 
 static PAGE: Site = Site {
     assets: assets!("page-assets":
@@ -64,10 +63,11 @@ impl Drawer {
     }
 }
 
-/// An SVG as a `data:` URL of type `mime`: a PNG, or a JPEG on black. `plan`
+/// An SVG as a `data:` URL of type `mime`, None for a PNG when some of it is
+/// see-through and a JPEG when nothing is. `plan`
 /// gets the size a browser gives the SVG. It answers with the size of the
 /// picture, and where on it the SVG goes: left, top, width and height.
-pub(crate) fn draw_svg(bytes: &[u8], mime: &str, plan: impl FnOnce((u32, u32)) -> Result<((u32, u32), [f64; 4])>) -> Result<String> {
+pub(crate) fn draw_svg(bytes: &[u8], mime: Option<&str>, plan: impl FnOnce((u32, u32)) -> Result<((u32, u32), [f64; 4])>) -> Result<String> {
     with_chromium("SVG drawing", |session| {
         // With HTML inside, an SVG from another address makes the canvas
         // unreadable.
@@ -104,26 +104,15 @@ pub(crate) fn run_lettering(node: &Node, inputs: &Inputs) -> Result<NodeOutcome>
 }
 
 /// The pictures of recipes, so that the steps of a run draw equal ones once.
-/// The lock of a picture is held while it is drawn. A step that is stopped
-/// leaves nothing, and the next in line draws it.
 #[derive(Default)]
-pub(crate) struct Drawings(Mutex<HashMap<String, Drawing>>);
-
-type Drawing = Arc<Mutex<Option<Result<String>>>>;
+pub(crate) struct Drawings(Once<Result<String>>);
 
 impl Drawings {
     /// The picture of a plain recipe.
     pub fn picture(&self, recipe: Value) -> Result<String> {
-        let drawing = self.0.lock().unwrap_or_else(PoisonError::into_inner).entry(compact_json(&recipe)).or_default().clone();
-        let mut picture = stop::current().lock(&drawing)?;
-        if let Some(done) = &*picture {
-            return done.clone();
-        }
-        let drawn = with_chromium("texture recipe", |session| Drawer::open(session, Vec::new())?.draw("texture", recipe));
-        if stop::current().check().is_ok() {
-            *picture = Some(drawn.clone());
-        }
-        drawn
+        self.0.get(compact_json(&recipe), || {
+            with_chromium("texture recipe", |session| Drawer::open(session, Vec::new())?.draw("texture", recipe))
+        })?
     }
 }
 
@@ -131,7 +120,7 @@ impl Drawings {
 mod tests {
     use super::*;
     use crate::chromium;
-    use crate::stop::{CancelToken, Stop};
+    use crate::stop::{self, CancelToken, Stop};
     use crate::texture_recipe::texture_recipe;
 
     fn recipe() -> Value {
@@ -218,13 +207,12 @@ mod tests {
         if chromium::missing().is_some() { return; }
         let drawings = Drawings::default();
         let first = CancelToken::new();
-        let is_drawing = || drawings.0.lock().unwrap().values().any(|drawing| drawing.try_lock().is_err());
         std::thread::scope(|scope| {
             let stopped = scope.spawn(|| {
                 let _current = stop::enter(Stop::new(first.clone(), None));
                 drawings.picture(recipe())
             });
-            while !is_drawing() {
+            while !drawings.0.is_at_work() {
                 std::thread::yield_now();
             }
             let waiting = scope.spawn(|| drawings.picture(recipe()));

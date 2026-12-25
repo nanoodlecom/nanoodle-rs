@@ -1,5 +1,6 @@
 //! The inputs, settings and outputs a graph offers, and the names they go by.
 
+use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
 use crate::spec::{Kind, MAX_FRAMES};
@@ -211,7 +212,9 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                     let label = if ty == "inpaint" && input.field == "image" && fed("mask") { "Image" } else { input.label };
                     // An endpoint can be asked about a file alone.
                     let asked = ty == "endpoint" && input.field == "prompt" && ["text", "image", "audio", "video"].into_iter().any(fed);
-                    let optional = input.optional || asked;
+                    let alone = ty == "inpaint" && input.field == "prompt" && !fed("model")
+                        && takes_no_prompt(catalog, &node.field_str("model").unwrap_or_default());
+                    let optional = input.optional || asked || alone;
                     offer(input.field, label, input.kind, optional, input.default);
                 }
             }

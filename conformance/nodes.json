@@ -1331,7 +1331,8 @@
    "portAliases": {},
    "inputPorts": [
     "image",
-    "model"
+    "model",
+    "reference"
    ],
    "inputPortFamilies": [
     "^image(?:[2-9]|[1-9]\\d+)$"
@@ -1362,6 +1363,10 @@
     {
      "name": "points",
      "type": "model3d"
+    },
+    {
+     "name": "text",
+     "type": "text"
     },
     {
      "name": "assets",
@@ -1441,7 +1446,8 @@
       "model"
      ],
      "fields": [
-      "model"
+      "model",
+      "url"
      ],
      "unless": "optional"
     }
@@ -1549,8 +1555,12 @@
     "extraJson",
     "lyrics",
     "model",
+    "music_mode",
     "prompt",
+    "repainting_end",
+    "repainting_start",
     "response_format",
+    "strength",
     "timeoutMs"
    ],
    "outputs": [
@@ -1590,6 +1600,27 @@
     {
      "field": "duration",
      "label": "Duration (s)",
+     "kind": "number"
+    },
+    {
+     "field": "music_mode",
+     "label": "What to do with the track",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "strength",
+     "label": "Strength",
+     "kind": "number"
+    },
+    {
+     "field": "repainting_start",
+     "label": "Repaint or extend from (s)",
+     "kind": "number"
+    },
+    {
+     "field": "repainting_end",
+     "label": "Repaint or extend to (s)",
      "kind": "number"
     }
    ]
@@ -2153,7 +2184,9 @@
    "wireableFields": [
     "language",
     "model",
-    "timeoutMs"
+    "output",
+    "timeoutMs",
+    "url"
    ],
    "outputs": [
     {
@@ -2166,7 +2199,11 @@
    "required": [
     {
      "ports": [
-      "audio"
+      "audio",
+      "url"
+     ],
+     "fields": [
+      "url"
      ]
     }
    ],
@@ -2183,6 +2220,23 @@
      "label": "Language",
      "kind": "text",
      "default": "auto"
+    },
+    {
+     "field": "output",
+     "label": "Output",
+     "kind": "select",
+     "options": [
+      "text",
+      "times",
+      "srt",
+      "speakers"
+     ],
+     "default": "text"
+    },
+    {
+     "field": "url",
+     "label": "Public link (when nothing is wired)",
+     "kind": "text"
     }
    ]
   },

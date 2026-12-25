@@ -208,6 +208,7 @@
               { "name": "normals", "type": "image" },
               { "name": "mask", "type": "image" },
               { "name": "points", "type": "model3d" },
+              { "name": "text", "type": "text" },
               { "name": "assets", "type": "text" }
             ]
           },
@@ -678,8 +679,14 @@
           { "key": "x-remix.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-remix.lyrics", "field": "lyrics", "label": "Lyrics", "kind": "textarea", "def": {"$none": true} },
           { "key": "x-remix.duration", "field": "duration", "label": "Duration (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-remix.music_mode", "field": "music_mode", "label": "What to do with the track", "kind": "select", "def": "" },
+          { "key": "x-remix.strength", "field": "strength", "label": "Strength", "kind": "number", "def": {"$none": true} },
+          { "key": "x-remix.repainting_start", "field": "repainting_start", "label": "Repaint or extend from (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-remix.repainting_end", "field": "repainting_end", "label": "Repaint or extend to (s)", "kind": "number", "def": {"$none": true} },
           { "key": "x-transcribe.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-transcribe.language", "field": "language", "label": "Language", "kind": "text", "def": "auto" },
+          { "key": "x-transcribe.output", "field": "output", "label": "Output", "kind": "select", "def": "text", "options": ["text", "times", "srt", "speakers"] },
+          { "key": "x-transcribe.url", "field": "url", "label": "Public link (when nothing is wired)", "kind": "text", "def": {"$none": true} },
           { "key": "x-tts.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-tts.voice", "field": "voice", "label": "Voice", "kind": "text", "def": {"$none": true} },
           { "key": "x-tts.language", "field": "language", "label": "Language", "kind": "text", "def": {"$none": true} },

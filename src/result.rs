@@ -95,6 +95,11 @@ pub struct NodeRecord {
     /// The link that the error is about.
     pub(crate) url: Option<String>,
     pub(crate) main_port: Option<String>,
+    /// It was skipped because the custom endpoint before it returned another
+    /// kind of result than it is wired to.
+    pub(crate) off_route: bool,
+    /// A custom endpoint on this computer or its own network.
+    pub(crate) at_home: bool,
     pub(crate) prompt_trims: Vec<PromptTrim>,
     pub(crate) warnings: Vec<Warning>,
 }

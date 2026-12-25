@@ -52,6 +52,9 @@ fn node_entry(record: &NodeRecord) -> Value {
     if let Some(gate) = &record.gated_by {
         entry["gatedBy"] = json!(gate);
     }
+    if let Some(thinking) = record.out.get("thinking") {
+        entry["thinking"] = thinking.clone();
+    }
     entry
 }
 

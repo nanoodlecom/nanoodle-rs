@@ -210,6 +210,38 @@
     }
   },
   {
+    "name": "model-without-a-mesh",
+    "note": "a 3D job that returns no mesh has its first other file as the main result. Its report is text; --save-step writes it as a .txt file",
+    "graph": {"nodes": [{"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "saveSteps": ["v"],
+    "catalog": {"model3d": [{"id": "m1", "architecture": {"input_modalities": ["text"], "output_modalities": ["image", "json"]}}]},
+    "assets": {"depth": {"png": [4, 4, "#808080"]}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {"model3d_assets": [{"label": "Depth map", "url": "{{other}}/d.png", "contentType": "image/png"}], "note": "metric scale"}
+          }
+        }
+      },
+      {"origin": "other", "path": "^/d\\.png$", "asset": "depth", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:depth}}"}},
+      "report": {
+        "extraOutputs": {"$exact": {"v": {"text": "metric scale", "assets": {"$re": "/d\\.png"}}}},
+        "stepFiles": {
+          "$exact": {"v": {"depth": {"$media": "image/png"}, "text": {"$re": "/step-v_text\\.txt$"}, "assets": {"$re": "/step-v_assets\\.json$"}}}
+        }
+      },
+      "files": [{"$media": "image/png"}, {"$media": "*"}, {"$media": "application/json"}],
+      "warnings": 0
+    }
+  },
+  {
     "name": "slice-layout",
     "note": "the layout of a sheet is text in the report; --save-step writes it as a .json file, and the preview picture beside the sheet",
     "requires": ["ffmpeg"],

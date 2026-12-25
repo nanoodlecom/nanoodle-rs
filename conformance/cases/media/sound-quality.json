@@ -1,0 +1,295 @@
+[
+  {
+    "name": "own-sound",
+    "note": "a cut that nothing takes keeps the rate and both channels",
+    "apiKey": null,
+    "assets": { "a": { "wav": { "seconds": 1, "rate": 44100, "channels": 2 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "name": "Out", "fields": { "length": 0.5 } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 0.5, "tol": 0.01 } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "through-another-trim",
+    "note": "so does one that goes into another trim",
+    "apiKey": null,
+    "assets": { "a": { "wav": { "seconds": 1, "rate": 44100, "channels": 2 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 0.8 } },
+        { "id": "u", "type": "trim", "name": "Out", "fields": { "length": 0.5 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "u", "port": "audio" } }
+      ]
+    },
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 0.5, "tol": 0.01 } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "own-sound-of-a-video",
+    "note": "the sound of a video keeps them too",
+    "apiKey": null,
+    "requires": ["ffmpeg"],
+    "assets": {
+      "v": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "testsrc=s=32x32:r=10:d=1",
+          "-f",
+          "lavfi",
+          "-i",
+          "sine=440:d=1:r=44100",
+          "-ac",
+          "2",
+          "-c:v",
+          "mpeg4",
+          "-c:a",
+          "aac"
+        ],
+        "ext": "mp4"
+      }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "vupload", "fields": { "video": "{{data:v}}" } },
+        { "id": "t", "type": "extractaudio", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "video" }, "to": { "node": "t", "port": "video" } }]
+    },
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 1 } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "six-channels",
+    "note": "more than two channels become two",
+    "apiKey": null,
+    "requires": ["ffmpeg"],
+    "assets": { "a": { "ffmpeg": ["-f", "lavfi", "-i", "anullsrc=r=22050:cl=5.1:d=1"], "ext": "wav" } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "name": "Out", "fields": { "length": 0.5 } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "rate": 22050, "channels": 2, "seconds": 0.5 } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "six-channels-without-ffmpeg",
+    "note": "mixing them needs ffmpeg. Without it a WAV file is still cut, as 16 kHz mono",
+    "apiKey": null,
+    "hide": ["ffmpeg"],
+    "assets": { "a": { "wav": { "seconds": 1, "rate": 22050, "channels": 6 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "name": "Out", "fields": { "length": 0.5 } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5 } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "for-speech",
+    "note": "a step that listens to speech gets 16 kHz mono, which is small to send",
+    "assets": { "a": { "wav": { "seconds": 1, "rate": 48000, "channels": 2 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 0.5 } },
+        { "id": "n", "type": "transcribe", "name": "Out", "fields": { "model": "w" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "transcription": "ok", "cost": 0.001 } }],
+    "expect": {
+      "outputs": { "Out": "ok" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "form": { "file": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01 } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "for-speech-and-more",
+    "note": "one such step is enough, whatever else takes the sound",
+    "assets": { "a": { "wav": { "seconds": 1, "rate": 44100, "channels": 2 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 0.5 } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing" } },
+        { "id": "w", "type": "transcribe", "name": "Heard", "fields": { "model": "w" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } },
+        { "id": "3", "from": { "node": "t", "port": "audio" }, "to": { "node": "w", "port": "audio" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      },
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "transcription": "ok", "cost": 0.001 } }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" }, "Heard": "ok" },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "body": { "audio": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5 } }
+        },
+        { "method": "POST", "path": "/api/v1/audio/transcriptions" }
+      ]
+    }
+  },
+  {
+    "name": "for-a-request",
+    "note": "a step that sends the sound as music gets the clip's own",
+    "assets": { "a": { "wav": { "seconds": 1, "rate": 44100, "channels": 2 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 40 } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "body": { "audio": { "$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 1 } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "too-long-for-a-request",
+    "note": "when that is too large for a request, it becomes 16 kHz mono",
+    "assets": { "a": { "wav": { "seconds": 40, "rate": 24000, "channels": 2 } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 40 } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "body": { "audio": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 40 } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "too-long-for-a-request-mp3",
+    "note": "the same for a sound that ffmpeg reads",
+    "requires": ["ffmpeg"],
+    "assets": { "a": { "ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=40:r=24000", "-ac", "2", "-b:a", "64k"], "ext": "mp3" } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 40 } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m", "prompt": "sing" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": { "content-type": "audio/mpeg" }
+      }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "body": { "audio": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 40 } }
+        }
+      ]
+    }
+  }
+]

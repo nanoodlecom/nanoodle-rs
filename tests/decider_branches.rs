@@ -251,48 +251,59 @@ fn mutually_exclusive_upstream_routes_can_share_a_destination() {
     });
 }
 
+/// Two wires into one prompt, behind a Decide that can close.
+fn conflict_behind(ty: &str, port: &str) -> Graph {
+    materialize(&json!({
+        "nodes": [
+            {"id":"n2","type":ty,"fields":{"model":"fixture","question":"Is this yes?","mode":"yesno","gate":true}},
+            {"id":"left","type":"text","fields":{"text":"first"}},
+            {"id":"right","type":"text","fields":{"text":"second"}},
+            {"id":"n4","type":"llm","fields":{"model":"consumer"}},
+        ],
+        "links": [
+            wire("n2", port, "n4", "system"),
+            wire("left", "text", "n4", "prompt"),
+            wire("right", "text", "n4", "prompt"),
+        ],
+    })).unwrap()
+}
+
+const CONFLICT: &str = "input n4.prompt has competing wires from left.text, right.text. Leave one active wire for this input.";
+
 #[test]
-fn branch_or_legacy_gate_checks_live_conflicts_before_calling_the_consumer() {
-    for (gate_ty, port) in [("decide-branch", "yes"), ("decide", "text")] {
-        let graph = materialize(&json!({
-            "nodes": [
-                {"id":"n2","type":gate_ty,"fields":{
-                    "model":"fixture","question":"Is this yes?","mode":"yesno","gate":true
-                }},
-                {"id":"left","type":"text","fields":{"text":"first"}},
-                {"id":"right","type":"text","fields":{"text":"second"}},
-                {"id":"n4","type":"llm","fields":{"model":"consumer"}},
-            ],
-            "links": [
-                wire("n2", port, "n4", "system"),
-                wire("left", "text", "n4", "prompt"),
-                wire("right", "text", "n4", "prompt"),
-            ],
-        })).unwrap();
-        assert!(graph.warnings.is_empty(), "{gate_ty}: {:?}", graph.warnings);
-        with_decision_provider(&graph, |ctx, script| {
-            for answer in [0, 1] {
-                {
-                    let mut script = script.lock().unwrap();
-                    script.calls.clear();
-                    script.answers = [json!(answer)].into();
-                }
-                let result = if answer == 1 {
-                    let failure = run(&graph, ctx).unwrap_err();
-                    let diagnostic = "input n4.prompt has competing wires from left.text, right.text. Leave one active wire for this input.";
-                    let result = *failure.result.unwrap();
-                    assert_eq!(result.nodes["n4"].error.as_deref(), Some(diagnostic));
-                    result
-                } else {
-                    let result = run(&graph, ctx).unwrap_or_else(|e| panic!("{}", e.message));
-                    assert_eq!(result.nodes["n4"].status, "skipped");
-                    result
-                };
-                assert_eq!(result.cost_usd, 0.001);
-                assert_eq!(script.lock().unwrap().calls, ["n2"]);
+fn a_conflict_that_no_answer_avoids_is_refused_before_paying() {
+    let graph = conflict_behind("decide-branch", "yes");
+    assert_eq!(graph.warnings, [CONFLICT]);
+    with_decision_provider(&graph, |ctx, script| {
+        assert_eq!(run(&graph, ctx).unwrap_err().message, CONFLICT);
+        assert!(script.lock().unwrap().calls.is_empty());
+    });
+}
+
+#[test]
+fn a_legacy_gate_checks_live_conflicts_before_calling_the_consumer() {
+    let graph = conflict_behind("decide", "text");
+    assert!(graph.warnings.is_empty(), "{:?}", graph.warnings);
+    with_decision_provider(&graph, |ctx, script| {
+        for answer in [0, 1] {
+            {
+                let mut script = script.lock().unwrap();
+                script.calls.clear();
+                script.answers = [json!(answer)].into();
             }
-        });
-    }
+            let result = if answer == 1 {
+                let result = *run(&graph, ctx).unwrap_err().result.unwrap();
+                assert_eq!(result.nodes["n4"].error.as_deref(), Some(CONFLICT));
+                result
+            } else {
+                let result = run(&graph, ctx).unwrap_or_else(|e| panic!("{}", e.message));
+                assert_eq!(result.nodes["n4"].status, "skipped");
+                result
+            };
+            assert_eq!(result.cost_usd, 0.001);
+            assert_eq!(script.lock().unwrap().calls, ["n2"]);
+        }
+    });
 }
 
 #[test]

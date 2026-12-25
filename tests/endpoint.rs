@@ -29,16 +29,17 @@ fn an_endpoint_cannot_choose_what_the_key_opens() {
         ("chat", chat(&secret, 0.0), "text"),
         ("chat", chat("/api/images/content?id=1", 0.0), "text"),
     ] {
+        let before = provider.requests().len();
         let relative = !answer.to_string().contains(&secret);
         let server = Provider::start(move |_| answer.clone());
         // A local step in between changes nothing.
         let nodes = [endpoint(&server, mode), node("pass", "join", json!({})), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];
         let result = provider.workflow(graph(&nodes, &[&format!("e.{port} > pass.a"), "pass.text > n.img1"])).run(RunOptions::new());
-        assert!(provider.routes().iter().all(|route| !route.contains("content")), "{:?}", provider.routes());
-        match result {
-            Ok(_) => assert_eq!(provider.requests().last().unwrap().body["messages"][1]["content"][1]["image_url"]["url"], secret),
-            Err(failure) => assert!(relative && failure.code == Some(ErrorCode::InvalidInput), "{failure}"),
-        }
+        // The endpoint is on this computer, and so may give a link to it.
+        let requests = &provider.requests()[before..];
+        assert!(requests.iter().all(|request| request.method == "GET" && request.header("authorization").or(request.header("x-api-key")).is_none()));
+        assert_eq!(requests.is_empty(), relative);
+        assert_eq!(result.unwrap_err().code, Some(if relative { ErrorCode::InvalidInput } else { ErrorCode::Download }));
     }
 }
 

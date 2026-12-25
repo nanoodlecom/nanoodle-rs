@@ -105,7 +105,7 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `env` | Extra environment variables. |
 | `args` | Extra arguments at the end. |
 | `argv` | All arguments after the command, replacing everything above. `{{graph}}` is the graph file. |
-| `requires` | What the case needs: `ffmpeg`, `h264` and `chrome` are looked for on this computer. `h264-fallback` is an H.264 encoder besides libx264. Any other word is a feature a command can opt out of with `--lacks`. The words are `x402` (paying an invoice), `estimate` (cost estimates) and `short-links` (following a short share link). Only `short-links` has a case so far. |
+| `requires` | What the case needs: `ffmpeg`, `h264` and `chrome` are looked for on this computer. `h264-fallback` is an H.264 encoder besides libx264. Any other word is a feature a command can opt out of with `--lacks`. The words are `x402` (paying an invoice), `estimate` (cost estimates) and `short-links` (following a short share link). `estimate` has no case so far. |
 | `hide` | Programs to take off PATH: `["ffmpeg"]` (also hides ffprobe), `["chrome"]`. |
 | `programs` | `{ "ffmpeg": "#!/bin/sh\n..." }`: shell scripts put first on PATH, to act as a stuck or limited program. `{{real:ffmpeg}}` is the path of the real one. Skipped on Windows. |
 | `interrupt` | `{ "requests": 1, "delayMs": 100, "signal": "SIGINT" }`: send the signal this long after that many requests. With `"file"` instead of `requests`, after that file appears (a stand-in program can make it). A list sends several, one after the other. |
@@ -197,7 +197,7 @@ A request expectation has `method`, `path` (exact text with the query, or a matc
 - `body`: these keys must match and others are ignored.
 - `bodyExact`: no other keys at any depth.
 - `bodyText`: the raw text, for number spelling and key order.
-- `form`: multipart fields. A file field takes a `$media` matcher.
+- `form`: multipart fields. A file field takes a `$media` matcher. A field that is sent more than once is a list.
 
 Every case also checks, without asking: the report has the agreed shape, warnings are `{ code, message, nodeId?, url? }`, there is no `unfetched` key, the query of a lost link (`url` of an error or warning) is in no message and not on stderr, codes are lowercase words with dashes, a skipped step that is no comment has the `skipReason` `branch`, `gated` or `error`, a failed `inspect` has empty lists and a `runError`, `runError` is null exactly when the exit code is 0 and has the code of the first cause in `errors` (never `upstream-failed`), `costUsd` is the sum of the steps, every failed step is in `errors`, `test-key` never reaches `{{other}}` and is never printed, whole numbers in request bodies have no `.0`, and nothing outside the mock is contacted.
 
@@ -229,13 +229,14 @@ An output that does not exist is null in one executor and missing in another. Us
 
 ## Prices
 
-A file in `estimates/` is a list for one kind of model. Each entry has a `name`, a `note`, the catalog row in `model`, and `steps`:
+A file in `estimates/` is named after a list of the catalog: `video`, `image`, `model3d` or `audio`. Each entry has a `name`, a `note`, the catalog row in `model`, and `steps`:
 
 ```json
 { "type": "vedit", "fields": { "model": "m1", "prompt": "p", "duration": "6" }, "wires": { "video": "vupload" }, "usd": 1.2, "basis": "catalog" }
+{ "note": "ten minutes", "type": "transcribe", "fields": { "model": "m" }, "wires": { "audio": { "type": "aupload", "fields": { "duration": 600 } } }, "usd": 0.1, "basis": "catalog" }
 ```
 
-`wires` gives, for each input port, the type of an upload step to connect to it (`upload`, `vupload` or `aupload`). The step is empty and has `optional: true`, and still counts as filled. `usd` and `basis` are what the estimate says for the step when the catalog has only that row. `tests/estimate-cases.test.mjs` runs them for JavaScript.
+`wires` gives, for each input port, the upload step to connect to it: its type (`upload`, `vupload`, `aupload` or `mupload`), or an object with its type and `fields`. With only the type the step is empty and has `optional: true`, and still counts as filled. A picture is a PNG that ends after its header, which has the size. `usd` and `basis` are what the estimate says for the step when the catalog has only that row, in the list that the file is named after. `tests/estimate-cases.test.mjs` runs them for JavaScript.
 
 ## Add a case
 

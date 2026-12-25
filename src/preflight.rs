@@ -9,16 +9,16 @@ use crate::local_media::Tool;
 use crate::media::{is_svg_url, MEDIA_INLINE_MAX};
 use crate::model_rules::SVG_MODELS;
 use crate::nodes::pictures::inline_length;
-use crate::requirements::{check_requirements, held_media, normal_field, sound_too_long, Given, Portrait};
+use crate::requirements::{check_requirements, held_media, normal_field, planned_pictures, sound_too_long, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::saved_picture;
 use crate::values::{is_blank, number};
 use crate::video_reference::JSON_PORTS;
-use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
+use crate::wires::{conditional_nodes, foreign_writers, static_competing_wires};
 use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 /// What the caller supplies for one run.
@@ -38,8 +38,8 @@ pub(crate) struct Plan<'g> {
     /// Each node with the fields it runs with. Borrowed unless one changed,
     /// because a stored picture can be large.
     pub nodes: Vec<Cow<'g, Node>>,
-    /// Which nodes put out what a custom endpoint wrote.
-    pub foreign: Vec<bool>,
+    /// The custom endpoints that wrote what each node puts out.
+    pub foreign: Vec<BTreeSet<usize>>,
     /// Inputs that nobody set get their defaults.
     pub defaults: bool,
 }
@@ -114,7 +114,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         if let Some(issue) = static_competing_wires(graph, &wiring, &order, &branches, &field).into_iter().next() {
             return Err(issue);
         }
-        conditional_nodes(graph, &wiring, &order, &branches, &field)
+        conditional_nodes(graph, &wiring, &order, Some(&branches), &field)
     };
 
     let has_network = graph.nodes.iter().any(|node| node.spec().is_some_and(|spec| spec.runs == Runs::Network));
@@ -170,7 +170,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     if has_network {
         ctx.check()?;
     }
-    let foreign = foreign_nodes(graph, &wiring, &order);
+    let foreign = foreign_writers(graph, &wiring, &order);
     Ok(Plan { graph, wiring, order, branches, nodes, foreign, defaults: supplied.defaults })
 }
 
@@ -353,14 +353,18 @@ impl Known<'_, '_> {
         (!value.is_some_and(Value::is_object)).then(|| value.and_then(Value::as_str).unwrap_or_default())
     }
 
-    /// Is this wire sure to bring an SVG?
-    fn brings_svg(&self, link: &Link) -> bool {
+    /// Does this step draw the SVG that the wire is sure to bring? The steps
+    /// that work on pictures do, also one behind a link. The others at the
+    /// provider draw one that they have as a file, and send a link on.
+    fn draws_svg(&self, node: &Node, link: &Link) -> bool {
         let source = self.wiring.source(link);
-        let (node, pending) = (&self.nodes[source], &self.pending[source]);
-        match node.ty.as_str() {
-            "upload" => self.held(link).is_some_and(is_svg_url),
-            "image" | "edit" | "inpaint" => matches!(link.from_port.as_str(), "image" | "images")
-                && !pending.contains(&"model") && node.field_str("model").is_some_and(|model| SVG_MODELS.contains(&model.trim())),
+        let (maker, pending) = (&self.nodes[source], &self.pending[source]);
+        let draws_all = local_media::draws(&node.ty, &link.to_port);
+        match maker.ty.as_str() {
+            "upload" => (draws_all.unwrap_or_else(|| sends_picture(node, &link.to_port))) && self.held(link).is_some_and(is_svg_url),
+            // Its result can come as a link.
+            "image" | "edit" | "inpaint" => draws_all == Some(true) && matches!(link.from_port.as_str(), "image" | "images")
+                && !pending.contains(&"model") && maker.field_str("model").is_some_and(|model| SVG_MODELS.contains(&model.trim())),
             _ => false,
         }
     }
@@ -385,14 +389,31 @@ impl Known<'_, '_> {
             // A blank list is no missing file, but one that is wrong.
             let is_filled = |port: &str, held: &str| JSON_PORTS.contains(&port) || !held.trim().is_empty();
             let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| is_filled(port, held)))).collect();
-            check_requirements(node, &Given { ports: &filled, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))?;
+            let mut lists: Vec<(&str, usize)> = Vec::new();
+            for link in wires().filter(|link| link.from_port == "images") {
+                let source = self.wiring.source(link);
+                let count = planned_pictures(&self.nodes[source], &self.pending[source], catalog);
+                match lists.iter_mut().find(|(port, _)| *port == link.to_port) {
+                    // Two sides of a Decide can share the port. Then one that
+                    // nobody knows leaves it open.
+                    Some((_, known)) => *known = if *known == 0 { 0 } else { count },
+                    None => lists.push((&link.to_port, count)),
+                }
+            }
+            check_requirements(node, &Given { ports: &filled, lists: &lists, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))?;
 
             let has_picture = filled.iter().any(|(port, filled)| *filled && port_number(port, "img").is_some());
             let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has_picture);
             tools.extend(needed.iter().map(|tool| (*tool, node)));
-            let own = ["image", "mask"].into_iter().filter(|port| node.ty == "inpaint" && ports.iter().all(|(wired, _)| wired != port));
-            if wires().any(|link| local_media::draws(&node.ty, &link.to_port) && self.brings_svg(link))
-                || own.filter_map(|port| node.fields.get(port)?.as_str()).any(is_svg_url)
+            // The fields that can hold a picture instead of the port.
+            let fields: &[&str] = match node.ty.as_str() {
+                "inpaint" => &["image", "mask"],
+                "model3d" => &["image"],
+                _ => &[],
+            };
+            let own = fields.iter().filter(|port| ports.iter().all(|(wired, _)| wired != *port));
+            if wires().any(|link| self.draws_svg(node, link))
+                || own.filter_map(|port| node.fields.get(*port)?.as_str()).any(is_svg_url)
             {
                 tools.push((Tool::Chromium, node));
             }
@@ -418,6 +439,13 @@ impl Known<'_, '_> {
         }
         Ok(())
     }
+}
+
+/// Does this step at the provider send the picture on this port?
+fn sends_picture(node: &Node, port: &str) -> bool {
+    node.spec().is_some_and(|spec| spec.runs == Runs::Network)
+        && (["image", "img", "ref"].iter().any(|family| port_number(port, family).is_some())
+            || matches!(port, "endframe" | "keyframe" | "reference" | "presenter_image" | "guest_image"))
 }
 
 /// The first of these programs that is missing is the error.

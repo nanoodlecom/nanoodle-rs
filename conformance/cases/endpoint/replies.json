@@ -267,7 +267,7 @@
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "routes": [
       {"origin": "other", "path": "^/x$", "json": {"url": "{{base}}/api/generate-video/content?id=1"}},
-      {"origin": "base", "path": "^/api/generate-video/content", "redirect": "{{other}}/private.mp4"},
+      {"origin": "base", "path": "^/api/generate-video/content", "asset": "clip"},
       {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
       {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
       {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}

@@ -6,6 +6,7 @@
 use crate::air::is_air_model;
 use crate::model_rules::{lookup, lookup_start, SampleCount, ASPECT_RATIO_MODELS, EXTRA_IMAGE_SIZES, SAMPLE_COUNT_MODELS};
 use crate::nodes::{model_of, trimmed};
+use crate::source_shape::{is_automatic, source_shape};
 use crate::step::Step;
 use crate::unset::{is_unset, js_parse_float, js_space, js_trim};
 use crate::values::{json_number, number, number_text, quoted_start, text_number, value_text, yes_no};
@@ -130,10 +131,16 @@ fn shape_of(text: &str) -> Option<f64> {
     if let Some(named) = lookup(NAMED, &text.to_lowercase()) {
         return Some(named);
     }
+    sides_of(text).map(|((width, height), _)| width / height)
+}
+
+/// The two numbers of "1024x1536" or "2:3", and whether they are a bare ratio.
+pub(crate) fn sides_of(text: &str) -> Option<((f64, f64), bool)> {
     let (width, rest) = text.split_at(digits(text));
-    let height = rest.trim_start_matches(js_space).strip_prefix(['x', 'X', '×', '*', ':'])?.trim_start_matches(js_space);
+    let rest = rest.trim_start_matches(js_space);
+    let height = rest.strip_prefix(['x', 'X', '×', '*', ':'])?.trim_start_matches(js_space);
     let side = |text: &str| text.parse::<f64>().ok().filter(|side| digits(text) == text.len() && *side > 0.0);
-    Some(side(width)? / side(height)?)
+    Some(((side(width)?, side(height)?), rest.starts_with(':')))
 }
 
 fn first_number(text: &str) -> Option<f64> {
@@ -241,12 +248,25 @@ fn on_step(n: f64, range: Range, step: f64) -> f64 {
 
 // ---- chat ----
 
+/// Can the model think? One that says nothing about it may.
+pub(crate) fn reasons(row: Option<&Value>) -> bool {
+    listing(row, "capabilities").is_none_or(|can| can.get("reasoning").is_some_and(is_yes))
+}
+
+/// What to say when the model of this row does not offer the step's effort,
+/// and so gets none.
+pub(crate) fn refused_effort(node: &Node, row: &Value) -> Option<String> {
+    let mut out = chat_settings(node, Some(row));
+    out.warnings.pop()?;
+    out.replaced("reasoningEffort", &trimmed(node, "reasoningEffort").into(), None);
+    out.warnings.pop()
+}
+
 /// For an LLM step. A blank effort is left to the provider.
 pub(crate) fn chat_settings(node: &Node, row: Option<&Value>) -> Settings {
     let mut out = Settings::new(node);
     let effort = trimmed(node, "reasoningEffort");
-    let reasons = listing(row, "capabilities").is_none_or(|can| can.get("reasoning").is_some_and(is_yes));
-    if !effort.is_empty() && effort != "default" && reasons {
+    if !effort.is_empty() && effort != "default" && reasons(row) {
         let listed = row.and_then(|row| row["reasoning_efforts"].as_array()).filter(|listed| !listed.is_empty());
         let efforts: Vec<String> = listed.map_or_else(|| vec![effort.clone()], |listed| listed.iter().map(value_text).collect());
         let default = efforts.iter().find(|effort| *effort == "medium").or(efforts.first()).map(String::as_str);
@@ -273,43 +293,79 @@ fn texts(list: Option<&Value>) -> Vec<String> {
     list.filter(|text| !is_unset(Some(text))).filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
+/// What a picture model lists: its sizes, and the shapes that it takes as
+/// `aspect_ratio` beside them. A list that only repeats the sizes is none:
+/// then the size carries the shape.
+fn image_lists(model: &str, row: Option<&Value>) -> (Vec<String>, Option<Vec<String>>) {
+    let listed = |key: &str| texts(supported(row).and_then(|supported| supported.get(key)));
+    let (mut sizes, shapes) = (listed("resolutions"), listed("aspect_ratio"));
+    let shapes = Some(shapes).filter(|shapes| shapes.len() > 1 && shapes.iter().any(|shape| !sizes.contains(shape)));
+    if !sizes.is_empty() {
+        sizes.extend(lookup(EXTRA_IMAGE_SIZES, model).unwrap_or_default().iter().map(|&size| size.to_owned()));
+    }
+    (sizes, shapes)
+}
+
+/// Does a picture step leave the shape to its model? Only the setting that
+/// holds the shape counts, and only for a model that the catalog has.
+pub(crate) fn leaves_shape_to_model(node: &Node, row: Option<&Value>) -> bool {
+    let field = if image_lists(&model_of(node), row).1.is_some() { "aspect" } else { "size" };
+    row.is_some() && node.fields.get(field).and_then(Value::as_str).is_some_and(is_automatic)
+}
+
 /// For a picture step. A size always goes out. `taken` are the keys that go
-/// out already: those of modelOpts, of a LoRA and of an AIR model.
-pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<String, Value>) -> Settings {
+/// out already: those of modelOpts, of a LoRA and of an AIR model. `source`
+/// tells how large the first picture of an edit is.
+pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<String, Value>, source: impl FnOnce() -> Option<(u32, u32)>) -> Settings {
     let mut out = Settings::new(node);
     let supported = supported(row);
     let row_lists = |key: &str| supported.and_then(|supported| supported.get(key));
     let chosen = |field: &str| node.fields.get(field).filter(|value| !is_unset(Some(value)));
     let model = model_of(node);
+    let (sizes, shapes) = image_lists(&model, row);
 
-    let resolutions = texts(row_lists("resolutions"));
-    let mut sizes = resolutions.clone();
-    if !sizes.is_empty() {
-        sizes.extend(lookup(EXTRA_IMAGE_SIZES, &model).unwrap_or_default().iter().map(|&size| size.to_owned()));
-    }
     const USUAL: &str = "1024x1024";
-    match (chosen("size"), sizes.first()) {
-        (Some(size), Some(first)) => out.choose("size", "size", size, from_list(size, &sizes, Some(first))),
-        (Some(size), None) => out.put("size", size.clone()),
-        (None, Some(first)) if !sizes.iter().any(|size| size == USUAL) => out.put("size", first.as_str()),
-        (None, _) => out.put("size", USUAL),
-    }
-
-    let aspect = chosen("aspect");
+    let mut size = match (chosen("size"), sizes.first()) {
+        (Some(size), Some(first)) => from_list(size, &sizes, Some(first)),
+        (Some(size), None) => size.clone(),
+        (None, Some(first)) if !sizes.iter().any(|size| size == USUAL) => json!(first),
+        (None, _) => json!(USUAL),
+    };
+    let aspect = chosen("aspect").map(|aspect| json!(value_text(aspect)));
     let copied = !is_unset(taken.get("aspect_ratio"));
-    // A list that only repeats the sizes is none.
-    let shapes = Some(texts(row_lists("aspect_ratio"))).filter(|shapes| shapes.len() > 1 && shapes.iter().any(|shape| !resolutions.contains(shape)));
     let own_shape = lookup(ASPECT_RATIO_MODELS, &model).filter(|_| supported.is_none());
-    match (aspect, shapes, own_shape) {
-        (None, ..) if copied => {}
-        (Some(aspect), Some(shapes), _) => {
-            let aspect = json!(value_text(aspect));
-            out.choose("aspect", "aspect_ratio", &aspect, from_list(&aspect, &shapes, shapes.first().map(String::as_str)));
+    let mut shape = match (&aspect, &shapes, own_shape) {
+        (None, ..) if copied => None,
+        (Some(aspect), Some(shapes), _) => Some(from_list(aspect, shapes, shapes.first().map(String::as_str))),
+        (None, Some(shapes), _) => Some(json!(shapes[0])),
+        (Some(aspect), None, Some(_)) => Some(aspect.clone()),
+        (None, None, Some(shape)) => Some(json!(shape)),
+        _ => None,
+    };
+
+    // The shape of the picture takes the place of a chosen one.
+    let (mut chosen_size, mut chosen_aspect) = (chosen("size"), aspect.as_ref());
+    if node.fields.get("matchSource") == Some(&Value::Bool(true)) && node.ty != "image" {
+        let (listed, now) = match &shapes {
+            Some(shapes) => (shapes, shape.as_ref().or(taken.get("aspect_ratio"))),
+            None => (&sizes, Some(&size)),
+        };
+        if let Some(found) = source_shape(listed, now.map(value_text).as_deref(), source) {
+            if shapes.is_some() {
+                (shape, chosen_aspect) = (Some(found.into()), None);
+            } else {
+                (size, chosen_size) = (found.into(), None);
+            }
         }
-        (None, Some(shapes), _) => out.put("aspect_ratio", shapes[0].as_str()),
-        (Some(aspect), None, Some(_)) => out.put("aspect_ratio", value_text(aspect)),
-        (None, None, Some(shape)) => out.put("aspect_ratio", shape),
-        (Some(aspect), None, None) if supported.is_none() && !copied => out.left_out("aspect", aspect),
+    }
+    match chosen_size {
+        Some(chosen) => out.choose("size", "size", chosen, size),
+        None => out.put("size", size),
+    }
+    match (chosen_aspect, shape) {
+        (Some(chosen), Some(shape)) => out.choose("aspect", "aspect_ratio", chosen, shape),
+        (None, Some(shape)) => out.put("aspect_ratio", shape),
+        (Some(chosen), None) if supported.is_none() && !copied => out.left_out("aspect", chosen),
         _ => {}
     }
     out.overrule(taken);

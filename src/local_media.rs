@@ -15,6 +15,7 @@ mod frames;
 mod jpeg;
 mod mp4;
 mod picture;
+mod picture_size;
 mod png;
 mod sound;
 mod soundtrack;
@@ -30,8 +31,9 @@ mod sprite_webp;
 mod tests;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
-pub(crate) use fit::{fit_image_inline, smallest_inline, INLINE_IMAGE_BUDGET};
+pub(crate) use fit::{fit_image_inline, model_image, picture_size, smallest_inline, Fitted, INLINE_IMAGE_BUDGET};
 pub(crate) use picture::{fit_image_jpeg, mask_to_source};
+pub(crate) use picture_size::PictureLimit;
 #[cfg(test)]
 pub(crate) use png::decode_png;
 pub(crate) use sound::cut_sound;
@@ -114,16 +116,16 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has_pictur
 }
 
 /// Does this step draw the picture on this port? For an SVG that takes
-/// Chromium.
-pub(crate) fn draws(ty: &str, port: &str) -> bool {
-    match ty {
+/// Chromium. None for a step that draws no pictures.
+pub(crate) fn draws(ty: &str, port: &str) -> Option<bool> {
+    Some(match ty {
         "resize" => port == "image",
         "inpaint" => matches!(port, "image" | "mask"),
         "composite" => port_number(port, "image").is_some(),
         "depthshift" => matches!(port, "image" | "depth"),
         "decide" => port_number(port, "img").is_some(),
-        _ => false,
-    }
+        _ => return None,
+    })
 }
 
 /// The error a step would end in without this tool, or None when it is

@@ -205,6 +205,10 @@ pub(crate) fn run_decide(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
     decision.extend(detail);
     if branching {
         decision.insert("branch".into(), json!(chosen));
+        if text.is_empty() {
+            // Its yes or no port has only the answer to pass on.
+            decision.insert("bare".into(), json!(true));
+        }
     }
     let closed = mode == Mode::YesNo && !branching && is_true(node.fields.get("gate")) && chosen == "no";
     let mut out = Map::from_iter([

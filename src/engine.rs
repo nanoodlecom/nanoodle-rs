@@ -2,8 +2,10 @@
 //! settled, so each reads only finished results, and the outcome does not
 //! depend on which of them was faster.
 
+use crate::endpoint::check_target;
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
+use crate::local_links::LocalFiles;
 use crate::nodes::{run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
 use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
@@ -13,7 +15,7 @@ use crate::step::{latest, Balance, Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
 use crate::values::{json_number, whole_number};
 use crate::wires::competing_wires;
-use crate::{json_text, Ctx, ErrorCode, Event, NanoodleError, Node, Progress, Result, SkipReason};
+use crate::{json_text, quiet_wires, wired_model, Ctx, ErrorCode, Event, Link, NanoodleError, Node, Progress, Result, SkipReason};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -55,6 +57,7 @@ struct Run<'a, 'g> {
     max_workers: usize,
     listener: Option<Mutex<Listener<'a>>>,
     drawings: Arc<Drawings>,
+    local_files: Arc<LocalFiles>,
     state: Mutex<State>,
 }
 
@@ -65,7 +68,8 @@ pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, l
     let ready = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
     let records = waiting.iter().map(|_| None).collect();
     let state = State { records, waiting, ready, workers: 1, cost_exact: true, balance: None };
-    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), drawings: Arc::default(), state: Mutex::new(state) };
+    let local_files = LocalFiles::new(plan.nodes.iter().map(|node| &**node)).into();
+    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), drawings: Arc::default(), local_files, state: Mutex::new(state) };
     std::thread::scope(|scope| run.work(scope));
     let state = run.state.into_inner().unwrap_or_else(PoisonError::into_inner);
     let records = state.records.into_iter().map(|record| record.expect("every step of an acyclic graph settles")).collect();
@@ -74,8 +78,20 @@ pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, l
 
 /// How a step's wires leave it.
 enum Gathered<'n> {
-    Ready(Cow<'n, Node>, Inputs),
+    Ready(Ready<'n>),
+    /// With the gate, when one closed.
     Skipped(SkipReason, Option<usize>),
+    /// The custom endpoint before it returned another kind of result.
+    OffRoute,
+}
+
+struct Ready<'n> {
+    node: Cow<'n, Node>,
+    inputs: Inputs,
+    /// Says that a setting was left out for the model on a wire.
+    note: Option<String>,
+    /// Set for a custom endpoint on this computer or its own network.
+    at_home: bool,
 }
 
 /// A finished step, and the event that announces it.
@@ -143,17 +159,18 @@ impl<'g> Run<'_, 'g> {
         if node.ty == "comment" {
             return (NodeRecord::new(Status::Skipped), None, Ledger::default());
         }
+        let skipped = |reason, gated_by: Option<String>, off_route| {
+            let record = NodeRecord { skip_reason: Some(reason), gated_by: gated_by.clone(), off_route, ..NodeRecord::new(Status::Skipped) };
+            (record, Some(Event::NodeSkipped { reason, gated_by, error: None, code: None }), Ledger::default())
+        };
         let gathered = match self.stop.run_reason() {
             Some(reason) => Err(reason),
             None => self.gather(index),
         };
         match gathered {
-            Ok(Gathered::Ready(node, inputs)) => self.execute(index, &node, &inputs),
-            Ok(Gathered::Skipped(reason, gate)) => {
-                let gated_by = gate.map(id);
-                let record = NodeRecord { skip_reason: Some(reason), gated_by: gated_by.clone(), ..NodeRecord::new(Status::Skipped) };
-                (record, Some(Event::NodeSkipped { reason, gated_by, error: None, code: None }), Ledger::default())
-            }
+            Ok(Gathered::Ready(ready)) => self.execute(index, &ready),
+            Ok(Gathered::Skipped(reason, gate)) => skipped(reason, gate.map(id), false),
+            Ok(Gathered::OffRoute) => skipped(SkipReason::Branch, None, true),
             Err(e) => self.failed(node, e, NodeRecord::new(Status::Error), Ledger::default()),
         }
     }
@@ -168,12 +185,17 @@ impl<'g> Run<'_, 'g> {
         let sources: Vec<Source> = {
             let state = self.lock();
             inbound.iter().map(|&link| {
-                let record = state.records[wiring.source(&graph.links[link])].as_ref().expect("sources settle first");
-                Source::new(record)
+                let source = wiring.source(&graph.links[link]);
+                let record = |index: usize| state.records[index].as_ref().expect("sources settle first");
+                let Some(writers) = Some(&self.plan.foreign[source]).filter(|writers| !writers.is_empty()) else {
+                    return Source::new(&graph.nodes[source], record(source), None);
+                };
+                let at_home = writers.iter().map(|&writer| record(writer)).filter(|writer| writer.at_home).map(|writer| writer.out.clone());
+                Source::new(&graph.nodes[source], record(source), Some(at_home.collect()))
             }).collect()
         };
         let is_closed = |(&index, source): (&usize, &Source)| {
-            source.skip_reason == Some(SkipReason::Branch) || branches.answer_closes(index, &graph.links[index], source.branch())
+            source.skip_reason == Some(SkipReason::Branch) && !source.off_route || branches.answer_closes(index, &graph.links[index], source.branch())
         };
         let closed: Vec<bool> = inbound.iter().zip(&sources).map(is_closed).collect();
         let place = |link: usize| inbound.binary_search(&link).expect("a control is an inbound wire");
@@ -212,11 +234,30 @@ impl<'g> Run<'_, 'g> {
             return Ok(Gathered::Skipped(SkipReason::Gated, gate));
         }
 
-        let supplied: Vec<_> = active.into_iter()
-            .filter(|(link, source)| source.out.get(&link.from_port).is_some_and(|value| !value.is_null())).collect();
+        let carries = |(link, source): &(&Link, &Source)| source.gives(&link.from_port);
+        // The mode of a custom endpoint can be switched to another kind of
+        // result than the step is wired to. The step would then run, and be
+        // paid for, on what is saved in its fields. Not when another wire
+        // fills the same input.
+        let unanswered = active.iter().find(|(link, source)| source.node.ty == "endpoint" && source.status == Status::Done
+            && !active.iter().any(|other| (other.0.from_node == link.from_node || other.0.to_port == link.to_port) && carries(other)));
+        if let Some((link, source)) = unanswered {
+            if !wiring.outbound[wiring.source(link)].iter().any(|&link| source.gives(&graph.links[link].from_port)) {
+                return Err(NanoodleError::with_code(ErrorCode::MissingInput, format!(
+                    "{} returned no {}, which this step is wired to — wire the output that it did return, or change its mode",
+                    named(link), link.from_port
+                )));
+            }
+        }
+        if unanswered.is_some() || active.iter().any(|(_, source)| source.off_route) {
+            return Ok(Gathered::OffRoute);
+        }
+
+        let mut supplied: Vec<_> = active.into_iter().filter(carries).collect();
         if let Some(conflict) = competing_wires(supplied.iter().map(|(link, _)| *link)).into_iter().next() {
             return Err(conflict);
         }
+        quiet_wires::leave_out(node, &mut supplied);
         let mut inputs = Inputs::default();
         let mut changes = Changes::new();
         // A wire that brought nothing leaves the stored value, read as if
@@ -229,18 +270,23 @@ impl<'g> Run<'_, 'g> {
                 changes.insert(link.to_port.clone(), value);
             }
         }
-        for (link, source) in supplied {
+        for &(link, source) in &supplied {
             let port = link.to_port.as_str();
             // A Choice can name just the path of a custom endpoint, which the
             // step joins onto the stored address.
             let route = node.ty == "endpoint" && matches!(port, "url" | "mode");
             if route || !is_field_wire(node, link) {
                 inputs.connect(&node.ty, port, &Supplier {
-                    ports: &source.out, port: &link.from_port, name: &|| named(link), foreign: self.plan.foreign[wiring.source(link)],
+                    ports: &source.out, port: &link.from_port, name: &|| named(link), foreign: source.foreign.as_deref(),
                 })?;
             } else {
                 choose(&mut changes, port, wired_field(node, port, &source.out[link.from_port.as_str()])?);
             }
+        }
+        // Whether a Decide routes is fixed by the graph: the plan was built on it.
+        let routes = graph.nodes[index].fields.get("branch");
+        if node.ty == "decide" && (changes.contains_key("branch") || node.fields.get("branch") != routes) {
+            changes.insert("branch".into(), routes.cloned());
         }
         if node.ty == "vframes" {
             // Applies to the final count, which a wire can set.
@@ -250,10 +296,21 @@ impl<'g> Run<'_, 'g> {
                 changes.insert("frames".into(), Some(json_number(floor as f64)));
             }
         }
-        Ok(Gathered::Ready(with_changes(node, changes), inputs))
+        let mut ready = Ready { node: with_changes(node, changes), inputs, note: None, at_home: false };
+        if brought.contains(&"model") {
+            let (changes, note) = wired_model::fit(self.ctx, node, &ready.node, brought.contains(&"modelOpts"));
+            ready.node = Cow::Owned(with_changes(&ready.node, changes).into_owned());
+            ready.note = note;
+        }
+        if node.ty == "endpoint" {
+            ready.at_home = check_target(&ready.node, &ready.inputs)?;
+        }
+        Ok(Gathered::Ready(ready))
     }
 
-    fn execute(&self, index: usize, node: &Node, inputs: &Inputs) -> Settled {
+    fn execute(&self, index: usize, ready: &Ready) -> Settled {
+        let Ready { node, inputs, note, at_home } = ready;
+        let node: &Node = node;
         let name = node.display_name();
         let trims = RefCell::new(Vec::new());
         let report = |event: Event| {
@@ -264,6 +321,7 @@ impl<'g> Run<'_, 'g> {
         };
         let mut step = Step::new(self.ctx, &node.id, &name, &report);
         step.drawings = self.drawings.clone();
+        step.local_files = self.local_files.clone();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.
         let limit = step_limit(node);
@@ -272,8 +330,11 @@ impl<'g> Run<'_, 'g> {
         let result = limit.and_then(|_| {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
+            if let Some(note) = note {
+                step.warn(ErrorCode::SettingDropped, note.clone());
+            }
             stop.check()?;
-            check_requirements(node, &Given { ports: &inputs.ports(), media: &[], pending: &[], catalog: self.ctx.catalog.as_ref() })?;
+            check_requirements(node, &Given { ports: &inputs.ports(), lists: &inputs.lists(), media: &[], pending: &[], catalog: self.ctx.catalog.as_ref() })?;
             let outcome = guarded(|| run_node(node, inputs, &step))?;
             // Local work can overrun its limit unnoticed. A result that was
             // paid for is kept even when it came late.
@@ -288,7 +349,7 @@ impl<'g> Run<'_, 'g> {
         let unfetched = step.take_unfetched();
         let link = unfetched.links.first().cloned();
         let record = NodeRecord {
-            unfetched: unfetched.links, salvaged: unfetched.salvaged, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), ..NodeRecord::new(Status::Done)
+            unfetched: unfetched.links, salvaged: unfetched.salvaged, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), at_home: *at_home, ..NodeRecord::new(Status::Done)
         };
         match result {
             Ok(NodeOutcome::Done(out)) => {
@@ -329,21 +390,34 @@ impl<'g> Run<'_, 'g> {
 }
 
 /// What a dependent needs from a settled step.
-struct Source {
+pub(crate) struct Source<'g> {
+    pub node: &'g Node,
     status: Status,
     skip_reason: Option<SkipReason>,
     gated_by: Option<String>,
-    out: Ports,
+    off_route: bool,
+    pub out: Ports,
+    /// Set when custom endpoints wrote `out`: everything that those on this
+    /// computer or its network returned.
+    foreign: Option<Vec<Ports>>,
 }
 
-impl Source {
-    fn new(record: &NodeRecord) -> Self {
-        Source { status: record.status, skip_reason: record.skip_reason, gated_by: record.gated_by.clone(), out: record.out.clone() }
+impl<'g> Source<'g> {
+    fn new(node: &'g Node, record: &NodeRecord, foreign: Option<Vec<Ports>>) -> Self {
+        Source {
+            node, status: record.status, skip_reason: record.skip_reason, gated_by: record.gated_by.clone(), off_route: record.off_route,
+            out: record.out.clone(), foreign,
+        }
     }
 
     /// The branch a Decide chose.
-    fn branch(&self) -> Option<&str> {
+    pub fn branch(&self) -> Option<&str> {
         self.out.get("decision")?.get("branch")?.as_str()
+    }
+
+    /// Does this port carry something?
+    fn gives(&self, port: &str) -> bool {
+        self.out.get(port).is_some_and(|value| !value.is_null())
     }
 }
 

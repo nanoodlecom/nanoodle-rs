@@ -15,7 +15,7 @@ What may differ is only what [this table](docs/SPEC-report.md#known-differences)
 ## Hard rules
 
 - **Running a workflow can spend real money.** Never run a model step against the real provider, and never use a real key, unless the person you work for asked for that run.
-- Tests use a mock on `127.0.0.1` (`tests/common/mod.rs`) and made-up keys. Start the command with its `cli()`, which drops your own key and address.
+- Tests use a mock on `127.0.0.1` (`tests/common/provider.rs`) and made-up keys. Start the command with `common::cli()`, which drops your own key and address.
 - Never send a request that can bill twice. Only status checks and downloads may be repeated.
 - Never lose something that was paid for: job ids, finished outputs and prices stay in the result, also after a failure.
 - When a price is unknown, `cost_exact` is `false`. Never guess a bill.

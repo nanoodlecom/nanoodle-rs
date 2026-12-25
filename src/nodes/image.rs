@@ -1,16 +1,19 @@
 //! Image generation and editing.
 
 use crate::air::air_params;
+use crate::client::takes_no_prompt;
 use crate::inputs::Inputs;
+use crate::local_media::{mask_to_source, picture_size};
 use crate::lora::lora_params;
 use crate::media::b64_image_mime;
 use crate::model_settings::image_settings;
-use crate::nodes::pictures::{send_pictures, Named};
+use crate::nodes::pictures::{inline_length, model_pictures, send_pictures, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, Step};
 use crate::values::{json_number, number, value_text, whole_number};
-use crate::{local_media, Node, Result};
+use crate::{stop, Node, Result};
 use serde_json::{json, Map, Value};
+use std::time::Duration;
 
 // The graph owns the route, credential, source pixels and number of images.
 // Keep model-specific controls such as vector_operation without allowing
@@ -26,9 +29,13 @@ pub(crate) fn image_option(key: &str) -> bool {
         "tojson" | "proto" | "prototype" | "constructor")
 }
 
+/// How long the link to a picture may take to show its shape.
+const LOOKING: Duration = Duration::from_secs(10);
+
 /// The model's own controls, LoRAs, the seed when it is a number, what models
 /// named by an AIR take, and the step's own settings over them.
-fn image_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
+/// `source` is the first picture of an edit, which can decide the shape.
+fn image_params(node: &Node, step: &Step, source: Option<&str>) -> Result<Map<String, Value>> {
     let stored = node.fields.get("modelOpts").and_then(Value::as_object);
     let mut extra: Map<String, Value> = stored.into_iter().flatten().filter(|(key, _)| image_option(key))
         .map(|(key, value)| (key.clone(), value.clone())).collect();
@@ -37,7 +44,12 @@ fn image_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
         extra.insert("seed".into(), json_number(seed));
     }
     extra.extend(air_params(node)?);
-    let own = image_settings(node, step.cat_item("image", &model_of(node)), &extra);
+    let size_of_source = || {
+        let _looking = stop::enter(stop::current().at_most(LOOKING));
+        picture_size(source?).ok().flatten()
+    };
+    let own = image_settings(node, step.cat_item("image", &model_of(node)), &extra, size_of_source);
+    stop::current().check()?;
     extra.extend(own.send(step));
     Ok(extra)
 }
@@ -115,8 +127,13 @@ pub(crate) fn run_image(node: &Node, step: &Step) -> Result<NodeOutcome> {
     // More than the model returns would only be paid for.
     let count = picture_limit(node, step, "max_output_images").map_or(wanted, |limit| wanted.min(limit as i64));
     let selected = whole_number(node.fields.get("sel"), 0);
-    let params = image_params(node, step)?;
+    let params = image_params(node, step, None)?;
     generate(node, step, Picture { prompt: prompt_of(node), count, params, ..Picture::default() }, selected)
+}
+
+/// What to ask for in an edit. Some models take only pictures.
+fn edit_prompt(node: &Node, step: &Step) -> String {
+    if takes_no_prompt(step.catalog.as_ref(), &model_of(node)) { String::new() } else { prompt_of(node) }
 }
 
 pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
@@ -126,11 +143,12 @@ pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         step.dropped(format!("dropped {} image(s) over this model's limit of {limit}", images.len() - limit));
         images.truncate(limit);
     }
-    let params = image_params(node, step)?;
+    let params = image_params(node, step, images.first().copied())?;
+    let prompt = edit_prompt(node, step);
     let pictures: Vec<Named> = images.into_iter().map(|url| (Some(url), "source image")).collect();
-    send_pictures(step, &pictures, 0, |images| {
+    send_pictures(step, node, &pictures, 0, |images| {
         let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
-        generate(node, step, Picture { prompt: prompt_of(node), source: Some(source), count: 1, params: params.clone(), ..Picture::default() }, 0)
+        generate(node, step, Picture { prompt: prompt.clone(), source: Some(source), count: 1, params: params.clone(), ..Picture::default() }, 0)
     }, |_| None)
 }
 
@@ -140,8 +158,24 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         Some(wired) => value_text(wired),
         None => node.field_str(port).unwrap_or_default(),
     };
-    let source = picture("image");
-    let mask = local_media::mask_to_source(&picture("mask"), &source)?;
-    let params = image_params(node, step)?;
-    generate(node, step, Picture { prompt: prompt_of(node), source: Some(source.into()), mask: Some(mask), count: 1, params }, 0)
+    let (original, painted) = (picture("image"), picture("mask"));
+    const WHAT: &str = "source image";
+    let source = model_pictures(step, node, &[(Some(&original), WHAT)])?.remove(0).unwrap_or_default();
+    let params = image_params(node, step, Some(&original))?;
+    let prompt = edit_prompt(node, step);
+    let mask = mask_to_source(&painted, &source)?;
+    let paint = |image: &str, mask: String| {
+        generate(node, step, Picture { prompt: prompt.clone(), source: Some(image.into()), mask: Some(mask), count: 1, params: params.clone() }, 0)
+    };
+    if source == original {
+        return paint(&source, mask);
+    }
+    // A copy that was drawn for the model can take more room than the file it
+    // was drawn from: a small AVIF is a large PNG.
+    let drawn = picture_size(&source)?;
+    send_pictures(step, node, &[(Some(&source), WHAT)], inline_length(&mask), |images| {
+        let image = images[0].as_deref().unwrap_or_default();
+        let fits = image == source || picture_size(image)? == drawn;
+        paint(image, if fits { mask.clone() } else { mask_to_source(&painted, image)? })
+    }, |_| None)
 }

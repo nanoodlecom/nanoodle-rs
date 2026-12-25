@@ -52,15 +52,16 @@
   },
   {
     "name": "gif-sniffed",
-    "note": "GIF is recognised by its first bytes",
-    "assets": {"raw": {"base64": "R0lGODhhAQABAA==", "ext": "dat"}},
+    "note": "GIF is recognised by its first bytes, and a chat model gets it as a PNG",
+    "requires": ["ffmpeg"],
+    "assets": {"raw": {"base64": "R0lGODlhCAAGAIAAAExpcf8AACH5BAUAAAAALAAAAAAIAAYAAAIGjI+py30FADs=", "ext": "dat"}},
     "graph": {
       "nodes": [{"id": "u", "type": "upload", "fields": {}}, {"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}],
       "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "w", "port": "img1"}}]
     },
     "inputs": {"u.image": "@{{file:raw}}"},
     "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
-    "expect": {"outputs": {"Out": "ok"}, "requests": [{"bodyText": {"$contains": "data:image/gif;base64"}}]}
+    "expect": {"outputs": {"Out": "ok"}, "requests": [{"bodyText": {"$contains": "data:image/png;base64"}}]}
   },
   {
     "name": "mp3-sniffed",

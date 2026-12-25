@@ -762,7 +762,7 @@
         { "id": "8", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image8" } }
       ]
     },
-    "expect": { "exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "warnings": 0, "requests": [] }
+    "expect": { "exit": 1, "runError": { "code": "body-too-large", "message": { "$re": "these pictures are too large" } }, "costUsd": 0, "costExact": true, "warnings": 0, "requests": [] }
   },
   {
     "name": "picture-beside-a-sound",

@@ -260,5 +260,22 @@
       "runError": "invalid-input",
       "refused": "n"
     }
+  },
+  {
+    "name": "cut-clip-before-paying",
+    "note": "nor can one that a local step will cut, because that makes a file of it",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/in.mp3"}},
+        {"id": "t", "type": "trim", "fields": {"length": 5}},
+        {"id": "n", "type": "cleanvoice", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "l0", "from": {"node": "a", "port": "audio"}, "to": {"node": "t", "port": "audio"}},
+        {"id": "l1", "from": {"node": "t", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "n"}
   }
 ]

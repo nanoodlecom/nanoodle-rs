@@ -41,7 +41,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 }
 
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let inputs = &*provider_media::resolve_inputs(step, inputs)?;
+    let inputs = &*provider_media::resolve_inputs(step, &node.ty, inputs)?;
     let mut outcome = match node.ty.as_str() {
         "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),

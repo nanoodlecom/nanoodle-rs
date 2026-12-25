@@ -1,10 +1,12 @@
 //! The values a step's wires delivered.
 
+use crate::endpoint::is_local_link;
+use crate::local_links::{holds, strangers_link};
 use crate::spec::port_number;
 use crate::values::{has_prefix, is_blank, is_hosted, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 /// What one step made: port → value. Shared, so that a large picture is kept
@@ -26,10 +28,11 @@ pub(crate) struct Inputs {
     /// The ports in the order of their wires. It decides between `image` and
     /// `image1`, which have the same number.
     order: Vec<String>,
-    /// Ports with media that a custom endpoint chose. Its links are never
-    /// read with the provider's key: the endpoint would choose what the key
-    /// opens.
-    foreign: HashSet<String>,
+    /// Ports with media that a custom endpoint chose, and the places in its
+    /// list where such an endpoint on this computer or its network returned a
+    /// link to there. Its other links stay closed, and none is read with the
+    /// provider's key: the endpoint would choose what the key opens.
+    foreign: HashMap<String, Vec<usize>>,
 }
 
 /// Ports that carry media, whatever shape it has. All others carry text.
@@ -37,14 +40,19 @@ pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
         "video" | "audio" | "audio2" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-            | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
+            | "reference" | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
     ) || ["img", "image", "vid", "clip", "ref", "refvideo", "refaudio", "frame"].iter().any(|family| port_number(port, family).is_some())
 }
 
 /// Do these ports of a step take a list of pictures on one wire? The others
 /// use its first.
 fn takes_list(ty: &str, port: &str) -> bool {
-    ty == "endpoint" || ty == "edit" && port_number(port, "image").is_some()
+    match ty {
+        "endpoint" => true,
+        "edit" => port_number(port, "image").is_some(),
+        "llm" | "decide" => port_number(port, "img").is_some(),
+        _ => false,
+    }
 }
 
 /// A path on the provider's own site.
@@ -57,7 +65,18 @@ pub(crate) struct Supplier<'a> {
     pub ports: &'a Ports,
     pub port: &'a str,
     pub name: &'a dyn Fn() -> String,
-    /// It hands on what a custom endpoint wrote.
+    /// Set when it hands on what custom endpoints wrote: everything that
+    /// those on this computer or its network returned.
+    pub foreign: Option<&'a [Ports]>,
+}
+
+/// A link on a media port that may have to be opened for the step.
+pub(crate) struct MediaLink<'a> {
+    pub port: &'a str,
+    /// Its place in a list.
+    pub place: usize,
+    pub link: &'a str,
+    /// A custom endpoint on this computer or its network returned it.
     pub foreign: bool,
 }
 
@@ -75,7 +94,7 @@ impl Inputs {
             return Ok(());
         }
         let is_media = |value: &Value| value.as_str().is_some_and(|link| {
-            is_hosted(link) || ["data:", "blob:"].iter().any(|scheme| has_prefix(link, scheme)) || !from.foreign && is_provider_path(link)
+            is_hosted(link) || ["data:", "blob:"].iter().any(|scheme| has_prefix(link, scheme)) || from.foreign.is_none() && is_provider_path(link)
         });
         let supplied = match value {
             Value::Array(items) => {
@@ -97,14 +116,22 @@ impl Inputs {
             value => *value == "" || is_media(value),
         };
         if !usable {
-            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, if from.foreign {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, if from.foreign.is_some() {
                 "a custom endpoint's answer is wired in as media, but it is not a web link or a file".into()
             } else {
                 format!("the {port} port needs a link to a file or the file itself, but {} gave something else", (from.name)())
             }));
         }
-        if from.foreign {
-            self.foreign.insert(port.to_owned());
+        if let Some(at_home) = from.foreign {
+            let mut open = Vec::new();
+            for (place, link) in texts(supplied.value()).filter(|(_, link)| is_local_link(link)) {
+                if holds(at_home.iter().flat_map(|out| out.values()), link) {
+                    open.push(place);
+                } else if ty != "endpoint" {
+                    return Err(strangers_link(link));
+                } // another endpoint gets it as text
+            }
+            self.foreign.insert(port.to_owned(), open);
         }
         self.ports.insert(port.to_owned(), supplied);
         Ok(())
@@ -123,12 +150,25 @@ impl Inputs {
         self.ports.iter().map(|(port, supplied)| (port.as_str(), !is_blank(Some(supplied.value())))).collect()
     }
 
-    /// The links on media ports that could lead to the provider: web links,
-    /// and paths on its site. Each with its port and its place in a list.
-    pub fn media_links(&self) -> impl Iterator<Item = (&str, usize, &str)> {
-        self.ports.iter().filter(|(port, _)| is_media_port(port) && !self.foreign.contains(*port))
-            .flat_map(|(port, supplied)| texts(supplied.value()).map(|(place, link)| (port.as_str(), place, link)))
-            .filter(|(_, _, link)| is_hosted(link) || is_provider_path(link))
+    /// The ports that got several pictures, and how many.
+    pub fn lists(&self) -> Vec<(&str, usize)> {
+        let count = |supplied: &Supplied| supplied.value().as_array().map(Vec::len).filter(|count| *count > 1);
+        self.ports.iter().filter_map(|(port, supplied)| Some((port.as_str(), count(supplied)?))).collect()
+    }
+
+    /// The links on media ports that could lead to the provider or to this
+    /// computer: web links, and paths on the provider's site.
+    pub fn media_links(&self) -> impl Iterator<Item = MediaLink<'_>> {
+        self.ports.iter().filter(|(port, _)| is_media_port(port)).flat_map(|(port, supplied)| {
+            let foreign = self.foreign.get(port);
+            texts(supplied.value()).map(move |(place, link)| MediaLink { port, place, link, foreign: foreign.is_some() })
+                .filter(move |found| foreign.map_or_else(|| is_hosted(found.link) || is_provider_path(found.link), |open| open.contains(&found.place)))
+        })
+    }
+
+    /// The link on this port that must stay closed, if it carries one.
+    pub fn closed_link(&self, port: &str) -> Option<&str> {
+        self.text(port).filter(|link| self.foreign.get(port).is_some_and(|open| open.is_empty()) && is_local_link(link))
     }
 
     /// Put another link in the place of one that `media_links` gave.
@@ -186,7 +226,7 @@ impl Supplied {
 impl From<HashMap<String, Value>> for Inputs {
     fn from(values: HashMap<String, Value>) -> Self {
         let ports = values.into_iter().map(|(port, value)| (port, Supplied::Own(value))).collect();
-        Inputs { ports, order: Vec::new(), foreign: HashSet::new() }
+        Inputs { ports, order: Vec::new(), foreign: HashMap::new() }
     }
 }
 
@@ -200,7 +240,7 @@ mod tests {
     fn wired(ty: &str, port: &str, value: Value, foreign: bool) -> Result<Inputs> {
         let mut inputs = Inputs::default();
         let ports = Arc::new(Map::from_iter([("images".to_owned(), value)]));
-        inputs.connect(ty, port, &Supplier { ports: &ports, port: "images", name: &|| "Pics".into(), foreign })?;
+        inputs.connect(ty, port, &Supplier { ports: &ports, port: "images", name: &|| "Pics".into(), foreign: foreign.then_some(&[]) })?;
         Ok(inputs)
     }
 
@@ -209,7 +249,8 @@ mod tests {
         let list = json!(["", PIC, null, "/v1/media/content?id=1", "  "]);
         let whole = json!([PIC, "/v1/media/content?id=1"]);
         for (ty, port, expected) in [
-            ("edit", "image2", &whole), ("endpoint", "image", &whole), ("vision", "image", &json!(PIC)), ("resize", "image", &json!(PIC)),
+            ("edit", "image2", &whole), ("endpoint", "image", &whole), ("llm", "img", &whole), ("decide", "img3", &whole),
+            ("vision", "image", &json!(PIC)), ("resize", "image", &json!(PIC)),
         ] {
             assert_eq!(wired(ty, port, list.clone(), false).unwrap().get(port), Some(expected), "{ty}");
         }
@@ -219,7 +260,7 @@ mod tests {
         }
         let mut inputs = wired("edit", "image", list, false).unwrap();
         assert_eq!(inputs.numbered("image").len(), 2);
-        let links: Vec<_> = inputs.media_links().map(|(_, place, _)| place).collect();
+        let links: Vec<_> = inputs.media_links().map(|found| found.place).collect();
         assert_eq!(links, [0, 1]);
         inputs.replace("image", 1, "data:,x".into());
         assert_eq!(inputs.numbered("image"), [PIC, "data:,x"]);

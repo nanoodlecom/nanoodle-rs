@@ -252,14 +252,15 @@ pub(crate) fn clip_type(url: &str) -> Option<String> {
     Some(sniff_mime(&b64_decode(&start).ok()?)).filter(|mime| is_clip(mime)).map(str::to_owned)
 }
 
-/// The word a chat request has for a sound's format.
-pub(crate) fn sound_format(url: &str) -> Option<String> {
-    let mime = clip_type(url)?;
-    Some(match mime.split('/').nth(1)? {
+/// The word a chat request has for a sound's format. Empty when nobody knows.
+pub(crate) fn sound_format(url: &str) -> String {
+    let mime = clip_type(url).unwrap_or_default();
+    let format = mime.split('/').nth(1).unwrap_or_default();
+    match format.strip_prefix("x-").unwrap_or(format) {
         "mpeg" => "mp3",
-        "x-wav" | "wave" => "wav",
+        "wave" | "vnd.wave" => "wav",
         format => format,
-    }.to_owned())
+    }.to_owned()
 }
 
 /// Refuse a clip, `audio` or `video`, that no chat request can carry.

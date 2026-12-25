@@ -13,6 +13,13 @@
     image.onerror = () => reject(new Error("couldn't read that image"));
     image.src = src;
   });
+  const seeThrough = (pen, width, height) => {
+    for (let y = 0; y < height; y += 256) {
+      const { data } = pen.getImageData(0, y, width, Math.min(256, height - y));
+      for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true;
+    }
+    return false;
+  };
   const jobs = {
     async lettering(fields) {
       const { letter } = await import("./lettering/lettering.mjs");
@@ -21,9 +28,9 @@
     async texture(recipe) { return (await import("./texture/recipe.mjs")).recipePicture(recipe); },
     async svgSize({ svg }) { const image = await loaded(svg); return [image.naturalWidth, image.naturalHeight]; },
     async svgPicture({ svg, type, canvas: [width, height], place }) {
-      const image = await loaded(svg), canvas = Object.assign(document.createElement("canvas"), { width, height });
-      canvas.getContext("2d").drawImage(image, ...place);
-      return canvas.toDataURL(type, 0.92);
+      const image = await loaded(svg), canvas = Object.assign(document.createElement("canvas"), { width, height }), pen = canvas.getContext("2d");
+      pen.drawImage(image, ...place);
+      return canvas.toDataURL(type ?? (seeThrough(pen, width, height) ? "image/png" : "image/jpeg"), 0.92);
     },
   };
   // Resolves to { value } or { error }, so that a failure crosses to the executor as plain text.

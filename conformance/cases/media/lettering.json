@@ -310,7 +310,7 @@
   },
   {
     "name": "colors",
-    "note": "a color may lack its #, in any case. A saved one that is none, a blank setting and a blank wire mean the default",
+    "note": "a color may lack its #, in any case. A saved one that is none and a blank setting mean the default. A wire from an empty optional Text leaves the saved one",
     "requires": ["chrome", "ffmpeg"],
     "killAfterMs": 120000,
     "serial": true,
@@ -342,7 +342,7 @@
           "$media": "image/jpeg",
           "width": 1024,
           "height": 1024,
-          "pixels": [[512, 512, "#ff0000ff", 45], [60, 60, "#27456bff", 20]]
+          "pixels": [[512, 512, "#ff0000ff", 45], [60, 60, "#00ff00ff", 30]]
         }
       },
       "costUsd": 0,

@@ -20,7 +20,7 @@ use std::path::PathBuf;
 
 const PNG: &str = "image/png";
 const JPEG: &str = "image/jpeg";
-const SVG: &str = "image/svg+xml";
+pub(super) const SVG: &str = "image/svg+xml";
 
 /// JavaScript's Math.round.
 pub(super) fn js_round(x: f64) -> f64 {
@@ -61,7 +61,7 @@ fn own_pixels(bytes: &[u8], size: Option<(u32, u32)>) -> Result<Option<PngImage>
             done => done.map(Some),
         },
         SVG => {
-            let png = draw_svg(bytes, PNG, |own| {
+            let png = draw_svg(bytes, Some(PNG), |own| {
                 let (w, h) = size.unwrap_or(own);
                 check_size((w, h))?;
                 Ok(((w, h), [0.0, 0.0, w.into(), h.into()]))
@@ -80,24 +80,37 @@ struct Stored {
     size: (u32, u32),
     /// Filters that turn it upright, each followed by a comma.
     turn: &'static str,
+    /// May it have see-through parts?
+    alpha: bool,
+}
+
+fn is_see_through(image: &PngImage) -> bool {
+    image.rgba.chunks_exact(4).any(|pixel| pixel[3] != 255)
 }
 
 impl Stored {
     fn write(dir: &TempDir, name: &str, bytes: &[u8], url: &str) -> Result<Stored> {
-        if sniff_mime(bytes) != PNG || !sprite_orientation::is_upright(bytes) {
+        if sniff_mime(bytes) != PNG || sprite_orientation::tag(bytes) != 1 {
             if let Some(image) = own_pixels(bytes, None)? {
-                return Ok(Stored { file: dir.write(name, &encode_png_fast(&image), "")?, size: (image.width, image.height), turn: "" });
+                return Ok(Stored {
+                    file: dir.write(name, &encode_png_fast(&image), "")?, size: (image.width, image.height), turn: "", alpha: is_see_through(&image),
+                });
             }
         }
         let (tag, bytes) = if sniff_mime(bytes) == JPEG { sprite_orientation::take_from_jpeg(bytes) } else { (1, Cow::Borrowed(bytes)) };
         let file = dir.write(name, &bytes, url)?;
-        let found = ffprobe("-select_streams v:0 -show_entries stream=width,height", &file)?;
+        let found = ffprobe("-select_streams v:0 -show_entries stream=width,height,pix_fmt", &file)?;
         let side = |key: &str| found["streams"][0][key].as_u64().and_then(|side| u32::try_from(side).ok()).filter(|side| *side > 0);
         let (Some(width), Some(height)) = (side("width"), side("height")) else {
             return Err(media_failed("couldn't read that image"));
         };
         let size = if tag >= 5 { (height, width) } else { (width, height) };
-        Ok(Stored { file, size, turn: UPRIGHT[usize::from(tag)] })
+        // The pixel formats of ffmpeg that can have see-through parts.
+        const WITH_ALPHA: [&str; 10] = ["rgba", "bgra", "argb", "abgr", "gbrap", "yuva", "ayuv", "vuya", "pal8", "ya"];
+        let alpha = found["streams"][0]["pix_fmt"].as_str().is_none_or(|format| WITH_ALPHA.iter().any(|kind| {
+            format.strip_prefix(kind).is_some_and(|rest| *kind != "ya" || rest.starts_with(|c: char| c.is_ascii_digit()))
+        }));
+        Ok(Stored { file, size, turn: UPRIGHT[usize::from(tag)], alpha })
     }
 }
 
@@ -310,14 +323,14 @@ pub(super) fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)
 }
 
 /// Resize a picture. `mode` is fit, fill or exact. A PNG stays a PNG and
-/// needs no other program; anything else comes back as a JPEG, on black. The
-/// size is limited in pixels only: whether the result fits into a request is
+/// needs no other program. Anything else comes back as a JPEG, or as a PNG
+/// when some of the result is see-through. The size is limited in pixels only: whether the result fits into a request is
 /// up to the step that sends it.
 pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String> {
     let bytes = url_bytes(url)?;
     let kind = sniff_mime(&bytes);
     if kind == SVG {
-        return draw_svg(&bytes, JPEG, |own| resize_plan(own, mode, target).map(|(size, at)| (size, [at.x, at.y, at.w, at.h])));
+        return draw_svg(&bytes, None, |own| resize_plan(own, mode, target).map(|(size, at)| (size, [at.x, at.y, at.w, at.h])));
     }
     if kind == PNG {
         let img = png_pixels(&bytes)?;
@@ -334,10 +347,19 @@ pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String
     } else {
         format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:exact=1")
     };
-    let flat = if kind == JPEG { "" } else { ON_BLACK };
-    let out = dir.path("out.jpg");
-    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}{flat}{scale}", picture.turn)).opts("-frames:v 1 -q:v 2").arg(&out))?;
-    Ok(bytes_to_data_url(&read_output(&out)?, Some(JPEG)))
+    let draw = |name: &str, filters: String, options: &str| {
+        let out = dir.path(name);
+        ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(filters).opts("-frames:v 1").opts(options).arg(&out))?;
+        read_output(&out)
+    };
+    if picture.alpha {
+        let filters = format!("{}{ON_BLACK}{scale},format=gbrap,unpremultiply=inplace=1", picture.turn);
+        let png = draw("out.png", filters, "-pix_fmt rgba")?;
+        if is_see_through(&decode_png(&png)?) {
+            return Ok(bytes_to_data_url(&png, Some(PNG)));
+        }
+    }
+    Ok(bytes_to_data_url(&draw("out.jpg", format!("{}{scale}", picture.turn), "-q:v 2")?, Some(JPEG)))
 }
 
 // ---------------------------------------------------------------- fitting a decision model

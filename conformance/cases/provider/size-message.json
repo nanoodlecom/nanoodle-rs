@@ -1,0 +1,69 @@
+[
+  {
+    "name": "clip-in-the-graph",
+    "note": "a clip that fills the request is named, and cutting its sound is no advice for it",
+    "assets": { "v": { "bytes": 4400000, "mime": "video/mp4" }, "p": { "png": [64, 64, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "vupload", "fields": { "video": "{{data:v}}" } },
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:p}}" } },
+        { "id": "n", "type": "vedit", "name": "Out", "fields": { "model": "m", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "v", "port": "video" }, "to": { "node": "n", "port": "video" } },
+        { "id": "2", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "body-too-large", "message": { "$re": "^(?!.*Trim).*this video is too large to send" } },
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "sound-in-the-graph",
+    "note": "sound can be cut here, so that is the advice",
+    "catalog": { "video": [{ "id": "m", "capabilities": { "audio_to_video": true, "image_to_video": false } }] },
+    "assets": { "a": { "bytes": 3500000, "mime": "audio/wav" } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "n", "type": "lipsync", "name": "Out", "fields": { "model": "m" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "body-too-large", "message": { "$re": "audio is too (large|long) to send.*Trim audio" } },
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "three-d-file",
+    "note": "a 3D file is named with its size, whatever picture goes with it",
+    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d", "image"] } }] },
+    "assets": { "m": { "bytes": 3600000, "mime": "model/gltf-binary" }, "p": { "png": [900, 620, "noise"] } },
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:p}}" } },
+        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "n", "port": "model" } },
+        { "id": "2", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": { "code": "body-too-large", "message": { "$re": "this 3D file is too large to send \\(3\\.4 MB" } },
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  }
+]

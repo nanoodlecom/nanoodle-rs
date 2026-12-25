@@ -99,11 +99,12 @@ fn orientation(raw: &[u8]) -> Option<Tag> {
 }
 
 pub(super) fn apply(raw: &[u8], img: PngImage) -> PngImage {
-    orient(img, orientation(raw).map_or(1, |tag| tag.value))
+    orient(img, tag(raw))
 }
 
-pub(super) fn is_upright(raw: &[u8]) -> bool {
-    orientation(raw).is_none_or(|tag| tag.value == 1)
+/// 1 is upright. From 5 on the sides change places.
+pub(super) fn tag(raw: &[u8]) -> u8 {
+    orientation(raw).map_or(1, |tag| tag.value)
 }
 
 /// Split a JPEG's orientation from its picture: the tag, and bytes that say

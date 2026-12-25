@@ -92,6 +92,11 @@ impl Stop {
         Stop { step, ..self.clone() }
     }
 
+    /// The same with at most this much time.
+    pub fn at_most(&self, limit: Duration) -> Self {
+        if self.time_left() <= limit { self.clone() } else { self.with_step_limit(Deadline::after(limit, "work")) }
+    }
+
     /// Why the whole run has to stop.
     pub fn run_reason(&self) -> Option<NanoodleError> {
         if let Some(reason) = self.token.reason() {

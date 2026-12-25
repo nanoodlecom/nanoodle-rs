@@ -2,7 +2,7 @@
 //! twice: by the preflight, before a run sends anything, and by the engine
 //! once the step's wires have delivered.
 
-use crate::client::chat_model_can;
+use crate::client::{chat_model_can, takes_no_prompt};
 use crate::audio_params::extra_json;
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
@@ -12,7 +12,7 @@ use crate::nodes::pictures::inline_length;
 use crate::spec::{port_number, Kind, Runs};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
+use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
 use crate::video::{model3d_input_mods, model3d_model, model_opts, video_input_mods};
 use crate::video_reference::VideoModel;
 use crate::air::air_params;
@@ -63,6 +63,9 @@ pub(crate) fn held_media(ty: &str) -> Option<(&'static str, &'static str)> {
 pub(crate) struct Given<'a> {
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
+    /// The ports that bring a list of pictures, with their number, or 0 as
+    /// long as nobody knows it.
+    pub lists: &'a [(&'a str, usize)],
     /// The file or the list that a port will carry, where the graph already
     /// holds it.
     pub media: &'a [(&'a str, &'a str)],
@@ -138,7 +141,8 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "remix" => "no prompt — describe the cover / extension first",
         _ => "",
     };
-    if !no_prompt.is_empty() && !check.has_port_or_field("prompt") {
+    let works_alone = ty == "inpaint" && check.known("model") && takes_no_prompt(given.catalog, &check.model());
+    if !no_prompt.is_empty() && !works_alone && !check.has_port_or_field("prompt") {
         return Err(missing(no_prompt));
     }
     if matches!(ty, "llm" | "vision") && check.known("model") {
@@ -349,21 +353,34 @@ impl Check<'_> {
                 roles.len(), slots.join(", "), roles.len() - holes.len(), holes.join(", ")
             )));
         }
+        // A list would push the pictures after it into the wrong place.
+        let crowded = |(index, role): (usize, &&str)| {
+            let port = port(index);
+            let brings = self.given.lists.iter().find(|(name, count)| *name == port && *count > 1)?.1;
+            Some(format!("{model} takes one picture as the {role} ({port}), but its wire brings {brings} — wire a single picture there"))
+        };
+        if let Some(message) = roles.iter().enumerate().find_map(crowded) {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, message));
+        }
         if self.count("image") == 0 {
             return Err(missing(IMAGE));
         }
-        // Upscalers and vector conversion work without an instruction.
+        // Upscalers, vector conversion and models that work from the picture
+        // alone need no instruction.
         let converts = || model == "ideogram/vector"
             && self.node.fields.get("modelOpts").and_then(|options| options.get("vector_operation")).is_some_and(|op| op == "convert");
         let known = ["model", "modelOpts", "prompt"].iter().all(|field| self.known(field));
-        if known && self.is_empty("prompt") && !model.to_lowercase().contains("upscal") && !converts() {
+        if known && self.is_empty("prompt") && !model.to_lowercase().contains("upscal") && !converts()
+            && !takes_no_prompt(self.given.catalog, &model)
+        {
             return Err(missing("no edit instruction"));
         }
         Ok(())
     }
 
     fn decide(&self) -> Result<()> {
-        let images = self.count("img");
+        let lists = self.given.lists;
+        let images = self.count("img") + lists.iter().map(|(_, count)| count.saturating_sub(1)).sum::<usize>();
         if images > 0 && self.known("model") {
             match image_limits(self.given.catalog, &self.model()) {
                 None => return Err(unsupported("this decision model can’t see images — pick one that can (e.g. PPLX Decider or Clef)")),
@@ -374,8 +391,9 @@ impl Check<'_> {
             }
         }
         // The question builder already knows which setups cannot be asked.
-        if ["mode", "options", "levels"].iter().all(|field| self.known(field)) {
-            question_for(self.node, images)?;
+        if ["mode", "branch", "options", "levels"].iter().all(|field| self.known(field)) {
+            let is_open = lists.iter().any(|(_, count)| *count == 0);
+            question_for(self.node, if is_open { images.max(2) } else { images })?;
         }
         if self.known("question") && !self.has("text") && images == 0 && self.is_empty("question") {
             return Err(missing("nothing to judge — wire text or an image into Decide"));
@@ -411,6 +429,18 @@ impl Check<'_> {
         }
         Ok(())
     }
+}
+
+/// How many pictures the `images` port of a step will bring, 0 as long as
+/// nobody knows. A list of one is only certain when the catalog knows the
+/// model.
+pub(crate) fn planned_pictures(node: &Node, pending: &[&str], catalog: Option<&Value>) -> usize {
+    let is_known = node.ty == "image" && !pending.contains(&"model") && !pending.contains(&"variations");
+    let row = catalog.filter(|_| is_known).and_then(|catalog| cat_item(catalog, "image", &model_of(node)));
+    let Some(makes) = row.and_then(|row| row.get("supported_parameters")).filter(|listed| listed.is_object()) else { return 0 };
+    let count = |key: &str| makes.get(key).and_then(number).unwrap_or(0.0);
+    let asks_one = whole_number(node.fields.get("variations"), 1) <= 1;
+    usize::from(count("fixed_image_count") <= 1.0 && (asks_one || matches!(count("max_output_images"), 0.0 | 1.0)))
 }
 
 /// Bring one stored field to the type its step reads: `Ok(None)` when it is

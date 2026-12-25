@@ -23,7 +23,8 @@ checkout of that repository, and `--check` compares them. nanoodle-py and nanood
 | `svgPicture` | `svg`, `type`, `canvas`: `[width, height]`, `place`: `[left, top, width, height]` | a `data:` URL: an empty canvas on which the SVG was drawn at that place |
 
 - `svg` is a `data:image/svg+xml;base64,` URL. With HTML inside, an SVG from a blob or from a server makes the canvas unreadable.
-- `type` is `image/png`, or `image/jpeg` for quality 0.92 on black.
+- `type` is `image/png`, or `image/jpeg` for quality 0.92 on black. Without one (`null`) it is a PNG when some of the picture is
+  see-through, else a JPEG.
 - An image element shows it, so no script in it runs and nothing is loaded for it.
 
 ## Licences

@@ -32,7 +32,16 @@ pub(crate) const EXTRA_IMAGE_SIZES: &[(&str, &[&str])] = &[("gpt-image-2.6-flare
 
 /// Edit models that need a fixed, ordered set of pictures. No catalog field
 /// declares this. The first role is the `image` port, the second `image2`.
-pub(crate) const IMG_INPUT_ROLES: &[(&str, &[&str])] = &[("flux-pro/v1/vto", &["person", "garment"])];
+pub(crate) const IMG_INPUT_ROLES: &[(&str, &[&str])] = &[
+    ("flux-pro/v1/vto", &["person", "garment"]),
+    ("google/virtual-try-on", &["person", "garment"]),
+    ("bria/virtual-try-on", &["person", "garment"]),
+    ("bria/product-holding", &["person", "product"]),
+];
+
+/// The longest long and short side of a picture, for models that say so in
+/// their description only.
+pub(crate) const PICTURE_SIDES: &[(&str, (f64, f64))] = &[("bytedance/dreamactor-v2", (1920.0, 1080.0))];
 
 /// Models whose pictures are always SVG.
 pub(crate) const SVG_MODELS: &[&str] = &["ideogram/vector", "recraft-ai/recraft-vectorize/image-to-vector"];

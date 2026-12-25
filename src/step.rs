@@ -4,6 +4,7 @@ use crate::client::{
     cost_of, header_cost, http_error, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
+use crate::local_links::LocalFiles;
 use crate::media::MEDIA_INLINE_MAX;
 use crate::page_drawing::Drawings;
 use crate::values::{json_bytes, value_text};
@@ -41,6 +42,7 @@ pub(crate) struct Step<'a> {
     pub name: &'a str,
     /// Shared by the steps of a run.
     pub drawings: Arc<Drawings>,
+    pub local_files: Arc<LocalFiles>,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
     refusal: RefCell<Refusal>,
@@ -112,7 +114,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, drawings: Arc::default(), ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
+        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
