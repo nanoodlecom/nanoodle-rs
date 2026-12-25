@@ -3,6 +3,7 @@
 use crate::inputs::Inputs;
 use crate::io::choice_options;
 use crate::nodes::NodeOutcome;
+use crate::requirements::mesh_source;
 use crate::step::Step;
 use crate::texture_recipe::texture_recipe;
 use crate::values::{object, value_text};
@@ -16,7 +17,7 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         }),
         "aupload" => ("audio", node.field_str("audio").unwrap_or_default()),
         "vupload" => ("video", node.field_str("video").unwrap_or_default()),
-        "mupload" => ("model", node.field_str("model").unwrap_or_default()),
+        "mupload" => ("model", mesh_source(node.fields.get("model"), node.fields.get("url"))?),
         "choice" => {
             let options = choice_options(node.fields.get("options"));
             let selected = node.field_str("selected").filter(|selected| options.contains(selected));

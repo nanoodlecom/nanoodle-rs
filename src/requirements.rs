@@ -3,7 +3,7 @@
 //! once the step's wires have delivered.
 
 use crate::client::{chat_model_can, takes_no_prompt};
-use crate::audio_params::extra_json;
+use crate::audio_params::{extra_json, remix_track};
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
 use crate::nodes::model_of;
@@ -11,9 +11,12 @@ use crate::nodes::decide::{image_limits, question_for};
 use crate::nodes::pictures::inline_length;
 use crate::spec::{port_number, Kind, Runs};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
+use crate::transcribe::check_upload;
+use crate::transcript::{public_link, Output};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
-use crate::video::{model3d_input_mods, model3d_model, model_opts, video_input_mods};
+use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, plan_pictures, Wired};
+use crate::video::{model_opts, video_input_mods};
 use crate::video_reference::VideoModel;
 use crate::air::air_params;
 use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
@@ -29,7 +32,7 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "resize" | "vision" | "ivideo" => &[("image", IMAGE)],
         "vedit" | "vframes" | "extractaudio" => &[("video", VIDEO)],
         "soundtrack" => &[("video", VIDEO), ("audio", AUDIO)],
-        "trim" | "transcribe" | "lipsync" => &[("audio", AUDIO)],
+        "trim" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
         "depthshift" => &[("image", IMAGE), ("depth", "no depth input — wire a depth map (e.g. model3d's depth port from MoGe)")],
@@ -54,9 +57,23 @@ pub(crate) fn held_media(ty: &str) -> Option<(&'static str, &'static str)> {
         "upload" => ("image", "no image — this Image input has no image"),
         "aupload" => ("audio", "no audio — this Audio input has no clip"),
         "vupload" => ("video", "no video — this Video input has no clip"),
-        "mupload" => ("model", "no 3D file — drop a .glb first"),
+        "mupload" => ("model", "no 3D file — add one, or a public link to it"),
         _ => return None,
     })
+}
+
+/// The file of a 3D input: the uploaded one, else its public link, else "".
+/// Whether the link works shows when a step opens it.
+pub(crate) fn mesh_source(model: Option<&Value>, url: Option<&Value>) -> Result<String> {
+    if !is_blank(model) {
+        return Ok(value_text(model.unwrap_or_default()));
+    }
+    let link = url.map(value_text).unwrap_or_default();
+    let link = js_trim(&link);
+    if !link.is_empty() && !has_prefix(link, "https://") {
+        return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "the link to the 3D file must start with https://"));
+    }
+    Ok(link.to_owned())
 }
 
 /// What is known about a step's surroundings.
@@ -83,8 +100,11 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         return Err(NanoodleError::with_code(ErrorCode::NoModel, format!("pick a model first (node {})", node.id)));
     }
     if let Some((field, message)) = held_media(ty) {
-        if check.known("optional") && check.known(field) && check.is_empty(field) && !node.optional() {
-            return Err(missing(message));
+        if check.known("optional") && check.known(field) && !node.optional() {
+            let link = if ty == "mupload" { mesh_source(node.fields.get("model"), node.fields.get("url"))? } else { String::new() };
+            if link.is_empty() && check.is_empty(field) {
+                return Err(missing(message));
+            }
         }
     }
     if check.known("model") && check.has("image") {
@@ -126,6 +146,15 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             }
             None => {}
         },
+        "transcribe" => {
+            if !check.has("audio") && check.known("url") {
+                public_link(&node.field_str("url").unwrap_or_default())?;
+            }
+            if check.known("model") && check.known("output") {
+                let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
+                Output::of(node.fields.get("output"))?.fields(row)?;
+            }
+        }
         // A wired address is checked when it arrives.
         "endpoint" if ["url", "mode"].iter().all(|field| check.known(field) && check.port(field).is_none()) => endpoint::check_stored(node)?,
         "decide" => check.decide()?,
@@ -243,15 +272,17 @@ impl Check<'_> {
     /// paid for.
     fn held_media(&self) -> Result<()> {
         let inline = |port: &str| self.media(port).filter(|media| has_prefix(media, "data:"));
-        let too_long = |port: &str| inline(port).is_some_and(|media| media.len() > MEDIA_INLINE_MAX);
         match self.node.ty.as_str() {
-            "remix" if too_long("audio") && self.known("model") && self.known("extraJson") => {
-                let sends_link = audio::takes_audio_url(&self.model()) && !is_blank(extra_json(self.node)?.get("audio_url"));
-                if sends_link { Ok(()) } else { Err(audio::source_too_large()) }
-            }
+            "remix" if self.known("model") && self.known("extraJson") => match inline("audio") {
+                Some(track) => {
+                    let row = self.given.catalog.and_then(|catalog| cat_item(catalog, "audio", &self.model()));
+                    remix_track(self.node, track, row).map(drop)
+                }
+                None => Ok(()),
+            },
             "llm" => ["audio", "video"].into_iter().filter_map(|port| Some((port, inline(port)?)))
                 .try_for_each(|(port, clip)| check_inline_clip(clip, port)),
-            "transcribe" => inline("audio").map_or(Ok(()), audio::check_transcribable),
+            "transcribe" => inline("audio").map_or(Ok(()), check_upload),
             // Other steps make a picture smaller. This one's has to keep
             // the size of its mask.
             "inpaint" => {
@@ -402,30 +433,36 @@ impl Check<'_> {
     }
 
     fn model3d(&self) -> Result<()> {
-        let model = model3d_model(self.node);
-        let (takes_image, takes_text, takes_mesh) = model3d_input_mods(self.given.catalog, &model);
+        let (catalog, model) = (self.given.catalog, model3d_model(self.node));
+        let (takes_image, takes_text, takes_mesh) = model3d_input_mods(catalog, &model);
+        if !takes_image && takes_mesh != Some(true) && self.count("image") > 0 {
+            return Err(unsupported("this 3D model takes text only — remove the image wire, or pick a model that takes pictures"));
+        }
+        let mut pictures: Vec<usize> = self.given.ports.iter().filter(|(_, usable)| *usable)
+            .filter_map(|(port, _)| port_number(port, "image")).map(|number| number.max(1) as usize).collect();
+        if self.port("image").is_none() && !self.is_empty("image") {
+            pictures.push(1);
+        }
+        pictures.sort_unstable();
+        let has_picture = takes_image && !pictures.is_empty();
+        let plan = plan_pictures(catalog, &model, &Wired { pictures, mesh: self.has("model"), reference: self.has("reference") })?;
+        let options = model_opts(self.node);
+        if self.known("modelOpts") {
+            check_json_settings(&options, &plan, catalog, &model)?;
+        }
         if takes_mesh != Some(false) && self.has("model") {
             return Ok(());
         }
-        let stored_mode = self.node.fields.get("modelOpts").and_then(|options| options.get("input_mode")).filter(|_| self.known("modelOpts"));
-        let from_scratch = MESH_MODE_MODELS.contains(&&*model) && stored_mode.is_none_or(|mode| mode != "mesh");
-        if takes_mesh == Some(true) && !from_scratch {
+        let is_set_to_mesh = self.known("modelOpts") && options.get("input_mode").is_some_and(|mode| mode == "mesh");
+        if takes_mesh == Some(true) && (is_set_to_mesh || !MESH_MODE_MODELS.contains(&&*model)) {
             return Err(missing("Connect a model first."));
         }
-        if !takes_image && self.count("image") > 0 {
-            return Err(unsupported("this 3D model takes text only — remove the image wire, or pick a model that takes pictures"));
-        }
-        let image = takes_image && self.has_port_or_field("image");
-        let prompt = takes_text && self.has_port_or_field("prompt");
-        if !image && !prompt {
+        if !has_picture && !(takes_text && self.has_port_or_field("prompt")) {
             return Err(missing(match (takes_image, takes_text) {
                 (_, false) => "Connect an image first.",
                 (false, true) => "Add a prompt first.",
                 (true, true) => "Add a prompt or connect an image first.",
             }));
-        }
-        if takes_image && !image && self.count("image") > 0 {
-            return Err(missing("connect the first view to the image port before adding other views"));
         }
         Ok(())
     }

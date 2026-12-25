@@ -36,13 +36,14 @@ pub(crate) use picture::{fit_image_jpeg, mask_to_source};
 pub(crate) use picture_size::PictureLimit;
 #[cfg(test)]
 pub(crate) use png::decode_png;
-pub(crate) use sound::cut_sound;
+pub(crate) use sound::{cut_sound, Quality};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
 use crate::spec::port_number;
+use crate::step::Step;
 use crate::values::{is_blank, number, object, value_text};
 use crate::texture_recipe::texture_recipe;
 use crate::{chromium, lettering, render3d, ErrorCode, NanoodleError, Node, Result};
@@ -52,8 +53,6 @@ use serde_json::Value;
 
 /// Longest side of a picture that is read or made here.
 const MAX_IMAGE_DIM: u32 = 8192;
-/// Sample rate of the sound that Trim and Extract audio make.
-const SOUND_RATE: u32 = 16_000;
 const DEFAULT_TRIM_SECONDS: f64 = 30.0;
 
 fn media_failed(message: impl Into<String>) -> NanoodleError {
@@ -164,7 +163,7 @@ fn field_number(node: &Node, field: &str) -> Option<f64> {
     node.fields.get(field).and_then(number)
 }
 
-pub(crate) fn run(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
+pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let (port, url) = match node.ty.as_str() {
         "resize" => {
             let mode = Some(text(node, "mode")).filter(|mode| !mode.is_empty()).unwrap_or_else(|| "fit".into());
@@ -185,7 +184,9 @@ pub(crate) fn run(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
         "trim" | "extractaudio" => {
             let length = field_number(node, "length").filter(|length| *length > 0.0);
             let (port, unset) = if node.ty == "trim" { ("audio", Some(DEFAULT_TRIM_SECONDS)) } else { ("video", None) };
-            ("audio", cut_sound(media(inputs, port), field_number(node, "start").unwrap_or(0.0), length.or(unset), SOUND_RATE)?)
+            let takers: Vec<&str> = step.leads_to.iter().map(|(_, taker)| taker.ty.as_str()).collect();
+            let start = field_number(node, "start").unwrap_or(0.0);
+            ("audio", cut_sound(media(inputs, port), start, length.or(unset), Quality::for_steps(&takers))?)
         }
         other => return Err(NanoodleError::new(format!("{other} is not a local media step"))),
     };

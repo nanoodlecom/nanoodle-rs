@@ -162,6 +162,11 @@ pub(crate) fn is_word(text: &str, word: &str) -> bool {
     js_trim(text).to_lowercase() == word.to_lowercase()
 }
 
+/// Is one of these words in the text, in any case?
+pub(crate) fn has_word(text: &str, words: &[&str]) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|part| words.iter().any(|word| word.eq_ignore_ascii_case(part)))
+}
+
 pub(crate) fn yes_no_word(text: &str) -> Option<&'static str> {
     match js_trim(text).to_ascii_lowercase().as_str() {
         "true" | "1" | "yes" | "on" => Some("true"),

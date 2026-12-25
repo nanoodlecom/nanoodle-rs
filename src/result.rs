@@ -92,6 +92,9 @@ pub struct NodeRecord {
     /// Pictures that were there when the run was stopped while others of
     /// their batch were still being fetched. As `data:` URLs.
     pub salvaged: Vec<String>,
+    /// The files that could not be fetched, by port, with their links. The
+    /// port is empty when it is not known.
+    pub(crate) lost: Vec<(String, String)>,
     /// The link that the error is about.
     pub(crate) url: Option<String>,
     pub(crate) main_port: Option<String>,
@@ -339,7 +342,8 @@ pub(crate) fn finish(plan: &Plan, outcome: Outcome, stopped: Option<NanoodleErro
 }
 
 /// The port that shows a step's result. Settings and wires can change the
-/// mode of a custom endpoint or a 3D render after its ports were predicted.
+/// mode of a custom endpoint or a 3D render after its ports were predicted,
+/// and a 3D model need not return a mesh.
 fn main_port(node: &Node, out: &Map<String, Value>) -> Option<String> {
     if out.is_empty() {
         return None;
@@ -351,6 +355,7 @@ fn main_port(node: &Node, out: &Map<String, Value>) -> Option<String> {
     let by_mode: &[&str] = match node.ty.as_str() {
         "endpoint" => &["text", "image", "video", "audio"],
         "render3d" => &["image", "video"],
+        "model3d" => return node.spec()?.outputs.iter().find(|port| out.contains_key(&port.name)).map(|port| port.name.clone()),
         _ => &[],
     };
     by_mode.iter().find(|port| out.contains_key(**port)).map(|port| port.to_string())

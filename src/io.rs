@@ -5,8 +5,9 @@ use crate::endpoint;
 use crate::graph::{Node, Wiring};
 use crate::spec::{Kind, MAX_FRAMES};
 use crate::texture_recipe::saved_picture;
+use crate::unset::js_trim;
 use crate::values::{hex_color, is_word, lines, value_text, whole_number, yes_no_word};
-use crate::video::model3d_input_mods;
+use crate::model3d::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -164,6 +165,8 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
         let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
         let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
             let stored = node.fields.get(field).filter(|v| !v.is_null() && *v != "");
+            // The public link of a 3D input stands in for the file.
+            let link = node.field_str("url").filter(|_| node.ty == "mupload").map(|url| js_trim(&url).to_owned()).filter(|url| !url.is_empty());
             entries.push(InputEntry {
                 node: index,
                 field,
@@ -174,7 +177,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 default: saved_picture(node).map(Cow::Owned).or(match stored {
                     Some(v @ (Value::Number(_) | Value::Bool(_))) => Some(Cow::Owned(value_text(v).into())),
                     Some(v) => Some(Cow::Borrowed(v)),
-                    None => fallback.map(Cow::Borrowed),
+                    None => link.map(|link| Cow::Owned(link.into())).or(fallback.map(Cow::Borrowed)),
                 }),
                 options: Vec::new(),
             });

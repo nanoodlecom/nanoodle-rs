@@ -1,7 +1,9 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
+use crate::values::json_bytes;
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -30,7 +32,7 @@ pub fn poll_loop<T>(
     timeout: String,
     mut step: impl FnMut() -> Result<PollStep<T>>,
 ) -> Result<T> {
-    poll_with_remaining(interval, Some(cap), timeout, |_| step())
+    poll_with_remaining(&Cell::new(interval), Some(cap), timeout, |_| step())
 }
 
 /// How long one status request may take. Without a deadline for the job,
@@ -38,9 +40,9 @@ pub fn poll_loop<T>(
 const POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A `cap` of None waits until the job ends, like the JavaScript runner's
-/// default for video.
+/// default for video. Each step can change the wait before the next one.
 fn poll_with_remaining<T>(
-    interval: Duration,
+    interval: &Cell<Duration>,
     cap: Option<Duration>,
     timeout: String,
     mut step: impl FnMut(Duration) -> Result<PollStep<T>>,
@@ -50,7 +52,7 @@ fn poll_with_remaining<T>(
     let timed_out = || Err(NanoodleError::with_code(ErrorCode::PollTimeout, timeout.as_str()));
     let stop = stop::current();
     loop {
-        stop.sleep(interval.min(left()))?;
+        stop.sleep(interval.get().min(left()))?;
         let remaining = left();
         if remaining.is_zero() {
             return timed_out();
@@ -120,8 +122,10 @@ type PromptCaps = HashMap<(&'static str, String), usize>;
 /// Status checks for long-running provider jobs. Check a video, 3D or
 /// lip-sync job every 5 seconds and stop waiting for a video after an hour
 /// and for a 3D model after 25 minutes; check audio every 3 seconds for up
-/// to 5 minutes. Stop after `max_failed_polls` status checks in a row that
-/// failed or named no known status. A job keeps running at the provider
+/// to 5 minutes. Check a transcription every 3 seconds, or as seldom as the
+/// provider asks for, for up to 30 minutes. Stop after `max_failed_polls`
+/// status checks in a row that failed or named no known status. A
+/// transcription has only the time limit. A job keeps running at the provider
 /// after the runner stops waiting, so each job's request ID is announced with
 /// [`Event::NodeRunId`](crate::Event::NodeRunId) when it is submitted, kept in
 /// the step's record, and named again in the error.
@@ -137,6 +141,10 @@ pub struct Polling {
     pub audio_interval: Duration,
     /// How long to wait for audio.
     pub audio_timeout: Duration,
+    /// The shortest wait before each check of a transcription.
+    pub transcribe_interval: Duration,
+    /// How long to wait for a transcription.
+    pub transcribe_timeout: Duration,
     /// Status checks in a row that may fail (no usable answer, or an HTTP
     /// status that could clear up, like 429 or 503), or name a status nobody
     /// knows, before the runner gives up.
@@ -151,19 +159,47 @@ impl Default for Polling {
             model3d_timeout: Duration::from_secs(25 * 60),
             audio_interval: Duration::from_secs(3),
             audio_timeout: Duration::from_secs(300),
+            transcribe_interval: Duration::from_secs(3),
+            transcribe_timeout: Duration::from_secs(30 * 60),
             max_failed_polls: 60,
         }
     }
 }
 
-/// A provider job the runner waits for: its kind ("video", "3D", "audio")
-/// and the provider's request ID.
+/// A provider job the runner waits for, and how to ask about it.
 pub(crate) struct Job<'a> {
+    /// Its kind: "video", "3D", "audio" or "transcription".
     pub label: &'a str,
+    /// The provider's request ID.
     pub id: &'a str,
+    pub path: &'a str,
+    /// For a queue that is asked with a POST.
+    pub body: Option<&'a Value>,
+    /// The wait before each check.
+    pub interval: Duration,
+    /// None waits until the job ends.
+    pub cap: Option<Duration>,
+    /// Its answers say how long to wait. Then only `cap` ends the wait.
+    pub self_paced: bool,
+    /// Is its price known, or not told by its answers?
+    pub priced: bool,
 }
 
-impl Job<'_> {
+/// The longest pause that an answer can ask for.
+const MAX_PAUSE: Duration = Duration::from_secs(60);
+
+impl<'a> Job<'a> {
+    pub fn new(label: &'a str, id: &'a str, path: &'a str, interval: Duration, cap: Option<Duration>) -> Self {
+        Job { label, id, path, body: None, interval, cap, self_paced: false, priced: true }
+    }
+
+    /// The wait after this answer.
+    fn pause(&self, answer: &Response) -> Duration {
+        let asked = ["retry-after", "x-poll-after"].iter().filter_map(|name| answer.header(name)).find(|asked| !asked.is_empty());
+        let seconds = asked.filter(|_| self.self_paced).and_then(unset::js_parse_float).unwrap_or_default();
+        self.interval.max(Duration::try_from_secs_f64(seconds.min(MAX_PAUSE.as_secs_f64())).unwrap_or_default())
+    }
+
     /// An error about a job the runner stopped waiting for.
     pub fn abandoned(&self, why: &str) -> NanoodleError {
         NanoodleError::with_code(ErrorCode::PollTimeout, format!(
@@ -221,6 +257,8 @@ pub(crate) struct Request {
     pub stall: Option<Duration>,
     pub redirects: Redirects,
     pub max_bytes: u64,
+    /// After so many bytes the rest is left.
+    pub enough: Option<usize>,
 }
 
 /// Whether a request can have reached its server. Shared by the thread that
@@ -302,6 +340,7 @@ impl Request {
             stall: Some(STALL_LIMIT),
             redirects: Redirects::Any,
             max_bytes: MAX_RESPONSE_BYTES,
+            enough: None,
         }
     }
 
@@ -395,7 +434,12 @@ impl Request {
         if let Some(price) = header_cost(&parts.headers) {
             delivery.state().price = Some(price);
         }
-        let body = body.with_config().limit(self.max_bytes).read_to_vec();
+        let body = match (self.enough, body.content_length()) {
+            (Some(enough), _) => read_start(&mut body.as_reader(), enough).map_err(ureq::Error::from),
+            // A host can also stop in the middle of what it announced.
+            (None, Some(length)) if length > self.max_bytes => Err(ureq::Error::BodyExceedsLimit(self.max_bytes)),
+            _ => body.with_config().limit(self.max_bytes).read_to_vec(),
+        };
         Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
     }
 
@@ -446,6 +490,20 @@ fn origin_of(url: &str) -> String {
     Url::parse(url).map_or_else(|_| "the server".into(), |url| {
         if url.has_host() { url.origin().ascii_serialization() } else { shown_url(&url) }
     })
+}
+
+/// At least `enough` bytes, or all when there are fewer.
+fn read_start(body: &mut impl Read, enough: usize) -> io::Result<Vec<u8>> {
+    let mut start = vec![0; 64 << 10];
+    let mut length = 0;
+    while length < enough {
+        match body.read(&mut start[length..])? {
+            0 => break,
+            read => length += read,
+        }
+    }
+    start.truncate(length);
+    Ok(start)
 }
 
 /// Why there is no answer at all.
@@ -707,25 +765,27 @@ impl Ctx {
         Ok((answer, cost))
     }
 
-    /// Poll a submitted provider job.
-    pub(crate) fn poll_json<T>(
-        &self,
-        path: &str,
-        interval: Duration,
-        cap: Option<Duration>,
-        job: &Job,
-        mut classify: impl FnMut(Value) -> Result<PollStep<T>>,
-    ) -> Result<T> {
-        let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
+    /// Poll a submitted provider job. `classify` gets each answer with its
+    /// headers.
+    pub(crate) fn poll_json<T>(&self, job: &Job, mut classify: impl FnMut(Value, &HeaderMap) -> Result<PollStep<T>>) -> Result<T> {
+        let waited = job.cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
         let timeout = job.abandoned(&format!("timed out{waited}")).message;
+        let url = format!("{}{}", self.base_url, job.path);
+        let ask = match job.body {
+            Some(body) => Request { stall: Some(STALL_LIMIT), ..Request::post(url, "application/json", json_bytes(body)) },
+            None => Request::get(url),
+        };
+        let ask = self.authorized(ask);
+        let pause = Cell::new(job.interval);
         let mut failed = 0u32;
-        poll_with_remaining(interval, cap, timeout, |remaining| {
-            let request = Request { timeout: Some(remaining), ..Request::get(format!("{}{path}", self.base_url)) };
-            let why = match self.authorized(request).send(&self.agents)? {
+        poll_with_remaining(&pause, job.cap, timeout, |remaining| {
+            let answer = Request { timeout: Some(remaining), ..ask.clone() }.send(&self.agents)?;
+            pause.set(answer.as_ref().map_or(job.interval, |response| job.pause(response)));
+            let why = match answer {
                 Ok(response) if response.ok() => match response.body.map(|bytes| parse_json(&bytes)) {
                     Ok(Ok(answer @ Value::Object(_))) => {
                         failed = 0;
-                        return classify(answer);
+                        return classify(answer, &response.headers);
                     }
                     _ => "an answer that is not a JSON object".to_owned(),
                 },
@@ -737,7 +797,7 @@ impl Ctx {
             };
             // The job is paid for, so ask again, but not forever: it may be gone.
             failed += 1;
-            if failed >= self.polling.max_failed_polls.max(1) {
+            if !job.self_paced && failed >= self.polling.max_failed_polls.max(1) {
                 return Err(job.abandoned(&format!("status checks failed {failed} times in a row (last: {why})")));
             }
             Ok(PollStep::Pending)
@@ -850,4 +910,26 @@ pub(crate) fn cost_of(j: &Value, header_cost: Option<f64>) -> Option<f64> {
         return Some(c);
     }
     top.or(header_cost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_between_checks_is_what_the_answer_asks_for_up_to_a_minute() {
+        let job = |self_paced| Job { self_paced, ..Job::new("transcription", "r1", "/status", Duration::from_secs(3), None) };
+        let pause = |self_paced, headers: &[(&'static str, &str)]| {
+            let headers = headers.iter().map(|(name, value)| (ureq::http::HeaderName::from_static(name), value.parse().unwrap())).collect();
+            job(self_paced).pause(&Response { status: 200, headers, body: Ok(Vec::new()) }).as_secs_f64()
+        };
+        for (headers, seconds) in [
+            (&[][..], 3.0), (&[("retry-after", "1")], 3.0), (&[("retry-after", "12")], 12.0), (&[("x-poll-after", "12.5")], 12.5),
+            (&[("retry-after", "20"), ("x-poll-after", "12")], 20.0), (&[("retry-after", "3600")], 60.0), (&[("retry-after", "-5")], 3.0),
+            (&[("retry-after", "Fri, 25 Dec 2026 10:00:00 GMT")], 3.0),
+        ] {
+            assert_eq!(pause(true, headers), seconds, "{headers:?}");
+            assert_eq!(pause(false, headers), 3.0);
+        }
+    }
 }

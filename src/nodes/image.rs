@@ -5,7 +5,7 @@ use crate::client::takes_no_prompt;
 use crate::inputs::Inputs;
 use crate::local_media::{mask_to_source, picture_size};
 use crate::lora::lora_params;
-use crate::media::b64_image_mime;
+use crate::media::{b64_image_mime, Sizes};
 use crate::model_settings::image_settings;
 use crate::nodes::pictures::{inline_length, model_pictures, send_pictures, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
@@ -146,7 +146,7 @@ pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     let params = image_params(node, step, images.first().copied())?;
     let prompt = edit_prompt(node, step);
     let pictures: Vec<Named> = images.into_iter().map(|url| (Some(url), "source image")).collect();
-    send_pictures(step, node, &pictures, 0, |images| {
+    send_pictures(step, node, &pictures, Sizes::default(), |images| {
         let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
         generate(node, step, Picture { prompt: prompt.clone(), source: Some(source), count: 1, params: params.clone(), ..Picture::default() }, 0)
     }, |_| None)
@@ -173,7 +173,7 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     // A copy that was drawn for the model can take more room than the file it
     // was drawn from: a small AVIF is a large PNG.
     let drawn = picture_size(&source)?;
-    send_pictures(step, node, &[(Some(&source), WHAT)], inline_length(&mask), |images| {
+    send_pictures(step, node, &[(Some(&source), WHAT)], Sizes { image: inline_length(&mask), ..Sizes::default() }, |images| {
         let image = images[0].as_deref().unwrap_or_default();
         let fits = image == source || picture_size(image)? == drawn;
         paint(image, if fits { mask.clone() } else { mask_to_source(&painted, image)? })

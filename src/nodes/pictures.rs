@@ -2,7 +2,7 @@
 //! limited size, beside each other and beside clips, sounds and long texts.
 
 use crate::local_media::{fit_image_inline, model_image, Fitted, PictureLimit, INLINE_IMAGE_BUDGET};
-use crate::media::MEDIA_INLINE_MAX;
+use crate::media::{Sizes, MEDIA_INLINE_MAX};
 use crate::nodes::model_of;
 use crate::step::Step;
 use crate::values::{has_prefix, json_bytes};
@@ -59,16 +59,12 @@ pub(crate) fn model_pictures<'p>(step: &Step, node: &Node, pictures: &[Named<'p>
     }).collect()
 }
 
-fn too_large(message: &str) -> NanoodleError {
-    NanoodleError::with_code(ErrorCode::BodyTooLarge, message)
-}
-
 /// Send a request with pictures in it, as the step's model takes them. When
 /// everything fits, they go out like that. Otherwise they are made to fit
 /// into the room that the rest of the request leaves, each into the same
 /// share of it.
 ///
-/// `other` is what the sound, clips and long texts beside them take, which
+/// `beside` is what the sound, clips and long texts beside them take, which
 /// are never made smaller. `send` posts the request, once: it is only asked
 /// again when the body was too large and nothing went out. `refused` can give
 /// a better error when it cannot be made to fit.
@@ -76,10 +72,11 @@ pub(crate) fn send_pictures<T>(
     step: &Step,
     node: &Node,
     given: &[Named],
-    other: usize,
+    beside: Sizes,
     send: impl Fn(Vec<Option<Cow<str>>>) -> Result<T>,
     refused: impl Fn(Option<NanoodleError>) -> Option<NanoodleError>,
 ) -> Result<T> {
+    let other = beside.total();
     let drawn = model_pictures(step, node, given)?;
     let pictures: Vec<Named> = drawn.iter().zip(given).map(|(url, (_, what))| (url.as_deref(), *what)).collect();
     let lengths: Vec<usize> = pictures.iter().map(|(url, _)| url.map_or(0, inline_length)).collect();
@@ -96,9 +93,9 @@ pub(crate) fn send_pictures<T>(
             done => return done,
         }
     }
-    let no_room = || too_large(
-        "the files of this step are too large to send in one request (~4 MB limit) — use fewer, smaller or shorter ones, or hosted links",
-    );
+    // Pictures can be made smaller, so they are only to blame when they have
+    // most of the room.
+    let no_room = || if other > INLINE_IMAGE_BUDGET / 2 { beside } else { Sizes { image: usize::MAX, ..beside } }.too_large();
     if share < MIN_PICTURE {
         let without_pictures = cause.clone().filter(|_| inline == 0);
         return Err(refused(cause).or(without_pictures).unwrap_or_else(no_room));
@@ -118,7 +115,9 @@ pub(crate) fn send_pictures<T>(
             fitted => fitted?,
         };
         let Some(fitted) = fitted else {
-            let e = too_large("image is too large to send inline even after resizing (~4 MB max) — use a smaller image");
+            let e = NanoodleError::with_code(
+                ErrorCode::BodyTooLarge, "image is too large to send inline even after resizing (~4 MB max) — use a smaller image",
+            );
             return Err(if alone { e } else { refused(Some(e)).unwrap_or_else(no_room) });
         };
         changed.push((what, fitted.from, fitted.to));

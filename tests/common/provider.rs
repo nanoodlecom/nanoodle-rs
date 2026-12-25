@@ -4,6 +4,7 @@ use nanoodle::{Ctx, Workflow};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -42,13 +43,16 @@ pub struct Reply {
     pub raw: Option<Vec<u8>>,
     /// Hang up without an answer.
     pub drop: bool,
+    /// Send zeros after `raw` for as long as they are read, up to 64 MB, and
+    /// count them here.
+    pub endless: Option<Arc<AtomicUsize>>,
     /// Answer more requests on the same connection.
     pub keep_alive: bool,
 }
 
 impl Default for Reply {
     fn default() -> Self {
-        Reply { status: 200, body: Value::Null, delay: Duration::ZERO, headers: Vec::new(), raw: None, drop: false, keep_alive: false }
+        Reply { status: 200, body: Value::Null, delay: Duration::ZERO, headers: Vec::new(), raw: None, drop: false, endless: None, keep_alive: false }
     }
 }
 
@@ -158,7 +162,10 @@ fn serve<R: Into<Reply>>(reader: &mut BufReader<TcpStream>, connection: usize, s
         return false;
     }
     let body = reply.raw.unwrap_or_else(|| reply.body.to_string().into_bytes());
-    let mut head = format!("HTTP/1.1 {} X\r\nContent-Length: {}\r\n", reply.status, body.len());
+    let mut head = format!("HTTP/1.1 {} X\r\n", reply.status);
+    if reply.endless.is_none() {
+        head.push_str(&format!("Content-Length: {}\r\n", body.len()));
+    }
     if !reply.headers.iter().any(|(name, _)| *name == "Content-Type") {
         head.push_str("Content-Type: application/json\r\n");
     }
@@ -168,7 +175,13 @@ fn serve<R: Into<Reply>>(reader: &mut BufReader<TcpStream>, connection: usize, s
     head.push_str(if reply.keep_alive { "\r\n" } else { "Connection: close\r\n\r\n" });
     // The run may have given up on the answer.
     let stream = reader.get_mut();
-    stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body)).is_ok() && reply.keep_alive
+    let sent = stream.write_all(head.as_bytes()).and_then(|()| stream.write_all(&body)).is_ok();
+    if let Some(count) = reply.endless {
+        while count.load(Ordering::Relaxed) < 64 << 20 && stream.write_all(&[0; 1 << 16]).is_ok() {
+            count.fetch_add(1 << 16, Ordering::Relaxed);
+        }
+    }
+    sent && reply.keep_alive
 }
 
 pub fn chat(text: &str, cost: f64) -> Value {

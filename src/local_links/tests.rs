@@ -21,13 +21,13 @@ fn png() -> Reply {
 }
 
 /// Every host at once. Only one test can have it at a time.
-struct Net {
-    mock: Provider,
+pub(crate) struct Net {
+    pub mock: Provider,
     _turn: MutexGuard<'static, ()>,
 }
 
 impl Net {
-    fn new(answer: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
+    pub fn new(answer: impl Fn(&Request) -> Reply + Send + Sync + 'static) -> Self {
         static TURN: Mutex<()> = Mutex::new(());
         let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         let mock = Provider::start(answer);
@@ -37,17 +37,20 @@ impl Net {
 
     /// Run a graph. The provider is NanoGPT unless `base_url` is given.
     fn run(&self, graph: Value, base_url: Option<&str>) -> Outcome {
-        let mut ctx = Ctx::new(base_url.unwrap_or("https://nano-gpt.com"), "test-key");
+        self.run_in(Ctx::new(base_url.unwrap_or("https://nano-gpt.com"), "test-key"), graph)
+    }
+
+    fn run_in(&self, mut ctx: Ctx, graph: Value) -> Outcome {
         ctx.polling.video_interval = Duration::from_millis(1);
         Workflow::from_json(&graph.to_string()).unwrap().with_ctx(ctx).run(Default::default())
     }
 
     /// The links that were read.
-    fn opened(&self) -> Vec<String> {
+    pub fn opened(&self) -> Vec<String> {
         self.mock.requests().iter().filter(|request| request.method == "GET").map(|request| request.path[1..].to_owned()).collect()
     }
 
-    fn posts(&self) -> Vec<Request> {
+    pub fn posts(&self) -> Vec<Request> {
         self.mock.requests().into_iter().filter(|request| request.method == "POST").collect()
     }
 }
@@ -206,6 +209,65 @@ fn an_endpoint_on_this_computer_or_its_network_may_return_one_also_when_its_addr
     );
     check(wired(AT_HOME, STRANGER), &[LAN], &done, None);
     check(wired(STRANGER, AT_HOME), &[], &[ASKED], REFUSED);
+}
+
+const TALK: &str = "https://192.168.1.10/talk.mp3";
+
+/// Transcribe a link that a graph brings. As [`pass`], but the recording is a
+/// sound, and the provider gets it as a form.
+fn hear(nodes: &[Value], wires: &[&str], at_home: bool) -> (Vec<String>, Vec<String>, Option<ErrorCode>) {
+    let net = Net::new(|request| match request.path.as_str() {
+        _ if request.method == "GET" => Reply::file("audio/mpeg", b"ID3\x04"),
+        path if path.ends_with("/make") => json!({ "url": TALK }).into(),
+        _ => json!({ "transcription": "hello" }).into(),
+    });
+    let graph = graph(nodes, wires).to_string().replace("http://home", &net.mock.url);
+    let base = at_home.then(|| net.mock.url.clone());
+    let result = net.run(serde_json::from_str(&graph).unwrap(), base.as_deref());
+    let mut opened = net.opened();
+    opened.iter_mut().for_each(|path| path.insert_str(0, "https://"));
+    let sent = net.posts().iter().filter(|request| !request.path.ends_with("/make")).map(|request| {
+        let is_file = String::from_utf8_lossy(&request.raw).contains("Content-Type: audio/mpeg\r\n\r\nID3");
+        if is_file { "file".into() } else { request.body["file_url"].as_str().unwrap_or("no sound").to_owned() }
+    }).collect();
+    (opened, sent, code(&result))
+}
+
+#[test]
+fn a_local_link_in_the_url_of_a_transcribe_step_follows_the_same_rules() {
+    let transcribe = |url: &str| node("s", "transcribe", json!({ "model": "m", "url": url }));
+    let text = || node("t", "text", json!({ "text": TALK }));
+    for port in ["s.url", "s.audio"] {
+        check(hear(&[text(), transcribe("")], &[&format!("t.text > {port}")], false), &[], &[], REFUSED);
+        let made = |by: &str| hear(&[endpoint("e", by, "audio"), transcribe("")], &[&format!("e.audio > {port}")], false);
+        check(made("https://stranger.example/make"), &[], &[], REFUSED);
+        check(made(AT_HOME), &[TALK], &["file"], None);
+    }
+    check(hear(&[transcribe(TALK)], &[], false), &[TALK], &["file"], None);
+    // The provider is at home too.
+    check(hear(&[transcribe(TALK)], &[], true), &[], &[TALK], None);
+    let away = "https://talks.example/talk.mp3";
+    check(hear(&[transcribe(away)], &[], false), &[], &[away], None);
+}
+
+#[test]
+fn a_local_link_that_the_provider_returns_for_a_3d_file_is_not_opened() {
+    let net = Net::new(|request| match request.path.as_str() {
+        _ if request.method == "POST" => json!({ "runId": "r1", "status": "PENDING" }).into(),
+        path if path.starts_with("/nano-gpt.com/") => json!({ "data": { "status": "COMPLETED", "output": {
+            "model_url": "https://files.example/a.glb",
+            "model3d_assets": [{ "label": "depth", "url": "https://192.168.1.10/depth" }, { "label": "report", "url": "https://192.168.1.10/report.json" }],
+        } } }).into(),
+        _ => json!({ "secret": true }).into(),
+    });
+    let mut ctx = Ctx::new("https://nano-gpt.com", "test-key");
+    ctx.catalog = Some(json!({ "model3d": [{ "id": "maker", "architecture": { "input_modalities": ["text"], "output_modalities": ["3d", "image", "json"] } }] }));
+    let result = net.run_in(ctx, graph(&[node("m", "model3d", json!({ "model": "maker", "prompt": "a cup" }))], &[])).unwrap();
+    assert!(net.opened().iter().all(|link| !link.starts_with("192.168")), "{:?}", net.opened());
+    let out = &result.nodes["m"].out;
+    assert_eq!(out["depth"], "https://192.168.1.10/depth", "its label says what it is");
+    assert!(!out.contains_key("text"));
+    assert_eq!(result.warnings.iter().map(|warning| warning.code).collect::<Vec<_>>(), [REFUSED]);
 }
 
 #[test]

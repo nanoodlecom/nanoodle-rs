@@ -9,6 +9,15 @@
 - **`matchSource: true` on `edit` and `inpaint` keeps the shape of the source picture.** The model gets its automatic shape, or else the listed one that is nearest to the picture.
 - **An LLM and a Decide step get every picture of a list wired from `images`.** They used to see only the first.
 - **A video can be wired into an LLM step.** An `https` link goes out as it is, any other clip inline, up to about 4 MB. With `--catalog`, a model that cannot watch video is refused before anything is paid.
+- **Transcribe takes a public `https` link to a recording**, wired or in its new field `url`. It goes to the model as a link, so it can be longer than an upload allows. If the provider refuses the link, the file is uploaded once instead.
+- **Transcribe works with models that answer later.** The job is followed until it is done, for up to `polling.transcribe_timeout`, and is never submitted twice.
+- **Transcribe has a new setting, `output`**: the text, lines with times, subtitles (`srt`) or speakers.
+- **Remix sends the track as a link to models that list `audio_url`**, together with `music_mode`, `strength` and the part to repaint. Where only a link works, a local file or the result of `trim` or `extractaudio` is refused before anything is paid.
+- **A finished 3D job counts when it returns any 3D file, picture or report.** A new output of `model3d`, `text`, holds the report.
+- **The views of a 3D model go out with their sides on models that name them**, and work together with a 3D file on models that allow it.
+- `model3d` has a new input, `reference`, for a texture, style or mask picture.
+- When `render3d` or `slice-3d` follows, a 3D model is asked for as GLB if it offers that.
+- `mupload` takes a public `https` link in `url` when no file is uploaded.
 - `--catalog` takes a sixth list, `decision`. A Decide step reads its picture limits there first, then under `chat`. A text-only model in that list is refused before anything is paid.
 - **Video steps take every extra input that the model lists**: end frames, reference pictures, clips and sounds, a sound for the lips, a second voice, presenter and guest, and lists of shots, elements or keyframes. Each goes out under the name that the model's catalog entry uses, up to the number the model takes. What is left out is listed as a warning. A wire wins over a value that is saved for the same thing in `modelOpts`.
 - **More settings that only some models take reach the model, as in the editor.** Pictures send `negativePrompt`, `steps`, `guidance` and `promptExpansion` beside `aspect`. Video and Music send `num_samples`. A video model with one list of sizes, such as PixVerse v5 or Pika 2.2, gets a `size`. It used to get an `aspect_ratio` that it does not know, and made its default shape. Most need `--catalog`. `inspect` lists them, and `--set` and wires can change them. On `edit` and `inpaint` that holds for `aspect` only, and the others go out as saved.
@@ -30,6 +39,11 @@
 - **A song model that needs lyrics and has none stops the run before it starts**: Mureka Generate Song and Yue2, in Music and Remix. The provider used to refuse the request, after the steps before it were paid.
 - **Wired references ask for the job that uses them**, and a job that the step cannot do is no longer sent.
 - **More problems of a video step stop the run before anything is paid**: a missing sound or second voice, an end frame together with references, a file where the model needs a public link, a list that is not valid JSON, and clips and sounds in the graph that are too large together. Sounds saved in `modelOpts` count, so graphs that give them there keep working.
+- **`trim` and `extractaudio` keep the sample rate and stereo of the clip.** They write 16 kHz mono only for speech steps, or when the result would not fit in a request.
+- **A missing side, too many pictures or too few stop a 3D step before it is paid for.** So do several pictures beside a 3D file, unless the model takes both, and several pictures for a model that takes only a 3D file. Before, pictures were left out.
+- A setting of a 3D model with broken JSON is refused before it is paid for.
+- A clip that `trim` or `extractaudio` will make is refused for Clean voice before an earlier step is paid for.
+- A step that wants the video of a `render3d` set to a still picture stops before it is paid for.
 - A missing Chromium is reported in the same words for every step that needs it.
 - `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
 
@@ -60,7 +74,13 @@
 - **Mirelo SFX makes the number of samples that is saved in the step.** Music and video steps used to make, and bill, two. The file type goes out under the name the model knows, and sound effect models no longer get lyrics or `instrumental`.
 - `yes`, `on`, `no` and `off`, and a choice in another case such as `END`, now work in every step when they are saved or arrive by wire. Only `--set` read them. A blank one is the default.
 - `modelOpts` and `loras` take a wire: the text is read as JSON. It used to be ignored. Text that does not fit ends the step before its request.
-- Reference pictures of a video are made smaller when the request would be too large.
+- Reference pictures of a video are made smaller when the request would be too large. The step was refused before.
+- **3D files whose link does not say what they are, such as NanoGPT's own links, reach the right output.** Before, a depth map or a mesh could be left out without a word.
+- A file of a 3D model that cannot be downloaded no longer costs you the others. A step that needs it stops before it is paid for.
+- When a request is too large, the message names what takes the room: the 3D file, video, sound, pictures or text.
+- Signed links to finished files are used as they are, without your key, and without a download when it is known what they are.
+- `render3d` and `slice-3d` say what kind of file they were given and which kinds they open, and say when the file behind a link cannot be read.
+- A hosted file over the upload limit is refused by Transcribe without downloading all of it.
 - `remaining_balance` is the last balance that the provider told. While a video was being made, it could miss what other steps had spent.
 - A result that is no web link is named in `url` of the error, and several bad settings of one step name that step.
 - On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.

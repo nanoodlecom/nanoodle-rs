@@ -1,17 +1,19 @@
-//! Video family: tvideo, ivideo, vedit, lipsync and model3d. Each submits a
-//! job to POST /api/generate-video and polls GET /api/video/status.
+//! Video family: tvideo, ivideo, vedit and lipsync. Each submits a job to
+//! POST /api/generate-video and polls GET /api/video/status. So does the 3D
+//! model step, in `model3d.rs`.
 
+use crate::client::Job;
 use crate::inputs::Inputs;
+use crate::job_status::{js_str, parse_status_assets, status_output, Asset, Roles};
 use crate::lora::lora_params;
-use crate::local_media::{self, INLINE_IMAGE_BUDGET};
-use crate::model_rules::MESH_MODE_MODELS;
+use crate::local_media::{self, Quality, INLINE_IMAGE_BUDGET};
+use crate::media::Sizes;
 use crate::model_settings::video_settings;
 use crate::nodes::pictures::{inline_length, send_pictures, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::requirements::{needs_portrait, sound_too_long, Portrait};
 use crate::step::{empty_result, job_id, Step};
-use crate::unset::js_trim;
-use crate::values::{is_hosted, json_number, number, value_text};
+use crate::values::{is_hosted, json_number, number};
 use crate::video_reference::{port_name, sound_key, VideoModel, Wire};
 use crate::{cat_item, Ctx, ErrorCode, Event, Kind, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -36,18 +38,18 @@ pub(crate) fn parameters(item: &Value) -> &Value {
 
 /// The parts of a video request that differ between steps.
 #[derive(Clone, Default)]
-struct VideoJob {
-    model: String,
-    prompt: String,
-    settings: Map<String, Value>,
-    lora: Map<String, Value>,
+pub(crate) struct VideoJob {
+    pub model: String,
+    pub prompt: String,
+    pub settings: Map<String, Value>,
+    pub lora: Map<String, Value>,
     /// The options of modelOpts, with the job that the wires ask for.
-    extra: Map<String, Value>,
+    pub extra: Map<String, Value>,
     /// What the wires bring, under its names in the request.
-    wires: Vec<(&'static str, Value)>,
-    is3d: bool,
+    pub wires: Vec<(&'static str, Value)>,
+    pub is3d: bool,
     /// The step has no ports for the files that can come with a video.
-    only_video: bool,
+    pub only_video: bool,
 }
 
 pub(crate) fn url_encode(s: &str) -> String {
@@ -63,193 +65,13 @@ pub(crate) fn url_encode(s: &str) -> String {
     out
 }
 
-/// Text that is not blank. A blank link is no link, and must not hide the
-/// next place to look.
-fn js_str(v: Option<&Value>) -> Option<String> {
-    match v {
-        Some(Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
-        _ => None,
-    }
-}
-
-/// The output of a finished job, beside its status or one level up. An empty
-/// one does not hide the other.
-fn status_output(s: &Value) -> Value {
-    ["/data/output", "/output"].iter().filter_map(|place| s.pointer(place)).find(|output| output.is_object()).cloned().unwrap_or_default()
-}
-
-/// JS model3dStatusUrl(s, model): a completed 3D job must yield a real model
-/// URL (kind "3d" or format "glb"); a bare video URL is not a model.
-fn model3d_status_url(s: &Value, model: &str) -> String {
-    let out = status_output(s);
-    let kind = out
-        .get("kind")
-        .map(value_text)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let format = out
-        .get("format")
-        .map(value_text)
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if kind != "3d" && format != "glb" {
-        return String::new();
-    }
-    if model == "speridlabs/idol" {
-        return js_str(out.get("model_mesh").and_then(|m| m.get("url"))).unwrap_or_default();
-    }
-    let from_list = match out.get("videoUrls") {
-        Some(Value::Array(list)) => match list.first() {
-            Some(Value::String(u)) => {
-                if u.trim().is_empty() {
-                    None
-                } else {
-                    Some(u.clone())
-                }
-            }
-            Some(Value::Object(o)) => js_str(o.get("url")),
-            _ => None,
-        },
-        _ => None,
-    };
-    js_str(out.get("model_url"))
-        .or_else(|| js_str(out.get("model").and_then(|m| m.get("url"))))
-        .or_else(|| js_str(out.get("video").and_then(|m| m.get("url"))))
-        .or(from_list)
-        .unwrap_or_default()
-}
-
-/// S1: one labeled companion asset from a completed job's payload.
-struct StatusAsset {
-    label: String,
-    url: String,
-    kind: String,
-}
-
-fn asset_kind(content_type: &str, url: &str) -> String {
-    let ct = content_type.to_ascii_lowercase();
-    if ct.starts_with("image/") {
-        return "image".into();
-    }
-    if ct.starts_with("video/") || ct == "video/quicktime" {
-        return "video".into();
-    }
-    if ct.starts_with("audio/") {
-        return "audio".into();
-    }
-    if ct.contains("gltf") || ct.contains("model/") {
-        return "model3d".into();
-    }
-    let path = url.split(['?', '#']).next().unwrap_or("").to_ascii_lowercase();
-    let ext = path.rsplit('.').next().unwrap_or("");
-    match ext {
-        "glb" | "gltf" | "fbx" | "obj" | "stl" | "ply" | "usdz" | "3mf" => "model3d".into(),
-        "png" | "jpg" | "jpeg" | "webp" | "gif" | "avif" => "image".into(),
-        "mp4" | "mov" | "webm" | "mkv" => "video".into(),
-        "mp3" | "wav" | "ogg" | "flac" | "m4a" => "audio".into(),
-        _ => "file".into(),
-    }
-}
-
-/// JS parseStatusAssets: normalize output.model3d_assets[] +
-/// output.processing_assets[] to [{label, url, kind}].
-fn parse_status_assets(s: &Value) -> Vec<StatusAsset> {
-    let out = status_output(s);
-    let mut assets = Vec::new();
-    for key in ["model3d_assets", "processing_assets"] {
-        if let Some(Value::Array(list)) = out.get(key) {
-            for a in list {
-                let url = match js_str(a.get("url")) {
-                    Some(u) => u,
-                    None => continue,
-                };
-                let label = js_str(a.get("label"))
-                    .or_else(|| js_str(a.get("filename")))
-                    .unwrap_or_default();
-                let ct = a.get("contentType").map(value_text).unwrap_or_default();
-                let kind = asset_kind(&ct, &url);
-                assets.push(StatusAsset { label, url, kind });
-            }
-        }
-    }
-    assets
-}
-
-/// The assets as JSON text. The order of the keys is the shared one.
-fn assets_json(assets: &[StatusAsset]) -> String {
-    let list: Vec<_> = assets.iter().map(|asset| json!({ "label": asset.label, "url": asset.url, "kind": asset.kind })).collect();
-    Value::from(list).to_string()
-}
-
-/// JS assetOutputs: role ports for companion assets. The `assets` port
-/// always carries the full list as JSON; canonical roles surface as URLs.
-/// First match wins per role; the primary never reappears as model2..N.
-fn asset_outputs(assets: &[StatusAsset], primary_url: &str, is3d: bool) -> Map<String, Value> {
-    let mut out = Map::new();
-    if assets.is_empty() {
-        return out;
-    }
-    out.insert("assets".into(), json!(assets_json(assets)));
-    let mut taken: Vec<bool> = vec![false; assets.len()];
-    let mut claim = |role: &str, out: &mut Map<String, Value>, test: &dyn Fn(&StatusAsset) -> bool| {
-        for (i, a) in assets.iter().enumerate() {
-            if !taken[i] && test(a) {
-                taken[i] = true;
-                out.insert(role.into(), json!(a.url));
-                return;
-            }
-        }
-    };
-    if is3d {
-        claim("depth", &mut out, &|a: &StatusAsset| a.kind == "image" && a.label.to_ascii_lowercase().contains("depth"));
-        claim("normals", &mut out, &|a: &StatusAsset| a.kind == "image" && a.label.to_ascii_lowercase().contains("normal"));
-        claim("mask", &mut out, &|a: &StatusAsset| a.kind == "image" && a.label.to_ascii_lowercase().contains("mask"));
-        claim("points", &mut out, &|a: &StatusAsset| {
-            a.kind == "model3d" && (a.label.to_ascii_lowercase().contains("point")
-                || a.url.to_ascii_lowercase().split(['?', '#']).next().unwrap_or("").ends_with(".ply"))
-        });
-        let mut n = 2;
-        for (i, a) in assets.iter().enumerate() {
-            if a.kind != "model3d" || taken[i] || a.url == primary_url {
-                continue;
-            }
-            taken[i] = true;
-            out.insert(format!("model{}", n), json!(a.url));
-            n += 1;
-        }
-    } else {
-        claim("matte", &mut out, &|a: &StatusAsset| a.kind == "video" && a.label.to_ascii_lowercase().contains("matte"));
-        claim("cutout", &mut out, &|a: &StatusAsset| {
-            a.kind == "video" && a.url != primary_url
-                && (a.label.to_ascii_lowercase().contains("cutout") || a.label.to_ascii_lowercase().contains("alpha"))
-        });
-    }
-    out
-}
-
-/// JS completed-video URL: (out.video && out.video.url) || out.url ||
-/// (Array.isArray(out.video) ? out.video[0].url : null).
 fn video_status_url(out: &Value) -> Option<String> {
-    if let Some(v) = out.get("video") {
-        if let Value::Object(o) = v {
-            if let Some(u) = js_str(o.get("url")) {
-                return Some(u);
-            }
-        }
-    }
-    if let Some(u) = js_str(out.get("url")) {
-        return Some(u);
-    }
-    if let Some(Value::Array(list)) = out.get("video") {
-        if let Some(Value::Object(o)) = list.first() {
-            return js_str(o.get("url"));
-        }
-    }
-    None
+    [&out["video"]["url"], &out["url"], &out["video"][0]["url"]].into_iter().find_map(js_str)
 }
 
-/// Submit a job and wait for it. Returns its URL and the companion assets.
-fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)> {
+/// Submit a job and wait for it. `read` takes what it made out of the last
+/// answer.
+pub(crate) fn run_job<T>(step: &Step, job: VideoJob, read: impl Fn(&Value) -> Result<T>) -> Result<T> {
     let mut body = Map::from_iter([("model".to_owned(), json!(job.model))]);
     // 3D omits an empty prompt; video always sends it, blank included.
     if !(job.is3d && job.prompt.is_empty()) {
@@ -271,26 +93,25 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
 
     let (label, cap) = if job.is3d { ("3D", Some(step.polling.model3d_timeout)) } else { ("video", step.polling.video_timeout) };
     let path = format!("/api/video/status?requestId={}", url_encode(&id));
-    step.poll_job(label, &id, &path, (step.polling.video_interval, cap), |answer| {
-        let url = if job.is3d {
-            Some(model3d_status_url(answer, &job.model)).filter(|url| !url.is_empty())
-        } else {
-            video_status_url(&status_output(answer))
-        };
-        let url = url.ok_or_else(|| empty_result(format!("completed but no {} url", if job.is3d { "model" } else { "video" })))?;
-        let assets = asset_outputs(&parse_status_assets(answer), &url, job.is3d);
-        Ok((url, assets))
+    step.poll_job(&Job::new(label, &id, &path, step.polling.video_interval, cap), read)
+}
+
+fn run_video(step: &Step, job: VideoJob) -> Result<NodeOutcome> {
+    let only_video = job.only_video;
+    run_job(step, job, |answer| {
+        let url = video_status_url(&status_output(answer)).ok_or_else(|| empty_result("completed but no video url"))?;
+        let mut out = if only_video { Map::new() } else { asset_outputs(&parse_status_assets(answer), &url) };
+        out.insert("video".into(), url.into());
+        Ok(NodeOutcome::Done(out))
     })
 }
 
-fn run_job(port: &str, step: &Step, job: VideoJob) -> Result<NodeOutcome> {
-    let only_video = job.only_video;
-    let (url, mut out) = gen_video(step, job)?;
-    if only_video {
-        out.clear();
-    }
-    out.insert(port.into(), json!(url));
-    Ok(NodeOutcome::Done(out))
+/// The files that came beside a video. `assets` always has the full list.
+fn asset_outputs(assets: &[Asset], url: &str) -> Map<String, Value> {
+    let mut roles = Roles::new(assets);
+    roles.claim("matte", |asset| asset.kind == "video" && asset.is_called("matte"));
+    roles.claim("cutout", |asset| asset.kind == "video" && asset.url != url && (asset.is_called("cutout") || asset.is_called("alpha")));
+    roles.out
 }
 
 /// What every video step sends.
@@ -327,9 +148,10 @@ fn send_video(node: &Node, step: &Step, job: VideoJob, image: Named, keyframe: O
     let stills_named = stills.iter().zip(&names).map(|(wire, name)| (Some(&*wire.value), name.as_str()));
     let (still, time) = keyframe.unzip();
     let pictures: Vec<Named> = [image, (still, "keyframe image")].into_iter().chain(stills_named).collect();
-    let beside = job.wires.iter().filter_map(|(_, value)| value.as_str()).chain(others.iter().map(|wire| &*wire.value));
-    let other = beside.map(inline_length).sum();
-    send_pictures(step, node, &pictures, other, |urls| {
+    // The clip of an edit is already in the job.
+    let mut beside = Sizes { video: job.wires.iter().filter_map(|(_, value)| value.as_str()).map(inline_length).sum(), ..Sizes::default() };
+    others.iter().for_each(|wire| beside.add_as(wire.kind, &wire.value));
+    send_pictures(step, node, &pictures, beside, |urls| {
         let mut urls = urls.into_iter();
         let mut job = job.clone();
         job.wires.extend(urls.next().flatten().map(|url| ("imageDataUrl", json!(url))));
@@ -342,7 +164,7 @@ fn send_video(node: &Node, step: &Step, job: VideoJob, image: Named, keyframe: O
                 _ => job.wires.push((wire.key, if wire.is_list { json!([value]) } else { value })),
             }
         }
-        run_job("video", step, job)
+        run_video(step, job)
     }, |_| None)
 }
 
@@ -433,107 +255,8 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     send_video(node, step, job, (character, "character image"), still.map(|url| (url, keyframe_time(node))), wires)
 }
 
-/// The model a 3D step uses. A blank field means the default, as in the
-/// editor.
-pub(crate) fn model3d_model(node: &Node) -> String {
-    Some(model_of(node)).filter(|model| !model.is_empty()).unwrap_or_else(|| "tripo3d/v2.5".into())
-}
-
-/// What a 3D model reads: a picture, text, or a mesh to work on. Without a
-/// catalog, the models that take no text or that need a mesh are known by
-/// name. None for the mesh means that nobody knows: a wired one goes out, but
-/// none is asked for.
-pub(crate) fn model3d_input_mods(catalog: Option<&Value>, model: &str) -> (bool, bool, Option<bool>) {
-    if let Some(item) = catalog.and_then(|catalog| cat_item(catalog, "model3d", model)) {
-        let listed = ["/modalities", "/architecture/input_modalities"].iter().find_map(|place| item.pointer(place)?.as_array());
-        let has = |kind: &str| listed.is_some_and(|listed| listed.iter().any(|entry| entry == kind));
-        let kinds = (has("image"), has("text"), has("3d"));
-        if kinds != (false, false, false) {
-            return (kinds.0, kinds.1, Some(kinds.2));
-        }
-    }
-    match model {
-        "tripo3d/v2.5" => (true, false, Some(false)),
-        "wavespeed-ai/hunyuan-3d-v3.1-rapid" => (true, true, Some(false)),
-        "hyper3d/rigging" => (true, false, Some(true)),
-        "hyper3d/lowpoly" => (true, true, Some(true)),
-        "tripo3d/segment" => (false, false, Some(true)),
-        _ => (true, true, None),
-    }
-}
-
-/// How a model takes several views of one object: the parameter, and how
-/// many it takes. Only a catalog can tell, so nothing is guessed without.
-struct ViewSpec {
-    key: &'static str,
-    min: usize,
-    max: usize,
-}
-
-fn view_spec(ctx: &Ctx, model: &str) -> Option<ViewSpec> {
-    let parameters = parameters(ctx.cat_item("model3d", model)?);
-    let key = ["images", "image_urls"].into_iter().find(|key| parameters[*key]["type"] == "array")?;
-    let count = |name: &str| parameters[key][name].as_u64().map(|count| count as usize);
-    let spec = ViewSpec { key, min: count("minItems").map_or(2, |min| min.max(1)), max: count("maxItems").unwrap_or(4) };
-    (spec.max >= spec.min.max(2)).then_some(spec)
-}
-
-fn note(step: &Step, message: impl Into<String>) {
+pub(crate) fn note(step: &Step, message: impl Into<String>) {
     step.report(Event::NodeProgress { message: message.into() });
-}
-
-pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let model = model3d_model(node);
-    let (takes_image, takes_text, takes_mesh) = model3d_input_mods(step.catalog.as_ref(), &model);
-    let prompt = prompt_of(node);
-    let takes_mesh = takes_mesh != Some(false);
-    if !takes_mesh && inputs.text("model").is_some() {
-        step.dropped("This model generates from scratch — the model wire stays, but this run ignores it.");
-    }
-    if !takes_text && !prompt.is_empty() {
-        note(step, "This model takes an image only — the prompt stays, but this run ignores it.");
-    }
-    let mut extra = model_opts(node);
-    let mesh = inputs.text("model").filter(|_| takes_mesh);
-    if let Some(mesh) = mesh {
-        extra.insert("model_url".into(), json!(mesh)); // the wire wins over a static modelOpts copy
-        if MESH_MODE_MODELS.contains(&&*model) {
-            extra.insert("input_mode".into(), json!("mesh"));
-        }
-    }
-    let stored = node.field_str("image").unwrap_or_default();
-    let image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !js_trim(url).is_empty()) }
-        .filter(|_| takes_image);
-    let mut pictures: Vec<Named> = vec![(image, "source image")];
-    let mut views_key = None;
-    // image2, image3, … are further views of the same object, in order.
-    // Models that take several get them in place of the single picture.
-    let views = inputs.numbered("image");
-    if mesh.is_none() && takes_image && views.len() > 1 {
-        match view_spec(step, &model) {
-            Some(spec) if views.len() >= spec.min => {
-                // Do not mix these with a picture saved under another model.
-                for key in ["images", "image_urls", "imageDataUrl", "image_url"] {
-                    extra.shift_remove(key);
-                }
-                views_key = Some(spec.key);
-                pictures = views.iter().take(spec.max).map(|url| (Some(*url), "view image")).collect();
-                if views.len() > spec.max {
-                    step.dropped(format!("dropped {} view image(s) over this model's limit of {}", views.len() - spec.max, spec.max));
-                }
-            }
-            Some(spec) => step.dropped(format!("this model needs at least {} views for multi-view — using the first image only", spec.min)),
-            None => step.dropped("extra view image(s) ignored — this model takes a single image"),
-        }
-    }
-    let prompt = if takes_text { prompt } else { String::new() };
-    send_pictures(step, node, &pictures, mesh.map_or(0, inline_length), |mut images| {
-        let wires = match views_key {
-            Some(key) => vec![(key, json!(images))],
-            None => images.remove(0).map(|url| ("imageDataUrl", json!(url))).into_iter().collect(),
-        };
-        run_job("model", step, VideoJob { model: model.clone(), prompt: prompt.clone(), extra: extra.clone(), wires, is3d: true, ..VideoJob::default() })
-    }, |_| None)
 }
 
 // ---------------------------------------------------------------- lipsync
@@ -547,7 +270,7 @@ const MAX_TRIM_SECONDS: f64 = 60.0;
 fn trim_sound(step: &Step, audio: &str, cap: f64) -> Result<String> {
     let seconds = (cap - 0.1).clamp(1.0, MAX_TRIM_SECONDS);
     note(step, format!("trimming audio to {}s…", seconds.round()));
-    let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), 24000).map_err(|e| {
+    let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), Quality::Mono(24000)).map_err(|e| {
         if is_hosted(audio) {
             NanoodleError::with_code(ErrorCode::Download, format!(
                 "this model takes about {}s of audio, and the track could not be downloaded to shorten it — make it shorter where it comes from",
@@ -593,10 +316,10 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let post = |audio: &str| -> Result<NodeOutcome> {
         let mut wires = vec![(sound_key(audio), json!(audio))];
         wires.extend(portrait.borrow().as_deref().map(|url: &str| ("imageDataUrl", json!(url))));
-        run_job("video", step, VideoJob { wires, ..job.clone() })
+        run_video(step, VideoJob { wires, ..job.clone() })
     };
     let submit = |audio: &str, refused: &dyn Fn(Option<NanoodleError>) -> Option<NanoodleError>| {
-        send_pictures(step, node, &[(picture, "portrait image")], inline_length(audio), |images| {
+        send_pictures(step, node, &[(picture, "portrait image")], Sizes { audio: inline_length(audio), ..Sizes::default() }, |images| {
             portrait.replace(images.into_iter().next().flatten().map(Cow::into_owned));
             post(audio)
         }, refused)
@@ -674,22 +397,7 @@ fn is_about_two_voices(said: &str) -> bool {
 mod tests {
     use super::*;
 
-    // S1 fixtures: trimmed copies of REAL 2026-11-21 NanoGPT payloads
-    // (Edge Styles Lab probes: moge3, alphagen, convert) — same fixtures as
-    // the JS assets-surfacing and Py test_assets_surfacing suites.
-    fn moge() -> Value {
-        json!({"data": {"status": "COMPLETED", "output": {
-            "kind": "3d", "format": "glb",
-            "model_url": "https://v3b.fal.media/files/b/0ab36d09/GLB_mesh.glb",
-            "model3d_assets": [
-                {"label": "Textured GLB", "filename": "mesh.glb", "url": "https://v3b.fal.media/files/b/0ab36d09/GLB_mesh.glb", "contentType": "model/gltf-binary"},
-                {"label": "Colored point cloud PLY", "filename": "pointcloud.ply", "url": "https://v3b.fal.media/files/b/0ab36d09/PC_pointcloud.ply", "contentType": "application/octet-stream"},
-                {"label": "Colorized depth map PNG", "filename": "depth.png", "url": "https://v3b.fal.media/files/b/0ab36d09/DEPTH.png", "contentType": "image/png"},
-                {"label": "Surface normals PNG", "filename": "normals.png", "url": "https://v3b.fal.media/files/b/0ab36d09/NORMALS.png", "contentType": "image/png"},
-                {"label": "Validity mask PNG", "filename": "mask.png", "url": "https://v3b.fal.media/files/b/0ab36d09/MASK.png", "contentType": "image/png"}
-            ]}}})
-    }
-
+    // A shortened copy of a real answer of NanoGPT.
     fn alphagen() -> Value {
         json!({"data": {"status": "COMPLETED", "output": {
             "video": {"url": "https://nano-gpt.com/v1/media/content?rid=abc"},
@@ -700,53 +408,13 @@ mod tests {
     }
 
     #[test]
-    fn parse_moge_assets_normalizes_kinds() {
-        let assets = parse_status_assets(&moge());
-        assert_eq!(assets.len(), 5);
-        let kinds: Vec<&str> = assets.iter().map(|a| a.kind.as_str()).collect();
-        assert_eq!(kinds, ["model3d", "model3d", "image", "image", "image"]);
-        assert_eq!(assets[1].label, "Colored point cloud PLY");
-        assert!(parse_status_assets(&json!({"data": {"output": {}}})).is_empty());
-    }
-
-    #[test]
-    fn moge_roles_land_and_primary_never_duplicates() {
-        let primary = "https://v3b.fal.media/files/b/0ab36d09/GLB_mesh.glb";
-        let out = asset_outputs(&parse_status_assets(&moge()), primary, true);
-        assert_eq!(out["depth"], json!("https://v3b.fal.media/files/b/0ab36d09/DEPTH.png"));
-        assert_eq!(out["normals"], json!("https://v3b.fal.media/files/b/0ab36d09/NORMALS.png"));
-        assert_eq!(out["mask"], json!("https://v3b.fal.media/files/b/0ab36d09/MASK.png"));
-        assert_eq!(out["points"], json!("https://v3b.fal.media/files/b/0ab36d09/PC_pointcloud.ply"));
-        assert!(!out.contains_key("model2"));
-        let parsed: Value = serde_json::from_str(out["assets"].as_str().unwrap()).unwrap();
-        assert_eq!(parsed.as_array().unwrap().len(), 5);
-        // JS/Py byte shape: label,url,kind order, no spaces
-        assert!(out["assets"].as_str().unwrap().starts_with("[{\"label\":"));
-    }
-
-    #[test]
-    fn number_extra_meshes_and_ignore_preview_images_for_point_clouds() {
-        let assets = parse_status_assets(&json!({"output": {"model3d_assets": [
-            {"url": "https://cdn.example/main.glb"},
-            {"url": "https://cdn.example/preview.png", "label": "point cloud preview"},
-            {"url": "https://cdn.example/second.gltf"},
-            {"url": "https://cdn.example/third.glb"}
-        ]}}));
-        let out = asset_outputs(&assets, &assets[0].url, true);
-        assert_eq!(out["model2"], assets[2].url);
-        assert_eq!(out["model3"], assets[3].url);
-        assert!(!out.contains_key("points"));
-    }
-
-    #[test]
     fn alphagen_matte_and_cutout() {
         let out = asset_outputs(
             &parse_status_assets(&alphagen()),
             "https://nano-gpt.com/v1/media/content?rid=abc",
-            false,
         );
         assert_eq!(out["matte"], json!("https://v3b.fal.media/files/b/0ab36d6e/MATTE_matte.mp4"));
         assert_eq!(out["cutout"], json!("https://v3b.fal.media/files/b/0ab36d6e/CUT_cutout.mov"));
-        assert!(asset_outputs(&[], "x", false).is_empty());
+        assert!(asset_outputs(&[], "x").is_empty());
     }
 }

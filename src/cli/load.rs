@@ -34,6 +34,7 @@ pub fn load_workflow(options: &Options) -> Result<Workflow> {
     if let Some(interval) = options.poll_interval {
         ctx.polling.video_interval = interval;
         ctx.polling.audio_interval = interval;
+        ctx.polling.transcribe_interval = interval;
     }
     Ok(Workflow::load(&options.graph)?.with_ctx(ctx))
 }

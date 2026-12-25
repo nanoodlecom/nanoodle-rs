@@ -6,10 +6,12 @@ use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
 use crate::local_media::Tool;
-use crate::media::{is_svg_url, MEDIA_INLINE_MAX};
+use crate::media::{is_svg_url, Sizes, MEDIA_INLINE_MAX};
+use crate::missing_outputs::check_still_render;
 use crate::model_rules::SVG_MODELS;
 use crate::nodes::pictures::inline_length;
-use crate::requirements::{check_requirements, held_media, normal_field, planned_pictures, sound_too_long, Given, Portrait};
+use crate::requirements::{check_requirements, held_media, normal_field, mesh_source, planned_pictures, sound_too_long, Given, Portrait};
+use crate::render3d::makes_video;
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::saved_picture;
 use crate::values::{is_blank, number};
@@ -149,6 +151,15 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                 changes[index].insert(field.to_owned(), value);
             }
         }
+    }
+    for (index, node) in graph.nodes.iter().enumerate().filter(|(index, node)| node.ty == "mupload" && !pending[*index].contains(&"model")) {
+        let field = |field: &str| field_of(graph, &changes, index, field);
+        let source = mesh_source(field("model"), field("url")).map_err(|e| e.at_node(&node.id))?;
+        // An empty value given for this run also takes the link away.
+        if !supplied_nodes.contains(&index) {
+            changes[index].insert("model".into(), Some(source.into()));
+        }
+        changes[index].insert("url".into(), None);
     }
     fill_inputs(graph, &mut changes, entries, &explicit, supplied.defaults)?;
 
@@ -311,13 +322,15 @@ fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool 
 /// Pictures may shrink before they are sent, and a 3D file can stay local.
 fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
     let inline = value.as_str().filter(|url| crate::values::has_prefix(url, "data:"));
-    if matches!(entry.kind, Kind::Audio | Kind::Video) && inline.is_some_and(|url| url.len() > MEDIA_INLINE_MAX) {
-        return Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, format!(
-            "input \"{}\": media is too large to send inline (~4 MB max). nanoodle sends media as base64 in the request body (NanoGPT has no upload endpoint) — use a smaller file.",
-            entry.key
-        )));
+    match inline.filter(|url| matches!(entry.kind, Kind::Audio | Kind::Video) && url.len() > MEDIA_INLINE_MAX) {
+        Some(url) => {
+            let mut sizes = Sizes::default();
+            sizes.add(url);
+            let error = sizes.too_large();
+            Err(NanoodleError { message: format!("input \"{}\": {}", entry.key, error.message), ..error })
+        }
+        None => Ok(()),
     }
-    Ok(())
 }
 
 /// What is known about the steps before any of them runs.
@@ -337,11 +350,12 @@ impl Known<'_, '_> {
     }
 
     /// What a wire will deliver, when that is known now: the file that an
-    /// input step holds or nothing, or the list that a Text step holds for a
-    /// video step.
+    /// input step holds or nothing, the list that a Text step holds for a
+    /// video step, or that a cut sound is a file and no link.
     fn held(&self, link: &Link) -> Option<&str> {
         let source = self.wiring.source(link);
         let field = match &*self.nodes[source].ty {
+            "trim" | "extractaudio" => return Some("data:audio/wav,"),
             "text" if JSON_PORTS.contains(&&*link.to_port) => "text",
             ty => held_media(ty)?.0,
         };
@@ -401,6 +415,12 @@ impl Known<'_, '_> {
                 }
             }
             check_requirements(node, &Given { ports: &filled, lists: &lists, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))?;
+            let sources: Vec<(&Link, usize)> = self.wires(index).map(|link| (link, self.wiring.source(link))).collect();
+            let is_still = |&source: &usize| {
+                let source = (&self.nodes[source], &self.pending[source]);
+                source.0.ty == "render3d" && !source.1.contains(&"mode") && !makes_video(source.0)
+            };
+            check_still_render(&sources, is_still, |_| true).map_err(|e| e.at_node(&node.id))?;
 
             let has_picture = filled.iter().any(|(port, filled)| *filled && port_number(port, "img").is_some());
             let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has_picture);

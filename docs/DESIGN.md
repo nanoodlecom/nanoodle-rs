@@ -112,6 +112,8 @@ let workflow = Workflow::load("film.json")?.with_ctx(ctx);
 | `polling.model3d_timeout` | 25 minutes | Longest wait for a 3D job |
 | `polling.audio_interval` | 3 s | Wait between two status checks of an audio job |
 | `polling.audio_timeout` | 5 minutes | Longest wait for an audio job |
+| `polling.transcribe_interval` | 3 s | Wait between two status checks of a transcription |
+| `polling.transcribe_timeout` | 30 minutes | Longest wait for a transcription |
 | `polling.max_failed_polls` | 60 | Status checks in a row that may fail before a job is given up |
 
 A job that is given up goes on at the provider and is billed.
@@ -176,13 +178,14 @@ Source, by task:
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
-| `audio`, `audio_params`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
+| `audio`, `audio_params`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
+| `transcript`, `model3d_result`, `result_files`, `missing_outputs` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
 | `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `local_links`, `local_links/` | Which links to this computer or its network are opened, and for whom |
 | `once` | What several steps need and one of them makes |
 | `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture fit for a model and small enough for a request |
-| `render3d`, `render3d-assets/` | Render 3D |
+| `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `provider_tests` | Tests that need private parts |
@@ -194,7 +197,7 @@ In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them,
 ## Money and keys in the code
 
 - `Step::send_billed` in [`step.rs`](../src/step.rs) sends every request that can bill. It counts the request before it leaves, and from then on a missing price makes `cost_exact` false. A new paid request must go through it, or through `post` and `post_json`, which use it.
-- Nothing sends such a request twice. Only status checks and downloads are repeated.
+- Nothing sends such a request twice, but for the [two refusals in the spec](SPEC-engine.md#sent-once). Only status checks and downloads are repeated.
 - [`client.rs`](../src/client.rs) follows redirects by hand, so that the key stays on the provider's address.
 - `Step::poll_job` records a job id before the first status check. It must survive every later failure.
 - A step that has to stop finds out from [`stop.rs`](../src/stop.rs). Long local work asks `stop::current().check()` now and then.

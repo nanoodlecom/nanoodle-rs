@@ -2,7 +2,7 @@
 //! result, so each mode looks in every place the editor knows.
 
 use super::Mode;
-use crate::media::{b64_image_mime, bytes_to_data_url, is_generic, is_page, sniff_mime};
+use crate::media::{b64_image_mime, bytes_to_data_url, is_generic, is_no_file, sniff_mime};
 use crate::step::{empty_result, Reply};
 use crate::values::{has_prefix, is_hosted, object, pretty_json, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
@@ -145,7 +145,7 @@ fn free_json(answer: &Value) -> Option<Ports> {
 pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> {
     let Reply { mime, bytes, .. } = reply;
     if mode == Mode::Audio && !mime.contains("json") {
-        if bytes.is_empty() || is_page(mime) {
+        if is_no_file(&bytes, mime, false) {
             let got = if bytes.is_empty() { "empty" } else { mime };
             return Err(empty_result(format!("no audio in response ({got}) — return {}", shape(mode))));
         }

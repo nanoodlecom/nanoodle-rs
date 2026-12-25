@@ -1,14 +1,15 @@
 //! The settings of a Music, Speech or Remix step as request keys, as
 //! `model_settings.rs` does it for the other paid steps.
 
+use crate::media::MEDIA_INLINE_MAX;
 use crate::model_rules::{
-    lookup_start, makes_sound_effects, orders_songs, takes_audio_language, AUDIO_FORMAT_MODELS, FILLED_IN_LANGUAGES,
+    lookup_start, makes_sound_effects, orders_songs, takes_audio_language, AUDIO_FORMAT_MODELS, AUDIO_URL_MODELS, FILLED_IN_LANGUAGES,
 };
 use crate::model_settings::{clamp, is_same, samples_of, supported, Settings};
 use crate::nodes::model_of;
 use crate::step::Step;
 use crate::unset::{is_unset, js_trim};
-use crate::values::{is_blank, is_true, is_word, json_number, number, value_text};
+use crate::values::{is_blank, is_hosted, is_true, is_word, json_number, number, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -32,14 +33,65 @@ pub(crate) fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value
     let row = step.cat_item("audio", &model_of(node));
     let extra = extra_json(node)?;
     let mut sound = Sound { node, row, supported: supported(row), extra: &extra, out: Settings::new(node) };
-    sound.read();
+    let mode = Some(sound.track_mode()).filter(|_| node.ty == "remix");
+    sound.read(mode.as_deref());
     let mut params = sound.out.send(step);
     params.extend(extra);
     if node.ty != "tts" {
         // After extraJson, which could order, and pay for, several songs.
         params.retain(|key, _| !orders_songs(key));
     }
+    if let Some(mode) = mode {
+        if is_blank(params.get("music_mode")) && !mode.is_empty() {
+            params.insert("music_mode".into(), mode.as_str().into());
+        }
+        if mode == COVER {
+            params.retain(|key, _| !REPAINT_KEYS.contains(&key.as_str()));
+        }
+    }
     Ok(params)
+}
+
+/// It takes the whole track, and so no part to paint over.
+const COVER: &str = "cover";
+const REPAINT_KEYS: [&str; 2] = ["repainting_start", "repainting_end"];
+
+/// What a remix model can do with a track. "text" is not among it: that
+/// writes a new song from the prompt.
+fn track_modes(supported: Option<&Value>) -> Vec<&str> {
+    let listed = supported.and_then(|supported| supported["music_mode"].as_array());
+    listed.into_iter().flatten().filter_map(Value::as_str).filter(|mode| *mode != "text").collect()
+}
+
+/// The source track of a Remix step, under the name that its model reads.
+/// Most read `audio`. A row that lists audio_url takes only a link there. An
+/// audio_url in extraJson wins over the wire.
+pub(crate) fn remix_track(node: &Node, source: &str, row: Option<&Value>) -> Result<(&'static str, Value)> {
+    let is_listed = supported(row).is_some_and(|supported| !matches!(supported["audio_url"], Value::Null | Value::Bool(false)));
+    let model = model_of(node);
+    if is_listed || AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed)) {
+        let typed = extra_json(node)?.shift_remove("audio_url").filter(is_filled);
+        if let Some(link) = typed.or_else(|| is_hosted(source).then(|| source.into())) {
+            return Ok(("audio_url", link));
+        }
+        if is_listed {
+            return Err(NanoodleError::with_code(
+                ErrorCode::UnsupportedModelInput,
+                "this model needs a hosted track, and this one is a file — wire a track from a Music step or a public link, or pick another model",
+            ));
+        }
+    }
+    if !is_hosted(source) && source.len() > MEDIA_INLINE_MAX {
+        return Err(NanoodleError::with_code(
+            ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip",
+        ));
+    }
+    Ok(("audio", source.into()))
+}
+
+/// Is this a text, number or yes/no value that is not blank?
+fn is_filled(value: &Value) -> bool {
+    !is_blank(Some(value)) && !value.is_object() && !value.is_array()
 }
 
 /// A setting whose values are listed.
@@ -60,7 +112,8 @@ struct Sound<'a> {
 }
 
 impl<'a> Sound<'a> {
-    fn read(&mut self) {
+    /// `mode` is what a Remix step does with its track.
+    fn read(&mut self, mode: Option<&str>) {
         let supported = self.supported;
         let lists = |key: &str| supported.is_none_or(|supported| supported.get(key).is_some_and(|value| !value.is_null()));
         let has_range = lists("min_duration") && lists("max_duration");
@@ -105,13 +158,14 @@ impl<'a> Sound<'a> {
                 if supported.is_none() || self.formats().is_some() {
                     self.format();
                 }
+                self.track_work(mode.unwrap_or_default());
             }
         }
     }
 
     /// A field that holds a text, number or yes/no value and is not blank.
     fn filled(&self, field: &str) -> Option<&'a Value> {
-        self.node.fields.get(field).filter(|value| !is_blank(Some(value)) && !value.is_object() && !value.is_array())
+        self.node.fields.get(field).filter(|value| is_filled(value))
     }
 
     fn number(&self, field: &str) -> Option<f64> {
@@ -134,6 +188,48 @@ impl<'a> Sound<'a> {
             self.out.replaced("duration", &json_number(asked), Some(&value_text(&json_number(held))));
         }
         self.out.put("duration", json_number(held));
+    }
+
+    /// What goes out as `music_mode`, empty for nothing. A model with modes
+    /// must be told what to do with the track, or it could write a new song.
+    fn track_mode(&self) -> String {
+        let modes = track_modes(self.supported);
+        if let Some(mode) = self.extra.get("music_mode").filter(|mode| is_filled(mode)) {
+            return value_text(mode);
+        }
+        let own = self.filled("music_mode").map(value_text).filter(|mode| !self.extra.contains_key("music_mode") && modes.contains(&js_trim(mode)));
+        own.as_deref().map(js_trim).or(modes.first().copied()).unwrap_or_default().to_owned()
+    }
+
+    fn track_work(&mut self, used_mode: &str) {
+        let modes = track_modes(self.supported);
+        if let Some(chosen) = self.filled("music_mode").filter(|_| !self.extra.contains_key("music_mode")) {
+            let text = value_text(chosen);
+            let mode = js_trim(&text);
+            match modes.first() {
+                _ if modes.contains(&mode) => {} // `audio_params` adds it.
+                Some(first) => self.out.replaced("music_mode", &mode.into(), Some(first)),
+                None if self.supported.is_none() => self.out.left_out("music_mode", &mode.into()),
+                None => {}
+            }
+        }
+        for key in ["strength", REPAINT_KEYS[0], REPAINT_KEYS[1]] {
+            let limits = self.supported.map(|supported| &supported[key]);
+            let is_reported = !self.extra.contains_key(key) && !(used_mode == COVER && REPAINT_KEYS.contains(&key));
+            let Some(asked) = self.number(key).filter(|_| limits.is_none_or(|limits| limits.is_object())) else { continue };
+            let Some(limits) = limits else {
+                if is_reported {
+                    self.out.left_out(key, &json_number(asked));
+                }
+                continue;
+            };
+            let end = |name: &str| limits.get(name).and_then(number);
+            let held = clamp(asked, (end("min").unwrap_or(f64::NEG_INFINITY), end("max").unwrap_or(f64::INFINITY)));
+            if held != asked && is_reported {
+                self.out.replaced(key, &json_number(asked), Some(&value_text(&json_number(held))));
+            }
+            self.out.put(key, json_number(held));
+        }
     }
 
     fn samples(&mut self) {

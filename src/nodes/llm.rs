@@ -2,10 +2,10 @@
 
 use crate::client::chat_model_can;
 use crate::inputs::Inputs;
-use crate::media::{check_inline_clip, clip_type, sound_format};
+use crate::media::{check_inline_clip, clip_type, sound_format, Sizes};
 use crate::model_rules::FIXED_SAMPLING_MODELS;
 use crate::model_settings::chat_settings;
-use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
+use crate::nodes::pictures::{send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::step::{empty_result, Step};
@@ -110,9 +110,9 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
         max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
     };
     // A chat model reads whole documents, so here the text needs room too.
-    let sound = audio.as_ref().and_then(|part| part["input_audio"]["data"].as_str()).map_or(0, str::len);
-    let clip = video.as_ref().and_then(|part| part["video_url"]["url"].as_str()).map_or(0, inline_length);
-    send_pictures(step, node, &pictures, sound + clip + text_length(&prompt) + text_length(&system), |images| {
+    let mut beside = Sizes { text: text_length(&prompt) + text_length(&system), ..Sizes::default() };
+    audio.iter().chain(&video).for_each(|part| beside.add_files(part));
+    send_pictures(step, node, &pictures, beside, |images| {
         let content = if images.is_empty() && audio.is_none() && video.is_none() {
             json!(prompt)
         } else {
@@ -126,7 +126,7 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
 
 pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let question = Some(trimmed(node, "q")).filter(|q| !q.is_empty()).unwrap_or_else(|| "Describe this image.".into());
-    send_pictures(step, node, &[(inputs.text("image"), "image")], text_length(&question), |images| {
+    send_pictures(step, node, &[(inputs.text("image"), "image")], Sizes { text: text_length(&question), ..Sizes::default() }, |images| {
         let messages = vec![json!({
             "role": "user",
             "content": [

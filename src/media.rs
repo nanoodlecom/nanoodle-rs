@@ -4,7 +4,7 @@ use crate::client::{fetch_file, media_agents, read_error, Request, Response};
 use crate::local_media::is_avif;
 use crate::values::{has_prefix, is_hosted};
 use crate::stop::{self, CancelToken, Deadline, Stop};
-use crate::{ErrorCode, NanoodleError, Result};
+use crate::{ErrorCode, Kind, NanoodleError, Result};
 use base64::alphabet;
 use base64::engine::{general_purpose::GeneralPurposeConfig, DecodePaddingMode, GeneralPurpose};
 use base64::Engine as _;
@@ -18,6 +18,89 @@ use url::Url;
 /// The longest `data:` URL a request to NanoGPT can carry. The JavaScript
 /// executor uses the same number: 4.4 × 1024 × 1024 characters.
 pub(crate) const MEDIA_INLINE_MAX: usize = 4_613_734;
+
+/// What fills a request, in characters.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Sizes {
+    pub model: usize,
+    pub video: usize,
+    pub audio: usize,
+    pub image: usize,
+    pub file: usize,
+    pub text: usize,
+}
+
+impl Sizes {
+    pub fn total(&self) -> usize {
+        self.model + self.video + self.audio + self.image + self.file + self.text
+    }
+
+    /// Count what a port of this kind brings. A link takes next to nothing.
+    pub fn add_as(&mut self, kind: Kind, url: &str) {
+        let length = if has_prefix(url, "data:") { url.len() } else { 0 };
+        *match kind {
+            Kind::Video => &mut self.video,
+            Kind::Audio => &mut self.audio,
+            _ => &mut self.text,
+        } += length;
+    }
+
+    /// Count a file by its own type.
+    pub fn add(&mut self, url: &str) {
+        let kind = url.get(5..).filter(|_| has_prefix(url, "data:")).map(|rest| rest.split('/').next().unwrap_or_default().to_ascii_lowercase());
+        let Some(kind) = kind else { return };
+        *match kind.as_str() {
+            "model" => &mut self.model,
+            "video" => &mut self.video,
+            "audio" => &mut self.audio,
+            "image" => &mut self.image,
+            _ => &mut self.file,
+        } += url.len();
+    }
+
+    /// The files in a JSON body.
+    pub fn of_request(body: &Value) -> Self {
+        let mut sizes = Sizes::default();
+        sizes.add_files(body);
+        sizes
+    }
+
+    pub fn add_files(&mut self, body: &Value) {
+        match body {
+            Value::String(text) => self.add(text),
+            Value::Array(items) => items.iter().for_each(|item| self.add_files(item)),
+            Value::Object(entries) => for (key, value) in entries {
+                match (key.as_str(), value) {
+                    ("model_url", Value::String(mesh)) if has_prefix(mesh, "data:") => self.model += mesh.len(),
+                    ("input_audio", sound) => self.audio += sound["data"].as_str().map_or(0, str::len),
+                    _ => self.add_files(value),
+                }
+            },
+            _ => {}
+        }
+    }
+
+    /// The error for a request over the limit, named after what fills most of
+    /// it. A 3D file always gives the name, because the pictures beside it are
+    /// made to fit.
+    pub fn too_large(&self) -> NanoodleError {
+        let kinds = [
+            (self.text, "request body is too large (~4 MB max) — shorten the text"),
+            (self.video, "this video is too large to send (~4 MB limit of one request) — use a shorter or smaller clip, or a public link to it"),
+            (self.audio, "this audio is too large to send (~4 MB limit of one request) — shorten it with a Trim audio step, or use a public link to it"),
+            (self.image, "these pictures are too large to send (~4 MB limit of one request) — use fewer or smaller pictures"),
+            (self.file, "this file is too large to send (~4 MB limit of one request) — use a smaller one"),
+        ];
+        NanoodleError::with_code(ErrorCode::BodyTooLarge, if self.model > 0 {
+            format!(
+                "this 3D file is too large to send ({:.1} MB, and about 3 MB fits) — use a smaller file, or give the 3D input a public link to it",
+                self.model as f64 * 0.75 / 1_048_576.0
+            )
+        } else {
+            kinds.into_iter().reduce(|most, kind| if kind.0 > most.0 { kind } else { most }).map_or("", |(_, message)| message).to_owned()
+        })
+    }
+}
 
 /// Writes padding, and reads text with or without it.
 const BASE64: GeneralPurpose = GeneralPurpose::new(
@@ -220,6 +303,12 @@ pub(crate) fn is_page(mime: &str) -> bool {
         || ["application/", "text/"].iter().any(|family| mime.strip_prefix(family).is_some_and(is_json))
 }
 
+/// Did a server answer with no file: with nothing, or with a page? With
+/// `json` the file may be JSON.
+pub(crate) fn is_no_file(bytes: &[u8], mime: &str, json: bool) -> bool {
+    bytes.is_empty() || is_page(mime) && !(json && mime.ends_with("json"))
+}
+
 /// The type a file is named after. Hosts commonly call a 3D file binary, text
 /// or something of their own. Then its first bytes tell what it is, and after
 /// them the ending of its link.
@@ -291,6 +380,24 @@ pub(crate) fn download(url: &str) -> Result<(Vec<u8>, String)> {
     Ok((bytes, mime))
 }
 
+/// The same, or None when the file is clearly larger. It is not read to its
+/// end then.
+pub(crate) fn download_within(url: &str, most: usize) -> Result<Option<(Vec<u8>, String)>> {
+    let response = fetch(Request { max_bytes: most as u64 + 1, ..Request::get(url) })?;
+    let mime = response.mime();
+    match response.body {
+        Err(ureq::Error::BodyExceedsLimit(_)) => Ok(None),
+        body => body.map(|bytes| Some((bytes, mime))).map_err(|error| not_fetched(url, read_error(&error).message)),
+    }
+}
+
+/// The start of the file, at least `enough` bytes unless it is shorter.
+pub(crate) fn download_start(url: &str, enough: usize) -> Result<(Vec<u8>, String)> {
+    let response = fetch(Request { enough: Some(enough), ..Request::get(url) })?;
+    let mime = response.mime();
+    Ok((response.body.map_err(|error| not_fetched(url, read_error(&error).message))?, mime))
+}
+
 /// A good answer. Its body may be larger than the request allows.
 fn fetch(request: Request) -> Result<Response> {
     let response = fetch_file(&request, media_agents()).map_err(|error| match error.code {
@@ -305,6 +412,11 @@ fn fetch(request: Request) -> Result<Response> {
 
 fn not_fetched(url: &str, why: String) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}")).with_url(url)
+}
+
+/// A public link to a file: `https`, without a space in it.
+pub(crate) fn is_https(link: &str) -> bool {
+    has_prefix(link, "https://") && link.len() > 8 && !link.contains(char::is_whitespace)
 }
 
 /// The bytes of a `data:` or hosted media value.
@@ -473,6 +585,7 @@ pub fn media_from_file(path: impl AsRef<Path>) -> Result<MediaRef<'static>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn vector_outputs_retain_their_mime_without_matching_arbitrary_text() {
@@ -521,5 +634,25 @@ mod tests {
             assert!(data_url_bytes(url).is_err(), "{url}");
         }
         assert_eq!(b64_encode(b"foo"), "Zm9v");
+    }
+
+    #[test]
+    fn a_request_over_the_limit_is_named_after_what_fills_it() {
+        let file = |kind: &str, length| format!("data:{kind}/x;base64,{}", "A".repeat(length));
+        let blames = |body: Value| Sizes::of_request(&body).too_large().message.split(" too large").next().unwrap().to_owned();
+        for (body, what) in [
+            (json!({ "prompt": "x".repeat(50) }), "request body is"),
+            (json!({ "videoDataUrl": file("video", 90), "images": [file("image", 40), file("image", 40)] }), "these pictures are"),
+            (json!({ "videoDataUrl": file("video", 200), "images": [file("image", 40)] }), "this video is"),
+            (json!({ "messages": [{ "content": [{ "input_audio": { "data": "A".repeat(90) } }, { "url": file("image", 40) }] }] }), "this audio is"),
+            (json!({ "file": file("application", 90) }), "this file is"),
+            // The pictures beside a 3D file are made to fit.
+            (json!({ "model_url": file("application", 9), "imageDataUrl": file("image", 90) }), "this 3D file is"),
+        ] {
+            assert_eq!(blames(body), what);
+        }
+        let three_d = Sizes { model: 4 << 20, ..Sizes::default() }.too_large();
+        assert_eq!(three_d.code, Some(ErrorCode::BodyTooLarge));
+        assert!(three_d.message.contains("(3.0 MB, and about 3 MB fits)"), "{three_d}");
     }
 }

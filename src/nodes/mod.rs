@@ -11,7 +11,8 @@ use crate::inputs::Inputs;
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
-use crate::{audio, endpoint, local_media, page_drawing, prompt_caps, provider_media, render3d, video};
+use crate::result_files::ResultFiles;
+use crate::{audio, endpoint, local_media, model3d, page_drawing, prompt_caps, provider_media, render3d, transcribe, video};
 use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -42,6 +43,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let inputs = &*provider_media::resolve_inputs(step, &node.ty, inputs)?;
+    let files = ResultFiles::new(step);
     let mut outcome = match node.ty.as_str() {
         "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
@@ -52,14 +54,14 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "tvideo" => video::run_tvideo(node, inputs, step),
         "ivideo" => video::run_ivideo(node, inputs, step),
         "vedit" => video::run_vedit(node, inputs, step),
-        "model3d" => video::run_model3d(node, inputs, step),
+        "model3d" => model3d::run_model3d(node, inputs, step, &files),
         "music" | "tts" => audio::run_speech(node, step),
         "remix" => audio::run_remix(node, inputs, step),
-        "transcribe" => audio::run_transcribe(node, inputs, step),
+        "transcribe" => transcribe::run_transcribe(node, inputs, step),
         "cleanvoice" => audio::run_cleanvoice(node, inputs, step),
         "endpoint" => endpoint::run_endpoint(node, inputs, step),
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
-        "resize" | "composite" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs),
+        "resize" | "composite" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs, step),
         "render3d" => render3d::run_render3d(node, inputs),
         "lettering" => page_drawing::run_lettering(node, inputs),
         "inpaint" => image::run_inpaint(node, inputs, step),
@@ -67,7 +69,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;
     if let NodeOutcome::Done(out) = &mut outcome {
-        provider_media::resolve_outputs(step, &node.ty, out)?;
+        provider_media::resolve_outputs(&files, &node.ty, out)?;
     }
     Ok(outcome)
 }

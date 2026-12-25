@@ -8,8 +8,7 @@
 //!
 //! nanoodle-js has them in `src/video-reference.mjs`.
 
-use crate::media::MEDIA_INLINE_MAX;
-use crate::nodes::pictures::inline_length;
+use crate::media::{Sizes, MEDIA_INLINE_MAX};
 use crate::spec::{node_spec, port_number};
 use crate::unset::js_trim;
 use crate::values::{compact_json, is_hosted, number, value_text};
@@ -486,12 +485,13 @@ impl<'c> VideoModel<'c> {
         }).collect();
         let options = self.options_for(saved, wired.iter().map(|(port, _)| *port));
         let sent = self.wires(&options, &values, &|_| {})?;
-        let clip = values.iter().find(|(port, _)| self.ty == "vedit" && *port == "video").map_or(0, |(_, clip)| inline_length(clip));
-        if clip + sent.iter().filter(|wire| wire.kind != Kind::Image).map(|wire| inline_length(&wire.value)).sum::<usize>() > MEDIA_INLINE_MAX {
-            return Err(NanoodleError::with_code(
-                ErrorCode::BodyTooLarge,
-                "the clips and sounds of this step are too large to send in one request (~4 MB limit) — use fewer or shorter ones, or hosted links",
-            ));
+        let mut sizes = Sizes::default();
+        sent.iter().filter(|wire| wire.kind != Kind::Image).for_each(|wire| sizes.add_as(wire.kind, &wire.value));
+        if let Some((_, clip)) = values.iter().find(|(port, _)| self.ty == "vedit" && *port == "video") {
+            sizes.add_as(Kind::Video, clip);
+        }
+        if sizes.total() > MEDIA_INLINE_MAX {
+            return Err(sizes.too_large());
         }
         Ok(())
     }

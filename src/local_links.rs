@@ -7,7 +7,7 @@
 //! before it is paid for.
 
 use crate::endpoint::is_local_link;
-use crate::media::{bytes_to_data_url, download, is_generic, is_page, sniff_mime};
+use crate::media::{bytes_to_data_url, download, is_generic, is_no_file, sniff_mime};
 use crate::once::Once;
 use crate::spec::{node_spec, Runs};
 use crate::unset::js_trim;
@@ -96,7 +96,7 @@ fn kind_of(port: &str) -> &'static str {
 /// The file behind a link as a `data:` URL of that kind. None when it cannot
 /// be read or is something else.
 fn read_file_of_kind(link: &str, kind: &str) -> Option<String> {
-    let (bytes, stated) = download(link).ok().filter(|(bytes, stated)| !bytes.is_empty() && !is_page(stated))?;
+    let (bytes, stated) = download(link).ok().filter(|(bytes, stated)| !is_no_file(bytes, stated, false))?;
     // A recording may be stated as video.
     let fits = |mime: &&str| mime.split_once('/').is_some_and(|(family, _)| family == kind || kind == "audio" && family == "video");
     let usual = match kind {
@@ -118,4 +118,4 @@ pub(crate) fn holds<'v>(values: impl IntoIterator<Item = &'v Value>, link: &str)
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

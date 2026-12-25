@@ -61,6 +61,8 @@ fn fixture_ctx(base_url: &str, api_key: &str) -> Ctx {
         model3d_timeout: Duration::from_secs(120),
         audio_interval: Duration::from_millis(10),
         audio_timeout: Duration::from_secs(120),
+        transcribe_interval: Duration::from_millis(10),
+        transcribe_timeout: Duration::from_secs(120),
         max_failed_polls: 10,
     };
     ctx
@@ -498,6 +500,8 @@ fn provider_jobs_poll_like_the_javascript_runner_and_wait_for_video() {
         model3d_timeout: Duration::from_secs(25 * 60),
         audio_interval: Duration::from_secs(3),
         audio_timeout: Duration::from_secs(300),
+        transcribe_interval: Duration::from_secs(3),
+        transcribe_timeout: Duration::from_secs(1800),
         max_failed_polls: 60,
     });
 }
@@ -627,11 +631,8 @@ fn poll_limit_bounds_the_blocking_response_body_read() {
         let start = Instant::now();
         let err = ctx
             .poll_json::<()>(
-                "/status",
-                Duration::ZERO,
-                Some(Duration::from_millis(150)),
-                &Job { label: "video", id: "job" },
-                |_| panic!("incomplete body reached the classifier"),
+                &Job::new("video", "job", "/status", Duration::ZERO, Some(Duration::from_millis(150))),
+                |_, _| panic!("incomplete body reached the classifier"),
             )
             .unwrap_err();
         assert!(err.message.starts_with("video timed out"), "{}", err.message);
@@ -898,11 +899,11 @@ fn only_provider_media_ports_are_resolved() {
             "image":hosted, "depth":"data:image/png;base64,AA=="
         }).as_object().unwrap().clone();
         for ty in ["endpoint", "upload", "text"] {
-            super::provider_media::resolve_outputs(&crate::step::Step::detached(ctx), ty, &mut out).unwrap();
+            super::provider_media::resolve_outputs(&crate::result_files::ResultFiles::new(&crate::step::Step::detached(ctx)), ty, &mut out).unwrap();
             assert_eq!(out["audio"], file);
         }
         for ty in ["model3d", "music", "image"] {
-            super::provider_media::resolve_outputs(&crate::step::Step::detached(ctx), ty, &mut out).unwrap();
+            super::provider_media::resolve_outputs(&crate::result_files::ResultFiles::new(&crate::step::Step::detached(ctx)), ty, &mut out).unwrap();
         }
         assert_eq!(out["text"], file);
         assert_eq!(out["layers"], json!([file]));

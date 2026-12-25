@@ -1,9 +1,9 @@
-//! Sound: cutting a piece out of a clip as mono 16-bit WAV. Common WAV files
+//! Sound: cutting a piece out of a clip as 16-bit WAV. Common WAV files
 //! are read here; everything else, and the sound of a video, goes through
 //! ffmpeg.
 
-use super::ffmpeg::{ffmpeg, ffprobe, is_final, positive, read_output, Args, TempDir};
-use super::media_failed;
+use super::ffmpeg::{ffmpeg, ffprobe, is_final, missing, positive, read_output, Args, TempDir};
+use super::{media_failed, INLINE_IMAGE_BUDGET};
 use super::picture::js_round;
 use crate::media::{bytes_to_data_url, sniff_mime, url_bytes};
 use crate::values::number_text;
@@ -11,6 +11,51 @@ use crate::{stop, ErrorCode, Result};
 
 const MIN_SECONDS: f64 = 0.05;
 const WAV: &str = "audio/wav";
+/// The bytes that a WAV header of ffmpeg can take before the sound.
+const WAV_HEADER_ROOM: usize = 128;
+/// What models that listen to speech take: mono at this rate, which is small
+/// to send.
+const SPEECH_RATE: u32 = 16_000;
+
+/// How good a cut sound must be.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Quality {
+    /// One channel at this rate.
+    Mono(u32),
+    /// The clip's own rate with up to two channels, when that can go out
+    /// inside a request.
+    Fit,
+    /// The same for a file.
+    Full,
+}
+
+impl Quality {
+    /// The quality for the steps of these types, which take the sound. Steps
+    /// that work here, and a result that nobody takes, get the clip's own.
+    pub fn for_steps(types: &[&str]) -> Self {
+        if types.iter().any(|ty| matches!(*ty, "transcribe" | "llm" | "lipsync")) {
+            Quality::Mono(SPEECH_RATE)
+        } else if types.iter().any(|ty| !matches!(*ty, "trim" | "soundtrack")) {
+            Quality::Fit
+        } else {
+            Quality::Full
+        }
+    }
+
+    /// The most bytes of samples that keep the clip's own sound.
+    fn own_sound(self) -> Option<usize> {
+        match self {
+            Quality::Mono(_) => None,
+            Quality::Fit => Some(INLINE_IMAGE_BUDGET * 3 / 4),
+            Quality::Full => Some(256 * 1024 * 1024),
+        }
+    }
+
+    /// The rate of the sound when it is not the clip's own.
+    fn rate(self) -> u32 {
+        if let Quality::Mono(rate) = self { rate } else { SPEECH_RATE }
+    }
+}
 
 /// The sound in a WAV. Samples are read when they are asked for, so a long
 /// file costs nothing extra.
@@ -31,8 +76,11 @@ impl Wav<'_> {
 
     /// The mean of the channels.
     pub(super) fn sample(&self, index: usize) -> f64 {
-        let frame = self.width * self.channels;
-        self.data[index * frame..][..frame].chunks_exact(self.width).map(self.read).sum::<f64>() / self.channels as f64
+        (0..self.channels).map(|channel| self.of_channel(index, channel)).sum::<f64>() / self.channels as f64
+    }
+
+    fn of_channel(&self, index: usize, channel: usize) -> f64 {
+        (self.read)(&self.data[(index * self.channels + channel) * self.width..][..self.width])
     }
 }
 
@@ -88,25 +136,32 @@ pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
     None
 }
 
-/// Mono samples as a 16-bit WAV.
-pub(super) fn encode_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
+/// Samples as a 16-bit WAV. Those of several channels take turns.
+pub(super) fn encode_wav(samples: impl ExactSizeIterator<Item = f32>, sample_rate: u32, channels: usize) -> Result<Vec<u8>> {
     let length = samples.len() * 2;
+    let frame = 2 * channels as u16;
     let mut out = Vec::with_capacity(44 + length);
     out.extend(b"RIFF");
     out.extend((36 + length as u32).to_le_bytes());
     out.extend(b"WAVEfmt ");
     out.extend(16u32.to_le_bytes());
-    out.extend([1, 0, 1, 0]); // PCM, one channel
+    out.extend([1, 0]); // PCM
+    out.extend((channels as u16).to_le_bytes());
     out.extend(sample_rate.to_le_bytes());
-    out.extend((sample_rate * 2).to_le_bytes());
-    out.extend([2, 0, 16, 0]); // bytes per frame, bits per sample
+    out.extend((sample_rate * u32::from(frame)).to_le_bytes());
+    out.extend(frame.to_le_bytes());
+    out.extend([16, 0]); // bits per sample
     out.extend(b"data");
     out.extend((length as u32).to_le_bytes());
-    for &sample in samples {
+    let stop = stop::current();
+    for (index, sample) in samples.enumerate() {
+        if index % 65536 == 0 {
+            stop.check()?;
+        }
         let sample = f64::from(sample).clamp(-1.0, 1.0);
         out.extend(((sample * if sample < 0.0 { 32768.0 } else { 32767.0 }) as i16).to_le_bytes());
     }
-    out
+    Ok(out)
 }
 
 /// Where a piece starts and how long it is. No length means up to the end,
@@ -124,19 +179,22 @@ fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64
     Ok((start, Some(seconds.unwrap_or(f64::INFINITY).min(duration - start).max(MIN_SECONDS))))
 }
 
-/// A piece of a WAV at another rate: linear between the two nearest samples.
-fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, rate: u32) -> Result<Vec<u8>> {
+/// A piece of a WAV with its own sound, when that is allowed to be that long.
+/// Else mono at another rate: linear between the two nearest samples.
+fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, quality: Quality) -> Result<Vec<u8>> {
     let source_rate = f64::from(wav.sample_rate);
     let (start, seconds) = piece(start, seconds, Some(wav.len() as f64 / source_rate))?;
     let first = (start * source_rate) as usize;
     let count = ((seconds.unwrap_or_default() * source_rate) as usize).max(1);
     let last = wav.len().min(first + count) - 1;
+    let count = last - first + 1;
+    if quality.own_sound().is_some_and(|most| count * wav.channels * 2 <= most) {
+        let samples = (0..count * wav.channels).map(|index| wav.of_channel(first + index / wav.channels, index % wav.channels) as f32);
+        return encode_wav(samples, wav.sample_rate, wav.channels);
+    }
+    let rate = quality.rate();
     let step = source_rate / f64::from(rate);
-    let stop = stop::current();
-    let samples = (0..(((last - first + 1) as f64 / step) as usize).max(1)).map(|index| {
-        if index % 65536 == 0 {
-            stop.check()?;
-        }
+    let samples = (0..((count as f64 / step) as usize).max(1)).map(|index| {
         let position = index as f64 * step;
         let part = position - (position as usize) as f64;
         let left = first + position as usize;
@@ -144,12 +202,12 @@ fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, rate: u32) -> Result<Vec
             sample if part > 0.0 => sample * (1.0 - part) + wav.sample((left + 1).min(last)) * part,
             sample => sample,
         };
-        Ok(sample as f32)
-    }).collect::<Result<Vec<_>>>()?;
-    Ok(encode_wav(&samples, rate))
+        sample as f32
+    });
+    encode_wav(samples, rate, 1)
 }
 
-fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, rate: u32) -> Result<Vec<u8>> {
+fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, quality: Quality) -> Result<Vec<u8>> {
     let dir = TempDir::new()?;
     let file = dir.write("sound", &bytes, url)?;
     drop(bytes);
@@ -166,14 +224,26 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
     if let Some(seconds) = seconds {
         args = args.opts("-t").arg(number_text(seconds));
     }
-    ffmpeg(args.opts("-vn -ac 1 -ar").arg(rate.to_string()).opts("-f wav").arg(&out)).map_err(|e| {
+    let write = |quality: Args| ffmpeg(args.clone().opts("-vn").args(quality).opts("-c:a pcm_s16le -f wav").arg(&out));
+    let mono = || write(Args::new("-ac 1 -ar").arg(quality.rate().to_string()));
+    let written = match quality.own_sound() {
+        // ffmpeg stops soon after this many bytes, so a file that is not
+        // longer is complete.
+        Some(most) => {
+            let most = most + WAV_HEADER_ROOM;
+            let own = write(Args::new("-af aformat=channel_layouts=mono|stereo -fs").arg(most.to_string()));
+            if own.is_ok() && out.metadata().is_ok_and(|file| file.len() > most as u64) { mono() } else { own }
+        }
+        None => mono(),
+    };
+    written.map_err(|e| {
         if is_final(&e) {
             return e;
         }
         let said = e.message.to_lowercase();
         let has = |words: &[&str]| words.iter().any(|word| said.contains(word));
         if has(&["does not contain any stream", "no audio", "matches no streams"]) {
-            media_failed("this video is silent — generated videos usually have no audio track to extract")
+            media_failed("this clip has no sound in it — pick one that has, or turn on audio in the step that makes the video")
         } else if has(&["invalid data", "could not find codec"]) {
             media_failed("couldn't decode that audio for trimming (unsupported format?)")
         } else {
@@ -188,15 +258,18 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
     Ok(piece)
 }
 
-/// Cut a piece out of the sound of a clip as mono WAV at `rate` Hz. No
-/// length means up to the end.
-pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, rate: u32) -> Result<String> {
+/// Cut a piece out of the sound of a clip as WAV. No length means up to the
+/// end.
+pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, quality: Quality) -> Result<String> {
     let bytes = url_bytes(url)?;
     stop::current().check()?;
+    // ffmpeg knows how to mix more channels down to two. Without it they
+    // become one.
+    let mixes = |wav: &Wav| wav.channels > 2 && quality.own_sound().is_some();
     let wav = if sniff_mime(&bytes) == WAV { parse_wav(&bytes) } else { None };
-    let piece = match wav {
-        Some(wav) => cut_wav(&wav, start, seconds, rate),
-        None => cut_with_ffmpeg(url, bytes, start, seconds, rate),
+    let piece = match wav.filter(|wav| !mixes(wav) || missing("ffmpeg").is_some()) {
+        Some(wav) => cut_wav(&wav, start, seconds, if mixes(&wav) { Quality::Mono(SPEECH_RATE) } else { quality }),
+        None => cut_with_ffmpeg(url, bytes, start, seconds, quality),
     }?;
     Ok(bytes_to_data_url(&piece, Some(WAV)))
 }

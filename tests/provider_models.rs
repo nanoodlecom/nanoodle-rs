@@ -65,6 +65,42 @@ fn noise(width: u32, height: u32, alpha: u8) -> String {
     data_url("image/png", &png)
 }
 
+/// A GIF of noise in 255 colors and see-through spots.
+fn noise_gif(width: u16, height: u16) -> String {
+    let mut seed = 1_u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    };
+    let size = [width.to_le_bytes(), height.to_le_bytes()].concat();
+    let mut gif = [b"GIF89a", &size[..], &[0xf7, 0, 0]].concat();
+    gif.extend((0..768).map(|_| random()));
+    gif.extend([&[0x21, 0xf9, 4, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0], &size[..], &[0, 8]].concat());
+    // Codes of 9 bits. Code 256 clears the table before they get longer.
+    let (mut bits, mut held, mut data) = (0_u32, 0, Vec::new());
+    let mut put = |code: u32| {
+        bits |= code << held;
+        held += 9;
+        while held >= 8 {
+            data.push(bits as u8);
+            bits >>= 8;
+            held -= 8;
+        }
+    };
+    for at in 0..u32::from(width) * u32::from(height) {
+        if at % 200 == 0 { put(256) }
+        put(random().into());
+    }
+    put(257);
+    put(0);
+    for block in data.chunks(255) {
+        gif.push(block.len() as u8);
+        gif.extend(block);
+    }
+    gif.extend([0, 0x3b]);
+    data_url("image/gif", &gif)
+}
+
 fn step(ty: &str, fields: Value) -> Value {
     let mut all = json!({ "model": "m", "prompt": "p" });
     all.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
@@ -428,21 +464,16 @@ fn png_size(url: &Value) -> [u32; 2] {
 #[test]
 fn a_redrawn_picture_that_has_to_lose_pixels_takes_its_mask_along() {
     if std::process::Command::new("ffmpeg").arg("-version").output().is_err() { return; }
-    // See-through noise: as a PNG it is far over the limit, and it cannot
-    // become a JPEG.
-    let file = std::env::temp_dir().join(format!("nanoodle-noise-{}.tiff", std::process::id()));
-    let made = std::process::Command::new("ffmpeg").args(["-v", "error", "-y", "-f", "lavfi", "-i"])
-        .args(["nullsrc=s=1300x1000,format=rgba,geq=r='random(1)*255':g='random(1)*255':b='random(1)*255':a='random(1)*255'", "-frames:v", "1", "-pix_fmt", "rgba"])
-        .arg(&file).status().unwrap();
-    assert!(made.success());
-    let picture = data_url("image/tiff", &std::fs::read(&file).unwrap());
-    std::fs::remove_file(file).unwrap();
+    // There is room for this GIF twice, but not for the PNG it becomes. It is
+    // see-through, so it cannot become a JPEG.
+    let picture = noise_gif(1250, 1000);
+    assert!(2 * picture.len() < 4_400_000);
     let provider = provider();
-    let result = run(&provider, json!({}), step("inpaint", json!({ "prompt": "p", "mask": PIC })), &[("image", &picture)]).unwrap();
+    let result = run(&provider, json!({}), step("inpaint", json!({ "mask": picture })), &[("image", &picture)]).unwrap();
     let [request] = &provider.requests()[..] else { panic!("one request") };
     let size = png_size(&request.body["imageDataUrl"]);
     assert_eq!(size, png_size(&request.body["maskDataUrl"]));
-    assert!(size[0] < 1300 && request.raw.len() < 4_500_000, "{size:?}, {} bytes", request.raw.len());
+    assert!(size[0] < 1250 && request.raw.len() < 4_500_000, "{size:?}, {} bytes", request.raw.len());
     let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
     assert_eq!(codes, [ErrorCode::ImageResized]);
 }

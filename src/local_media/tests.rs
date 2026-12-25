@@ -124,7 +124,7 @@ fn indexed_colors(video: &str, fields: Value) -> Result<Vec<u8>> {
         fields: fields.as_object().unwrap().clone(), unknown: false,
     };
     let inputs = std::collections::HashMap::from([("video".into(), json!(video))]).into();
-    let NodeOutcome::Done(out) = run(&node, &inputs)? else {
+    let NodeOutcome::Done(out) = run(&node, &inputs, &Step::detached(&Ctx::new("", "")))? else {
         panic!("video frames returned a gated outcome");
     };
     (1..=out.len()).map(|i| {
@@ -263,7 +263,7 @@ fn looping_soundtrack_ends_with_video_that_has_no_duration_metadata() {
     let tone: Vec<_> = (0..sample_rate / 4).map(|i| {
         (i as f32 * 330.0 * std::f32::consts::TAU / sample_rate as f32).sin() * 0.4
     }).collect();
-    let audio = sound::encode_wav(&tone, sample_rate);
+    let audio = sound::encode_wav(tone.iter().copied(), sample_rate, 1).unwrap();
     let graph = materialize(&json!({
         "nodes": [
             {"id":"clip","type":"vupload","fields":{"video":bytes_to_data_url(&video.stdout, Some("video/x-matroska"))}},
@@ -382,7 +382,7 @@ fn trims_compressed_audio_from_a_one_use_url() {
 fn trims_a_hosted_recording_larger_than_ten_megabytes() {
     // A six-minute 16 kHz recording is about 11.5 MB. The download
     // used to stop at ureq's 10 MB default.
-    let wav = sound::encode_wav(&vec![0.25; 16_000 * 360], 16_000);
+    let wav = sound::encode_wav(vec![0.25; 16_000 * 360].into_iter(), 16_000, 1).unwrap();
     assert!(wav.len() > 10 * 1024 * 1024);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/long.wav", listener.local_addr().unwrap());
@@ -429,7 +429,7 @@ fn extracts_audio_from_the_authored_or_wired_start() {
         let frequency = if i < sample_rate { 300.0 } else { 900.0 };
         (i as f32 / sample_rate as f32 * frequency * std::f32::consts::TAU).sin() * 0.4
     }).collect();
-    std::fs::write(&wav, sound::encode_wav(&samples, sample_rate)).unwrap();
+    std::fs::write(&wav, sound::encode_wav(samples.into_iter(), sample_rate, 1).unwrap()).unwrap();
     let encoded = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=16x16:r=10:d=2", "-i"])
         .arg(&wav)
@@ -483,7 +483,7 @@ fn make(dir: &TempDir, name: &str, options: &str) -> PathBuf {
 fn step(ty: &str, fields: Value, inputs: &[(&str, &str)]) -> Result<String> {
     let node = Node { id: "s".into(), ty: ty.into(), name: None, fields: fields.as_object().unwrap().clone(), unknown: false };
     let inputs: std::collections::HashMap<String, Value> = inputs.iter().map(|(port, url)| (port.to_string(), json!(url))).collect();
-    let NodeOutcome::Done(out) = run(&node, &inputs.into())? else { panic!("a local step has no gate") };
+    let NodeOutcome::Done(out) = run(&node, &inputs.into(), &Step::detached(&Ctx::new("", "")))? else { panic!("a local step has no gate") };
     Ok(out.values().next().unwrap().as_str().unwrap().to_owned())
 }
 
@@ -581,7 +581,7 @@ fn an_odd_sized_picture_that_mp4_cannot_hold_gets_a_soundtrack() {
     let error = step("soundtrack", json!({}), &[("video", &clip), ("audio", &clip)]).unwrap_err();
     assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::MediaFailed), "the audio input has no sound in it"));
     let error = step("extractaudio", json!({}), &[("video", &clip)]).unwrap_err();
-    assert_eq!(error.message, "this video is silent — generated videos usually have no audio track to extract");
+    assert_eq!(error.message, "this clip has no sound in it — pick one that has, or turn on audio in the step that makes the video");
 }
 
 #[test]

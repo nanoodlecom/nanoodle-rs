@@ -183,6 +183,14 @@ impl Inputs {
         }
     }
 
+    /// Give the ports other names.
+    pub fn rename(&mut self, name: impl Fn(&str) -> Result<String>) -> Result<()> {
+        self.ports = std::mem::take(&mut self.ports).into_iter().map(|(port, value)| Ok((name(&port)?, value))).collect::<Result<_>>()?;
+        self.foreign = std::mem::take(&mut self.foreign).into_iter().map(|(port, open)| Ok((name(&port)?, open))).collect::<Result<_>>()?;
+        self.order = self.order.iter().map(|port| name(port)).collect::<Result<_>>()?;
+        Ok(())
+    }
+
     /// The port's text or media URL, unless it is empty.
     pub fn text(&self, port: &str) -> Option<&str> {
         self.get(port)?.as_str().filter(|text| !text.is_empty())

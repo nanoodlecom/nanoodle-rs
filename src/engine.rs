@@ -2,10 +2,12 @@
 //! settled, so each reads only finished results, and the outcome does not
 //! depend on which of them was faster.
 
-use crate::endpoint::check_target;
+use crate::endpoint::{check_target, is_local_link};
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
 use crate::local_links::LocalFiles;
+use crate::missing_outputs::{check_missing_files, check_still_render};
+use crate::model3d::move_views;
 use crate::nodes::{run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
 use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
@@ -13,7 +15,8 @@ use crate::requirements::{check_requirements, stored_field, wired_field, Given};
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
 use crate::step::{latest, Balance, Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
-use crate::values::{json_number, whole_number};
+use crate::unset::js_trim;
+use crate::values::{has_prefix, json_number, object, whole_number};
 use crate::wires::competing_wires;
 use crate::{json_text, quiet_wires, wired_model, Ctx, ErrorCode, Event, Link, NanoodleError, Node, Progress, Result, SkipReason};
 use serde_json::Value;
@@ -253,6 +256,8 @@ impl<'g> Run<'_, 'g> {
             return Ok(Gathered::OffRoute);
         }
 
+        check_missing_files(&active)?;
+        check_still_render(&active, |source| source.node.ty == "render3d" && source.gives("image"), carries)?;
         let mut supplied: Vec<_> = active.into_iter().filter(carries).collect();
         if let Some(conflict) = competing_wires(supplied.iter().map(|(link, _)| *link)).into_iter().next() {
             return Err(conflict);
@@ -301,6 +306,18 @@ impl<'g> Run<'_, 'g> {
             let (changes, note) = wired_model::fit(self.ctx, node, &ready.node, brought.contains(&"modelOpts"));
             ready.node = Cow::Owned(with_changes(&ready.node, changes).into_owned());
             ready.note = note;
+            if node.ty == "model3d" {
+                move_views(&mut ready.inputs, node, &ready.node, self.ctx.catalog.as_ref())?;
+            }
+        }
+        // The link in the step stands in for a wired sound.
+        let link = ready.node.field_str("url").filter(|_| matches!(node.ty.as_str(), "transcribe" | "cleanvoice")).unwrap_or_default();
+        let link = js_trim(&link);
+        if has_prefix(link, "https:") && is_local_link(link) && !ready.inputs.ports().iter().any(|(port, filled)| *filled && matches!(*port, "audio" | "video")) {
+            let writer = supplied.iter().find(|(link, _)| link.to_port == "url");
+            ready.inputs.connect(&node.ty, "audio", &Supplier {
+                ports: &object("url", link).into(), port: "url", name: &|| node.display_name(), foreign: writer.and_then(|(_, source)| source.foreign.as_deref()),
+            })?;
         }
         if node.ty == "endpoint" {
             ready.at_home = check_target(&ready.node, &ready.inputs)?;
@@ -322,6 +339,8 @@ impl<'g> Run<'_, 'g> {
         let mut step = Step::new(self.ctx, &node.id, &name, &report);
         step.drawings = self.drawings.clone();
         step.local_files = self.local_files.clone();
+        let Plan { graph, wiring, .. } = self.plan;
+        step.leads_to = wiring.outbound[index].iter().map(|&link| &graph.links[link]).map(|link| (link, &graph.nodes[wiring.target(link)])).collect();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.
         let limit = step_limit(node);
@@ -349,7 +368,7 @@ impl<'g> Run<'_, 'g> {
         let unfetched = step.take_unfetched();
         let link = unfetched.links.first().cloned();
         let record = NodeRecord {
-            unfetched: unfetched.links, salvaged: unfetched.salvaged, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), at_home: *at_home, ..NodeRecord::new(Status::Done)
+            unfetched: unfetched.links, salvaged: unfetched.salvaged, lost: unfetched.ports, cost: ledger.usd, ms: Some(ms), run_id: ledger.run_id.clone(), prompt_trims: trims.take(), warnings: step.take_warnings(), at_home: *at_home, ..NodeRecord::new(Status::Done)
         };
         match result {
             Ok(NodeOutcome::Done(out)) => {
@@ -392,7 +411,7 @@ impl<'g> Run<'_, 'g> {
 /// What a dependent needs from a settled step.
 pub(crate) struct Source<'g> {
     pub node: &'g Node,
-    status: Status,
+    pub status: Status,
     skip_reason: Option<SkipReason>,
     gated_by: Option<String>,
     off_route: bool,
@@ -400,13 +419,14 @@ pub(crate) struct Source<'g> {
     /// Set when custom endpoints wrote `out`: everything that those on this
     /// computer or its network returned.
     foreign: Option<Vec<Ports>>,
+    lost: Vec<(String, String)>,
 }
 
 impl<'g> Source<'g> {
     fn new(node: &'g Node, record: &NodeRecord, foreign: Option<Vec<Ports>>) -> Self {
         Source {
             node, status: record.status, skip_reason: record.skip_reason, gated_by: record.gated_by.clone(), off_route: record.off_route,
-            out: record.out.clone(), foreign,
+            out: record.out.clone(), foreign, lost: record.lost.clone(),
         }
     }
 
@@ -415,8 +435,13 @@ impl<'g> Source<'g> {
         self.out.get("decision")?.get("branch")?.as_str()
     }
 
+    /// The link of a file for this port that could not be fetched.
+    pub fn lost_file(&self, port: &str) -> Option<&str> {
+        [port, ""].iter().find_map(|port| self.lost.iter().find(|(lost, _)| lost == port)).map(|(_, url)| url.as_str())
+    }
+
     /// Does this port carry something?
-    fn gives(&self, port: &str) -> bool {
+    pub fn gives(&self, port: &str) -> bool {
         self.out.get(port).is_some_and(|value| !value.is_null())
     }
 }

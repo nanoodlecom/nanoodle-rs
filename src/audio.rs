@@ -1,19 +1,18 @@
-//! Audio family: music, tts, remix, transcribe and cleanvoice.
+//! Audio family: music, tts, remix and cleanvoice.
 //!
-//! POST /api/v1/audio/speech serves all but transcribe. Its answer is JSON
-//! with a URL, JSON with a job to wait for, or the audio itself, which
-//! becomes a data: URL. Transcription is a multipart POST whose audio must
-//! be in the field "file".
+//! POST /api/v1/audio/speech serves them all. Its answer is JSON with a URL,
+//! JSON with a job to wait for, or the audio itself, which becomes a data:
+//! URL.
 
-use crate::audio_params::audio_params;
-use crate::client::Request;
+use crate::audio_params::{audio_params, remix_track};
+use crate::client::Job;
 use crate::inputs::Inputs;
-use crate::media::{bytes_to_data_url, data_url_bytes, download, is_page, MEDIA_INLINE_MAX};
-use crate::model_rules::{takes_audio_prompt, takes_audio_style, AUDIO_URL_MODELS};
+use crate::media::{bytes_to_data_url, is_page};
+use crate::model_rules::{takes_audio_prompt, takes_audio_style};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
-use crate::step::{answer_text, empty_result, job_id, Content, Expect, Step};
+use crate::step::{empty_result, job_id, Content, Expect, Step};
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_blank, is_hosted, object, value_text};
+use crate::values::{has_prefix, is_blank, object, value_text};
 use crate::video::url_encode;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -45,8 +44,8 @@ fn poll_audio(step: &Step, model: &str, submitted: &Value, id: &str) -> Result<S
             query.push_str(&format!("&{key}={}", form_encode(&value)));
         }
     }
-    let limits = (step.polling.audio_interval, Some(step.polling.audio_timeout));
-    step.poll_job("audio", id, &format!("/api/tts/status?{query}"), limits, |answer| {
+    let path = format!("/api/tts/status?{query}");
+    step.poll_job(&Job::new("audio", id, &path, step.polling.audio_interval, Some(step.polling.audio_timeout)), |answer| {
         audio_url(answer, ["audioUrl", "url"]).ok_or_else(|| empty_result("completed but no audio url"))
     })
 }
@@ -105,95 +104,12 @@ pub(crate) fn run_speech(node: &Node, step: &Step) -> Result<NodeOutcome> {
 }
 
 pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let audio = inputs.text("audio").unwrap_or_default();
     let model = model_of(node);
     let mut params = audio_params(node, step)?;
-    // MiniMax Cover expects a hosted track in audio_url. As in the editor,
-    // an explicit saved URL overrides the wire and only one source is sent.
-    let saved = !is_blank(params.get("audio_url"));
-    if takes_audio_url(&model) && (saved || is_hosted(audio)) {
-        if !saved {
-            params.insert("audio_url".into(), json!(audio));
-        }
-        params.shift_remove("audio");
-    } else {
-        if !is_hosted(audio) && audio.len() > MEDIA_INLINE_MAX {
-            return Err(source_too_large());
-        }
-        params.insert("audio".into(), json!(audio));
-    }
+    let (key, track) = remix_track(node, inputs.text("audio").unwrap_or_default(), step.cat_item("audio", &model))?;
+    params.shift_remove("audio");
+    params.insert(key.into(), track);
     done(gen_audio(step, &model, &prompt_of(node), params)?)
-}
-
-/// Does this model read its source from a public link?
-pub(crate) fn takes_audio_url(model: &str) -> bool {
-    AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed))
-}
-
-pub(crate) fn source_too_large() -> NanoodleError {
-    NanoodleError::with_code(ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip")
-}
-
-// ------------------------------------------------------------- transcribe
-
-/// One part of a multipart form.
-fn form_part(body: &mut Vec<u8>, boundary: &str, head: &str, content: &[u8]) {
-    body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; {head}\r\n\r\n").as_bytes());
-    body.extend_from_slice(content);
-    body.extend_from_slice(b"\r\n");
-}
-
-const TRANSCRIBE_MAX: usize = 3_670_016;
-
-fn too_long_to_transcribe() -> NanoodleError {
-    NanoodleError::with_code(
-        ErrorCode::BodyTooLarge,
-        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; use a shorter clip",
-    )
-}
-
-/// Refuse a `data:` clip that is certainly too big, without decoding it. The
-/// 200 bytes are for its type and padding.
-pub(crate) fn check_transcribable(clip: &str) -> Result<()> {
-    let is_base64 = clip.split_once(',').is_some_and(|(head, _)| head.to_ascii_lowercase().ends_with(";base64"));
-    if is_base64 && clip.len() > TRANSCRIBE_MAX / 3 * 4 + 200 { Err(too_long_to_transcribe()) } else { Ok(()) }
-}
-
-fn transcribe(step: &Step, model: &str, audio: &str, language: &str) -> Result<String> {
-    let (bytes, mime) = if has_prefix(audio, "data:") {
-        data_url_bytes(audio)?
-    } else {
-        let (bytes, mime) = download(audio)?;
-        if bytes.is_empty() || is_page(&mime) {
-            return Err(NanoodleError::with_code(ErrorCode::Download, "the link to the sound answered with a page or nothing instead of a file").with_url(audio));
-        }
-        (bytes, mime)
-    };
-    if bytes.len() > TRANSCRIBE_MAX {
-        return Err(too_long_to_transcribe());
-    }
-    let mime = if mime.is_empty() { "audio/mpeg" } else { &mime };
-    let extension = mime.split('/').nth(1).filter(|part| !part.is_empty()).unwrap_or("mp3");
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_nanos());
-    let boundary = format!("----nanoodleRsBoundary{:x}{nanos:x}", std::process::id());
-    let mut body = Vec::with_capacity(bytes.len() + 1024);
-    form_part(&mut body, &boundary, &format!("name=\"file\"; filename=\"audio.{extension}\"\r\nContent-Type: {mime}"), &bytes);
-    form_part(&mut body, &boundary, "name=\"model\"", model.as_bytes());
-    form_part(&mut body, &boundary, "name=\"language\"", language.as_bytes());
-    body.extend_from_slice(format!("--{boundary}--\r\n").as_bytes());
-    let url = format!("{}/api/v1/audio/transcriptions", step.base_url);
-    let request = Request::post(url, &format!("multipart/form-data; boundary={boundary}"), body);
-    let answer = step.send_billed(step.authorized(request), Expect::Json)?.json()?;
-    ["/transcription", "/text", "/data/transcription", "/data/text"].iter()
-        .filter_map(|place| answer.pointer(place)).find(|text| !text.is_null()).map(answer_text)
-        .ok_or_else(|| empty_result("no transcription in response"))
-}
-
-pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    // "auto" goes out as a real form field.
-    let language = Some(trimmed(node, "language")).filter(|language| !language.is_empty()).unwrap_or_else(|| "auto".into());
-    let text = transcribe(step, &model_of(node), inputs.text("audio").unwrap_or_default(), &language)?;
-    Ok(NodeOutcome::Done(object("text", text)))
 }
 
 // ------------------------------------------------------------- cleanvoice

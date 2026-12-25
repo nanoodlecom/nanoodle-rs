@@ -13,6 +13,7 @@ use crate::inputs::Inputs;
 use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Encode};
 use crate::local_media::TempDir;
 use crate::media::{b64_decode, bytes_to_data_url, url_bytes_within};
+use crate::mesh_file::open_mesh;
 use crate::nodes::NodeOutcome;
 use crate::values::{has_prefix, is_true, number, object};
 use crate::{ErrorCode, NanoodleError, Node, Result};
@@ -170,9 +171,11 @@ fn check_assets(model: &[u8]) -> Result<()> {
 pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let plan = Plan::from_node(node)?;
     let (port, data_url) = with_chromium("render3d", |session| {
-        let model = url_bytes_within(inputs.text("model").unwrap_or_default(), "render3d model", session.time_left())?;
-        check_assets(&model)?;
-        render(&plan, session, model)
+        let read = |url: &str| url_bytes_within(url, "render3d model", session.time_left());
+        open_mesh(inputs.text("model").unwrap_or_default(), &["glb", "gltf"], read, |model| {
+            check_assets(&model)?;
+            render(&plan, session, model)
+        })
     })?;
     Ok(NodeOutcome::Done(object(port, data_url)))
 }
