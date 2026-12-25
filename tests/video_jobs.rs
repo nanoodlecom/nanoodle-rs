@@ -63,6 +63,8 @@ fn reference_pictures_go_out_under_the_models_own_name_and_limit() {
     for (row, key, expected, dropped) in [
         (json!({ "supported_parameters": { "parameters": { "reference_image_urls": { "max": 2 } } } }), "reference_image_urls", &two, 1),
         (json!({ "supported_parameters": { "referenceImages": { "maxItems": "5" } } }), "referenceImages", &all, 0),
+        (json!({ "supported_parameters": { "referenceImages": { "max": 2.9 } } }), "referenceImages", &two, 1),
+        (json!({ "supported_parameters": { "referenceImages": { "max": 0.5, "description": "Up to 0 images" } } }), "referenceImages", &all, 0),
         (json!({ "pricing": { "included_reference_images": 2 } }), "reference_images", &two, 1),
         (json!({ "pricing": { "per_second_by_mode": { "reference_to_video": 0.1 } } }), "reference_images", &all, 0),
         (json!({ "supported_parameters": { "mode": { "options": [{ "value": "Reference to video" }] } } }), "reference_images", &all, 0),

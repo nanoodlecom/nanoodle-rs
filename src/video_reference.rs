@@ -323,7 +323,7 @@ impl<'c> VideoModel<'c> {
         };
         let whole = || most_images(&self.description()).filter(|_| self.listed(REFERENCES[0].1) == Some(key));
         self.same_as(key).filter_map(|(_, parameter)| own(parameter)).find(|max| *max > 0)
-            .or_else(|| self.same_as(key).find_map(|(name, _)| most_files(&self.text(name))))
+            .or_else(|| self.same_as(key).find_map(|(name, _)| most_files(&self.text(name)).filter(|most| *most > 0)))
             .or_else(whole).filter(|max| *max > 0)
     }
 

@@ -102,6 +102,15 @@ mod tests {
     }
 
     #[test]
+    fn a_sample_of_sixteen_bits_keeps_its_high_byte() {
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png_chunk(&mut png, b"IHDR", &[0, 0, 0, 1, 0, 0, 0, 1, 16, 6, 0, 0, 0]);
+        png_chunk(&mut png, b"IDAT", &zlib_deflate(&[0, 0, 255, 127, 255, 128, 0, 255, 0]));
+        png_chunk(&mut png, b"IEND", &[]);
+        assert_eq!(decode_image(&png).unwrap().rgba, [0, 127, 128, 255]);
+    }
+
+    #[test]
     fn streamed_video_records_crops_keyframes_and_exact_duration() {
         let movie = encode_turntable(18, 20, 65, 2.5, |i| {
             let mut rgba = vec![0; 18 * 20 * 4];

@@ -165,7 +165,8 @@ pub(in crate::local_media) fn read_png(raw: &[u8], allow_strip: bool) -> Result<
         return Err(err("Invalid PNG scanline length"));
     }
     let max_sample = (1u32 << depth) - 1;
-    let scale = |v: u16| ((u32::from(v) * 255 + max_sample / 2) / max_sample) as u8;
+    // Like browsers, keep the high byte of 16 bits.
+    let scale = |v: u16| if depth == 16 { v >> 8 } else { ((u32::from(v) * 255 + max_sample / 2) / max_sample) as u16 } as u8;
     let transparent: Vec<u16> = alpha
         .chunks_exact(2)
         .map(|b| u16::from_be_bytes([b[0], b[1]]))

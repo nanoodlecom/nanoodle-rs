@@ -144,6 +144,8 @@ mod tests {
             ("lossy webp", webp(b"VP8 ", &[0, 0, 0, 0x9d, 0x01, 0x2a, 0x2d, 0x01, 0x4d, 0x00])),
             ("lossless webp", webp(b"VP8L", &[0x2f, 0x2c, 0x01, 0x13, 0x00])),
             ("extended webp", webp(b"VP8X", &[0, 0, 0, 0, 0x2c, 0x01, 0, 0x4c, 0, 0])),
+            // Browsers do not turn a WebP, whatever its camera noted.
+            ("turned webp", webp(b"VP8X", b"\x08\0\0\0\x2c\x01\0\x4c\0\0EXIF\x1a\0\0\0II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\x06\0\0\0\0\0\0\0")),
         ] {
             assert_eq!(header_size(&bytes), Some((301, 77)), "{name}");
             assert_eq!(header_size(&bytes[..8]), None, "{name}, cut off");

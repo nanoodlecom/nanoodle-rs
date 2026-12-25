@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-fn has_ffmpeg() -> bool {
+pub(super) fn has_ffmpeg() -> bool {
     ["ffmpeg", "ffprobe"].iter().all(|name| ffmpeg::missing(name).is_none())
 }
 

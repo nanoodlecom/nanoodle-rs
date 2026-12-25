@@ -78,7 +78,7 @@ struct Stored {
     file: PathBuf,
     /// Its upright size.
     size: (u32, u32),
-    /// Filters that turn it upright, each followed by a comma.
+    /// Filters that turn it upright or solid, each followed by a comma.
     turn: &'static str,
     /// May it have see-through parts?
     alpha: bool,
@@ -104,6 +104,11 @@ impl Stored {
         let (Some(width), Some(height)) = (side("width"), side("height")) else {
             return Err(media_failed("couldn't read that image"));
         };
+        if sniff_mime(&bytes) == "image/bmp" && bytes.get(14) == Some(&40) {
+            // A BMP with the short header has a fourth byte that means
+            // nothing. ffmpeg takes it for opacity, browsers do not.
+            return Ok(Stored { file, size: (width, height), turn: "format=rgb24,", alpha: false });
+        }
         let size = if tag >= 5 { (height, width) } else { (width, height) };
         // The pixel formats of ffmpeg that can have see-through parts.
         const WITH_ALPHA: [&str; 10] = ["rgba", "bgra", "argb", "abgr", "gbrap", "yuva", "ayuv", "vuya", "pal8", "ya"];
@@ -131,7 +136,8 @@ fn or_decoded(own: Option<PngImage>, bytes: &[u8], url: &str) -> Result<((u32, u
     let picture = Stored::write(&dir, "image", bytes, url)?;
     let ((w, h), _) = resize_plan(picture.size, "fit", (MAX_IMAGE_DIM, MAX_IMAGE_DIM))?;
     let out = dir.path("out.png");
-    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}scale={w}:{h},format=rgba", picture.turn)).opts("-frames:v 1").arg(&out))?;
+    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}scale={w}:{h}:flags=bicubic+accurate_rnd+full_chroma_int,format=rgba", picture.turn))
+        .opts("-frames:v 1").arg(&out))?;
     Ok((picture.size, decode_png(&read_output(&out)?)?))
 }
 
@@ -574,6 +580,24 @@ mod tests {
         let error = plan((2, 100), "exact", (2000, 0)).unwrap_err();
         assert_eq!(error.message, "the resized image would be 2000×100000 — at most 8192 pixels a side");
         assert_eq!(error.code, Some(ErrorCode::InvalidSetting));
+    }
+
+    #[test]
+    fn the_fourth_byte_of_an_old_bmp_is_no_opacity() {
+        if !crate::local_media::tests::has_ffmpeg() {
+            return;
+        }
+        let word = |value: u32| value.to_le_bytes();
+        // 16 × 8 pixels of 32 bits: blue, green, red, and a byte that means nothing.
+        let mut bmp = [&b"BM"[..], &word(566), &word(0), &word(54), &word(40), &word(16), &word(8), &[1, 0, 32, 0], &[0; 24]].concat();
+        bmp.extend([20, 90, 200, 0].repeat(16 * 8));
+        let url = bytes_to_data_url(&bmp, Some("image/bmp"));
+        let small = resize(&url, "exact", (8, 4)).unwrap();
+        assert!(small.starts_with("data:image/jpeg;"), "it has no see-through parts");
+        for made in [&url, &small] {
+            let pixels = load_pixels(made).unwrap();
+            assert!(pixels.rgba.chunks_exact(4).all(|pixel| pixel.iter().zip([200, 90, 20, 255]).all(|(is, was)| is.abs_diff(was) <= 6)), "{:?}", &pixels.rgba[..4]);
+        }
     }
 
     #[test]
