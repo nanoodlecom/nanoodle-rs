@@ -219,8 +219,9 @@ impl Canvas {
     /// The canvas drawImage with smoothing. A side that shrinks to half or
     /// less is first made smaller by averaging. Then sample at pixel centres,
     /// blending the four nearest pixels, and lay the result over what is
-    /// there. Colours count by their opacity.
-    fn draw(&mut self, source: &PngImage, at: Place, stop: &Stop) -> Result<()> {
+    /// there, or write it as it is when the canvas is `empty`. Colours count
+    /// by their opacity.
+    fn draw(&mut self, source: &PngImage, at: Place, empty: bool, stop: &Stop) -> Result<()> {
         let block = |size: u32, length: f64| (f64::from(size) / length).max(1.0) as usize;
         let (nx, ny) = (block(source.width, at.w), block(source.height, at.h));
         let img = if (nx, ny) == (1, 1) { Cow::Borrowed(source) } else { Cow::Owned(averaged(source, nx, ny, stop)?) };
@@ -254,7 +255,8 @@ impl Canvas {
                 let opacity = wa + wb + wc + wd;
                 if opacity > 0.0 {
                     let blend = |i: usize| rounded((a[i] * wa + b[i] * wb + c[i] * wc + d[i] * wd) / opacity);
-                    over(&mut out[x..x + 4], [blend(0), blend(1), blend(2), rounded(opacity)]);
+                    let (under, pixel) = (&mut out[x..x + 4], [blend(0), blend(1), blend(2), rounded(opacity)]);
+                    if empty { under.copy_from_slice(&pixel) } else { over(under, pixel) }
                 }
             }
         }
@@ -271,11 +273,15 @@ pub(super) fn rounded(value: f64) -> u8 {
     (value + 0.5_f64.next_down()) as u8
 }
 
-/// Lay one pixel over another. Halves round to even, as canvas bytes do.
+/// Lay one pixel over another. Halves round to even, as canvas bytes do. One
+/// that nobody can see changes nothing.
 fn over(under: &mut [u8], pixel: [u8; 4]) {
+    if pixel[3] == 0 {
+        return;
+    }
     if under[3] == 0 || pixel[3] == 255 {
         under.copy_from_slice(&pixel);
-    } else if pixel[3] > 0 {
+    } else {
         let alpha = f64::from(pixel[3]) / 255.0;
         let below = f64::from(under[3]) / 255.0 * (1.0 - alpha);
         let total = alpha + below;
@@ -343,7 +349,7 @@ pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String
         let img = png_pixels(&bytes)?;
         let (size, place) = resize_plan((img.width, img.height), mode, target)?;
         let mut canvas = Canvas::new(size, [0; 4]);
-        canvas.draw(&img, place, &stop::current())?;
+        canvas.draw(&img, place, true, &stop::current())?;
         return Ok(canvas.into_url());
     }
     let dir = TempDir::new()?;
@@ -415,7 +421,7 @@ pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String>
     }
     if let Some(mask) = own_pixels(&mask, Some((w, h))).map_err(reading("mask"))? {
         let mut canvas = Canvas::new((w, h), [0, 0, 0, 255]);
-        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: w.into(), h: h.into() }, &stop::current())?;
+        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: w.into(), h: h.into() }, false, &stop::current())?;
         return Ok(canvas.into_url());
     }
     let dir = TempDir::new()?;
@@ -481,7 +487,7 @@ pub(super) fn layer(urls: &[&str], place: [f64; 3], background: &str) -> Result<
         let (w, h) = size(&image);
         let at = canvas.as_ref().map_or(Place { x: 0.0, y: 0.0, w, h }, |canvas| layer_place(size(&canvas.0), (w, h), place));
         canvas.get_or_insert_with(|| Canvas::new((image.width, image.height), background_colour(background)))
-            .draw(&image, at, &stop::current())?;
+            .draw(&image, at, false, &stop::current())?;
     }
     Ok(canvas.map(Canvas::into_url).unwrap_or_default())
 }
@@ -525,7 +531,7 @@ pub(super) fn composite(urls: &[&str], layout: &str, gap: f64, background: &str)
     let mut canvas = Canvas::new((width as u32, height as u32), background_colour(background));
     let stop = stop::current();
     for (image, place) in images.iter().zip(places) {
-        canvas.draw(image, place, &stop)?;
+        canvas.draw(image, place, false, &stop)?;
     }
     Ok(canvas.into_url())
 }
@@ -574,6 +580,9 @@ mod tests {
         let mut pixel = [0; 4];
         over(&mut pixel, [9, 8, 7, 6]);
         assert_eq!(pixel, [9, 8, 7, 6]);
+        let mut pixel = [0; 4];
+        over(&mut pixel, [9, 8, 7, 0]);
+        assert_eq!(pixel, [0; 4]);
         // Math.round: 1 for a half, 0 for the number just below.
         assert_eq!([0.5_f64.next_down(), 0.5, 1.5, 254.5, 255.0].map(rounded), [0, 1, 2, 255, 255]);
         assert_eq!(background_colour("#0a0B0c"), [10, 11, 12, 255]);
