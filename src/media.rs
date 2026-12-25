@@ -1,6 +1,6 @@
 //! Media values: `data:` URLs, hosted files, and what kind of file they hold.
 
-use crate::client::{fetch_file, media_agents, read_error, Request, Response};
+use crate::client::{fetch_file, media_agents, read_error, redacted, Request, Response};
 use crate::local_media::is_avif;
 use crate::values::{has_prefix, is_hosted};
 use crate::stop::{self, CancelToken, Deadline, Stop};
@@ -417,7 +417,7 @@ fn fetch(request: Request) -> Result<Response> {
 }
 
 fn not_fetched(url: &str, why: String) -> NanoodleError {
-    NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}")).with_url(url)
+    NanoodleError::with_code(ErrorCode::Download, format!("can't download media from {}: {why}", redacted(url))).with_url(url)
 }
 
 /// A public link to a file: `https`, without a space in it.

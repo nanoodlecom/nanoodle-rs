@@ -73,7 +73,7 @@ pub(crate) fn open_mesh<T>(source: &str, opens: &[&str], read: impl FnOnce(&str)
     let bytes = read(source).map_err(|error| match error.code {
         Some(ErrorCode::Download) => NanoodleError { message: format!(
             "the 3D file behind this link cannot be read ({}) — save the file, then upload it in a 3D input",
-            error.message.trim_start_matches("can't download media: ")
+            error.message.split_once(": ").map_or(error.message.as_str(), |(_, why)| why)
         ), ..error }.with_url(source),
         _ => error,
     })?;

@@ -56,7 +56,7 @@
 - A missing Chromium is reported in the same words for every step that needs it.
 - `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
 - **A download that starts at a public address no longer follows a redirect to your own computer or network.** This applies to every download, also of links that were saved earlier. Downloads now follow up to 20 redirects.
-- A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file.
+- A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file. The message about a file that a local step cannot download names its address.
 - PNG pictures are smaller: a photo takes about a third less room.
 - A video that is too large to send can be given to an input that only feeds `trimvideo`, `extractaudio`, `vframes` or `vlettering`, and a large sound to one that only feeds `trim`, `mixaudio`, `vlettering` or `lipsync`. The message about any other file that is too large says which step helps.
 - A saved file that is empty or cut off is refused before anything is paid. It used to go out to the model.

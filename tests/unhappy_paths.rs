@@ -358,6 +358,22 @@ fn a_paid_picture_that_cannot_be_fetched_can_still_be_found() {
 }
 
 #[test]
+fn a_local_step_names_the_address_of_a_file_that_it_cannot_download_but_not_what_is_secret_in_it() {
+    for (reply, why) in [
+        (Reply::status(404), "http status: 404"), (Reply::file("image/png", ""), "the link answered with nothing instead of a file"),
+        (Reply::file("text/html", "<html>"), "the link answered with a page or message instead of a file"),
+    ] {
+        let reply = std::sync::Mutex::new(Some(reply));
+        let server = Provider::start(move |_| -> Reply { reply.lock().unwrap().take().unwrap() });
+        let link = format!("{}/a.png?sig=SECRET", server.url);
+        let nodes = [node("u", "upload", json!({ "image": link })), node("r", "resize", json!({ "width": 5 }))];
+        let result = server.workflow(graph(&nodes, &["u.image > r.image"])).run(RunOptions::new()).unwrap_err().result.unwrap();
+        assert_eq!(result.errors[0].message, format!("can't download media from {}/a.png: {why}", server.url));
+        assert_eq!((result.errors[0].code, result.errors[0].url.as_deref()), (Some(ErrorCode::Download), Some(&*link)));
+    }
+}
+
+#[test]
 fn a_batch_goes_on_with_the_pictures_that_arrived() {
     for (urls, place) in [(&[PNG_URL, "/v1/media/content?rid=PAID"], 2), (&["/v1/media/content?rid=PAID", PNG_URL], 1)] {
         let provider = pictures(urls);
