@@ -14,6 +14,7 @@ use crate::step::{empty_result, job_id, Content, Expect, Step};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, object, value_text};
 use crate::video::url_encode;
+use crate::voice_sample::with_voice_sample;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -98,9 +99,13 @@ fn done(url: String) -> Result<NodeOutcome> {
     Ok(NodeOutcome::Done(object("audio", url)))
 }
 
-/// Music and Speech.
-pub(crate) fn run_speech(node: &Node, step: &Step) -> Result<NodeOutcome> {
+pub(crate) fn run_music(node: &Node, step: &Step) -> Result<NodeOutcome> {
     done(gen_audio(step, &model_of(node), &prompt_of(node), audio_params(node, step)?)?)
+}
+
+pub(crate) fn run_speech(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let params = with_voice_sample(node, inputs.text("audio"), audio_params(node, step)?, step)?;
+    done(gen_audio(step, &model_of(node), &prompt_of(node), params)?)
 }
 
 pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {

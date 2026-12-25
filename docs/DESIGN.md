@@ -105,7 +105,7 @@ let workflow = Workflow::load("film.json")?.with_ctx(ctx);
 | Field of `Ctx` | Default | Meaning |
 | --- | --- | --- |
 | `base_url`, `api_key` | the arguments of `Ctx::new` | Provider address and key |
-| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). Never downloaded for you. |
+| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). Downloaded only for a [text wire into a setting](SPEC-engine.md#text-wires-into-settings) or a [voice sample](SPEC-engine.md#a-voice-sample) of a model that is not in it. |
 | `request_timeout` | 30 minutes | Longest wait for the answer to one request that can bill, or to a custom endpoint |
 | `polling.video_interval` | 5 s | Wait between two status checks of a video or 3D job |
 | `polling.video_timeout` | 60 minutes | Longest wait for a video job. `None` is no limit. |
@@ -175,11 +175,13 @@ Source, by task:
 | `workflow`, `preflight`, `engine`, `branches`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes and gates, results, events, time limits |
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
+| `setting_ports`, `setting_kit`, `wired_settings`, `planned_settings`, `model_lists` | Text wires into settings: which ports take one, what the model offers there, how a text is read, what is known before the run, and the lists of models that it takes |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
-| `audio`, `audio_params`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
+| `documents`, `split_text` | Reading and checking the file of a Document input, and what a Split text step takes out of a text |
+| `audio`, `audio_params`, `voice_sample`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound, and the recording whose voice a Speech step copies; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
 | `transcript`, `model3d_result`, `result_files`, `missing_outputs` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
 | `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
@@ -191,7 +193,7 @@ Source, by task:
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends. Pages for `makers` reach nothing |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `qr_code`, `qr_code/` | What the code of a QR step holds, and its squares |
-| `provider_tests` | Tests that need private parts |
+| `provider_tests`, `cpu_time` | Tests that need private parts, and how long a test has worked |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.
 
@@ -220,7 +222,7 @@ The prompts, checks, repairs and finished files of these steps are nanoodle-js's
 The step must exist in nanoodle-js first, because the specs, the node table and the conformance cases come from there. [Its guide](https://github.com/nanoodlecom/nanoodle-js/blob/main/docs/DESIGN.md#add-a-step-type) lists the work. Then, here:
 
 1. Copy the shared files: in nanoodle-js, run `node conformance/sync.mjs --to ../nanoodle-rs`. [`spec.rs`](../src/spec.rs) reads [`conformance/nodes.json`](../conformance/nodes.json) when it compiles. Loading, `inspect`, inputs, settings, defaults, number limits, wire checks and the need for a model or key now work.
-2. `cargo test --locked --lib spec::` fails until lists in the code agree with the table. The number of types and the programs of local steps are in the tests of `spec.rs`. Media ports are named in [`inputs.rs`](../src/inputs.rs), ports that can stay empty in [`wires.rs`](../src/wires.rs).
+2. `cargo test --locked --lib spec::` fails until lists in the code agree with the table. The number of types and the programs of local steps are in the tests of `spec.rs`. Media ports are named in [`inputs.rs`](../src/inputs.rs), ports that can stay empty in [`wires.rs`](../src/wires.rs). A setting whose text a wire brings as a person would write it goes into [`setting_ports.rs`](../src/setting_ports.rs), and a type with a list of models into `list_of` in [`model_lists.rs`](../src/model_lists.rs).
 3. [`requirements.rs`](../src/requirements.rs): what must be there. Ports that must carry a value go into `required_ports`, the rest into `check_requirements`. The check runs before anything is paid for, and again when the step's wires have delivered.
 4. For a local step, [`local_media.rs`](../src/local_media.rs): `needed_tools` for the programs it cannot do without, `draws` for its ports whose picture may be an SVG, and `settings_check` when settings alone can make it fail.
 5. The runner, in the file of its closest relative. It gets the `Node`, whose `fields` already have inputs, settings and wired fields, and `Inputs`, the values on its ports. A step that calls the provider also gets the `Step`, and sends only through that. It returns `NodeOutcome::Done` with the values by port name.

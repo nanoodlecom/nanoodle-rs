@@ -255,8 +255,7 @@ fn a_language_goes_out_unless_the_editor_may_have_filled_it_in() {
         (&hey, marked(Value::Null), None, Value::Null, true),
         // What was picked must still be on the list, and Auto stays Auto.
         (&json!({ "values": ["en", "de"] }), marked(json!("ar")), None, Value::Null, true),
-        (&hey, marked(json!("ar")), Some("xx"), Value::Null, true),
-        (&hey, marked(json!("ar")), Some("auto"), Value::Null, false),
+        (&hey, marked(json!("ar")), Some("auto"), json!("Auto"), false),
     ] {
         let provider = provider();
         let shown = format!("{listed} {fields} {wired:?}");

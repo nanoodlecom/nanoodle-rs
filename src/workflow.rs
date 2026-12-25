@@ -4,6 +4,7 @@ use crate::client::DEFAULT_BASE_URL;
 use crate::engine::{execute, Listener, DEFAULT_MAX_CONCURRENCY};
 use crate::graph::{from_value, parse_graph_json, Graph, Warning};
 use crate::io::{derive_inputs, derive_outputs, derive_settings, find_input, find_setting, Input, Output, Setting};
+use crate::model_lists::with_model_lists;
 use crate::preflight::{plan, Supplied};
 use crate::result::{finish, RunResult};
 use crate::stop::{self, CancelToken, Deadline, Stop};
@@ -263,11 +264,21 @@ fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Resu
         return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "max_concurrency expects a whole number of steps, 1 or more").into());
     }
     let stop = Stop::new(cancel, timeout.and_then(|limit| Deadline::after(limit, "run")));
+    let mut with_lists = None;
     let plan = {
         // Trying out an encoder takes a moment, and can be stopped too.
         let _current = stop::enter(stop.clone());
-        plan(graph, ctx, Supplied { inputs, settings, defaults })?
+        let plan = plan(graph, ctx, Supplied { inputs, settings, defaults })?;
+        let missing = plan.missing_lists(ctx.catalog.as_ref());
+        if !missing.is_empty() && stop.run_reason().is_none() {
+            let ctx = with_lists.insert(with_model_lists(ctx, &missing));
+            if stop.run_reason().is_none() {
+                plan.check_with_lists(ctx.catalog.as_ref())?;
+            }
+        }
+        plan
     };
+    let ctx = with_lists.as_ref().unwrap_or(ctx);
     let outcome = execute(&plan, ctx, &stop, max_concurrency, listener);
     finish(&plan, outcome, stop.run_reason())
 }

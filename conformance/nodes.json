@@ -643,6 +643,52 @@
     }
    ]
   },
+  "dupload": {
+   "title": "Document input",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "document",
+    "optional",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "document",
+     "type": "document"
+    },
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "document"
+     ],
+     "fields": [
+      "document"
+     ],
+     "unless": "optional"
+    }
+   ],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "document",
+     "label": "Document",
+     "kind": "document"
+    }
+   ],
+   "settings": []
+  },
   "edit": {
    "title": "Edit",
    "runs": "network",
@@ -666,6 +712,9 @@
     "seed",
     "size",
     "timeoutMs"
+   ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
    "outputs": [
     {
@@ -981,6 +1030,9 @@
     "timeoutMs",
     "variations"
    ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
+   ],
    "outputs": [
     {
      "name": "image",
@@ -1091,6 +1143,9 @@
     "seed",
     "size",
     "timeoutMs"
+   ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
    "outputs": [
     {
@@ -1210,6 +1265,9 @@
     "resolution",
     "size",
     "timeoutMs"
+   ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
    "outputs": [
     {
@@ -1449,6 +1507,9 @@
     "size",
     "timeoutMs"
    ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
+   ],
    "outputs": [
     {
      "name": "video",
@@ -1515,6 +1576,7 @@
    "portAliases": {},
    "inputPorts": [
     "audio",
+    "document",
     "video"
    ],
    "inputPortFamilies": [
@@ -2550,6 +2612,51 @@
     }
    ]
   },
+  "split": {
+   "title": "Split text",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "text"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "missing",
+    "timeoutMs"
+   ],
+   "outputs": [],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "outputNames": {
+    "field": "names",
+    "default": "title\nprompt",
+    "max": 8
+   },
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "when": "missing is stop"
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "missing",
+     "label": "If one is missing",
+     "kind": "select",
+     "options": [
+      "stop",
+      "empty"
+     ],
+     "default": "stop"
+    }
+   ]
+  },
   "sprite-stack-render": {
    "title": "Sprite stack render",
    "runs": "local",
@@ -2881,7 +2988,9 @@
    "portAliases": {
     "text": "prompt"
    },
-   "inputPorts": [],
+   "inputPorts": [
+    "audio"
+   ],
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
@@ -2903,8 +3012,21 @@
    ],
    "extraOutputPorts": [],
    "outputPortFamilies": [],
-   "required": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ],
+     "when": "the model has no voices of its own, and extraJson holds no sample"
+    }
+   ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "ffmpeg",
+     "when": "the voice sample is a file of another kind than WAV, for a model that gets the file"
+    }
+   ],
    "inputs": [
     {
      "field": "prompt",
@@ -2974,6 +3096,9 @@
     "resolution",
     "size",
     "timeoutMs"
+   ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
    "outputs": [
     {
@@ -3147,6 +3272,9 @@
     "resolution",
     "size",
     "timeoutMs"
+   ],
+   "wireableFieldFamilies": [
+    "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
    "outputs": [
     {

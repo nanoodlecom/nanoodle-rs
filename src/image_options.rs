@@ -7,13 +7,18 @@ use serde_json::{Map, Value};
 
 /// One setting that a model declares in its `supported_parameters`.
 #[derive(Default)]
-struct Declared {
-    values: Option<Vec<String>>,
-    range: Option<(f64, f64)>,
-    default: Option<Value>,
+pub(crate) struct Declared {
+    pub values: Option<Vec<String>>,
+    pub range: Option<(f64, f64)>,
+    /// The range holds whole numbers only.
+    pub int: bool,
+    pub default: Option<Value>,
+    /// The editor does not offer it. Each of its values comes with inputs and
+    /// prices of its own.
+    pub hidden: bool,
     /// The other choice that it needs: its name ("size" is the step's own)
     /// and the values that will do.
-    only: Option<(String, Vec<Value>)>,
+    pub only: Option<(String, Vec<Value>)>,
 }
 
 /// Not a setting of `modelOpts`: what the step has a field for, and limits.
@@ -38,10 +43,11 @@ fn filled<'v>(entry: &'v Value, key: &str) -> Option<&'v Value> {
 fn range(entry: &Value) -> Option<Declared> {
     let end = |short, long| filled(entry, short).or(filled(entry, long)).and_then(Value::as_f64);
     let range = end("min", "minimum").zip(end("max", "maximum")).filter(|(min, max)| max > min)?;
-    Some(Declared { range: Some(range), default: filled(entry, "default").cloned(), ..Declared::default() })
+    Some(Declared { range: Some(range), int: entry["type"] == "integer", default: filled(entry, "default").cloned(), ..Declared::default() })
 }
 
-fn declared_options(parameters: Option<&Value>) -> Vec<(String, Declared)> {
+/// The settings that an image model declares, by name.
+pub(crate) fn declared_options(parameters: Option<&Value>) -> Vec<(String, Declared)> {
     let listed = || parameters.and_then(Value::as_object).into_iter().flatten().filter(|(_, entry)| entry.is_object() || entry.is_array());
     let mut out: Vec<(String, Declared)> = Vec::new();
     for (name, entry) in listed().filter(|(name, _)| !is_no_option(name)) {
@@ -54,7 +60,8 @@ fn declared_options(parameters: Option<&Value>) -> Vec<(String, Declared)> {
                 if values.len() > 1 && default.is_none() {
                     values.insert(0, String::new());
                 }
-                Declared { values: Some(values), default, ..Declared::default() }
+                let hidden = !matches!(entry["settings"], Value::Null | Value::Bool(false));
+                Declared { values: Some(values), default, hidden, ..Declared::default() }
             }
             None if matches!(entry["type"].as_str(), Some("boolean" | "string")) => Declared { default, ..Declared::default() },
             None => match range(entry) {

@@ -8,6 +8,7 @@ use super::picture::js_round;
 use crate::media::{bytes_to_data_url, media_bytes, sniff_mime};
 use crate::values::number_text;
 use crate::{stop, ErrorCode, Result};
+use std::path::Path;
 
 const MIN_SECONDS: f64 = 0.05;
 pub(super) const WAV: &str = "audio/wav";
@@ -223,18 +224,21 @@ fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, quality: Quality) -> Res
     encode_wav(samples, rate, 1)
 }
 
+/// How long the sound in this file is. None without ffprobe, or for a file
+/// that does not say so. ffmpeg still cuts what there is.
+fn length_of(file: &Path) -> Result<Option<f64>> {
+    match ffprobe("-show_entries format=duration", file) {
+        Ok(found) => Ok(positive(&found["format"]["duration"])),
+        Err(e) if is_final(&e) && e.code != Some(ErrorCode::MissingTool) => Err(e),
+        Err(_) => Ok(None),
+    }
+}
+
 fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, quality: Quality) -> Result<Vec<u8>> {
     let dir = TempDir::new()?;
     let file = dir.write("sound", &bytes, url)?;
     drop(bytes);
-    // Without ffprobe, or for a file that does not say how long it is,
-    // ffmpeg still cuts what there is.
-    let duration = match ffprobe("-show_entries format=duration", &file) {
-        Ok(found) => positive(&found["format"]["duration"]),
-        Err(e) if is_final(&e) && e.code != Some(ErrorCode::MissingTool) => return Err(e),
-        Err(_) => None,
-    };
-    let (start, seconds) = piece(start, seconds, duration)?;
+    let (start, seconds) = piece(start, seconds, length_of(&file)?)?;
     let out = dir.path("out.wav");
     let mut args = Args::new("-ss").arg(number_text(start)).opts("-i").arg(&file);
     if let Some(seconds) = seconds {
@@ -288,4 +292,34 @@ pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, quality: Qu
         None => cut_with_ffmpeg(url, bytes, start, seconds, quality),
     }?;
     Ok(bytes_to_data_url(&piece, Some(WAV)))
+}
+
+/// A recording for a model that copies its voice, and whether a part of it was
+/// left out. An MP3 or WAV that is short enough and has at most `most`
+/// characters as a `data:` URL stays as it is. Anything else becomes a mono
+/// WAV of its first `seconds`.
+pub(crate) fn sample_file(url: &str, seconds: f64, most: usize) -> Result<(String, bool)> {
+    /// What voice models take: mono at this rate.
+    const SAMPLE_RATE: u32 = 24_000;
+    /// This much more than the limit still goes out whole.
+    const SPARE_SECONDS: f64 = 0.5;
+    let bytes = media_bytes(url)?;
+    let kind = sniff_mime(&bytes);
+    let length = match Some(&bytes).filter(|_| kind == WAV).and_then(|bytes| parse_wav(bytes)) {
+        Some(wav) => Some(wav.len() as f64 / f64::from(wav.sample_rate)),
+        None => {
+            let dir = TempDir::new()?;
+            length_of(&dir.write("sound", &bytes, url)?)?
+        }
+    };
+    // AAC in a bare stream starts almost like an MP3, but names no layer.
+    let is_mp3 = kind == "audio/mpeg" && (bytes[0] != 0xff || bytes[1] & 0x06 != 0);
+    let file = bytes_to_data_url(&bytes, None);
+    let is_short = length.is_some_and(|length| length <= seconds + SPARE_SECONDS);
+    if is_short && (is_mp3 || kind == WAV) && file.len() <= most {
+        return Ok((file, false));
+    }
+    let piece = cut_sound(&file, 0.0, Some(seconds), Quality::Mono(SAMPLE_RATE))?;
+    let is_full = piece.len() as f64 * 3.0 / 4.0 >= seconds * f64::from(SAMPLE_RATE) * 2.0;
+    Ok((piece, if length.is_some() { !is_short } else { is_full }))
 }

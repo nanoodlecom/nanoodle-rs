@@ -58,7 +58,7 @@ const REPAINT_KEYS: [&str; 2] = ["repainting_start", "repainting_end"];
 
 /// What a remix model can do with a track. "text" is not among it: that
 /// writes a new song from the prompt.
-fn track_modes(supported: Option<&Value>) -> Vec<&str> {
+pub(crate) fn track_modes(supported: Option<&Value>) -> Vec<&str> {
     let listed = supported.and_then(|supported| supported["music_mode"].as_array());
     listed.into_iter().flatten().filter_map(Value::as_str).filter(|mode| *mode != "text").collect()
 }
@@ -95,9 +95,9 @@ fn is_filled(value: &Value) -> bool {
 }
 
 /// A setting whose values are listed.
-struct Listed<'a> {
+pub(crate) struct Listed<'a> {
     key: &'a str,
-    values: Vec<&'a str>,
+    pub values: Vec<&'a str>,
     /// What the model does without the key.
     default: Option<&'a str>,
 }
@@ -248,17 +248,7 @@ impl<'a> Sound<'a> {
             let own = lookup_start(AUDIO_FORMAT_MODELS, &model_of(self.node))?;
             return Some(Listed { key: own.key, values: own.values.to_vec(), default: Some(own.default) });
         };
-        let upload = &supported["upload_audio_format"];
-        let options = upload["options"].as_array().into_iter().flatten();
-        let values: Vec<&str> = options.filter_map(|option| option.get("value").unwrap_or(option).as_str()).filter(|value| !value.is_empty()).collect();
-        if let Some(first) = values.first() {
-            let default = upload["default"].as_str().filter(|default| values.contains(default)).unwrap_or(first);
-            return Some(Listed { key: "upload_audio_format", default: Some(default), values });
-        }
-        // Yue2 ignores the usual response_format, so a chosen wav came back
-        // as mp3.
-        let values = words(&supported["output_format"])?;
-        Some(Listed { key: "output_format", values, default: supported["output_format"]["default"].as_str().or(Some("mp3")) })
+        listed_formats(supported)
     }
 
     fn format(&mut self) {
@@ -282,7 +272,7 @@ impl<'a> Sound<'a> {
         let text = value_text(chosen);
         let language = js_trim(&text);
         let listed = self.supported.map_or(&Value::Null, |supported| &supported["language"]);
-        let (values, default) = (words(listed), listed["default"].as_str());
+        let (values, default) = (words(&listed["values"]), listed["default"].as_str());
         if language.is_empty() || self.supported.is_some() && values.is_none() || default == Some(language) {
             return;
         }
@@ -320,7 +310,22 @@ impl<'a> Sound<'a> {
     }
 }
 
-/// The values of a catalog entry, when it lists nothing but text.
-fn words(entry: &Value) -> Option<Vec<&str>> {
-    entry["values"].as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>().filter(|words| !words.is_empty())
+/// The file types a catalog row lists, and the request key they go out under.
+pub(crate) fn listed_formats(supported: &Value) -> Option<Listed<'_>> {
+    let upload = &supported["upload_audio_format"];
+    let options = upload["options"].as_array().into_iter().flatten();
+    let values: Vec<&str> = options.filter_map(|option| option.get("value").unwrap_or(option).as_str()).filter(|value| !value.is_empty()).collect();
+    if let Some(first) = values.first() {
+        let default = upload["default"].as_str().filter(|default| values.contains(default)).unwrap_or(first);
+        return Some(Listed { key: "upload_audio_format", default: Some(default), values });
+    }
+    // Yue2 ignores the usual response_format, so a chosen wav came back as
+    // mp3.
+    let values = words(&supported["output_format"]["values"])?;
+    Some(Listed { key: "output_format", values, default: supported["output_format"]["default"].as_str().or(Some("mp3")) })
+}
+
+/// The texts of a list in the catalog, when it holds nothing else.
+pub(crate) fn words(list: &Value) -> Option<Vec<&str>> {
+    list.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>().filter(|words| !words.is_empty())
 }

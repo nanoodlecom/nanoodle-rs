@@ -14,8 +14,11 @@ pub(crate) type FieldOf<'a> = dyn Fn(usize, &str) -> Option<&'a Value> + 'a;
 /// One input can receive one value. Repeated copies of a wire share a supplier.
 pub(crate) fn competing_wires<'a>(links: impl IntoIterator<Item = &'a Link>) -> Vec<NanoodleError> {
     let mut first: HashMap<(&str, &str), &Link> = HashMap::new();
-    let mut contested: HashMap<(&str, &str), BTreeSet<String>> = HashMap::new();
-    let supplier = |link: &Link| format!("{}.{}", link.from_node, link.from_port);
+    // An id and a port can both have dots in them.
+    let mut contested: HashMap<(&str, &str), BTreeSet<(String, &str)>> = HashMap::new();
+    fn supplier(link: &Link) -> (String, &str) {
+        (format!("{}.{}", link.from_node, link.from_port), &link.from_port)
+    }
     for link in links {
         let input = (link.to_node.as_str(), link.to_port.as_str());
         let earlier = *first.entry(input).or_insert(link);
@@ -24,7 +27,7 @@ pub(crate) fn competing_wires<'a>(links: impl IntoIterator<Item = &'a Link>) -> 
         }
     }
     let mut issues: Vec<_> = contested.into_iter().map(|((node, port), suppliers)| {
-        let suppliers: Vec<_> = suppliers.into_iter().collect();
+        let suppliers: Vec<_> = suppliers.into_iter().map(|(name, _)| name).collect();
         format!("input {node}.{port} has competing wires from {}. Leave one active wire for this input.", suppliers.join(", "))
     }).collect();
     issues.sort_unstable();
@@ -40,7 +43,6 @@ pub(crate) fn always_emits(ty: &str, port: &str) -> bool {
         "tvideo" | "ivideo" | "vedit" => port == "video",
         "sprite-stack-render" => port == "image",
         "edit" | "inpaint" => port != "layers",
-        "decide" => matches!(port, "text" | "image" | "decision"),
         _ => true,
     }
 }

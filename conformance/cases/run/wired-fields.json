@@ -225,6 +225,7 @@
     "name": "image-count",
     "note": "the number of pictures takes a wire",
     "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "catalog": {"image": [{"id": "im", "supported_parameters": {"resolutions": ["1024x1024", "512x512", "256x256"], "max_output_images": 4}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "2", "optional": true}},
@@ -239,6 +240,7 @@
     "name": "image-size",
     "note": "the size takes a wire",
     "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "catalog": {"image": [{"id": "im", "supported_parameters": {"resolutions": ["1024x1024", "512x512", "256x256"], "max_output_images": 4}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "512x512", "optional": true}},
@@ -253,6 +255,7 @@
     "name": "blank-image-size",
     "note": "a blank wired size means the default, not the stored one",
     "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "catalog": {"image": [{"id": "im", "supported_parameters": {"resolutions": ["1024x1024", "512x512", "256x256"], "max_output_images": 4}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "join", "fields": {}},
@@ -267,6 +270,7 @@
     "name": "video-aspect",
     "note": "the aspect ratio takes a wire",
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "vm", "supported_parameters": {"parameters": {"aspect_ratio": {"options": [{"value": "16:9"}, {"value": "9:16"}]}, "duration": {"default": "4", "options": [{"value": "4"}, {"value": "5"}, {"value": "8"}]}}}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "9:16", "optional": true}},
@@ -285,6 +289,7 @@
     "name": "video-duration",
     "note": "the duration takes a wire",
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "vm", "supported_parameters": {"parameters": {"aspect_ratio": {"options": [{"value": "16:9"}, {"value": "9:16"}]}, "duration": {"default": "4", "options": [{"value": "4"}, {"value": "5"}, {"value": "8"}]}}}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "8", "optional": true}},
@@ -301,8 +306,9 @@
   },
   {
     "name": "video-duration-with-unit",
-    "note": "a duration with a unit is sent as written",
+    "note": "a unit is read, and the duration goes out as the model lists it",
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "vm", "supported_parameters": {"parameters": {"aspect_ratio": {"options": [{"value": "16:9"}, {"value": "9:16"}]}, "duration": {"default": "4", "options": [{"value": "4"}, {"value": "5"}, {"value": "8"}]}}}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "5s", "optional": true}},
@@ -315,12 +321,13 @@
       {"path": "/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
       {"origin": "other", "path": "v.mp4", "asset": "clip", "record": false}
     ],
-    "expect": {"requests": [{"path": "/api/generate-video", "body": {"duration": "5s"}}, {"method": "GET", "path": "/api/video/status?requestId=r1"}]}
+    "expect": {"requests": [{"path": "/api/generate-video", "body": {"duration": "5"}}, {"method": "GET", "path": "/api/video/status?requestId=r1"}]}
   },
   {
     "name": "blank-video-duration",
     "note": "a blank wired duration is not sent",
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {"video": [{"id": "vm", "supported_parameters": {"parameters": {"aspect_ratio": {"options": [{"value": "16:9"}, {"value": "9:16"}]}, "duration": {"options": [{"value": "4"}, {"value": "5"}, {"value": "8"}]}}}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "join", "fields": {}},
@@ -341,6 +348,7 @@
     "name": "music-duration",
     "note": "the song length takes a wire",
     "assets": {"song": {"wav": {}}},
+    "catalog": {"audio": [{"id": "am", "supported_parameters": {"min_duration": 10, "max_duration": 60}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "30", "optional": true}},
@@ -369,6 +377,7 @@
     "name": "speech-speed",
     "note": "the speaking speed takes a wire",
     "assets": {"song": {"wav": {}}},
+    "catalog": {"audio": [{"id": "am", "supported_parameters": {"min_duration": 10, "max_duration": 60}}]},
     "graph": {
       "nodes": [{"id": "w", "type": "text", "fields": {"text": "1.5", "optional": true}}, {"id": "m", "type": "tts", "fields": {"model": "am", "prompt": "p"}}],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "speed"}}]
@@ -484,71 +493,43 @@
   },
   {
     "name": "bad-image-count",
-    "note": "a wired \"4 images\" is no number, so the step fails before it sends anything",
+    "note": "a wired \"a few\" is no number, so the run is refused",
+    "catalog": {"image": [{"id": "im", "supported_parameters": {"resolutions": ["1024x1024", "512x512", "256x256"], "max_output_images": 4}}]},
     "graph": {
-      "nodes": [{"id": "w", "type": "text", "fields": {"text": "4 images"}}, {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}],
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "a few"}}, {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "variations"}}]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "variations"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "costUsd": 0,
-      "costExact": true,
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Variations got “a few” from its wire. Use one of these: 1, 2, 3, 4."}}, "refused": "a"}
   },
   {
     "name": "bad-image-seed",
-    "note": "a wired \"2nd\" is no number, so the step fails before it sends anything",
+    "note": "a wired \"any\" is no number, so the run is refused",
+    "catalog": {"image": [{"id": "im", "supported_parameters": {"resolutions": ["1024x1024", "512x512", "256x256"], "max_output_images": 4}}]},
     "graph": {
-      "nodes": [{"id": "w", "type": "text", "fields": {"text": "2nd"}}, {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}],
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "any"}}, {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "seed"}}]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "seed"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "costUsd": 0,
-      "costExact": true,
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Seed got “any” from its wire. Use one number"}}, "refused": "a"}
   },
   {
     "name": "bad-music-duration",
-    "note": "a wired \"30s\" is no number, so the step fails before it sends anything",
+    "note": "a wired \"30 kg\" is no number, so the run is refused",
+    "catalog": {"audio": [{"id": "am", "supported_parameters": {"min_duration": 10, "max_duration": 60}}]},
     "graph": {
-      "nodes": [{"id": "w", "type": "text", "fields": {"text": "30s"}}, {"id": "a", "type": "music", "fields": {"model": "am", "prompt": "x"}}],
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "30 kg"}}, {"id": "a", "type": "music", "fields": {"model": "am", "prompt": "x"}}],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "duration"}}]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "duration"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "costUsd": 0,
-      "costExact": true,
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Duration (sec) got “30 kg” from its wire. Use one number from 10 to 60."}}, "refused": "a"}
   },
   {
     "name": "bad-speech-speed",
-    "note": "a wired \"1.5x\" is no number, so the step fails before it sends anything",
+    "note": "a wired \"fast\" is no number, so the run is refused",
+    "catalog": {"audio": [{"id": "am", "supported_parameters": {"min_duration": 10, "max_duration": 60}}]},
     "graph": {
-      "nodes": [{"id": "w", "type": "text", "fields": {"text": "1.5x"}}, {"id": "a", "type": "tts", "fields": {"model": "am", "prompt": "x"}}],
+      "nodes": [{"id": "w", "type": "text", "fields": {"text": "fast"}}, {"id": "a", "type": "tts", "fields": {"model": "am", "prompt": "x"}}],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "speed"}}]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "speed"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "costUsd": 0,
-      "costExact": true,
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Speed got “fast” from its wire. Use one number from 0.25 to 2."}}, "refused": "a"}
   },
   {
     "name": "bad-resize-width",
@@ -576,12 +557,12 @@
   },
   {
     "name": "bad-trim-length",
-    "note": "a wired \"2s\" is no number for a local step either",
+    "note": "a wired \"two\" is no number for a local step either",
     "apiKey": null,
     "assets": {"in": {"wav": {"seconds": 0.2}}},
     "graph": {
       "nodes": [
-        {"id": "w", "type": "text", "fields": {"text": "2s"}},
+        {"id": "w", "type": "text", "fields": {"text": "two"}},
         {"id": "u", "type": "aupload", "fields": {"audio": "{{data:in}}"}},
         {"id": "a", "type": "trim", "fields": {}}
       ],
@@ -590,13 +571,7 @@
         {"id": "2", "from": {"node": "u", "port": "audio"}, "to": {"node": "a", "port": "audio"}}
       ]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "length"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Length (sec) got “two” from its wire. Use one number."}}, "refused": "a"}
   },
   {
     "name": "bad-pitch",

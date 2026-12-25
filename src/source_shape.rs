@@ -47,7 +47,7 @@ pub(crate) struct Shape {
     /// Width over height.
     pub ratio: f64,
     /// None for a bare ratio.
-    pixels: Option<f64>,
+    pub pixels: Option<f64>,
 }
 
 impl Shape {
@@ -72,14 +72,30 @@ fn is_tier(value: &str) -> bool {
     value.strip_suffix(['k', 'K']).is_some_and(|number| !number.is_empty() && number.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).is_empty())
 }
 
+/// The listed values that are shapes: 1k and 2k are sizes. None when they all
+/// have the same one.
+fn shapes_of(listed: &[String]) -> Vec<(&String, Shape)> {
+    let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
+    let ratios: HashSet<_> = shapes.iter().map(|(_, shape)| format!("{:.2}", shape.ratio)).collect();
+    if ratios.len() > 1 { shapes } else { Vec::new() }
+}
+
+/// Which of the `listed` values stands for the shape of the picture: the
+/// automatic one, or an empty text when the picture decides. None when a list
+/// has no shapes.
+pub(crate) fn source_choice(listed: &[String]) -> Option<&str> {
+    let automatic = listed.iter().map(String::as_str).find(|value| is_automatic(value));
+    automatic.or_else(|| (!shapes_of(listed).is_empty()).then_some(""))
+}
+
 /// What goes out of the `listed` values. `size` tells how large the picture
 /// is, and is only asked when that decides. None when the chosen value stays.
 pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl FnOnce() -> Option<(u32, u32)>) -> Option<String> {
-    if let Some(automatic) = listed.iter().find(|value| is_automatic(value)) {
-        return Some(automatic.clone());
+    if let Some(automatic) = source_choice(listed).filter(|choice| !choice.is_empty()) {
+        return Some(automatic.to_owned());
     }
-    let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
-    if shapes.iter().map(|(_, shape)| format!("{:.2}", shape.ratio)).collect::<HashSet<_>>().len() < 2 {
+    let shapes = shapes_of(listed);
+    if shapes.is_empty() {
         return None;
     }
     let (width, height) = size()?;

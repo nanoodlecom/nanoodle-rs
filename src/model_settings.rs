@@ -30,6 +30,11 @@ impl Settings {
         self.keys.insert(key.into(), value.into());
     }
 
+    /// What goes out under this key.
+    pub fn sent(&self, key: &str) -> Option<&Value> {
+        self.keys.get(key)
+    }
+
     /// `used` goes out for the chosen value.
     pub fn choose(&mut self, field: &str, key: &str, chosen: &Value, used: Value) {
         if *chosen != used && !is_same(&value_text(chosen), &value_text(&used)) {
@@ -111,12 +116,12 @@ pub(crate) fn clamp(n: f64, (min, max): Range) -> f64 {
 }
 
 /// JavaScript's Math.round: halves go up.
-fn round(n: f64) -> f64 {
+pub(crate) fn round(n: f64) -> f64 {
     (n + 0.5).floor()
 }
 
 /// The range of a catalog entry that gives both ends.
-fn range_of(listed: &Value) -> Option<Range> {
+pub(crate) fn range_of(listed: &Value) -> Option<Range> {
     Some((number(&listed["min"])?, number(&listed["max"])?)).filter(|(min, max)| min < max)
 }
 
@@ -149,7 +154,7 @@ pub(crate) fn is_same(value: &str, other: &str) -> bool {
 /// What goes out for a chosen value: itself when it is in the list, else the
 /// default. When that is "auto", pixels of a listed shape keep their shape:
 /// older pictures were saved with pixels.
-fn from_list(value: &Value, options: &[String], default: Option<&str>) -> Value {
+pub(crate) fn from_list(value: &Value, options: &[String], default: Option<&str>) -> Value {
     let text = value_text(value);
     let text = js_trim(&text);
     if let Some(listed) = options.iter().find(|option| is_same(text, option)) {
@@ -162,13 +167,35 @@ fn from_list(value: &Value, options: &[String], default: Option<&str>) -> Value 
     json!(same_shape.or_else(|| find(&|option| Some(option) == default)).or_else(|| closest(text, options)))
 }
 
-/// The values that a video parameter lists, in `options` or else in `enum`.
-/// Some are only there for some sizes.
-fn listed_values(parameter: &Value, size: Option<&Value>) -> Vec<String> {
+/// The choices that a video parameter lists, in `options` or else in `enum`,
+/// as value and label. Some are only there for some sizes.
+pub(crate) fn choices_of(parameter: &Value, size: Option<&Value>) -> Vec<(String, String)> {
     let listed = ["options", "enum"].iter().filter_map(|key| parameter[*key].as_array()).find(|listed| !listed.is_empty());
     let is_there = |option: &&Value| option["showWhen"]["size"].as_array().is_none_or(|sizes| size.is_some_and(|size| sizes.contains(size)));
-    listed.into_iter().flatten().filter(is_there).map(|option| if option.is_object() { &option["value"] } else { option })
-        .filter(|value| !value.is_null() && **value != "").map(value_text).collect()
+    let pair = |option: &'_ Value| -> Option<(String, String)> {
+        let value = if option.is_object() { &option["value"] } else { option };
+        let label = option.get("label").filter(|label| !label.is_null()).unwrap_or(value);
+        (!value.is_null() && *value != "").then(|| (value_text(value), value_text(label)))
+    };
+    listed.into_iter().flatten().filter(is_there).filter_map(pair).collect()
+}
+
+fn listed_values(parameter: &Value, size: Option<&Value>) -> Vec<String> {
+    choices_of(parameter, size).into_iter().map(|(value, _)| value).collect()
+}
+
+fn step_of(parameter: &Value) -> f64 {
+    number(&parameter["step"]).filter(|step| *step > 0.0).unwrap_or(1.0)
+}
+
+/// Every value of a range that is short enough for a list, else none.
+pub(crate) fn range_values(parameter: &Value) -> Vec<String> {
+    /// More steps than this in a range are too many for a list.
+    const LIST_STEPS: f64 = 120.0;
+    let (min, max, step) = (number(&parameter["min"]), number(&parameter["max"]), step_of(parameter));
+    let Some((min, max)) = min.zip(max).filter(|(min, max)| (max - min) / step <= LIST_STEPS) else { return Vec::new() };
+    let places = (0..).map(|place| min + f64::from(place) * step).take_while(|n| *n <= max + 1e-9);
+    places.map(|n| number_text(round(n * 1000.0) / 1000.0)).collect()
 }
 
 /// How a video parameter of the catalog is chosen.
@@ -188,19 +215,16 @@ enum Offered {
 impl Choice {
     /// `size` is the one that goes out: some values are only there for some.
     fn of(parameter: &Value, size: Option<&Value>) -> Choice {
-        /// More steps than this in a range are too many for a list.
-        const LIST_STEPS: f64 = 120.0;
         let default = Some(&parameter["default"]).filter(|default| !default.is_null());
         let mut listed = listed_values(parameter, size);
         if listed.is_empty() {
             let Some(range) = range_of(parameter) else { return Choice { default: default.cloned(), offered: Offered::Any } };
-            let step = number(&parameter["step"]).filter(|step| *step > 0.0).unwrap_or(1.0);
-            if (range.1 - range.0) / step > LIST_STEPS {
+            listed = range_values(parameter);
+            if listed.is_empty() {
+                let step = step_of(parameter);
                 let start = on_step(default.and_then(number).unwrap_or(range.0), range, step);
                 return Choice { default: default.map(|_| json_number(start)), offered: Offered::Numbers { range, step, default: start } };
             }
-            let places = (0..).map(|place| range.0 + f64::from(place) * step).take_while(|n| *n <= range.1 + 1e-9);
-            listed = places.map(|n| number_text(round(n * 1000.0) / 1000.0)).collect();
         }
         Choice { default: default.map(|default| json!(value_text(default))), offered: Offered::List(listed) }
     }
@@ -276,7 +300,7 @@ fn texts(list: Option<&Value>) -> Vec<String> {
 /// What a picture model lists: its sizes, and the shapes that it takes as
 /// `aspect_ratio` beside them. A list that only repeats the sizes is none:
 /// then the size carries the shape.
-fn image_lists(model: &str, row: Option<&Value>) -> (Vec<String>, Option<Vec<String>>) {
+pub(crate) fn image_lists(model: &str, row: Option<&Value>) -> (Vec<String>, Option<Vec<String>>) {
     let listed = |key: &str| texts(supported(row).and_then(|supported| supported.get(key)));
     let (mut sizes, shapes) = (listed("resolutions"), listed("aspect_ratio"));
     let shapes = Some(shapes).filter(|shapes| shapes.len() > 1 && shapes.iter().any(|shape| !sizes.contains(shape)));
@@ -507,18 +531,21 @@ impl Samples {
 }
 
 pub(crate) fn samples_of(node: &Node, row: Option<&Value>) -> Samples {
-    let (supported, pricing) = (supported(row), listing(row, "pricing"));
-    let is_known = supported.is_some() || pricing.is_some();
-    let rule = if is_known { sample_count(supported, pricing) } else { lookup_start(SAMPLE_COUNT_MODELS, &model_of(node)) };
+    let is_known = supported(row).is_some() || listing(row, "pricing").is_some();
+    let rule = sample_rule(node, row);
     let key = rule.map_or("num_samples", |rule| rule.key);
     let chosen = node.fields.get(key).filter(|count| !is_unset(Some(count)) && (rule.is_some() || !is_known)).and_then(number);
     let count = chosen.zip(rule).map(|(chosen, rule)| clamp(round(chosen), (rule.min, rule.max)));
     Samples { key: key.to_owned(), default: rule.and_then(|rule| rule.default), count, chosen }
 }
 
-/// How a row sets the number of samples. None when the model has no such
-/// setting.
-fn sample_count<'c>(supported: Option<&'c Value>, pricing: Option<&'c Value>) -> Option<SampleCount<'c>> {
+/// How the number of samples is set. None when the model has no such
+/// setting, or nothing says.
+pub(crate) fn sample_rule<'c>(node: &Node, row: Option<&'c Value>) -> Option<SampleCount<'c>> {
+    let (supported, pricing) = (supported(row), listing(row, "pricing"));
+    if supported.is_none() && pricing.is_none() {
+        return lookup_start(SAMPLE_COUNT_MODELS, &model_of(node));
+    }
     let pricing = pricing?;
     let key = pricing["multiplier_parameter"].as_str().filter(|key| !key.is_empty())?;
     let parameter = supported.and_then(|supported| supported.get("parameters")?.get(key));

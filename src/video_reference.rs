@@ -94,7 +94,7 @@ pub(crate) fn sound_key(sound: &str) -> &'static str {
     if is_hosted(sound) { "audioUrl" } else { "audioDataUrl" }
 }
 
-fn is_set(value: &Value) -> bool {
+pub(crate) fn is_set(value: &Value) -> bool {
     !value.is_null() && *value != ""
 }
 
@@ -121,8 +121,8 @@ impl Taken {
 }
 
 /// The setting that picks the job.
-struct Job {
-    key: &'static str,
+pub(crate) struct Job {
+    pub key: &'static str,
     value: String,
     default: String,
 }
@@ -158,7 +158,7 @@ impl<'c> VideoModel<'c> {
         self.row.and_then(|row| parameters(row).as_object()).into_iter().flatten().map(|(key, parameter)| (key.as_str(), parameter))
     }
 
-    fn parameter(&self, key: &str) -> Option<&'c Value> {
+    pub fn parameter(&self, key: &str) -> Option<&'c Value> {
         parameters(self.row?).get(key)
     }
 
@@ -168,7 +168,7 @@ impl<'c> VideoModel<'c> {
     }
 
     /// The part of the row under this JSON pointer.
-    fn stated(&self, pointer: &str) -> &'c Value {
+    pub fn stated(&self, pointer: &str) -> &'c Value {
         self.row.and_then(|row| row.pointer(pointer)).unwrap_or(&Value::Null)
     }
 
@@ -176,7 +176,7 @@ impl<'c> VideoModel<'c> {
         self.stated("/capabilities").get(ability).is_some_and(|able| !matches!(able, Value::Null | Value::Bool(false)))
     }
 
-    fn default(&self, key: &str) -> Option<&'c Value> {
+    pub fn default(&self, key: &str) -> Option<&'c Value> {
         first_given([&self.stated("/supported_parameters/defaults")[key], &self.parameter(key).unwrap_or(&Value::Null)["default"]])
     }
 
@@ -216,7 +216,7 @@ impl<'c> VideoModel<'c> {
 
     /// Does a parameter apply with these options? `showWhen` names other
     /// settings and the values they may have.
-    fn is_shown(&self, options: &Map<String, Value>, key: &str) -> bool {
+    pub fn is_shown(&self, options: &Map<String, Value>, key: &str) -> bool {
         let conditions = self.parameter(key).and_then(|parameter| parameter["showWhen"].as_object());
         conditions.into_iter().flatten().all(|(key, allowed)| {
             let allowed = allowed.as_array().map_or(std::slice::from_ref(allowed), Vec::as_slice);
@@ -248,7 +248,7 @@ impl<'c> VideoModel<'c> {
     /// The job for these options. A default that the step cannot do gives way
     /// to the job that a saved task names, else to the first that it can do.
     /// `with_references`: something is wired that needs a job of its own.
-    fn job(&self, options: &Map<String, Value>, with_references: bool) -> Option<Job> {
+    pub fn job(&self, options: &Map<String, Value>, with_references: bool) -> Option<Job> {
         let picks_job = |value: &String| value.ends_with("-to-video") || matches!(value.as_str(), "reference" | "edit" | "extend");
         let key = ["generation_mode", "mode"].into_iter().find(|key| self.ty != "lipsync" && self.values(key).iter().any(picks_job))?;
         let mut possible = self.values(key);
@@ -431,6 +431,25 @@ impl<'c> VideoModel<'c> {
             }
         }
         taken
+    }
+
+    /// Can the inputs of the step depend on this option? It picks the job or
+    /// the number of people, or a `showWhen` names it.
+    pub fn decides_inputs(&self, key: &str) -> bool {
+        matches!(key, "mode" | "generation_mode" | "people") || self.parameters().any(|(_, parameter)| parameter["showWhen"].get(key).is_some())
+    }
+
+    /// The provider refuses such a model without the token of a price quote.
+    /// A saved one that has a token still goes out.
+    pub fn check_quote(&self, options: &Map<String, Value>) -> Result<()> {
+        let is_asked = self.parameter("quote_token").is_some_and(|token| !matches!(token["required"], Value::Null | Value::Bool(false)));
+        let is_token = |token: &Value| *token != false && token.as_f64() != Some(0.0) && !js_trim(&value_text(token)).is_empty();
+        if is_asked && !options.get("quote_token").is_some_and(is_token) {
+            return Err(NanoodleError::with_code(
+                ErrorCode::InvalidSetting, "This model needs a price quote, which nanoodle can’t ask for yet. Pick another model.",
+            ));
+        }
+        Ok(())
     }
 
     /// The model options to send. They name the job when the catalog's default

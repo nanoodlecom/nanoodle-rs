@@ -58,6 +58,7 @@
     "name": "size-wired",
     "note": "the size can come from a wire",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1024x1024", "512x512"] } }] },
     "graph": {
       "nodes": [{ "id": "s", "type": "text", "fields": { "text": "512x512" } }, { "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat" } }],
       "links": [{ "id": "1", "from": { "node": "s", "port": "text" }, "to": { "node": "n", "port": "size" } }]

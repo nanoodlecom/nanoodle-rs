@@ -1,0 +1,1465 @@
+[
+  {
+    "name": "shape-by-a-word",
+    "note": "portrait is the tall size, no bigger in pixels than the saved one. Sizes that are only names go by their shape",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}},
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}},
+        {"id": "names", "supported_parameters": {"resolutions": ["square", "portrait_4_3", "portrait_16_9"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "s1", "type": "image", "fields": {"model": "pixels", "size": "1024x1024", "prompt": "p1"}},
+        {"id": "s2", "type": "image", "fields": {"model": "pixels", "size": "1920x1080", "prompt": "p2"}},
+        {"id": "t2", "type": "text", "fields": {"text": "landscape"}},
+        {"id": "s3", "type": "image", "fields": {"model": "ratios", "size": "1:1", "prompt": "p3"}},
+        {"id": "s4", "type": "image", "fields": {"model": "names", "size": "square", "prompt": "p4"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "s2", "port": "size"}},
+        {"id": "3", "from": {"node": "t2", "port": "text"}, "to": {"node": "s3", "port": "size"}},
+        {"id": "4", "from": {"node": "t1", "port": "text"}, "to": {"node": "s4", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "768x1024"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "size": "1080x1920"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p3", "size": "16:9"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p4", "size": "portrait_16_9"}}
+      ]
+    }
+  },
+  {
+    "name": "shape-by-numbers",
+    "note": "the nearest shape on the same side: 4:5 never becomes square. Pixels name a shape too",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [{"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "4:5"}},
+        {"id": "s1", "type": "image", "fields": {"model": "ratios", "size": "1:1", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "1080 x 1920"}},
+        {"id": "s2", "type": "image", "fields": {"model": "ratios", "size": "1:1", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "2:1."}},
+        {"id": "s3", "type": "image", "fields": {"model": "ratios", "size": "1:1", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "size"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "size": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p3", "size": "16:9"}}
+      ]
+    }
+  },
+  {
+    "name": "shape-under-another-name",
+    "note": "a shape for aspect reaches a model that calls it size, and one for size a model that has sizes in steps and an aspect. The saved step stays",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}},
+        {"id": "steps", "supported_parameters": {"resolutions": ["1k", "2k", "4k", "960x960"], "aspect_ratio": ["1:1", "16:9", "9:16"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "9:16\n"}},
+        {"id": "s1", "type": "image", "fields": {"model": "ratios", "size": "1:1", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "s2", "type": "image", "fields": {"model": "steps", "size": "4k", "aspect": "1:1", "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "aspect"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "size": "4k", "aspect_ratio": "9:16"}}
+      ]
+    }
+  },
+  {
+    "name": "size-step-and-shape",
+    "note": "one text can set both: the step that it names, or the one nearest to its pixels. A size that is listed stays a size",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [{"id": "steps", "supported_parameters": {"resolutions": ["1k", "2k", "4k", "960x960"], "aspect_ratio": ["1:1", "16:9", "9:16"]}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "2K, portrait"}},
+        {"id": "s1", "type": "image", "fields": {"model": "steps", "size": "4k", "aspect": "1:1", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "1024x1024"}},
+        {"id": "s2", "type": "image", "fields": {"model": "steps", "size": "4k", "aspect": "16:9", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "2160 x 3840"}},
+        {"id": "s3", "type": "image", "fields": {"model": "steps", "size": "1k", "aspect": "1:1", "prompt": "p3"}},
+        {"id": "t4", "type": "text", "fields": {"text": "960x960"}},
+        {"id": "s4", "type": "image", "fields": {"model": "steps", "size": "4k", "aspect": "16:9", "prompt": "p4"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "size"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "size"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "s4", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "2k", "aspect_ratio": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "size": "1k", "aspect_ratio": "1:1"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p3", "size": "2k", "aspect_ratio": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p4", "size": "960x960", "aspect_ratio": "16:9"}}
+      ]
+    }
+  },
+  {
+    "name": "both-wired",
+    "note": "with a wire of its own, the aspect does not listen to the size",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [{"id": "steps", "supported_parameters": {"resolutions": ["1k", "2k", "4k", "960x960"], "aspect_ratio": ["1:1", "16:9", "9:16"]}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "2k portrait"}},
+        {"id": "t2", "type": "text", "fields": {"text": "landscape"}},
+        {"id": "s", "type": "image", "fields": {"model": "steps", "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "size"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s", "port": "aspect"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"warnings": [], "requests": [{"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "2k", "aspect_ratio": "16:9"}}]}
+  },
+  {
+    "name": "match-the-picture",
+    "note": "an edit can be told to match its picture, and a real shape ends that",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [{"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "photo", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "same as input"}},
+        {"id": "s1", "type": "edit", "fields": {"model": "ratios", "size": "1:1", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "s2", "type": "edit", "fields": {"model": "ratios", "size": "1:1", "matchSource": true, "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "photo", "port": "image"}, "to": {"node": "s1", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "3", "from": {"node": "photo", "port": "image"}, "to": {"node": "s2", "port": "image"}},
+        {"id": "4", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "16:9"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "size": "9:16"}}
+      ]
+    }
+  },
+  {
+    "name": "counts-and-seeds",
+    "note": "the nearest number of pictures, and whole numbers for a seed. Spaces, quotes and a full stop around a number do not matter",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [{"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "7"}},
+        {"id": "t2", "type": "text", "fields": {"text": "41\n"}},
+        {"id": "s1", "type": "image", "fields": {"model": "pixels", "prompt": "p1"}},
+        {"id": "t3", "type": "text", "fields": {"text": "\"2.\""}},
+        {"id": "t4", "type": "text", "fields": {"text": "seed 1,200"}},
+        {"id": "s2", "type": "image", "fields": {"model": "pixels", "prompt": "p2"}},
+        {"id": "t5", "type": "text", "fields": {"text": "3 pictures"}},
+        {"id": "t6", "type": "text", "fields": {"text": "-1"}},
+        {"id": "s3", "type": "image", "fields": {"model": "pixels", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "variations"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s1", "port": "seed"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s2", "port": "variations"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "s2", "port": "seed"}},
+        {"id": "5", "from": {"node": "t5", "port": "text"}, "to": {"node": "s3", "port": "variations"}},
+        {"id": "6", "from": {"node": "t6", "port": "text"}, "to": {"node": "s3", "port": "seed"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "n": 4, "seed": 41}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "n": 2, "seed": 1200}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p3", "n": 3, "seed": -1}}
+      ]
+    }
+  },
+  {
+    "name": "lengths",
+    "note": "a length with its unit goes to the nearest one that the model has, a tie to the shorter one",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "8 seconds"}},
+        {"id": "s1", "type": "tvideo", "fields": {"model": "film", "duration": "4", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "about 5s"}},
+        {"id": "s2", "type": "tvideo", "fields": {"model": "film", "duration": "8", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "**0:06**"}},
+        {"id": "s3", "type": "tvideo", "fields": {"model": "film", "prompt": "p3"}},
+        {"id": "t4", "type": "text", "fields": {"text": "1 min"}},
+        {"id": "s4", "type": "tvideo", "fields": {"model": "film", "prompt": "p4"}},
+        {"id": "t5", "type": "text", "fields": {"text": "6100 ms"}},
+        {"id": "s5", "type": "tvideo", "fields": {"model": "film", "prompt": "p5"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "duration"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "duration"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "duration"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "s4", "port": "duration"}},
+        {"id": "5", "from": {"node": "t5", "port": "text"}, "to": {"node": "s5", "port": "duration"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/generate-video", "body": {"prompt": "p1", "duration": "8"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p2", "duration": "4"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p3", "duration": "6"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p4", "duration": "8"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p5", "duration": "6"}}
+      ]
+    }
+  },
+  {
+    "name": "resolutions",
+    "note": "720 is 720p where that is listed, and pixels go to the nearest resolution",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": " 720 "}},
+        {"id": "s1", "type": "tvideo", "fields": {"model": "film", "resolution": "480p", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "1920x1080"}},
+        {"id": "s2", "type": "tvideo", "fields": {"model": "film", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "in 480p, please"}},
+        {"id": "s3", "type": "tvideo", "fields": {"model": "film", "resolution": "1080p", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "resolution"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "resolution"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "resolution"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/generate-video", "body": {"prompt": "p1", "resolution": "720p"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p2", "resolution": "1080p"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p3", "resolution": "480p"}}
+      ]
+    }
+  },
+  {
+    "name": "one-choice-for-two-steps",
+    "note": "each step reads the word by the list of its own model",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "image": [{"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}}],
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "landscape\nportrait", "selected": "portrait"}},
+        {"id": "s1", "type": "image", "fields": {"model": "pixels", "prompt": "p1"}},
+        {"id": "s2", "type": "tvideo", "fields": {"model": "film", "aspect": "16:9", "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "2", "from": {"node": "c", "port": "text"}, "to": {"node": "s2", "port": "aspect"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "768x1024"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p2", "aspect_ratio": "9:16"}}
+      ]
+    }
+  },
+  {
+    "name": "options-of-the-model",
+    "note": "a listed option in any case, and numbers held to the range of the option",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "image": [{"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}}],
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "High"}},
+        {"id": "s1", "type": "image", "fields": {"model": "pixels", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "0.4"}},
+        {"id": "s2", "type": "tvideo", "fields": {"model": "film", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "3"}},
+        {"id": "t4", "type": "text", "fields": {"text": "12.5"}},
+        {"id": "s3", "type": "tvideo", "fields": {"model": "film", "modelOpts": {"guidance": 0.2}, "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "modelOpts.quality"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "modelOpts.guidance"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "modelOpts.guidance"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "s3", "port": "modelOpts.steps"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "quality": "high"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p2", "guidance": 0.4}},
+        {"path": "/api/generate-video", "body": {"prompt": "p3", "guidance": 1, "steps": 13}}
+      ]
+    }
+  },
+  {
+    "name": "option-that-needs-another",
+    "note": "an option that applies only beside a choice is set after that choice, and stays out without it",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "fast"}},
+        {"id": "t2", "type": "text", "fields": {"text": "moving"}},
+        {"id": "s1", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}},
+        {"id": "s2", "type": "tvideo", "fields": {"model": "film", "modelOpts": {"camera": "still"}, "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "still"}},
+        {"id": "s3", "type": "tvideo", "fields": {"model": "film", "modelOpts": {"camera": "moving", "speed": "fast"}, "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "modelOpts.speed"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s1", "port": "modelOpts.camera"}},
+        {"id": "3", "from": {"node": "t1", "port": "text"}, "to": {"node": "s2", "port": "modelOpts.speed"}},
+        {"id": "4", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "modelOpts.camera"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/generate-video", "body": {"prompt": "p1", "camera": "moving", "speed": "fast"}},
+        {"path": "/api/generate-video", "body": {"prompt": "p2", "speed": {"$absent": true}}},
+        {"path": "/api/generate-video", "body": {"prompt": "p3", "camera": "still", "speed": {"$absent": true}}}
+      ]
+    }
+  },
+  {
+    "name": "not-for-this-model",
+    "note": "a wire into a setting that this model does not have is left out, so changing the model breaks nothing",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}},
+        {"id": "other-film", "supported_parameters": {"parameters": {"style": {"type": "select", "label": "Style", "default": "film", "options": [{"value": "film", "label": "film"}, {"value": "drawing", "label": "drawing"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "drawing"}},
+        {"id": "t2", "type": "text", "fields": {"text": "30"}},
+        {"id": "t3", "type": "text", "fields": {"text": "2"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "modelOpts.style"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s", "port": "fps"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s", "port": "num_samples"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"warnings": [], "requests": [{"path": "/api/generate-video", "body": {"prompt": "p1", "style": {"$absent": true}, "fps": {"$absent": true}, "num_samples": {"$absent": true}}}]}
+  },
+  {
+    "name": "speech",
+    "note": "a voice by its name, a speed in range, a file type in any case, and a language as the model spells it",
+    "assets": {"song": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "voices", "supported_parameters": {"voices": ["alloy", "ash", "nova"], "language": {"default": "Auto", "values": ["Auto", "English", "German"]}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "Nova"}},
+        {"id": "t2", "type": "text", "fields": {"text": "9"}},
+        {"id": "s1", "type": "tts", "fields": {"model": "voices", "prompt": "p1"}},
+        {"id": "t3", "type": "text", "fields": {"text": "WAV"}},
+        {"id": "t4", "type": "text", "fields": {"text": "german"}},
+        {"id": "s2", "type": "tts", "fields": {"model": "voices", "voice": "ash", "prompt": "p2"}},
+        {"id": "t5", "type": "text", "fields": {"text": "my_voice-01"}},
+        {"id": "s3", "type": "tts", "fields": {"model": "voices", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "voice"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s1", "port": "speed"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s2", "port": "response_format"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "s2", "port": "language"}},
+        {"id": "5", "from": {"node": "t5", "port": "text"}, "to": {"node": "s3", "port": "voice"}}
+      ]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "body": {"input": "p1", "voice": "nova", "speed": 2}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "p2", "response_format": "wav", "language": "German"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "p3", "voice": "my_voice-01"}}
+      ]
+    }
+  },
+  {
+    "name": "song-length",
+    "note": "a length in minutes, held to the range of the model",
+    "assets": {"song": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "songs", "supported_parameters": {"min_duration": 10, "max_duration": 180}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "1:30"}},
+        {"id": "s1", "type": "music", "fields": {"model": "songs", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "2 min 5 s"}},
+        {"id": "s2", "type": "music", "fields": {"model": "songs", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "10 min"}},
+        {"id": "s3", "type": "music", "fields": {"model": "songs", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "duration"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "duration"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "s3", "port": "duration"}}
+      ]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "body": {"input": "p1", "duration": 90}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "p2", "duration": 125}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "p3", "duration": 180}}
+      ]
+    }
+  },
+  {
+    "name": "blank-text",
+    "note": "an empty text gives the setting back to the model",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "song": {"wav": {}}},
+    "catalog": {
+      "image": [{"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}}],
+      "audio": [{"id": "voices", "supported_parameters": {"voices": ["alloy", "ash", "nova"], "language": {"default": "Auto", "values": ["Auto", "English", "German"]}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": " "}},
+        {"id": "s1", "type": "image", "fields": {"model": "pixels", "modelOpts": {"quality": "high"}, "prompt": "p1"}},
+        {"id": "s2", "type": "tts", "fields": {"model": "voices", "voice": "nova", "speed": "1.5", "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "modelOpts.quality"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "s2", "port": "voice"}},
+        {"id": "3", "from": {"node": "t1", "port": "text"}, "to": {"node": "s2", "port": "speed"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "quality": {"$absent": true}}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "p2", "voice": {"$absent": true}, "speed": {"$absent": true}}}
+      ]
+    }
+  },
+  {
+    "name": "quiet-text",
+    "note": "an optional text that was left empty leaves the saved value",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "duration": "8", "modelOpts": {"camera": "moving"}, "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "duration"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "modelOpts.camera"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"warnings": [], "requests": [{"path": "/api/generate-video", "body": {"prompt": "p1", "duration": "8", "camera": "moving"}}]}
+  },
+  {
+    "name": "bare-answer",
+    "note": "a branching Decide without a text has only its answer, and that is no setting",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "question": "tall?", "branch": true}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "aspect": "9:16", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "d", "port": "yes"}, "to": {"node": "s", "port": "aspect"}}]
+    },
+    "routes": [
+      {"path": "decision", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": {"$contains": "decision"}}, {"path": "/api/generate-video", "body": {"aspect_ratio": "9:16"}}]}
+  },
+  {
+    "name": "text-of-a-decide",
+    "note": "the text that it passes on is one",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "question": "tall?", "branch": true}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "aspect": "16:9", "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "0", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "d", "port": "yes"}, "to": {"node": "s", "port": "aspect"}}
+      ]
+    },
+    "routes": [
+      {"path": "decision", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": {"$contains": "decision"}}, {"path": "/api/generate-video", "body": {"aspect_ratio": "9:16"}}]}
+  },
+  {
+    "name": "wired-model",
+    "note": "a text goes by the list of the model that a wire names, and the settings of that wire count over the saved ones",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}},
+        {"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "pixels"}},
+        {"id": "t2", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "s", "type": "image", "fields": {"model": "ratios", "size": "16:9", "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "model"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"warnings": [], "requests": [{"path": "/v1/images/generations", "body": {"prompt": "p1", "model": "pixels", "size": "768x1024"}}]}
+  },
+  {
+    "name": "no-such-shape",
+    "note": "a word that fits nothing stops the run before anything is paid",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "choice", "fields": {"options": "diagonal\nportrait", "selected": ""}},
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "s", "port": "aspect"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Aspect got “diagonal” from its wire. Use one of these: 16:9, 9:16."}}, "refused": "s"}
+  },
+  {
+    "name": "square-is-no-portrait",
+    "note": "a shape goes to its own side only",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "square"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "aspect"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Aspect got “square”"}}, "refused": "s"}
+  },
+  {
+    "name": "two-numbers",
+    "note": "two numbers are no length, and neither is a number of something else",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "3 shots of 5 seconds"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Duration got “3 shots of 5 seconds” from its wire. Use one of these: 4, 6, 8."}}, "refused": "s"}
+  },
+  {
+    "name": "number-of-something",
+    "note": "3 shots are no length",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "3 shots"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Duration got “3 shots”"}}, "refused": "s"}
+  },
+  {
+    "name": "percent",
+    "note": "a percentage is no speed",
+    "catalog": {
+      "audio": [{"id": "voices", "supported_parameters": {"voices": ["alloy", "ash", "nova"], "language": {"default": "Auto", "values": ["Auto", "English", "German"]}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "50%"}},
+        {"id": "s", "type": "tts", "fields": {"model": "voices", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "speed"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Speed got “50%” from its wire. Use one number from 0.25 to 2."}}, "refused": "s"}
+  },
+  {
+    "name": "voice-of-another-model",
+    "note": "a voice that belongs to another model is no voice of one's own",
+    "catalog": {
+      "audio": [
+        {"id": "voices", "supported_parameters": {"voices": ["alloy", "ash", "nova"], "language": {"default": "Auto", "values": ["Auto", "English", "German"]}}},
+        {"id": "other-voices", "supported_parameters": {"voices": ["zoe"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "zoe"}},
+        {"id": "s", "type": "tts", "fields": {"model": "voices", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "voice"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Voice got “zoe” from its wire. Use one of these: alloy, ash, nova."}}, "refused": "s"}
+  },
+  {
+    "name": "voice-with-a-space",
+    "note": "and a description is no voice at all",
+    "catalog": {
+      "audio": [{"id": "voices", "supported_parameters": {"voices": ["alloy", "ash", "nova"], "language": {"default": "Auto", "values": ["Auto", "English", "German"]}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "a deep voice"}},
+        {"id": "s", "type": "tts", "fields": {"model": "voices", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "voice"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Voice got “a deep voice”"}}, "refused": "s"}
+  },
+  {
+    "name": "long-text",
+    "note": "the message has the first 60 characters of a long text, and never half an emoji",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx🦊yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "aspect"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "“xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…” from its wire"}}, "refused": "s"}
+  },
+  {
+    "name": "late-text",
+    "note": "the answer of a model that fits nothing fails that step alone, before it sends anything",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "other", "type": "llm", "fields": {"model": "chat", "prompt": "a title"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "aspect"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "diagonal"}],
+    "expect": {"exit": 1, "statuses": {"ask": "done", "other": "done", "s": "error"}, "errors": [{"nodeId": "s", "code": "invalid-setting"}], "costUsd": 0.02, "costExact": true, "requestCount": 2}
+  },
+  {
+    "name": "late-text-that-fits",
+    "note": "an answer that fits is read when it arrives",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "say": "**8 seconds.**"},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": {"$contains": "chat"}}, {"path": "/api/generate-video", "body": {"duration": "8"}}]}
+  },
+  {
+    "name": "text-on-a-skipped-failure",
+    "note": "with onError skip the misfit does not stop the run",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t9", "type": "text", "name": "Out", "fields": {"text": "still here"}},
+        {"id": "t1", "type": "text", "fields": {"text": "diagonal"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "onError": "skip", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "aspect"}}]
+    },
+    "expect": {"statuses": {"s": "skipped"}, "errors": [{"nodeId": "s", "code": "invalid-setting"}], "requests": []}
+  },
+  {
+    "name": "switch",
+    "note": "a switch takes no wire, whatever the text will be. That is known before the text is paid for",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.sound"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “Sound” on this model. Remove that wire from the workflow."}}, "refused": "s"}
+  },
+  {
+    "name": "free-text-option",
+    "note": "nor does a free text of the model",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.words"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “Words” on this model. Remove that wire from the workflow."}}, "refused": "s"}
+  },
+  {
+    "name": "option-with-a-port",
+    "note": "nor an option that has a port of its own",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.duration"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “Duration” on this model. Remove that wire from the workflow."}}, "refused": "s"}
+  },
+  {
+    "name": "unknown-option",
+    "note": "nor one that no model has",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.qualty"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “qualty” on this model. Remove that wire from the workflow."}}, "refused": "s"}
+  },
+  {
+    "name": "prototype-option",
+    "note": "names of the language itself are no options",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.__proto__"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “__proto__” on this model. Remove that wire from the workflow."}}, "refused": "s"}
+  },
+  {
+    "name": "constructor-option",
+    "note": "nor is this one",
+    "catalog": {
+      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.constructor"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “constructor” on this model. Remove that wire from the workflow."}}, "refused": "s"}
+  },
+  {
+    "name": "list-is-asked-for",
+    "note": "without a catalog that has the model, the run asks for the list once and without the key, for all steps that need it. A step without such a wire asks for nothing",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "s1", "type": "image", "fields": {"model": "ratios", "size": "1:1", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "HIGH"}},
+        {"id": "s2", "type": "image", "fields": {"model": "pixels", "prompt": "p2"}},
+        {"id": "s3", "type": "tts", "fields": {"model": "voices", "voice": "ash", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "modelOpts.quality"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": [{"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}}, {"id": "pixels", "supported_parameters": {"resolutions": ["1024x1024", "768x1024", "1024x768", "1920x1080", "1080x1920"], "quality": ["low", "medium", "high"], "max_output_images": 4}}]}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}},
+      {"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"method": "GET", "path": "/api/v1/image-models", "auth": false},
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "quality": "high"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "p3", "voice": "ash"}}
+      ]
+    }
+  },
+  {
+    "name": "list-behind-the-catalog",
+    "note": "the rows of the given catalog go first",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [{"id": "steps", "supported_parameters": {"resolutions": ["1k", "2k", "4k", "960x960"], "aspect_ratio": ["1:1", "16:9", "9:16"]}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "2k portrait"}},
+        {"id": "s1", "type": "image", "fields": {"model": "steps", "prompt": "p1"}},
+        {"id": "t2", "type": "text", "fields": {"text": "portrait"}},
+        {"id": "s2", "type": "image", "fields": {"model": "ratios", "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s1", "port": "size"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "s2", "port": "size"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": [{"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_input_images": 4}}, {"id": "steps", "supported_parameters": {"resolutions": ["1:1"]}}]}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"method": "GET", "path": "/api/v1/image-models"},
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "size": "2k", "aspect_ratio": "9:16"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "size": "9:16"}}
+      ]
+    }
+  },
+  {
+    "name": "list-does-not-come",
+    "note": "a text that cannot be read is never sent as it is, and an earlier step is not paid for",
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "routes": [{"path": "^/api/v1/video-models$", "status": 404, "json": {"error": "no"}, "record": false}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This model’s settings are not known, so the value from the wire can’t be used."}}, "refused": "s"}
+  },
+  {
+    "name": "not-in-the-list",
+    "note": "nor is one for a model that the list does not have",
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "8"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "routes": [{"path": "^/api/v1/video-models$", "json": {"data": [{"id": "other-film", "supported_parameters": {"parameters": {"style": {"type": "select", "label": "Style", "default": "film", "options": [{"value": "film", "label": "film"}, {"value": "drawing", "label": "drawing"}]}}}}]}, "record": false}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This model’s settings are not known, so the value from the wire can’t be used."}}, "refused": "s"}
+  },
+  {
+    "name": "odd-list",
+    "note": "a list that is no list has no models",
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "8"}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "routes": [{"path": "^/api/v1/video-models$", "json": {"data": "none"}, "record": false}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This model’s settings are not known, so the value from the wire can’t be used."}}, "refused": "s"}
+  },
+  {
+    "name": "quiet-without-a-list",
+    "note": "with nothing on the wire there is nothing to read, so the step runs",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "duration": "8", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "duration"}}]
+    },
+    "routes": [
+      {"path": "^/api/v1/video-models$", "json": {"data": []}, "record": false},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"requests": [{"path": "/api/generate-video", "body": {"duration": "8"}}]}
+  },
+  {
+    "name": "trim-needs-no-list",
+    "note": "a cut knows its settings by itself",
+    "assets": {"tone": {"wav": {"seconds": 3}}},
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "in", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "0.5 s"}},
+        {"id": "t2", "type": "text", "fields": {"text": "1000 ms"}},
+        {"id": "s", "type": "trim", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "in", "port": "audio"}, "to": {"node": "s", "port": "audio"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "s", "port": "start"}},
+        {"id": "3", "from": {"node": "t2", "port": "text"}, "to": {"node": "s", "port": "length"}}
+      ]
+    },
+    "expect": {"outputs": {"Trim audio": {"$media": "audio/wav", "seconds": 1, "tol": 0.01}}, "requests": []}
+  },
+  {
+    "name": "wired-model-with-fewer-pictures",
+    "note": "a number of pictures that is saved for another model becomes the most that the wired one makes",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "text", "name": "m", "fields": {"text": "small"}},
+        {"id": "i", "type": "image", "name": "Poster", "fields": {"prompt": "p", "model": "ratios", "variations": "4"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "m", "port": "text"}, "to": {"node": "i", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"model": "small", "n": 2}}]}
+  },
+  {
+    "name": "wired-model-keeps-the-match",
+    "note": "an automatic shape stays automatic when a wire names the model, also where that has its shape in another setting",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "tall": {"png": [9, 16, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "Photo", "fields": {"image": "{{data:tall}}"}},
+        {"id": "m", "type": "text", "name": "m", "fields": {"text": "ratios"}},
+        {"id": "i", "type": "edit", "name": "Poster", "fields": {"prompt": "p", "model": "shapes", "size": "1k", "aspect": "auto"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "m", "port": "text"}, "to": {"node": "i", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"model": "ratios", "size": "9:16", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "wired-model-and-shape",
+    "note": "a shape that comes by wire ends that",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "tall": {"png": [9, 16, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "Photo", "fields": {"image": "{{data:tall}}"}},
+        {"id": "m", "type": "text", "name": "m", "fields": {"text": "ratios"}},
+        {"id": "s", "type": "text", "name": "s", "fields": {"text": "wide"}},
+        {"id": "i", "type": "edit", "name": "Poster", "fields": {"prompt": "p", "model": "shapes", "size": "1k", "aspect": "auto"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "m", "port": "text"}, "to": {"node": "i", "port": "model"}},
+        {"id": "3", "from": {"node": "s", "port": "text"}, "to": {"node": "i", "port": "aspect"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"model": "ratios", "size": "16:9", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "text-given-for-the-run",
+    "note": "--input can change the text on such a wire, and the new one counts",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "inputs": {"Shape": "portrait"},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "Shape", "type": "text", "name": "Shape", "fields": {"text": "round"}},
+        {"id": "i", "type": "image", "name": "Poster", "fields": {"prompt": "p", "model": "ratios"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "Shape", "port": "text"}, "to": {"node": "i", "port": "size"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"size": "9:16"}}]}
+  },
+  {
+    "name": "misfit-given-for-the-run",
+    "note": "and is refused like a saved one",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "inputs": {"Shape": "round"},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "Shape", "type": "text", "name": "Shape", "fields": {"text": "portrait"}},
+        {"id": "i", "type": "image", "name": "Poster", "fields": {"prompt": "p", "model": "ratios"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "Shape", "port": "text"}, "to": {"node": "i", "port": "size"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Size got “round” from its wire. Use one of these: 1:1, 16:9, 9:16."}}, "refused": "i"}
+  },
+  {
+    "name": "set-cannot-change-it",
+    "note": "a setting that a wire fills cannot be set",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "settings": {"i.modelOpts.quality": "low"},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "q", "type": "text", "name": "q", "fields": {"text": "high"}},
+        {"id": "i", "type": "image", "name": "Poster", "fields": {"prompt": "p", "model": "ratios"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "q", "port": "text"}, "to": {"node": "i", "port": "modelOpts.quality"}}]
+    },
+    "expect": {"exit": 1, "runError": "wired", "refused": true}
+  },
+  {
+    "name": "locked-step",
+    "note": "nor changed in a locked step, but a wire still works there",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1:1", "16:9", "9:16"], "max_output_images": 4, "quality": ["low", "high"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"], "max_output_images": 4}},
+        {"id": "small", "supported_parameters": {"resolutions": ["1:1", "9:16"], "max_output_images": 2}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "Shape", "type": "text", "name": "Shape", "fields": {"text": "portrait"}},
+        {"id": "i", "type": "image", "name": "Poster", "fields": {"prompt": "p", "model": "ratios", "locked": true}}
+      ],
+      "links": [{"id": "1", "from": {"node": "Shape", "port": "text"}, "to": {"node": "i", "port": "size"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"size": "9:16"}}]}
+  },
+  {
+    "name": "fields-of-an-answer",
+    "note": "one answer names the model, the length and two options, each from its own output of a Split text step. Dots in the names on both ends are part of them",
+    "assets": {"clip": {"bytes": 2000, "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "old",
+          "supported_parameters": {"parameters": {"task": {"type": "select", "options": [{"value": "generate"}, {"value": "edit"}]}}}
+        },
+        {
+          "id": "new",
+          "supported_parameters": {
+            "defaults": {"style": "film"},
+            "parameters": {
+              "duration": {"type": "select", "options": [{"value": "4"}, {"value": "8"}], "default": "4"},
+              "style": {"type": "select", "label": "Look", "options": [{"value": "film"}, {"value": "ink"}]},
+              "motion": {"type": "string", "options": [{"value": "2"}, {"value": "6"}]},
+              "task": {"type": "string", "options": [{"value": "animate"}]},
+              "grain": {"type": "integer", "min": 0, "max": 9, "showWhen": {"style": ["ink"]}},
+              "negative_prompt": {"type": "text"},
+              "shots": {"type": "array"}
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "plan"}},
+        {"id": "s.1", "type": "split", "fields": {"names": "model\nscenes.0.seconds\nscenes.0.look\nscenes.0.grain"}},
+        {
+          "id": "v.1",
+          "type": "tvideo",
+          "name": "Clip",
+          "fields": {"model": "old", "prompt": "p", "duration": "5", "modelOpts": {"task": "edit"}}
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s.1", "port": "text"}},
+        {"id": "2", "from": {"node": "s.1", "port": "model"}, "to": {"node": "v.1", "port": "model"}},
+        {"id": "3", "from": {"node": "s.1", "port": "scenes.0.grain"}, "to": {"node": "v.1", "port": "modelOpts.grain"}},
+        {"id": "4", "from": {"node": "s.1", "port": "scenes.0.seconds"}, "to": {"node": "v.1", "port": "duration"}},
+        {"id": "5", "from": {"node": "s.1", "port": "scenes.0.look"}, "to": {"node": "v.1", "port": "modelOpts.style"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/chat/completions$",
+        "match": "\"m\"",
+        "json": {
+          "choices": [
+            {
+              "message": {"content": "```json\n{\"model\": \"new\", \"scenes\": [{\"seconds\": 7.5, \"look\": \"Ink\", \"grain\": \"about 5\"}]}\n```"}
+            }
+          ],
+          "cost": 0.01
+        }
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v.1": "done"},
+      "requests": [
+        {"path": "/api/v1/chat/completions"},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "new", "prompt": "p", "duration": "8", "style": "ink", "grain": 5}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "text-of-a-document",
+    "note": "the text of a Document input can fill a setting too",
+    "assets": {"clip": {"bytes": 2000, "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "old",
+          "supported_parameters": {"parameters": {"task": {"type": "select", "options": [{"value": "generate"}, {"value": "edit"}]}}}
+        },
+        {
+          "id": "new",
+          "supported_parameters": {
+            "defaults": {"style": "film"},
+            "parameters": {
+              "duration": {"type": "select", "options": [{"value": "4"}, {"value": "8"}], "default": "4"},
+              "style": {"type": "select", "label": "Look", "options": [{"value": "film"}, {"value": "ink"}]},
+              "motion": {"type": "string", "options": [{"value": "2"}, {"value": "6"}]},
+              "task": {"type": "string", "options": [{"value": "animate"}]},
+              "grain": {"type": "integer", "min": 0, "max": 9, "showWhen": {"style": ["ink"]}},
+              "negative_prompt": {"type": "text"},
+              "shots": {"type": "array"}
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=length.txt;base64,NCBzZWNvbmRz"}},
+        {"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "new", "prompt": "p", "duration": "8"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "d", "port": "text"}, "to": {"node": "v", "port": "duration"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "new", "prompt": "p", "duration": "4"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "document-that-fits-nothing",
+    "note": "and one that fits nothing is known before an earlier step is paid for",
+    "catalog": {
+      "video": [
+        {
+          "id": "old",
+          "supported_parameters": {"parameters": {"task": {"type": "select", "options": [{"value": "generate"}, {"value": "edit"}]}}}
+        },
+        {
+          "id": "new",
+          "supported_parameters": {
+            "defaults": {"style": "film"},
+            "parameters": {
+              "duration": {"type": "select", "options": [{"value": "4"}, {"value": "8"}], "default": "4"},
+              "style": {"type": "select", "label": "Look", "options": [{"value": "film"}, {"value": "ink"}]},
+              "motion": {"type": "string", "options": [{"value": "2"}, {"value": "6"}]},
+              "task": {"type": "string", "options": [{"value": "animate"}]},
+              "grain": {"type": "integer", "min": 0, "max": 9, "showWhen": {"style": ["ink"]}},
+              "negative_prompt": {"type": "text"},
+              "shots": {"type": "array"}
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "plan"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=length.txt;base64,bG9uZw=="}},
+        {"id": "v", "type": "tvideo", "name": "Clip", "fields": {"model": "new", "duration": "8"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "v", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "v", "port": "duration"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m\"", "json": {"choices": [{"message": {"content": "a cat"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Duration got “long” from its wire."}}, "refused": "v"}
+  },
+  {
+    "name": "left-out-option-and-a-missing-input",
+    "note": "a wire into an option that only other models have is left out, so it does not put off the check of the other inputs",
+    "catalog": {
+      "video": [
+        {"id": "singer", "supported_parameters": {"parameters": {"audio": {"type": "string", "required": true}}}},
+        {
+          "id": "other",
+          "supported_parameters": {"parameters": {"mood": {"type": "select", "options": [{"value": "calm"}, {"value": "wild"}]}}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "mood?"}},
+        {"id": "c", "type": "vupload", "fields": {"url": "https://cdn.example/v.mp4"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "singer", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "v", "port": "modelOpts.mood"}},
+        {"id": "2", "from": {"node": "c", "port": "video"}, "to": {"node": "v", "port": "video"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m\"", "json": {"choices": [{"message": {"content": "wild"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "This model needs “audio”."}}, "refused": "v"}
+  },
+  {
+    "name": "option-and-a-missing-input",
+    "note": "nor does a wire into an option of this model that has nothing to do with them",
+    "catalog": {
+      "video": [
+        {
+          "id": "singer",
+          "supported_parameters": {
+            "parameters": {"mood": {"type": "select", "options": [{"value": "calm"}, {"value": "wild"}]}, "audio": {"type": "string", "required": true}}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "mood?"}},
+        {"id": "c", "type": "vupload", "fields": {"url": "https://cdn.example/v.mp4"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "singer", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "v", "port": "modelOpts.mood"}},
+        {"id": "2", "from": {"node": "c", "port": "video"}, "to": {"node": "v", "port": "video"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m\"", "json": {"choices": [{"message": {"content": "wild"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "This model needs “audio”."}}, "refused": "v"}
+  },
+  {
+    "name": "option-that-decides-the-inputs",
+    "note": "only the answer says whether this one needs a sound, so it is paid for",
+    "catalog": {
+      "video": [
+        {
+          "id": "singer",
+          "supported_parameters": {
+            "parameters": {
+              "mood": {"type": "select", "options": [{"value": "calm"}, {"value": "wild"}]},
+              "audio": {"type": "string", "required": true, "showWhen": {"mood": ["wild"]}}
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "mood?"}},
+        {"id": "c", "type": "vupload", "fields": {"url": "https://cdn.example/v.mp4"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "singer", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "v", "port": "modelOpts.mood"}},
+        {"id": "2", "from": {"node": "c", "port": "video"}, "to": {"node": "v", "port": "video"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m\"", "json": {"choices": [{"message": {"content": "wild"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "This model needs “audio”."}},
+      "costUsd": 0.01,
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  }
+]

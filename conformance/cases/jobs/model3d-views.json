@@ -1442,7 +1442,7 @@
   },
   {
     "name": "model-from-a-wire-lacks-a-side",
-    "note": "a side that the named model does not have stops the step before its request",
+    "note": "a side that the named model does not have stops the run before anything is sent",
     "catalog": {
       "model3d": [
         {
@@ -1504,10 +1504,8 @@
     },
     "expect": {
       "exit": 1,
-      "errors": [{ "nodeId": "v", "code": "unsupported-model-input", "message": { "$re": "left front view" } }],
-      "costUsd": 0,
-      "costExact": true,
-      "requests": []
+      "runError": {"code": "unsupported-model-input", "message": {"$re": "left front view"}},
+      "refused": "v"
     }
   },
   {

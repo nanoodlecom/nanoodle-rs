@@ -456,7 +456,8 @@
         {"id": "104", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "audio"}},
         {"id": "105", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "background"}},
         {"id": "106", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "material"}},
-        {"id": "107", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "video"}}
+        {"id": "107", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "video"}},
+        {"id": "108", "from": {"node": "src", "port": "text"}, "to": {"node": "tts", "port": "audio"}}
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
@@ -884,6 +885,78 @@
         "invalid-source-port",
         "invalid-source-port"
       ]
+    }
+  },
+  {
+    "name": "option-ports",
+    "note": "a picture or video step takes a wire into any option of its model, modelOpts.<key>. The loader does not know which ones there are",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "src", "type": "text", "fields": {"text": "x"}},
+        {"id": "image", "type": "image", "fields": {}},
+        {"id": "edit", "type": "edit", "fields": {}},
+        {"id": "inpaint", "type": "inpaint", "fields": {}},
+        {"id": "tvideo", "type": "tvideo", "fields": {}},
+        {"id": "ivideo", "type": "ivideo", "fields": {}},
+        {"id": "vedit", "type": "vedit", "fields": {}},
+        {"id": "lipsync", "type": "lipsync", "fields": {}}
+      ],
+      "links": [
+        {"id": "00", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts.quality"}},
+        {"id": "01", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts.2x-fast_Mode"}},
+        {"id": "10", "from": {"node": "src", "port": "text"}, "to": {"node": "edit", "port": "modelOpts.quality"}},
+        {"id": "11", "from": {"node": "src", "port": "text"}, "to": {"node": "edit", "port": "modelOpts.2x-fast_Mode"}},
+        {"id": "20", "from": {"node": "src", "port": "text"}, "to": {"node": "inpaint", "port": "modelOpts.quality"}},
+        {"id": "21", "from": {"node": "src", "port": "text"}, "to": {"node": "inpaint", "port": "modelOpts.2x-fast_Mode"}},
+        {"id": "30", "from": {"node": "src", "port": "text"}, "to": {"node": "tvideo", "port": "modelOpts.quality"}},
+        {"id": "31", "from": {"node": "src", "port": "text"}, "to": {"node": "tvideo", "port": "modelOpts.2x-fast_Mode"}},
+        {"id": "40", "from": {"node": "src", "port": "text"}, "to": {"node": "ivideo", "port": "modelOpts.quality"}},
+        {"id": "41", "from": {"node": "src", "port": "text"}, "to": {"node": "ivideo", "port": "modelOpts.2x-fast_Mode"}},
+        {"id": "50", "from": {"node": "src", "port": "text"}, "to": {"node": "vedit", "port": "modelOpts.quality"}},
+        {"id": "51", "from": {"node": "src", "port": "text"}, "to": {"node": "vedit", "port": "modelOpts.2x-fast_Mode"}},
+        {"id": "60", "from": {"node": "src", "port": "text"}, "to": {"node": "lipsync", "port": "modelOpts.quality"}},
+        {"id": "61", "from": {"node": "src", "port": "text"}, "to": {"node": "lipsync", "port": "modelOpts.2x-fast_Mode"}}
+      ]
+    },
+    "expect": {"warnings": []}
+  },
+  {
+    "name": "unknown-option-ports",
+    "note": "other names, other steps and settings that a step does not have are refused",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "src", "type": "text", "fields": {"text": "x"}},
+        {"id": "image", "type": "image", "fields": {}},
+        {"id": "tvideo", "type": "tvideo", "fields": {}},
+        {"id": "llm", "type": "llm", "fields": {}},
+        {"id": "music", "type": "music", "fields": {}},
+        {"id": "tts", "type": "tts", "fields": {}},
+        {"id": "model3d", "type": "model3d", "fields": {}},
+        {"id": "transcribe", "type": "transcribe", "fields": {}},
+        {"id": "trim", "type": "trim", "fields": {}}
+      ],
+      "links": [
+        {"id": "0", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts."}},
+        {"id": "1", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts.-a"}},
+        {"id": "2", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts.a.b"}},
+        {"id": "3", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts.a b"}},
+        {"id": "4", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "modelOpts.é"}},
+        {"id": "5", "from": {"node": "src", "port": "text"}, "to": {"node": "tvideo", "port": "modelopts.quality"}},
+        {"id": "6", "from": {"node": "src", "port": "text"}, "to": {"node": "tvideo", "port": "modelOpts.a\n"}},
+        {"id": "7", "from": {"node": "src", "port": "text"}, "to": {"node": "llm", "port": "modelOpts.top_p"}},
+        {"id": "8", "from": {"node": "src", "port": "text"}, "to": {"node": "music", "port": "modelOpts.style"}},
+        {"id": "9", "from": {"node": "src", "port": "text"}, "to": {"node": "tts", "port": "modelOpts.style"}},
+        {"id": "10", "from": {"node": "src", "port": "text"}, "to": {"node": "model3d", "port": "modelOpts.style"}},
+        {"id": "11", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "duration"}},
+        {"id": "12", "from": {"node": "src", "port": "text"}, "to": {"node": "tts", "port": "seed"}},
+        {"id": "13", "from": {"node": "src", "port": "text"}, "to": {"node": "transcribe", "port": "voice"}},
+        {"id": "14", "from": {"node": "src", "port": "text"}, "to": {"node": "trim", "port": "duration"}}
+      ]
+    },
+    "expect": {
+      "warnings": ["invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port"]
     }
   }
 ]

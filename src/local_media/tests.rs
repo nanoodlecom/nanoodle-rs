@@ -188,7 +188,7 @@ fn video_frames_sample_presented_indices_within_inclusive_ranges() {
     }
     assert_eq!(
         indexed_colors(&cfr, json!({"startSec": 0.02, "endSec": 0.03})).unwrap_err().message,
-        "no video frames in the requested time range",
+        "No video frames in the requested range",
     );
 }
 

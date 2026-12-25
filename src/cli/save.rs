@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 
 pub const DEFAULT_OUT: &str = "noodle-out";
 
-/// The same in every nanoodle executor. A port, a number and an ending come
-/// after it, and the name has to fit in 255 bytes.
-const MAX_STEM: usize = 100;
+/// The most characters of a label, and of the port after it, in the name of a
+/// file. The same in every nanoodle executor. A number and an ending follow,
+/// and the name has to fit in 255 bytes.
+const MAX_NAME: usize = 100;
 
 /// Refuse a folder that cannot be used while the run is still free. Creates
 /// nothing.
@@ -66,6 +67,8 @@ pub struct StepResult<'a> {
     /// The text, or where the file is. Empty for a file that was left out.
     pub value: Cow<'a, Value>,
     pub is_text: bool,
+    /// That text is JSON.
+    pub is_json: bool,
     /// The one a workflow output shows. The others stand beside it.
     pub is_main: bool,
 }
@@ -75,13 +78,18 @@ pub struct StepResult<'a> {
 pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'a>> {
     let Some((main, main_value)) = record.main_output().filter(|(_, value)| !value.is_null()) else { return Vec::new() };
     let filled = |port: &str| record.out.get(port).filter(|value| !matches!(value, Value::Null | Value::Bool(false)) && *value != "");
-    let file = |port: &str, value| StepResult { port: port.to_owned(), value: Cow::Borrowed(value), is_text: false, is_main: false };
+    let file = |port: &str, value| StepResult { port: port.to_owned(), value: Cow::Borrowed(value), is_text: false, is_json: false, is_main: false };
 
     let ports = node.outputs();
     let kind = ports.iter().find(|port| port.name == main).map(|port| port.kind);
     // The mode of a custom endpoint can change its port.
     let is_text = kind.map_or(main == "text", |kind| kind == Kind::Text);
     let mut results = vec![StepResult { is_text, is_main: true, ..file(main, main_value) }];
+    if node.ty == "split" {
+        let others = ports.iter().filter(|port| port.name != main);
+        results.extend(others.filter_map(|port| Some(StepResult { is_text: true, ..file(&port.name, record.out.get(&port.name)?) })));
+        return results;
+    }
 
     // Some steps have as many ports as there are files.
     let family = match node.ty.as_str() {
@@ -109,7 +117,7 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     let texts = ["text", "layout", "report", "layers", "assets", "decision"].into_iter().filter(|port| *port != main);
     results.extend(texts.filter_map(|port| {
         let text = Cow::Owned(value_text(filled(port)?).into());
-        Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_main: false })
+        Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_json: !matches!(port, "text" | "report"), is_main: false })
     }));
     results
 }
@@ -170,8 +178,8 @@ pub fn save_results(
     for (output, results) in &finals {
         for other in results.iter().skip(1) {
             let shown = keep(output, other);
-            if other.port == "report" {
-                say(&format!("{} report: {}", output.key, value_text(&shown)));
+            if other.port == "report" || output.node_type == "split" {
+                say(&format!("{} {}: {}", output.key, other.port, value_text(&shown)));
             }
             if output.node_type == "vframes" {
                 let first = &saved.outputs[&output.key];
@@ -200,7 +208,7 @@ pub fn save_results(
         let mut files = Map::new();
         for (number, picture) in (1..).zip(pictures) {
             let port = format!("image{number}");
-            let found = StepResult { port: port.clone(), value: Cow::Owned(picture.as_str().into()), is_text: false, is_main: false };
+            let found = StepResult { port: port.clone(), value: Cow::Owned(picture.as_str().into()), is_text: false, is_json: false, is_main: false };
             files.insert(port, folder.save(&node.id, &node.display_name(), &format!("step-{}", node.id), &found));
         }
         if !files.is_empty() {
@@ -230,7 +238,8 @@ impl Folder<'_> {
         if content.is_empty() && !found.is_text {
             return "".into();
         }
-        let suffix = if found.is_main { String::new() } else { format!("_{}", found.port) };
+        // The author of a Split text step chose the name of the port.
+        let suffix = if found.is_main { String::new() } else { format!("_{}", short(plain_name(&found.port))) };
         let stem = file_stem(label) + &suffix;
         let label = format!("{label}{suffix}");
         match self.write(&stem, &content, found) {
@@ -252,7 +261,7 @@ impl Folder<'_> {
         // Read first, then name the file: only a download tells its type.
         let file;
         let (bytes, extension) = if found.is_text {
-            (content.as_bytes(), if found.is_main || matches!(&*found.port, "text" | "report") { "txt" } else { "json" })
+            (content.as_bytes(), if found.is_json { "json" } else { "txt" })
         } else {
             // A wire can put any text where a file belongs.
             file = self.fetch(&MediaRef::new(content).ok_or("it is neither a link nor a file")?)?;
@@ -319,7 +328,7 @@ fn is_device(stem: &str) -> bool {
 }
 
 /// Runs of anything but letters, digits, `.`, `_` and `-` become one `_`.
-fn file_stem(label: &str) -> String {
+fn plain_name(label: &str) -> String {
     let mut stem = String::with_capacity(label.len());
     let mut replaced = false;
     for c in label.chars() {
@@ -331,11 +340,17 @@ fn file_stem(label: &str) -> String {
         }
         replaced = !plain;
     }
-    if is_device(&stem) {
-        stem.insert(0, '_');
-    }
-    stem.truncate(MAX_STEM);
     stem
+}
+
+fn short(mut name: String) -> String {
+    name.truncate(MAX_NAME);
+    name
+}
+
+fn file_stem(label: &str) -> String {
+    let stem = plain_name(label);
+    short(if is_device(&stem) { format!("_{stem}") } else { stem })
 }
 
 #[cfg(test)]
@@ -349,6 +364,6 @@ mod tests {
         ] {
             assert_eq!(file_stem(label), stem);
         }
-        assert_eq!(file_stem(&"a".repeat(300)).len(), MAX_STEM);
+        assert_eq!(file_stem(&"a".repeat(300)).len(), MAX_NAME);
     }
 }

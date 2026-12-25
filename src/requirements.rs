@@ -4,14 +4,17 @@
 
 use crate::audio_params::{extra_json, remix_track};
 use crate::client::{chat_model_can, takes_no_prompt};
+use crate::documents::{check_document, check_known_request};
 use crate::known_picture::KnownPicture;
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
-use crate::nodes::model_of;
+use crate::nodes::{model_of, trimmed};
 use crate::nodes::decide::{image_limits, list_of, question_for};
 use crate::nodes::pictures::inline_length;
 use crate::public_link::input_media;
+use crate::setting_ports::option_key;
 use crate::spec::{port_number, Kind, Runs};
+use crate::split_text::{check_names, split_text};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::transcribe::check_upload;
 use crate::transcript::{public_link, Output};
@@ -19,7 +22,8 @@ use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
 use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, plan_pictures, Wired};
 use crate::video::{model_opts, video_input_mods};
-use crate::video_reference::VideoModel;
+use crate::video_reference::{is_set, VideoModel};
+use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
 use crate::{audio, endpoint, lettering, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -60,6 +64,7 @@ pub(crate) fn held_media(ty: &str) -> Option<(&'static str, &'static str)> {
         "aupload" => ("audio", "no audio — this Audio input has no clip"),
         "vupload" => ("video", "no video — this Video input has no clip"),
         "mupload" => ("model", "no 3D file — add one, or a public link to it"),
+        "dupload" => ("document", "no document — this Document input has no file"),
         _ => return None,
     })
 }
@@ -93,6 +98,8 @@ pub(crate) struct Given<'a> {
     /// Fields a wire decides later, so nothing about them is known yet.
     pub pending: &'a [&'a str],
     pub catalog: Option<&'a Value>,
+    /// Does a wire leave the port `text` of this step?
+    pub text_wired: bool,
 }
 
 /// Fails when a step cannot work with what it has.
@@ -110,13 +117,20 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
                 return Err(missing(message));
             }
         }
-        if check.known(field) {
+        if ty == "dupload" {
+            if check.known(field) && !check.is_empty(field) {
+                check_document(&node.field_str(field).unwrap_or_default(), given.text_wired)?;
+            }
+        } else if check.known(field) {
             input_media(node, field)?;
             let file = node.fields.get(field).and_then(Value::as_str).filter(|file| has_prefix(js_trim(file), "data:"));
             if file.is_some_and(|file| file.split_once(',').is_none_or(|(_, content)| js_trim(content).is_empty())) {
                 return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "the saved file is cut off — choose it again"));
             }
         }
+    }
+    if ty == "split" {
+        check.split()?;
     }
     if ty == "game" && check.known("game") && !check.is_empty("game") {
         let kept = node.field_str("game").unwrap_or_default();
@@ -149,7 +163,11 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         return Err(missing(*message));
     }
     match ty {
-        "tvideo" | "ivideo" | "vedit" | "lipsync" if check.known("model") && check.known("modelOpts") => check.video_wires()?,
+        "tvideo" | "ivideo" | "vedit" | "lipsync" if check.known("model") && check.known("modelOpts") => check.video_model()?,
+        "tts" if check.known("model") => {
+            let sound = check.has("audio").then(|| check.media("audio"));
+            check_voice_sample(node, sound, check.known("extraJson"), given.catalog)?;
+        }
         "combine" if check.count("clip") + check.count("vid") < 2 => return Err(missing("wire at least two clips to combine")),
         "mixaudio" => {
             let sure = given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port);
@@ -319,8 +337,14 @@ impl Check<'_> {
                 }
                 None => Ok(()),
             },
-            "llm" => ["audio", "video"].into_iter().filter_map(|port| Some((port, inline(port)?)))
-                .try_for_each(|(port, clip)| check_inline_clip(clip, port)),
+            "llm" => {
+                let clips = ["audio", "video"].map(|port| (port, inline(port)));
+                clips.iter().filter_map(|(port, clip)| Some((*port, (*clip)?))).try_for_each(|(port, clip)| check_inline_clip(clip, port))?;
+                let Some(document) = inline("document") else { return Ok(()) };
+                let typed = |field| if self.known(field) { trimmed(self.node, field) } else { String::new() };
+                let [audio, video] = clips.map(|(_, clip)| clip.and_then(|clip| clip.split_once(',')).map_or("", |(_, data)| data));
+                check_known_request(document, &typed("prompt"), &[&typed("system"), audio, video])
+            }
             "transcribe" => inline("audio").map_or(Ok(()), check_upload),
             // Other steps make a picture smaller. This one's has to keep
             // the size of its mask.
@@ -338,10 +362,28 @@ impl Check<'_> {
         }
     }
 
-    /// The inputs that only some video models take.
-    fn video_wires(&self) -> Result<()> {
+    /// Split text fails for sure without names, and with a text that is known
+    /// by now and lacks one of them. Without a wire there is none.
+    fn split(&self) -> Result<()> {
+        check_names(&self.node.fields)?;
+        let text = if self.port("text").is_some() { self.media("text") } else { Some("") };
+        match text.filter(|_| self.known("missing")) {
+            Some(text) => split_text(&self.node.fields, text).map(drop),
+            None => Ok(()),
+        }
+    }
+
+    /// What only some video models take: a price quote first is what no
+    /// runner asks for, and the inputs differ.
+    fn video_model(&self) -> Result<()> {
+        let id = self.model();
+        let (model, options) = (VideoModel::new(&self.node.ty, self.given.catalog, &id), model_opts(self.node));
+        model.check_quote(&options)?;
+        if self.given.pending.iter().filter_map(|port| option_key(port)).any(|key| model.decides_inputs(key)) {
+            return Ok(());
+        }
         let wired: Vec<_> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| (*port, self.media(port))).collect();
-        VideoModel::new(&self.node.ty, self.given.catalog, &self.model()).check(model_opts(self.node), &wired)
+        model.check(options, &wired)
     }
 
     fn has(&self, port: &str) -> bool {
@@ -373,8 +415,15 @@ impl Check<'_> {
             (ty == "llm" && self.has("audio"), "audio_input", "cannot hear audio — pick a model that can, or remove the audio wire"),
             (ty == "llm" && self.has("video"), "video_input", "cannot watch video — pick a model that can, or remove the video wire"),
         ];
-        match needs.iter().find(|(needed, ability, _)| *needed && !chat_model_can(self.given.catalog, &model, ability)) {
-            Some((_, _, why)) => Err(unsupported(format!("{model} {why}"))),
+        if let Some((_, _, why)) = needs.iter().find(|(needed, ability, _)| *needed && !chat_model_can(self.given.catalog, &model, ability)) {
+            return Err(unsupported(format!("{model} {why}")));
+        }
+        let row = self.given.catalog.and_then(|catalog| cat_item(catalog, "chat", &model));
+        match row.filter(|row| ty == "llm" && self.has("document") && matches!(row["capabilities"]["pdf_upload"], Value::Null | Value::Bool(false))) {
+            Some(row) => {
+                let name = ["name", "id"].iter().map(|key| &row[*key]).find(|name| is_set(name));
+                Err(unsupported(format!("{} can’t read documents. Pick another model.", name.map(value_text).unwrap_or_default())))
+            }
             None => Ok(()),
         }
     }

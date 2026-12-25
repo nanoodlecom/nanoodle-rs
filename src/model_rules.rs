@@ -195,6 +195,25 @@ pub(crate) fn orders_songs(key: &str) -> bool {
 /// audio.
 pub(crate) const AUDIO_URL_MODELS: &[&str] = &["minimax/music-cover"];
 
+/// How a speech model takes the recording whose voice it copies.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct VoiceSample<'c> {
+    /// The request key it goes out under.
+    pub key: &'c str,
+    /// Only as a public link, because the provider opens it itself.
+    pub link: bool,
+    /// The model has no voices of its own.
+    pub only: bool,
+}
+
+/// Speech models that copy the voice of a recording although the catalog does
+/// not say so. It also calls Zonos 2 and Chatterbox voice cloners, but the
+/// provider refuses them.
+pub(crate) const VOICE_SAMPLES: &[(&str, VoiceSample)] = &[
+    ("voxtral-mini-tts-3-0", VoiceSample { key: "ref_audio", link: false, only: false }),
+    ("f5-tts", VoiceSample { key: "ref_audio_url", link: true, only: true }),
+];
+
 /// What a table says about a model.
 pub(crate) fn lookup<T: Copy>(table: &[(&str, T)], key: &str) -> Option<T> {
     table.iter().find(|(listed, _)| *listed == key).map(|(_, value)| *value)

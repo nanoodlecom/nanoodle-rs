@@ -11,6 +11,7 @@ export const EXT = {
   "audio/wav": "wav", "audio/mpeg": "mp3", "audio/flac": "flac", "audio/ogg": "ogg", "audio/opus": "opus", "audio/aac": "aac", "audio/mp4": "m4a",
   "video/mp4": "mp4", "video/webm": "webm",
   "model/gltf-binary": "glb", "application/json": "json", "text/plain": "txt", "text/html": "html",
+  "application/pdf": "pdf", "text/markdown": "md", "text/csv": "csv",
 };
 
 /** Run a program and collect its output. Rejects when it is missing or exits non-zero. */

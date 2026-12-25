@@ -1,0 +1,100 @@
+//! Text wires into settings: what the shared cases (run/setting-texts,
+//! run/setting-wires) cannot show.
+
+mod common;
+
+use common::{chat, graph, node, Provider, Reply, Request};
+use nanoodle::{CancelToken, ErrorCode, RunOptions};
+use serde_json::{json, Value};
+use std::time::{Duration, Instant};
+
+const LIST: &str = "GET /api/v1/image-models";
+const PICTURE: &str = "POST /v1/images/generations";
+
+fn models() -> Value {
+    json!({ "data": [{ "id": "pixels", "supported_parameters": { "resolutions": ["1024x1024", "768x1024"], "quality": ["low", "high"] } }] })
+}
+
+/// A picture step with a Text step, or with a chat model, in its settings.
+fn picture(source: &str, text: &str, ports: &[&str]) -> Value {
+    let nodes = [node("t", source, json!({ "text": text, "model": "m", "prompt": "p" })), node("n", "image", json!({ "model": "pixels", "prompt": "p" }))];
+    let wires: Vec<String> = ports.iter().map(|port| format!("t.text > n.{port}")).collect();
+    graph(&nodes, &wires.iter().map(String::as_str).collect::<Vec<_>>())
+}
+
+fn answer(request: &Request) -> Reply {
+    match request.route().as_str() {
+        LIST => models().into(),
+        PICTURE => json!({ "data": [{ "b64_json": "iVBORw0KGgo=" }], "cost": 0.01 }).into(),
+        _ => chat("no size", 0.01).into(),
+    }
+}
+
+#[test]
+fn the_list_of_models_is_asked_for_without_the_key_and_again_by_the_next_run() {
+    let provider = Provider::start(answer);
+    let workflow = provider.workflow(graph(
+        &[node("t", "text", json!({ "text": "high" })), node("n", "image", json!({ "model": "pixels", "prompt": "p" }))], &[],
+    ));
+    workflow.run(RunOptions::new()).unwrap();
+    assert_eq!(provider.routes(), [PICTURE], "without such a wire nothing is asked");
+
+    let mut wired = picture("text", "high", &[]);
+    wired["links"] = json!([{ "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "modelOpts.quality" } }]);
+    let workflow = provider.workflow(wired);
+    assert!(!workflow.outputs().is_empty() && !workflow.settings().is_empty());
+    assert_eq!(provider.requests().len(), 1, "loading asks for nothing");
+    workflow.run(RunOptions::new()).unwrap();
+    workflow.run(RunOptions::new()).unwrap();
+    assert_eq!(provider.routes()[1..], [LIST, PICTURE, LIST, PICTURE]);
+    for request in &provider.requests()[1..] {
+        let has_key = request.headers.iter().any(|(_, value)| value.contains("test-key"));
+        assert_eq!(has_key, request.method == "POST");
+        assert!(request.method == "GET" || request.body["quality"] == "high");
+    }
+}
+
+#[test]
+fn a_run_that_is_stopped_while_it_waits_for_the_list_sends_nothing_more() {
+    let provider = Provider::start(|request| Reply { delay: Duration::from_secs(3), ..answer(request) });
+    let workflow = provider.workflow(picture("text", "1:1", &["size"]));
+    let cancel = CancelToken::new();
+    let stopper = cancel.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        stopper.cancel();
+    });
+    let start = Instant::now();
+    let failure = workflow.run(RunOptions::new().cancel(&cancel)).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Cancelled));
+    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(300))).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Timeout));
+    assert!(start.elapsed() < Duration::from_millis(2500), "{:?}", start.elapsed());
+    assert_eq!(provider.routes(), [LIST, LIST]);
+}
+
+#[test]
+fn a_list_that_does_not_come_refuses_the_wire_before_anything_is_paid() {
+    type Answer = fn() -> Reply;
+    let answers: [Answer; 8] = [
+        || Reply::status(404), || Reply::file("text/html", "<html>"), || json!({ "data": 5 }).into(), || json!([5, null]).into(),
+        || Reply::file("application/json", "[".repeat(100_000)), || Reply::file("application/json", "[NaN]"),
+        || Reply::redirect(302, "http://127.0.0.1:9/elsewhere"), || Reply { drop: true, ..Reply::default() },
+    ];
+    for answer in answers {
+        let provider = Provider::start(move |_| answer());
+        let failure = provider.workflow(picture("text", "1:1", &["size"])).run(RunOptions::new()).unwrap_err();
+        assert_eq!(failure.code, Some(ErrorCode::InvalidSetting));
+        assert!(failure.message.contains("are not known"), "{failure}");
+        assert!(provider.requests().iter().all(|request| request.method == "GET"));
+    }
+}
+
+#[test]
+fn a_wired_time_limit_is_read_after_the_other_settings() {
+    for ports in [["size", "timeoutMs"], ["timeoutMs", "size"]] {
+        let provider = Provider::start(answer);
+        let failure = provider.workflow(picture("llm", "", &ports)).run(RunOptions::new()).unwrap_err();
+        assert_eq!(failure.code, Some(ErrorCode::InvalidSetting), "{failure}");
+    }
+}

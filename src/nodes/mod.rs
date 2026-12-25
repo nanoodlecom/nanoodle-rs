@@ -37,6 +37,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     };
     let given = Given {
         ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
+        text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"),
     };
     check_requirements(node, &given)?;
     dispatch(node, inputs, step).map_err(|mut error| {
@@ -50,7 +51,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let files = ResultFiles::new(step);
     let mut outcome = match node.ty.as_str() {
-        "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs, step),
+        "text" | "upload" | "aupload" | "vupload" | "mupload" | "dupload" | "choice" | "join" | "split" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
         "vision" => llm::run_vision(node, inputs, step),
         "decide" => decide::run_decide(node, inputs, step),
@@ -60,7 +61,8 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "ivideo" => video::run_ivideo(node, inputs, step),
         "vedit" => video::run_vedit(node, inputs, step),
         "model3d" => model3d::run_model3d(node, inputs, step, &files),
-        "music" | "tts" => audio::run_speech(node, step),
+        "music" => audio::run_music(node, step),
+        "tts" => audio::run_speech(node, inputs, step),
         "remix" => audio::run_remix(node, inputs, step),
         "transcribe" => transcribe::run_transcribe(node, inputs, step),
         "cleanvoice" => audio::run_cleanvoice(node, inputs, step),

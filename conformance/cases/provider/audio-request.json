@@ -396,6 +396,7 @@
   {
     "name": "speech-wired-settings",
     "note": "wires can set the voice and the advanced parameters",
+    "catalog": {"audio": [{"id": "m", "supported_parameters": {"voices": ["alloy", "nova"]}}]},
     "graph": {
       "nodes": [
         {"id": "v", "type": "text", "fields": {"text": "nova"}},

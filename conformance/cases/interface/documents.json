@@ -1,0 +1,610 @@
+[
+  {
+    "name": "inspect",
+    "note": "the file is an input of the kind document. As an output the step has both ports, the document first",
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "e", "type": "dupload", "name": "Appendix", "fields": {"optional": true}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "e", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "command": "inspect",
+    "expect": {
+      "report": {
+        "inputs": {
+          "$contains": {"$exact": {"key": "Document", "nodeId": "d", "field": "document", "kind": "document", "label": "Document", "optional": false, "title": "Document input"}}
+        },
+        "outputs": {"$contains": {"nodeId": "d", "type": "dupload", "ports": [{"name": "document", "type": "document"}, {"name": "text", "type": "text"}]}}
+      }
+    }
+  },
+  {
+    "name": "pdf-from-disk",
+    "note": "a PDF from disk goes out as it is, with the name of the file",
+    "assets": {"report": {"text": "%PDF-1.4\né", "ext": "pdf"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:report}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "Sum up"}, {"type": "file", "file": {"filename": "report.pdf", "file_data": "data:application/pdf;base64,{{b64:report}}"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "text-from-disk",
+    "note": "a text file from disk, whatever the case of its ending",
+    "assets": {"notes": {"text": "# é 🍜\n", "ext": "MD"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:notes}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nnotes.MD:\n# é 🍜\n"}]}}]}
+  },
+  {
+    "name": "windows-1252",
+    "note": "a text that is no UTF-8 is read as Windows-1252, which has a character for every byte",
+    "assets": {"old": {"base64": "k+mUIICBnw==", "ext": "txt"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:old}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nold.txt:\n“é” €Ÿ"}]}}]}
+  },
+  {
+    "name": "utf-16-little-endian",
+    "note": "a text that starts with FF FE is UTF-16",
+    "assets": {"note": {"base64": "//5oAOkAPNhc3w==", "ext": "csv"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nnote.csv:\nhé🍜"}]}}]}
+  },
+  {
+    "name": "utf-16-big-endian",
+    "note": "a text that starts with FE FF is UTF-16 the other way round",
+    "assets": {"note": {"base64": "/v8AaADp", "ext": "txt"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nnote.txt:\nhé"}]}}]}
+  },
+  {
+    "name": "broken-utf-16",
+    "note": "UTF-16 with half a character is read as Windows-1252 too, its mark included",
+    "assets": {"note": {"base64": "//5o", "ext": "txt"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nnote.txt:\nÿþh"}]}}]}
+  },
+  {
+    "name": "byte-order-mark",
+    "note": "the mark of a UTF-8 text is no part of it",
+    "assets": {"note": {"base64": "77u/aGk=", "ext": "txt"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nnote.txt:\nhi"}]}}]}
+  },
+  {
+    "name": "a-text-that-looks-like-a-picture",
+    "note": "the ending says what a file is, not its first bytes",
+    "assets": {"note": {"text": "GIF89a is a format", "ext": "txt"}},
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\nnote.txt:\nGIF89a is a format"}]}}]}
+  },
+  {
+    "name": "pdf-mark-further-on",
+    "note": "the mark of a PDF may stand anywhere in the first 1024 bytes",
+    "assets": {
+      "report": {
+        "text": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           %PDF-",
+        "ext": "pdf"
+      }
+    },
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "@{{file:report}}"},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [{"role": "user", "content": [{}, {"type": "file", "file": {"filename": "report.pdf", "file_data": "data:application/pdf;base64,{{b64:report}}"}}]}]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "another-ending",
+    "note": "a file of another kind is refused before an earlier step is paid for",
+    "assets": {"report": {"text": "words", "ext": "docx"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "inputs": {"Document": "@{{file:report}}"},
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Choose a PDF, .txt, .md or .csv file."}}, "refused": "d"}
+  },
+  {
+    "name": "no-pdf",
+    "note": "a file that is called PDF and has no mark in its first 1024 bytes is refused",
+    "assets": {
+      "report": {
+        "text": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            %PDF-",
+        "ext": "pdf"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "inputs": {"Document": "@{{file:report}}"},
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Choose a PDF, .txt, .md or .csv file."}}, "refused": "d"}
+  },
+  {
+    "name": "binary-text",
+    "note": "a text file with the character U+0000 is no text",
+    "assets": {"note": {"base64": "YQBi", "ext": "txt"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Choose a PDF, .txt, .md or .csv file."}}, "refused": "d"}
+  },
+  {
+    "name": "empty-file",
+    "note": "a text file of white space is empty",
+    "assets": {"note": {"text": " \n﻿", "ext": "txt"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "inputs": {"Document": "@{{file:note}}"},
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "This file is empty."}}, "refused": "d"}
+  },
+  {
+    "name": "large-file",
+    "note": "a file over the limit is refused with its size",
+    "assets": {"report": {"text": "%PDF-1.4\n", "repeat": 385000, "ext": "pdf"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "inputs": {"Document": "@{{file:report}}"},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "body-too-large", "message": {"$contains": "This document is too large to send: 3.3 MB, and the limit is about 3 MB. Use a smaller file."}},
+      "refused": "d"
+    }
+  },
+  {
+    "name": "given-as-a-data-url",
+    "note": "a document as a saved graph holds it can be given too",
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "data:text/plain;name=a.txt;base64,SGk="},
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "user", "content": "Sum up\n\na.txt:\nHi"}]}}]}
+  },
+  {
+    "name": "given-as-text",
+    "note": "words are no document. The message tells how a file is given",
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "hello"},
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "@report.pdf"}}, "refused": "d"}
+  },
+  {
+    "name": "given-as-a-link",
+    "note": "a link is no document either, and is not opened",
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "inputs": {"Document": "https://files.example/a.pdf"},
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "d"}
+  },
+  {
+    "name": "no-document",
+    "note": "a required document that nobody gave stops the run",
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": ""}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "d"}
+  },
+  {
+    "name": "document-as-output",
+    "note": "a final document is saved with its ending, and its text is reported beside it. It keeps its type, although it begins like a picture",
+    "assets": {"note": {"text": "GIF89a is a format"}, "table": {"text": "1,2"}, "readme": {"text": "# Hi"}},
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "name": "Note", "fields": {"document": "data:text/plain;name=a.txt;base64,{{b64:note}}"}},
+        {"id": "e", "type": "dupload", "name": "Table", "fields": {"document": "data:text/csv;name=b.csv;base64,{{b64:table}}"}},
+        {"id": "f", "type": "dupload", "name": "Readme", "fields": {"document": "data:text/markdown;name=c.md;base64,{{b64:readme}}"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Note": {"$media": "*", "same": "{{data:note}}", "filename": {"$re": "/Note\\.txt$"}},
+        "Table": {"$media": "text/csv", "same": "{{data:table}}", "filename": {"$re": "/Table\\.csv$"}},
+        "Readme": {"$media": "text/markdown", "filename": {"$re": "/Readme\\.md$"}}
+      },
+      "report": {"extraOutputs": {"$exact": {"d": {"text": "GIF89a is a format"}, "e": {"text": "1,2"}, "f": {"text": "# Hi"}}}},
+      "requests": []
+    }
+  },
+  {
+    "name": "saved-step",
+    "note": "--save-step saves the document and the text of a text file. A PDF has no text",
+    "assets": {"pdf": {"text": "%PDF-1.4\n%%EOF"}, "notes": {"text": "line 1\nline 2 é"}},
+    "saveSteps": ["d", "e"],
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=report.pdf;base64,{{b64:pdf}}"}},
+        {"id": "e", "type": "dupload", "fields": {"document": "data:text/plain;name=notes.txt;base64,{{b64:notes}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {"role": "system", "content": "line 1\nline 2 é"},
+              {"role": "user", "content": [{}, {"type": "file", "file": {"filename": "report.pdf", "file_data": "data:application/pdf;base64,{{b64:pdf}}"}}]}
+            ]
+          }
+        }
+      ],
+      "report": {
+        "stepFiles": {
+          "$exact": {
+            "d": {"document": {"$media": "application/pdf", "same": "{{data:pdf}}", "filename": {"$re": "/step-d\\.pdf$"}}},
+            "e": {
+              "document": {"$media": "text/plain", "filename": {"$re": "/step-e\\.txt$"}},
+              "text": {"$media": "text/plain", "same": "{{data:notes}}", "filename": {"$re": "/step-e_text\\.txt$"}}
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "optional-output",
+    "note": "a final optional document that was left out is an empty text, and there is no file",
+    "graph": {"nodes": [{"id": "d", "type": "dupload", "fields": {"document": "", "optional": true}}], "links": []},
+    "expect": {"outputs": {"Document input": ""}, "files": []}
+  },
+  {
+    "name": "stored-base64-is-cut-off",
+    "note": "a stored document whose base64 is damaged is refused before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;base64,abcde"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  },
+  {
+    "name": "stored-base64-of-a-web-address",
+    "note": "the signs - and _ are no base64 here. A decoder that takes them would pay for a damaged file",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=notes.txt;base64,SGVsbG8_d29ybGQ"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  },
+  {
+    "name": "stored-without-content",
+    "note": "a stored document without content cannot be read",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=a.pdf;base64,"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  },
+  {
+    "name": "stored-without-base64",
+    "note": "a stored document that is not base64 cannot be read",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain,hello"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  },
+  {
+    "name": "stored-other-type",
+    "note": "a picture is no document",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:image/png;name=a.pdf;base64,iVBORw0KGgo="}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  },
+  {
+    "name": "stored-link",
+    "note": "a link is no document. The field is emptied with a warning, and nothing is opened",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "https://files.example/a.pdf"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "d", "warnings": ["media-placeholder"]}
+  },
+  {
+    "name": "stored-too-large",
+    "note": "a stored document is measured by its characters",
+    "assets": {"big": {"text": "%PDF-1.4\n", "repeat": 374000}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=x.pdf;base64,{{b64:big}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "body-too-large", "message": {"$contains": "This document is too large to send: 3.2 MB, and the limit is about 3 MB. Use a smaller file."}},
+      "refused": "d"
+    }
+  },
+  {
+    "name": "wired-text-is-no-document",
+    "note": "a text that a Text step brings into the field is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "d", "type": "dupload", "fields": {"document": ""}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "document"}},
+        {"id": "3", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  },
+  {
+    "name": "pdf-that-was-handed-on-with-a-text-wire",
+    "note": "the same for a PDF that another Document input hands on",
+    "assets": {"pdf": {"text": "%PDF-1.4\n%%EOF"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=report.pdf;base64,{{b64:pdf}}"}},
+        {"id": "e", "type": "dupload", "fields": {}},
+        {"id": "j", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "e", "port": "document"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "A PDF has no text output. Wire “document” to an LLM step, or use a .txt, .md or .csv file."}},
+      "refused": "e"
+    }
+  },
+  {
+    "name": "pdf-with-a-text-wire",
+    "note": "a PDF has no text for the step after it, which is known before an earlier step is paid for",
+    "assets": {"pdf": {"text": "%PDF-1.4\n%%EOF"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=report.pdf;base64,{{b64:pdf}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "A PDF has no text output. Wire “document” to an LLM step, or use a .txt, .md or .csv file."}},
+      "refused": "d"
+    }
+  },
+  {
+    "name": "pdf-with-a-text-wire-skipped",
+    "note": "with onError skip the step fails in the run, and the others go on without its text",
+    "assets": {"pdf": {"text": "%PDF-1.4\n%%EOF"}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=report.pdf;base64,{{b64:pdf}}", "onError": "skip"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "statuses": {"d": "skipped", "n": "done"},
+      "errors": [{"nodeId": "d", "code": "invalid-input", "message": "A PDF has no text output. Wire “document” to an LLM step, or use a .txt, .md or .csv file."}],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "hi"}}}}]
+    }
+  },
+  {
+    "name": "text-for-other-steps",
+    "note": "the text of a text file goes anywhere that takes text, without its name",
+    "assets": {"notes": {"text": "line 1\nline 2 é"}},
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=notes.txt;base64,{{b64:notes}}"}},
+        {"id": "t", "type": "text", "fields": {"text": "end"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {"sep": "|"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": "line 1\nline 2 é|end"}, "requests": []}
+  },
+  {
+    "name": "empty-text-leaves-the-field",
+    "note": "the empty text of an optional Document input leaves what is typed in the field, like that of an optional Text step",
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "fields": {"document": "", "optional": true}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": "typed"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "d", "port": "text"}, "to": {"node": "n", "port": "system"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"requests": [{"body": {"messages": [{"role": "system", "content": "typed"}, {"role": "user", "content": "Sum up"}]}}]}
+  },
+  {
+    "name": "long-damaged-header",
+    "note": "a graph from a stranger with a very long header and no content is refused at once",
+    "assets": {"long": {"text": " ", "repeat": 300000}},
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "dupload", "fields": {"document": "data:{{text:long}},x"}},
+        {"id": "i", "type": "upload", "fields": {"image": "data:{{text:long}},x"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Couldn’t read this document. Choose the file again."}}, "refused": "d"}
+  }
+]

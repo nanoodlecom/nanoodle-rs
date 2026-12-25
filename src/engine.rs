@@ -7,16 +7,20 @@ use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
 use crate::local_links::{is_local_link, linked_sound, LocalFiles, Writers};
 use crate::missing_outputs::{check_missing_files, check_still_render};
-use crate::model3d::move_views;
-use crate::nodes::{run_node, NodeOutcome};
+use crate::model3d::view_mover;
+use crate::nodes::{model_of, run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
-use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
+use crate::planned_settings::stored_settings;
+use crate::preflight::{skips_failure, step_limit, with_changes, Plan};
 use crate::provider_media::take_wired;
-use crate::requirements::{stored_field, wired_field};
+use crate::requirements::wired_field;
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
+use crate::setting_kit::SettingKit;
+use crate::setting_ports::is_setting_port;
 use crate::step::{latest, Balance, Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
-use crate::values::{json_number, object, whole_number};
+use crate::values::{json_number, object, value_text, whole_number};
+use crate::wired_settings::fill_wired_settings;
 use crate::wires::competing_wires;
 use crate::{json_text, quiet_wires, wired_model, Ctx, ErrorCode, Event, Link, NanoodleError, Node, Progress, Result, SkipReason};
 use serde_json::Value;
@@ -100,8 +104,8 @@ struct Ready<'n> {
 /// Does this wire bring an input, and not a value for a field? A Choice can
 /// name just the path of a custom endpoint, which the step joins onto the
 /// stored address.
-fn is_input(node: &Node, link: &Link) -> bool {
-    !is_field_wire(node, link) || node.ty == "endpoint" && matches!(link.to_port.as_str(), "url" | "mode")
+fn is_input(node: &Node, link: &Link, source: &Node) -> bool {
+    !is_field_wire(node, link, source) || node.ty == "endpoint" && matches!(link.to_port.as_str(), "url" | "mode")
 }
 
 /// A finished step, and the event that announces it.
@@ -268,19 +272,23 @@ impl<'g> Run<'_, 'g> {
             return Err(conflict);
         }
         quiet_wires::leave_out(node, &mut supplied);
-        let mut changes = Changes::new();
         // A wire that brought nothing leaves the stored value, read as if
-        // the wire were not there.
+        // the wire were not there. The text for a setting of the model is
+        // fitted to the model that runs, so it waits, and what is stored can
+        // say how large a "portrait" is.
         let brought: Vec<&str> = supplied.iter().map(|(link, _)| link.to_port.as_str()).collect();
-        let idle = inbound.iter().map(|&link| &graph.links[link])
-            .filter(|link| is_field_wire(node, link) && !brought.contains(&link.to_port.as_str()));
-        for link in idle {
-            if let Some(value) = stored_field(node, &link.to_port, self.plan.defaults) {
-                changes.insert(link.to_port.clone(), value);
+        let is_setting = |link: &Link| is_setting_port(&node.ty, &link.to_port);
+        let stored = inbound.iter().zip(&sources).map(|(&link, source)| (&graph.links[link], source))
+            .filter(|(link, source)| is_field_wire(node, link, source.node) && (!brought.contains(&link.to_port.as_str()) || is_setting(link)));
+        let mut changes = stored_settings(node, stored.map(|(link, _)| link), self.plan.defaults);
+        let mut texts: Vec<(String, String)> = Vec::new();
+        for (link, source) in supplied.iter().filter(|(link, source)| !is_input(node, link, source.node)) {
+            let value = &source.out[link.from_port.as_str()];
+            if is_setting(link) {
+                texts.push((link.to_port.clone(), value_text(value)));
+            } else {
+                changes.insert(link.to_port.clone(), wired_field(node, &link.to_port, value)?);
             }
-        }
-        for (link, source) in supplied.iter().filter(|(link, _)| !is_input(node, link)) {
-            choose(&mut changes, &link.to_port, wired_field(node, &link.to_port, &source.out[link.from_port.as_str()])?);
         }
         // Whether a Decide routes is fixed by the graph: the plan was built on it.
         let routes = graph.nodes[index].fields.get("branch");
@@ -297,9 +305,13 @@ impl<'g> Run<'_, 'g> {
         }
         let mut ready = Ready { node: with_changes(node, changes), supplied: Vec::new(), note: None };
         if brought.contains(&"model") {
-            let (changes, note) = wired_model::fit(self.ctx, node, &ready.node, &brought);
+            let (changes, note) = wired_model::fit(self.ctx.catalog.as_ref(), node, &ready.node, &brought);
             ready.node = Cow::Owned(with_changes(&ready.node, changes).into_owned());
             ready.note = note;
+        }
+        if !texts.is_empty() {
+            let kit = SettingKit::new(&node.ty, &model_of(&ready.node), self.ctx.catalog.as_ref());
+            fill_wired_settings(ready.node.to_mut(), &texts, kit.as_ref())?;
         }
         ready.supplied = supplied.into_iter().map(|(link, source)| (link, source.clone())).collect();
         Ok(Gathered::Ready(ready))
@@ -309,13 +321,15 @@ impl<'g> Run<'_, 'g> {
     /// which counts as the step's own.
     fn inputs(&self, index: usize, Ready { node, supplied, .. }: &Ready, step: &Step) -> Result<Inputs> {
         let mut inputs = Inputs::default();
-        for (link, source) in supplied.iter().filter(|(link, _)| is_input(node, link)) {
+        for (link, source) in supplied.iter().filter(|(link, source)| is_input(node, link, source.node)) {
             let from = Supplier { ports: &source.out, port: &link.from_port, name: &|| source.node.display_name(), writers: source.writers.as_ref() };
             take_wired(step, &node.ty, &link.to_port, &from, &mut inputs)?;
         }
         let writers = |port: &str| supplied.iter().find(|(link, _)| link.to_port == port).and_then(|(_, source)| source.writers.as_ref());
         if node.ty == "model3d" {
-            move_views(&mut inputs, &self.plan.nodes[index], node, self.ctx.catalog.as_ref())?;
+            if let Some(name) = view_mover(&self.plan.nodes[index], node, self.ctx.catalog.as_ref()) {
+                inputs.rename(name)?;
+            }
         }
         // The link in the step stands in for a wired sound.
         let is_wired = inputs.ports().iter().any(|(port, filled)| *filled && matches!(*port, "audio" | "video"));

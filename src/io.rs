@@ -4,9 +4,12 @@ use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
 use crate::spec::{port_number, Kind, MAX_FRAMES};
+use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
-use crate::values::{hex_color, is_word, lines, value_text, whole_number, yes_no_word};
+use crate::values::{has_prefix, hex_color, is_blank, is_word, lines, value_text, whole_number, yes_no_word};
+use crate::documents::{check_document, store_document};
+use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
@@ -322,7 +325,7 @@ pub(crate) fn outputs_in_order(graph: &Graph, wiring: &Wiring, order: &[usize]) 
     let leaves: HashSet<&str> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
     let sinks: Vec<_> = order.iter().copied()
         .filter(|&node| !leaves.contains(graph.nodes[node].id.as_str()))
-        .filter(|&node| graph.nodes[node].spec().is_some_and(|spec| !spec.outputs.is_empty()))
+        .filter(|&node| !graph.nodes[node].outputs().is_empty())
         .collect();
     // Every sink's id addresses it, so no other sink may take that id as its key.
     let mut names = KeyAllocator::new(sinks.iter().map(|&node| (graph.nodes[node].id.to_lowercase(), Some(node))));
@@ -345,6 +348,7 @@ fn output_ports(node: &Node, least_frames: i64) -> Vec<Port> {
             (1..=stored.max(least_frames)).map(|n| Port { name: format!("frame{n}"), kind: Kind::Image }).collect()
         }
         "endpoint" => vec![endpoint::stored_output_port(node)],
+        "split" => split_names(&node.fields).into_iter().map(|name| Port { name, kind: Kind::Text }).collect(),
         "render3d" if node.field_str("mode").is_some_and(|mode| is_word(&mode, "video")) => spec.outputs.iter().rev().cloned().collect(),
         _ => spec.outputs.clone(),
     }
@@ -686,18 +690,48 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
     }
 }
 
+/// The bytes of a file that comes with its name, as [`media_from_file`](crate::media_from_file)
+/// gives one whose ending says nothing about media: `{"data": base64, "name": …, "mime": …}`.
+fn named_file(value: &Value) -> Option<(Vec<u8>, &str, Option<&str>)> {
+    let text = |key: &str| value.get(key).and_then(Value::as_str);
+    Some((b64_decode(text("data")?).ok()?, text("name").unwrap_or_default(), text("mime")))
+}
+
+/// Only documents use the name of a file.
+fn file_value(value: Value) -> Value {
+    named_file(&value).map(|(bytes, _, mime)| bytes_to_data_url(&bytes, mime).into()).unwrap_or(value)
+}
+
+/// A supplied document as a graph keeps it: a file with its name, or a `data:`
+/// URL that the editor made.
+fn document_value(key: &str, value: Value) -> Result<Value> {
+    let refused = |error: NanoodleError| NanoodleError { message: format!("input \"{key}\": {}", error.message), ..error };
+    if let Some((bytes, name, mime)) = named_file(&value) {
+        return store_document(&bytes, name, mime.unwrap_or_default()).map(Value::from).map_err(refused);
+    }
+    match &value {
+        Value::String(url) if has_prefix(url, "data:") => check_document(url, false).map(|()| value).map_err(refused),
+        value if is_blank(Some(value)) => Ok("".into()),
+        _ => Err(refused(NanoodleError::with_code(
+            ErrorCode::InvalidInput,
+            "expected a file with its name, as media_from_file(\"report.pdf\") gives it, or --input KEY=@report.pdf does",
+        ))),
+    }
+}
+
 /// A supplied input in the form the graph stores it.
 pub(crate) fn input_value(entry: &InputEntry, value: Value) -> Result<Value> {
     let key = &entry.key;
     let invalid = |why: String| Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("input \"{key}\"{why}")));
+    let value = if entry.kind == Kind::Document { document_value(key, value)? } else { file_value(value) };
     if entry.kind.is_media() {
         // Blank means no file, or the stored one when the step cannot go
         // without.
-        if crate::values::is_blank(Some(&value)) {
+        if is_blank(Some(&value)) {
             return Ok("".into());
         }
         return match &value {
-            Value::String(url) if ["data:", "http:", "https:"].iter().any(|scheme| crate::values::has_prefix(url, scheme)) => Ok(value),
+            Value::String(url) if ["data:", "http:", "https:"].iter().any(|scheme| has_prefix(url, scheme)) => Ok(value),
             Value::String(text) => {
                 let start: String = text.chars().take(60).collect();
                 invalid(format!(": expected a data: URL, an http(s) URL or media_from_file(path) — got a plain string. For a local file use media_from_file(\"{start}\")."))

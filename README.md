@@ -128,6 +128,11 @@ pass it along. Without it the resolution and the frame rate are left out, and th
 may use a more expensive one. Most settings of pictures and sound, such as `aspect` and the
 language of speech, need the image and the audio list in the same way. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
 
+A wire that brings a text, from a `text`, `split` or `llm` step for example, can set a
+length, a shape, a voice or an option of the model, such as `duration`, `size` or
+`modelOpts.quality`. The text is [read as a person would](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#text-wires-into-settings):
+`about 8 seconds` is 8. A run without the list gets it from NanoGPT first, which is free.
+
 **The next command pays for every model step, each time you run it.** It takes the key from
 `NANOGPT_API_KEY`. In Bash, the first line reads it without showing it.
 
@@ -140,15 +145,17 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 
 | runs | node types |
 |---|---|
-| local | text, upload (image/audio/video), mupload (3D asset), choice, join, comment |
+| local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
 | local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound and video input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§, game¶, draw2d¶, build3d¶ |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts (also in the voice of a recording), transcribe, cleanvoice§, game¶, draw2d¶, build3d¶ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
 **depthshift** makes a moving video from a picture and its depth map. **qr**, **lettering** and
-**vlettering** draw codes and words, as shown below.
+**vlettering** draw codes and words, as shown below. **split** takes fields out of a JSON answer, or
+lines out of a list, and has one output for each. **dupload** hands a document to an `llm` step:
+`--input Document=@report.pdf`, or a `.txt`, `.md` or `.csv` file.
 
 Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
 pictures are compressed, and made smaller only when that is not enough. The report then has a

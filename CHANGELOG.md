@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0 (unreleased)
+
+### New
+- **The Document input runs.** `dupload` takes a PDF, or a `.txt`, `.md` or `.csv` file, from the graph, from `--input Document=@report.pdf` or from `media_from_file("report.pdf")`. Its output `document` goes into the new port `document` of an LLM step: a PDF as a file, the words of a text file under the prompt. Its output `text` goes anywhere that takes text. A file that cannot be read or is too large, a PDF whose text is wired, a model that cannot read documents, and a request that would be over the limit are refused before anything is paid.
+- **The Split text step runs.** `split` takes fields out of a JSON answer, or lines out of a list, and has one output for each name. It is free. A step that is sure to fail is refused before anything is paid, and so is a wire from a name that the step does not have.
+- **A text on a wire can set a length, a size, a shape, a voice or an option of the model**, as in the editor. An LLM that answers `about 8 seconds` makes a clip of 8 seconds, and `portrait` takes the upright size that the model lists. A picture or video step has a new port for each option of its model, `modelOpts.<key>`, such as `modelOpts.quality`. A text that fits nothing stops the step before its request, and the message lists the choices. When a Text, a Choice or a Document input holds the text, the whole run is refused before anything is paid.
+- **`tts` can copy the voice of a recording**, wired to its new port `audio`. Models that open the recording themselves need a public link. For the others the file goes along, at most its first 30 seconds. A model that cannot copy a voice is refused before anything is paid, and so is F5 without a recording.
+- Saved files can end in `.pdf`, `.md` and `.csv`.
+
+### Changed
+- **A wire into a setting such as `size`, `duration` or `voice` no longer passes its text on as it is.** It becomes a value that the model offers, or stops the step. A number outside the limits is moved into them. To know what the model offers, a run without a catalog asks NanoGPT for its public list of models first, without the key. That is free. A graph without such a wire asks for nothing.
+- **A video model that needs a price quote is refused before anything is paid.** The provider rejects it without the token. A token that is saved in `modelOpts` still goes out.
+- `vframes` with a time range takes the pictures of a WebM as a browser shows them at `startSec` and each `gap` after it. Those of an MP4 are counted as before.
+- When a wire names the model, an automatic shape stays automatic, also when another wire sets the shape.
+- **A model that a wired Text, Choice or Document input names is checked before anything is paid**, like one that is saved in the step. A picture for a chat model that cannot see used to stop the run only after the steps before it were paid.
+- **When a wire names another model for a video step, options that this model does not have are left out**, and the others get a value that it lists, as in the editor.
+
+### Fixed
+- A text that a branching Decide or a Split text step brings to the `model` of a 3D step picks the model. It used to be taken for a mesh, and the step failed after the Decide was paid for.
+- A step that a Decide's Yes or No wire opens is refused before anything is paid when another wire goes into the same input. It used to stop after the Decide was paid for.
+
 ## 0.5.0 (2026-12-25)
 
 ### New

@@ -106,16 +106,17 @@ pub struct Ctx {
     /// The NanoGPT key. Empty is no key.
     pub api_key: String,
     /// Opt-in model catalog ({chat, image, video, audio, model3d, decision}
-    /// raw arrays), never fetched by the library: the caller supplies it,
-    /// like the JS SDK.
+    /// raw arrays). The library fetches a list itself only where nothing can
+    /// run without it: for a text wire into a setting of a model that is not
+    /// in here.
     pub catalog: Option<Value>,
     /// How often to ask about provider jobs and how long to wait for them.
     pub polling: Polling,
     /// How long to wait for the answer to a request that generates something.
     /// Generous, because an answer that arrives after it is lost but billed.
     pub request_timeout: Duration,
-    pub(crate) agents: Agents,
-    prompt_caps: Mutex<PromptCaps>,
+    pub(crate) agents: Arc<Agents>,
+    prompt_caps: Arc<Mutex<PromptCaps>>,
 }
 
 /// Prompt limits by catalog kind and model.
@@ -225,7 +226,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
 /// slow line may take as long as it needs, as in the JavaScript executor.
 pub(crate) const STALL_LIMIT: Duration = if cfg!(test) { Duration::from_millis(1500) } else { Duration::from_secs(300) };
 
-const USER_AGENT: &str = concat!("nanoodle-rs/", env!("CARGO_PKG_VERSION"));
+pub(crate) const USER_AGENT: &str = concat!("nanoodle-rs/", env!("CARGO_PKG_VERSION"));
 
 /// Requests one call may take when its server keeps redirecting it.
 pub(crate) const MAX_HOPS: usize = 5;
@@ -764,8 +765,21 @@ impl Ctx {
             catalog: None,
             polling: Polling::default(),
             request_timeout: Duration::from_secs(1800),
-            agents: Agents::default(),
-            prompt_caps: Mutex::default(),
+            agents: Arc::default(),
+            prompt_caps: Arc::default(),
+        }
+    }
+
+    /// The same client with another catalog. What it learns, both know.
+    pub(crate) fn with_catalog(&self, catalog: Value) -> Ctx {
+        Ctx {
+            base_url: self.base_url.clone(),
+            api_key: self.api_key.clone(),
+            catalog: Some(catalog),
+            polling: self.polling.clone(),
+            request_timeout: self.request_timeout,
+            agents: self.agents.clone(),
+            prompt_caps: self.prompt_caps.clone(),
         }
     }
 

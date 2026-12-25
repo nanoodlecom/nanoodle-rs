@@ -67,16 +67,16 @@ A wire goes from an output port to an input port:
 ```
 
 - `id` is optional and ignored.
-- The target can be an input port or a field. A wire into a field replaces the saved value for the run. A blank value that arrives by wire counts as blank. The saved value does not come back. [Two kinds of wire](SPEC-engine.md#wires-that-leave-a-field-alone) leave the field alone. When the wire brings nothing at all, because its step was skipped, the saved value is read as if there were no wire. One that cannot be read then counts as unset.
+- The target can be an input port or a field. A wire into a field replaces the saved value for the run. A blank value that arrives by wire counts as blank. The saved value does not come back. [Two kinds of wire](SPEC-engine.md#wires-that-leave-a-field-alone) leave the field alone. A text for a [setting of a model](SPEC-engine.md#text-wires-into-settings) is read as a person would read it. When the wire brings nothing at all, because its step was skipped, the saved value is read as if there were no wire. One that cannot be read then counts as unset.
 - One input takes one wire. Two wires into one input are refused when both are sure to deliver. They are allowed when a [route or gate](SPEC-engine.md#gates-and-routes) can switch one of them off, or when a source port can stay empty.
 - `onError` and `branch` cannot be wired.
 
 ### Files in the graph
 
-A field that holds a picture, sound, video or 3D file takes a `data:` URL or an `http(s)` URL.
+A field that holds a picture, sound, video or 3D file takes a `data:` URL or an `http(s)` URL. For a [document](#documents) only a `data:` URL counts.
 
 - A path such as `examples/fox.png` is read as `https://nanoodle.com/examples/fox.png`.
-- Anything else, such as a local path or a note, is emptied on load with the warning `media-placeholder`. Leave the field `""` and supply the file when you run.
+- Anything else, such as a local path or a note, or a link to a document, is emptied on load with the warning `media-placeholder`. Leave the field `""` and supply the file when you run.
 - A saved graph can contain private files as `data:` URLs. Look before you share it.
 
 ### Public links
@@ -111,6 +111,31 @@ The editor's Texture maker saves how it drew a picture in the field `texture` of
 - A recipe that is not valid is ignored, without a warning. The step then has no picture.
 - `texture` is no input and no setting, and takes no wire.
 
+### Documents
+
+A `dupload` step keeps its file in the field `document`, as a `data:` URL with the name of the file in it:
+
+```text
+data:text/plain;name=notes%20of%20May.txt;base64,SGVsbG8=
+```
+
+- The part before the first comma is split at every `;`. The first piece is the type, in any case: `application/pdf`, `text/plain`, `text/markdown` or `text/csv`. The last piece is `base64`, in any case. The name is the first other piece that starts with `name=`, in any case. Other pieces are ignored.
+- The name is percent-decoded as UTF-8, and then cut like the [name of a new file](SPEC-engine.md#documents). When that is not possible, or nothing is left, it is `document.` and the ending: `pdf`, `txt`, `md` or `csv`.
+- What follows the comma is base64 as a browser's `atob` reads it: spaces, tabs, line feeds, form feeds and carriage returns are ignored, and the `=` at the end may be missing. Anything else that is no base64 makes the document unreadable, also `-` and `_`, and so does an empty one.
+- A share link leaves the document out.
+
+### Split text
+
+The field `names` of a `split` step says what it takes out of a text. Each line is one name, and each name is an output port. So a wire starts at a port that the author named, and a name may have dots, spaces and any other characters:
+
+```text
+{"from": {"node": "s", "port": "scenes.0.prompt"}, "to": {"node": "i", "port": "prompt"}}
+```
+
+- `"` and `\` are taken out of a line, and then the white space around it. Blank lines and repeated names do not count. The first eight that are left are the names, and the first one is the main output.
+- Without `names`, they are `title` and `prompt`. A saved blank has no names.
+- `names` is no input and no setting, and takes no wire: it decides which wires exist. A list or an object there is refused with `invalid-input` when you run it.
+
 ## What the loader refuses
 
 These end with exit code 1 and one of these [codes](SPEC-report.md#error-codes).
@@ -132,6 +157,7 @@ These problems are warnings on load, so that you can inspect and repair the file
 | A wire to or from a step that does not exist | `missing-wire-node` |
 | A wire from a port that the type does not have | `invalid-source-port` |
 | A wire to a port that the type does not have | `invalid-target-port` |
+| A wire from `document` of a `dupload` to a port that is not called `document`, or one to `document` of an `llm` from anything else | `invalid-target-port` |
 | A wire into `onError` or into `branch` of a Decide | `unsupported-target-port` |
 | Two wires that are sure to compete for one input | `competing-input-wires` |
 
@@ -167,7 +193,8 @@ How to read the tables:
 
 - `img1…` stands for `img1`, `img2`, `img3` and so on. The number decides the order. Gaps are fine. The number may be missing for the first one (`img`).
 - `image2…` starts at 2. The first port is `image`.
-- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime` and `matchSource`, which are only read from the file.
+- `modelOpts.<key>` stands for one option of the model, such as `modelOpts.quality`. It is a target for wires only. The file keeps the option inside `modelOpts`.
+- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime`, `matchSource` and `names`, which are only read from the file.
 - A model may return fewer files than there are output ports.
 - **Needs** says what must be wired or filled in. A run without it is refused with `missing-input`.
 
@@ -184,6 +211,8 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `aupload` | Audio input | — | audio | audio | audio or url |
 | `vupload` | Video input | — | video | video | video or url |
 | `mupload` | 3D input | — | model | model | model or url |
+| `dupload` | Document input | — | document, text | document | document |
+| `split` | Split text | text | one for each [name](#split-text) | names, missing | text, and a name |
 | `resize` | Resize / crop | image | image | mode, width, height | image |
 | `vframes` | Video → frames | video | frame1…frame48 | frames, gap, dir, startSec, endSec, stride | video |
 | `combine` | Combine videos | clip1…, vid1… | video | dedup | two clips |
@@ -213,28 +242,28 @@ These call NanoGPT and can cost money. Except for `model3d` and `cleanvoice`, ea
 
 | Type | Title | Input ports | Output ports | Fields | Needs |
 | --- | --- | --- | --- | --- | --- |
-| `llm` | LLM | img1…, audio, video | text | model, prompt, system, temperature, maxTokens, format, reasoningEffort, showThinking | prompt |
+| `llm` | LLM | img1…, audio, video, document | text | model, prompt, system, temperature, maxTokens, format, reasoningEffort, showThinking | prompt |
 | `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `vision` | Vision | image | text | model, q | image |
 | `decide` | Decide | text, img1… | text, image, yes, no, decision | model, mode, question, options, levels, gate, branch | see [Decide](SPEC-engine.md#decide) |
-| `image` | Image | — | image, images | model, prompt, size, variations, seed, sel, aspect, negativePrompt, steps, guidance, promptExpansion, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | prompt |
-| `edit` | Edit | image, image2… | image, images, layers | model, prompt, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, and a prompt for most models |
-| `inpaint` | Inpaint | image, mask | image, images, layers | model, prompt, image, mask, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, mask, prompt |
-| `tvideo` | Text→Video | ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio, multi_prompt, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts | prompt |
-| `ivideo` | Image→Video | image, endframe, ref1…, refvideo1…, refaudio1…, multi_prompt, element_list, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts | image |
-| `vedit` | Video edit | video, image, keyframe, background, endframe, audio, ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, keyframeTime, loraUrl, loraStrength, loras, modelOpts | video, and audio when the catalog says so |
-| `lipsync` | Avatar / lipsync | image, audio, audio2 | video | model, prompt, duration, aspect, size, resolution, fps, num_samples, modelOpts | audio, and image unless the catalog says otherwise. audio2 for a model with two voices |
+| `image` | Image | — | image, images | model, prompt, size, variations, seed, sel, aspect, negativePrompt, steps, guidance, promptExpansion, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | prompt |
+| `edit` | Edit | image, image2… | image, images, layers | model, prompt, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image, and a prompt for most models |
+| `inpaint` | Inpaint | image, mask | image, images, layers | model, prompt, image, mask, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image, mask, prompt |
+| `tvideo` | Text→Video | ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio, multi_prompt, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | prompt |
+| `ivideo` | Image→Video | image, endframe, ref1…, refvideo1…, refaudio1…, multi_prompt, element_list, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image |
+| `vedit` | Video edit | video, image, keyframe, background, endframe, audio, ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, keyframeTime, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | video, and audio when the catalog says so |
+| `lipsync` | Avatar / lipsync | image, audio, audio2 | video | model, prompt, duration, aspect, size, resolution, fps, num_samples, modelOpts, modelOpts.<key> | audio, and image unless the catalog says otherwise. audio2 for a model with two voices |
 | `model3d` | 3D model | image, image2…, model, reference | model, model2…, depth, normals, mask, points, text, assets | model, prompt, image, modelOpts | what the model takes: image, prompt or model |
 | `music` | Music | — | audio | model, prompt, lyrics, instrumental, duration, num_samples, negative_prompt, seed, response_format, extraJson | prompt, and lyrics for [some models](SPEC-engine.md#sound) |
 | `remix` | Remix audio | audio | audio | model, prompt, lyrics, duration, music_mode, strength, repainting_start, repainting_end, response_format, extraJson | audio, prompt, and lyrics for [some models](SPEC-engine.md#sound) |
-| `tts` | Speech | — | audio | model, prompt, voice, language, speed, instructions, response_format, extraJson | prompt |
+| `tts` | Speech | audio | audio | model, prompt, voice, language, speed, instructions, response_format, extraJson | prompt, and audio for [some models](SPEC-engine.md#a-voice-sample) |
 | `transcribe` | Transcribe | audio | text | model, language, output, url | audio or url |
 | `cleanvoice` | Clean voice | audio, video | audio | model, url | audio, video or url |
 
 - A video model takes some of the ports of its step, not all. [The catalog says which](SPEC-engine.md#the-extra-inputs-of-a-video-step).
-- On `model3d`, a text wire into `model` picks the model. A 3D wire into `model` supplies a mesh to work on.
+- On `model3d`, a text wire into `model` picks the model, also one from a `split` or a `decide`, whatever its port is called. A 3D wire into `model` supplies a mesh to work on.
 - A model takes only some of these fields. [Which ones go out](SPEC-engine.md#settings-that-only-some-models-take) is up to its row in the catalog, which can also give `num_samples` another name.
 - `edit` and `inpaint` may hold `steps`, `guidance` and `promptExpansion` too. They go out like those of `image`, but they are no settings and take no wire.
 - `assets` is JSON text that lists every companion file with its label, link and kind.
