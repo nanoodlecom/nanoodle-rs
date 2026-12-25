@@ -1,7 +1,7 @@
 //! Chat answers that arrive in pieces (server-sent events).
 
 use crate::client::cost_of;
-use crate::values::value_text;
+use crate::values::{start_of, value_text};
 use crate::{json_text, ErrorCode, NanoodleError};
 use serde_json::{json, Map, Value};
 
@@ -46,7 +46,8 @@ impl ChatStream {
         let Ok(Value::Object(mut piece)) = json_text::parse(&data) else { return };
         let mut choice = piece.remove("choices").and_then(|mut choices| choices.get_mut(0).map(Value::take)).unwrap_or_default();
         // An empty field does not wipe out a known one.
-        self.other.extend(piece.into_iter().filter(|(_, value)| !value.is_null()));
+        let is_empty = |key: &str, value: &Value| value.is_null() || key == "error" && (*value == false || *value == "" || *value == 0);
+        self.other.extend(piece.into_iter().filter(|(key, value)| !is_empty(key, value)));
         let delta = &choice["delta"];
         self.text.push_str(delta["content"].as_str().unwrap_or_default());
         let thought = [&delta["reasoning"], &delta["reasoning_content"]].into_iter().find(|thought| !thought.is_null());
@@ -68,13 +69,13 @@ impl ChatStream {
             let rest = std::mem::take(&mut self.rest);
             self.line(&rest);
         }
-        let error = match self.other.get("error").filter(|refused| **refused != false && **refused != "") {
+        let error = match self.other.get("error") {
             Some(refused) => {
-                let said = refused.get("message").unwrap_or(refused);
-                let said: String = value_text(said).chars().take(300).collect();
-                Some(NanoodleError::with_code(ErrorCode::Http, format!("the provider stopped the answer: {said}")))
+                let said = refused.get("message").filter(|said| !said.is_null()).unwrap_or(refused);
+                Some(NanoodleError::with_code(ErrorCode::Http, format!("the provider stopped the answer: {}", start_of(&value_text(said), 300))))
             }
-            None if broken.is_none() && !self.ended && self.finish.is_null() => {
+            // An empty reason is none.
+            None if broken.is_none() && !self.ended && (self.finish.is_null() || self.finish == "") => {
                 Some(NanoodleError::with_code(ErrorCode::Network, "the answer broke off before its end. It may have been billed"))
             }
             None => broken,
@@ -129,5 +130,16 @@ mod tests {
         assert_eq!(error.unwrap(), "http: the provider stopped the answer: busy");
         let (_, error) = read(&["data: {\"choices\":[{\"finish_reason\":\"length\"}]}\n"]);
         assert_eq!(error, None, "a reason is an end too");
+        let (_, error) = read(&["data: {\"choices\":[{\"delta\":{\"content\":\"half\"},\"finish_reason\":\"\"}]}\n"]);
+        assert!(error.unwrap().contains("broke off"), "an empty one is none");
+        let (_, error) = read(&[piece, "data: {\"error\":0}\ndata: {\"error\":\"\"}\ndata: [DONE]\n"]);
+        assert_eq!(error, None, "neither is an empty error");
+        let (_, error) = read(&[piece, "data: {\"error\":\"busy\"}\ndata: {\"error\":false}\ndata: [DONE]\n"]);
+        assert_eq!(error.unwrap(), "http: the provider stopped the answer: busy", "a later piece does not take it back");
+        let (_, error) = read(&[piece, "data: {\"error\":{\"message\":null,\"code\":429}}\n"]);
+        assert_eq!(error.unwrap(), r#"http: the provider stopped the answer: {"message":null,"code":429}"#);
+        let long = "\u{1F355}".repeat(200);
+        let (_, error) = read(&[&format!("data: {{\"error\":\"{long}\"}}\n")]);
+        assert_eq!(error.unwrap().matches('\u{1F355}').count(), 150, "JavaScript counts each as two");
     }
 }

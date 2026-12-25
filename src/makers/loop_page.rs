@@ -5,10 +5,10 @@
 use super::{Effort, Job, Maker};
 use crate::chat_stream::Hear;
 use crate::chromium::{ClosedBrowser, ClosedPage, Given, PageFault};
-use crate::json_text::{self, readable, stand_in};
+use crate::json_text::{self, readable};
 use crate::media::b64_encode;
 use crate::stop;
-use crate::values::{ascii_json, has_prefix};
+use crate::values::{ascii_json, has_prefix, start_of};
 use crate::{ErrorCode, Live, NanoodleError, Result};
 use serde_json::{json, Map, Value};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -23,6 +23,7 @@ pub(super) const COMPUTE_LIMIT: Duration = Duration::from_secs(60);
 /// their way, and Chromium takes no message of 100 MB.
 const PIECE: usize = 4 * 1024 * 1024;
 const MOST_TEXT: u64 = 512 * 1024 * 1024;
+/// Messages, and pieces of long texts.
 const MOST_MESSAGES: usize = 100_000;
 const HEAR_EVERY: Duration = Duration::from_millis(200);
 
@@ -110,15 +111,10 @@ fn refuse<T>(why: impl std::fmt::Display) -> Result<T> {
 /// The loop page itself went wrong, which ends the step.
 fn broken(fault: PageFault) -> NanoodleError {
     match fault {
-        PageFault::Threw(why) => NanoodleError::new(format!("the loop page failed: {}", readable(&first(&why, 400)))),
+        PageFault::Threw(why) => NanoodleError::new(format!("the loop page failed: {}", readable(&start_of(&why, 400)))),
         PageFault::Silent => NanoodleError::new("the loop page stopped answering"),
         PageFault::Broken(error) => error,
     }
-}
-
-/// The first characters of a text, counted as JavaScript counts them.
-fn first(text: &str, most: usize) -> String {
-    char::decode_utf16(text.encode_utf16().take(most)).map(|c| c.unwrap_or_else(|half| stand_in(half.unpaired_surrogate()))).collect()
 }
 
 /// Is this an object with these keys at most?
@@ -136,23 +132,30 @@ impl Driver<'_> {
     /// is at least one.
     fn listen(&mut self, wait: bool) -> Result<()> {
         let news = self.call(if wait { "next()" } else { "next(false)" })?;
-        let Some(Value::Array(news)) = news.as_str().and_then(|news| json_text::parse(news).ok()) else { return refuse("something unknown") };
-        // An empty list counts too, or the page could go on for ever.
-        self.messages += news.len().max(1);
-        if self.messages > MOST_MESSAGES {
-            return refuse("too much");
-        }
+        let news = news.as_str().and_then(|news| json_text::parse(news).ok()).filter(|news| !wait || *news != json!([]));
+        let Some(Value::Array(news)) = news else { return refuse("something unknown") };
+        self.count(news.len())?;
         for message in news {
             match message["type"].as_str() {
                 Some("progress") => match message["message"].as_str() {
                     Some(remark) => self.host.progress(remark),
                     None => return refuse("a remark of another shape"),
                 },
-                Some("live") => self.host.live(live(&message["info"])),
+                Some("live") => match live(&message["info"]) {
+                    Some(report) => self.host.live(report),
+                    None => return refuse("a live report of another shape"),
+                },
                 _ => self.waiting.push_back(message),
             }
         }
         Ok(())
+    }
+
+    /// The page said this many things. Saying nothing counts as well, or it
+    /// could go on for ever.
+    fn count(&mut self, things: usize) -> Result<()> {
+        self.messages += things.max(1);
+        if self.messages > MOST_MESSAGES { refuse("too much") } else { Ok(()) }
     }
 
     /// Answer a question, or several plays at once.
@@ -216,6 +219,7 @@ impl Driver<'_> {
         };
         let mut whole = String::new();
         while (whole.len() as u64) < length {
+            self.count(1)?;
             let piece = self.call(&format!("take({id}, {})", whole.len()))?;
             // All of it is ASCII, so that bytes are characters.
             match piece.as_str() {
@@ -230,7 +234,7 @@ impl Driver<'_> {
         let known = port.as_str().filter(|port| self.job.ports.iter().any(|own| own == port));
         let is_picture = |port: &&str| port.strip_prefix("image").is_some_and(|number| number.bytes().all(|c| c.is_ascii_digit()));
         let Some(port) = known.filter(|port| kind == "file" || is_picture(port)).filter(|port| self.given.insert((*port).to_owned())) else {
-            return refuse(format_args!("the port {}", first(&readable(&port.to_string()), 60)));
+            return refuse(format_args!("the port {}", start_of(&readable(&port.to_string()), 60)));
         };
         Ok(if kind == "file" { self.host.files(port) } else { self.host.pictures(port) })
     }
@@ -354,7 +358,7 @@ impl Driver<'_> {
             let right_place = if before.is_empty() { start.is_empty() } else { start.ends_with(before) };
             let id = mark.strip_suffix("]]").filter(|id| right_place && id.bytes().all(|c| c.is_ascii_digit()))?;
             let error = self.failures.get(&id.parse().ok()?)?;
-            Some(format!("{start}{}", first(&error.message, most)))
+            Some(format!("{start}{}", start_of(&error.message, most)))
         };
         marked().unwrap_or_else(|| text.to_owned())
     }
@@ -391,12 +395,12 @@ fn chat_fault(chat: &Value, own: &Effort) -> Option<&'static str> {
 }
 
 /// The keys of a live report that the shared spec lists, each with a value
-/// of its type.
-fn live(info: &Value) -> Live {
+/// of its type. None without a stage.
+fn live(info: &Value) -> Option<Live> {
     let text = |key: &str| info[key].as_str().map(|text| readable(text).into_owned());
     let count = |key: &str| info[key].as_u64();
-    Live {
-        stage: text("stage").unwrap_or_default(),
+    Some(Live {
+        stage: text("stage")?,
         usual: info["usual"][0].as_f64().zip(info["usual"][1].as_f64()),
         round: count("round"),
         rounds: count("rounds"),
@@ -407,7 +411,7 @@ fn live(info: &Value) -> Live {
         code: text("code"),
         picture: text("picture").filter(|picture| picture.starts_with("data:image/")),
         label: text("label"),
-    }
+    })
 }
 
 fn is_base64(text: &str) -> bool {

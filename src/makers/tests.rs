@@ -228,6 +228,7 @@ fn what_a_loop_page_may_not_ask_for_ends_the_step_without_another_request() {
         ("something unknown", vec![json!({ "type": "fetch", "url": "https://example.com", "id": 1 })], 0, "something unknown"),
         ("a question without a number", vec![changed(open(), json!({ "id": "1" }))], 0, "something unknown"),
         ("a remark that is no text", vec![json!({ "type": "progress", "message": [1] })], 0, "a remark of another shape"),
+        ("a live report of nothing", vec![open(), json!({ "type": "live" }), chat(json!({}))], 0, "a live report of another shape"),
         ("another output", vec![end(json!({ "secrets": "x" }))], 0, "other outputs"),
         ("no outputs", vec![end(json!(null))], 0, "other outputs"),
         ("a report that is no text", vec![end(json!({ "report": text(1, 5) }))], 0, "an output of another kind"),
@@ -326,7 +327,11 @@ fn a_loop_page_that_hangs_floods_or_breaks_is_stopped() {
         ("never says anything", script("start() {}, next: () => new Promise(() => {})"), "the loop page stopped answering"),
         ("hangs while it hears", hears, "the loop page stopped answering"),
         ("floods", script("start() {}, next: async () => JSON.stringify(Array(30000).fill({ type: 'progress', message: 'a' }))"), &format!("{REFUSED}too much")),
-        ("says nothing for ever", script("start() {}, next: async () => JSON.stringify(Array(30000).fill({ type: 'live', info: 7 }))"), &format!("{REFUSED}too much")),
+        // It has said so much before that the test ends soon.
+        ("hands out a text bit by bit", script("start() {}, next: async () => JSON.stringify([...Array(99000).fill({ type: 'progress', message: 'a' }), \
+            { type: 'end', outputs: { image: { text: 0, length: 5e8 } } }]), take: () => 'A'"), &format!("{REFUSED}too much")),
+        ("says nothing when it is waited for", script("start() {}, next: async () => '[]'"), &format!("{REFUSED}something unknown")),
+        ("reports for ever", script("start() {}, next: async () => JSON.stringify(Array(30000).fill({ type: 'live', info: { stage: 'write' } }))"), &format!("{REFUSED}too much")),
         ("speaks another language", script("start() {}, next: async () => 'hello'"), &format!("{REFUSED}something unknown")),
         ("breaks", script("start() { throw new Error('x'.repeat(1000)); }"), &format!("the loop page failed: Error: {}", "x".repeat(393))),
         ("is empty", String::from("<!doctype html>"), "the loop page stopped answering"),

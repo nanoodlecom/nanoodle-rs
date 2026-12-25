@@ -193,11 +193,15 @@ pub(crate) fn yes_no(value: &Value) -> Option<bool> {
     yes_no_word(&value_text(value)).map(|word| word == "true")
 }
 
-/// The first 60 characters of a text, in quotes, for a message. JavaScript
-/// counts an emoji as two, and can show half of one.
+/// The first characters of a text. JavaScript counts an emoji as two, and can
+/// leave half of one.
+pub(crate) fn start_of(text: &str, most: usize) -> String {
+    char::decode_utf16(text.encode_utf16().take(most)).map(|c| c.unwrap_or_else(|half| json_text::stand_in(half.unpaired_surrogate()))).collect()
+}
+
+/// The first 60 characters of a text, in quotes, for a message.
 pub(crate) fn quoted_start(text: &str) -> String {
-    let start = char::decode_utf16(text.encode_utf16().take(60));
-    compact_json(&start.map(|c| c.unwrap_or_else(|half| json_text::stand_in(half.unpaired_surrogate()))).collect::<String>().into())
+    compact_json(&start_of(text, 60).into())
 }
 
 /// A stored count, or `fallback` when it is not a number.

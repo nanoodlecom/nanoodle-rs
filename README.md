@@ -204,7 +204,7 @@ sound into `audio`. Videos go into `vid1`, `vid2`, and need FFmpeg.
 `build3d` gives a GLB file with named parts and animations. Both can change what they made too.
 
 What the model wrote runs in Chromium's sandbox and reaches no network. If the sandbox cannot
-start, the step ends before anything is paid. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
+start, the step ends before its model is asked. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
 container of its own.
 
 ## Local examples
