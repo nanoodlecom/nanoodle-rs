@@ -272,13 +272,14 @@ export function unroll(v) {
   return v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, unroll(x)])) : v;
 }
 
-/** Processes that still run with this case's temporary folder in their environment (Linux), or in the command's group. */
+/** Processes that still run with this case's temporary folder, or one inside it, in their environment (Linux), or in the command's group. */
 async function strays(child, temp) {
   if (process.platform !== "linux") { try { process.kill(-child.pid, 0); return [child.pid]; } catch { return []; } }
   const found = [];
   for (const pid of await readdir("/proc")) if (/^\d+$/.test(pid)) {
     try {
-      if ((await readFile(`/proc/${pid}/environ`, "latin1")).includes(`TMPDIR=${temp}\0`)) found.push(Number(pid));
+      const environ = await readFile(`/proc/${pid}/environ`, "latin1");
+      if (["\0", "/"].some((end) => environ.includes(`TMPDIR=${temp}${end}`))) found.push(Number(pid));
     } catch { /* gone, or not ours */ }
   }
   return found;
@@ -655,7 +656,8 @@ async function pool(tasks, size) {
 /** Run every case against every command. Returns the object that --json prints. */
 export async function runAll({ cmds, filters = [], cases: dir, jobs = 4, keep = false, show = false, slow = false }, onResult = () => {}) {
   const cases = loadCases(dir).filter((c) => !filters.length || filters.some((f) => c.id.includes(f)));
-  const root = await realpath(await mkdtemp(join(tmpdir(), "nanoodle-conformance-")));
+  // Short, because Chrome does not start when a path in its temporary folder is over 107 characters.
+  const root = await realpath(await mkdtemp(join(tmpdir(), "noodle-kit-")));
   const rows = cases.map((c) => ({ id: c.id, note: c.case?.note, results: {} }));
   try {
     const tasks = [], alone = [];

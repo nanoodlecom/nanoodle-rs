@@ -79,6 +79,25 @@ A field that holds a picture, sound, video or 3D file takes a `data:` URL or an 
 - Anything else, such as a local path or a note, is emptied on load with the warning `media-placeholder`. Leave the field `""` and supply the file when you run.
 - A saved graph can contain private files as `data:` URLs. Look before you share it.
 
+### Texture maker recipes
+
+The editor's Texture maker saves how it drew a picture in the field `texture` of an `upload` step, beside the picture in `image`. A share link carries only the recipe. When `image` is blank and the recipe is valid, the recipe's picture is the saved picture of the step. It is [drawn when the step runs](SPEC-engine.md#lettering-and-texture-maker-recipes).
+
+| Key | `v: 1` | `v: 2` |
+| --- | --- | --- |
+| `a` | a material: a whole number from 0 to 1023 | the same, or a code |
+| `b` | a second material, or `-1` for none | the same, or a code |
+| amounts of `b` | `mix`, 0 to 1 | `pattern` and `surface`, 0 to 1 |
+| `wear` | — | 0 to 3 |
+| `seed` | a whole number from 0 to 4294967295 | the same |
+| `size` | `256`, `512` or `1024` | the same |
+
+- Every key is required. Numbers are JSON numbers, not text. `5.0` is a whole number.
+- A code is text: once or twice 42 characters from `A-Z`, `a-z`, `0-9`, `-` and `_` followed by one of `AEIMQUYcgkosw048`.
+- When `b` is equal to `a`, it counts as `-1`. Other keys are ignored.
+- A recipe that is not valid is ignored, without a warning. The step then has no picture.
+- `texture` is no input and no setting, and takes no wire.
+
 ## What the loader refuses
 
 These end with exit code 1 and one of these [codes](SPEC-report.md#error-codes).
@@ -161,10 +180,13 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
 | `composite` | Composite images | image, image2… | image | layout, gap, background | two pictures |
+| `lettering` | Lettering | material, background | image | text, font, finish, color, backgroundColor | text |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
 
 A comment never runs. The editor does not have `composite` and `depthshift`.
+
+An `upload` can hold a [Texture maker recipe](#texture-maker-recipes) in place of a picture.
 
 ### Model calls
 

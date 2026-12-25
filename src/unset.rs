@@ -32,7 +32,7 @@ pub(crate) fn is_unset(v: Option<&Value>) -> bool {
 /// The characters JavaScript's trim() and Number() skip around text: Unicode
 /// spaces, line breaks and the byte-order mark. Rust's trim() differs on two:
 /// it keeps U+FEFF and removes U+0085, so " 0" with either must not use it.
-fn js_space(c: char) -> bool {
+pub(crate) fn js_space(c: char) -> bool {
     matches!(c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
         | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')

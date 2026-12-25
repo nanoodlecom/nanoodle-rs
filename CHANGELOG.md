@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 (2026-12-25)
+
+### New
+- **The Lettering step runs.** `lettering` cuts words from cloth or from a wired picture and sews them onto cloth or another picture. It is free and local, and needs Chromium like `render3d`. Its pictures are the editor's, because the editor's own module draws them.
+- **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
+- Settings have a new kind, `color` (`Kind::Color`): six hexadecimal digits, with or without `#`.
+
+### Changed
+- A missing Chromium is reported in the same words for every step that needs it.
+- `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
+
+### Fixed
+- On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.
+- `render3d` with full Chrome no longer connects to Google. Chrome did so by itself when it started.
+- A `NANOODLE_CHROME` that names a folder, or a file that is not a program, is reported before the run with `missing-tool`. The run used to start, and could pay for other steps first.
+
 ## 0.4.0 (2026-12-22)
 
 This lists what changed since 0.3.0 on crates.io, including work that was on `main` under the same number.

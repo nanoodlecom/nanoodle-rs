@@ -8,6 +8,7 @@ use crate::io::{derive_settings, input_entries, input_value, setting_value, Inpu
 use crate::media::MEDIA_INLINE_MAX;
 use crate::requirements::{check_requirements, held_media, normal_field, Given};
 use crate::spec::{port_number, Kind, Runs};
+use crate::texture_recipe::saved_picture;
 use crate::values::{is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
 use crate::{local_media, Ctx, ErrorCode, Graph, NanoodleError, Node, Result};
@@ -90,7 +91,8 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
 
     let order = wiring.order(graph)?;
     let branches = BranchPlan::new(graph, &wiring, &order)?;
-    let mut changes: Vec<Changes> = vec![Changes::new(); graph.nodes.len()];
+    let recipe = |node| saved_picture(node).map(|recipe| ("image".to_owned(), Some(recipe)));
+    let mut changes: Vec<Changes> = graph.nodes.iter().map(|node| recipe(node).into_iter().collect()).collect();
     for (node, field, value) in settings {
         changes[node].insert(field, value);
     }
@@ -119,13 +121,13 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         inbound.iter().map(|&link| &graph.links[link]).filter(|link| is_field_wire(node, link)).map(|link| link.to_port.as_str()).collect()
     }).collect();
     for (index, node) in graph.nodes.iter().enumerate() {
-        for (field, is_number) in node.spec().into_iter().flat_map(|spec| spec.scalar_fields()) {
+        for (field, kind) in node.spec().into_iter().flat_map(|spec| spec.scalar_fields()) {
             // A wired field's value is decided upstream.
             if pending[index].contains(&field) {
                 continue;
             }
             let normal = match field_of(graph, &changes, index, field) {
-                Some(value) => normal_field(&node.id, field, is_number, value)?,
+                Some(value) => normal_field(&node.id, field, kind, value)?,
                 None => None,
             };
             if let Some(value) = normal {
@@ -310,8 +312,11 @@ fn check_certain_steps(
         let ports: HashMap<&str, Option<&str>> = wiring.inbound[index].iter().map(|&link| &graph.links[link])
             .filter(|link| !is_field_wire(node, link)).map(|link| {
                 let source = wiring.source(link);
-                let held = held_media(&nodes[source].ty).filter(|(field, _)| !pending[source].contains(field));
-                (link.to_port.as_str(), held.map(|(field, _)| nodes[source].fields.get(field).and_then(Value::as_str).unwrap_or_default()))
+                let held = held_media(&nodes[source].ty).filter(|(field, _)| !pending[source].contains(field))
+                    .map(|(field, _)| nodes[source].fields.get(field));
+                // Nobody has seen the picture of a recipe yet.
+                let held = held.filter(|value| !value.is_some_and(Value::is_object));
+                (link.to_port.as_str(), held.map(|value| value.and_then(Value::as_str).unwrap_or_default()))
             }).collect();
         let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
         let ports: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();

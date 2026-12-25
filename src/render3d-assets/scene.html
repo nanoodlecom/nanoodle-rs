@@ -51,8 +51,9 @@ window.__render3d = {
     if (!Number.isInteger(W) || !Number.isInteger(H) || W < 16 || H < 16 || W > 2048 || H > 2048) {
       throw new Error('render3d dimensions must be 16–2048 pixels');
     }
-    renderer.setSize(W, H, false);
-    canvas.width = W; canvas.height = H;
+    // setSize already updates the canvas. Reassigning width and height for
+    // every frame discards the WebGL drawing buffer even at the same size.
+    if (canvas.width !== W || canvas.height !== H) renderer.setSize(W, H, false);
     cam.aspect = W / H; cam.updateProjectionMatrix();
 
     // background
@@ -137,8 +138,24 @@ manager.setURLModifier(source => {
   throw new Error('render3d needs a self-contained model without external assets');
 });
 
+// Playwright can give Chromium a local file directly. Avoid serializing a
+// complete textured mesh as a base64 network response in the control channel.
+async function loadModel() {
+  const loader = new GLTFLoader(manager);
+  if (location.hash !== '#local-file') return loader.loadAsync(modelUrl);
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.id = 'model-file';
+  input.hidden = true;
+  document.body.appendChild(input);
+  await new Promise(resolve => input.addEventListener('change', resolve, { once: true }));
+  const data = await input.files[0].arrayBuffer();
+  input.remove();
+  return loader.parseAsync(data, '');
+}
+
 try {
-  const g = await new GLTFLoader(manager).loadAsync(modelUrl);
+  const g = await loadModel();
   if (externalAsset) throw new Error('render3d needs a self-contained model without external assets');
   root = g.scene;
   scene.add(root);

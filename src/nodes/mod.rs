@@ -10,7 +10,7 @@ use crate::inputs::Inputs;
 use crate::step::Step;
 use crate::unset::js_trim;
 use crate::media::MEDIA_INLINE_MAX;
-use crate::{audio, endpoint, local_media, prompt_caps, provider_media, render3d, video};
+use crate::{audio, endpoint, local_media, page_drawing, prompt_caps, provider_media, render3d, video};
 use crate::{ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -43,7 +43,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let inputs = &*provider_media::resolve_inputs(step, inputs)?;
     let mut outcome = match node.ty.as_str() {
-        "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs),
+        "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
         "vision" => llm::run_vision(node, inputs, step),
         "decide" => decide::run_decide(node, inputs, step),
@@ -61,6 +61,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
         "resize" | "composite" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs),
         "render3d" => render3d::run_render3d(node, inputs),
+        "lettering" => page_drawing::run_lettering(node, inputs),
         "inpaint" => image::run_inpaint(node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),

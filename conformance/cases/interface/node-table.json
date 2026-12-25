@@ -19,6 +19,7 @@
         { "id": "x-inpaint", "type": "inpaint", "fields": {} },
         { "id": "x-ivideo", "type": "ivideo", "fields": {} },
         { "id": "x-join", "type": "join", "fields": {} },
+        { "id": "x-lettering", "type": "lettering", "fields": {} },
         { "id": "x-lipsync", "type": "lipsync", "fields": {} },
         { "id": "x-llm", "type": "llm", "fields": {} },
         { "id": "x-mupload", "type": "mupload", "fields": {} },
@@ -81,6 +82,7 @@
             "optional": false,
             "def": { "$none": true }
           },
+          { "nodeId": "x-lettering", "field": "text", "label": "Words", "kind": "textarea", "optional": false, "def": {"$none": true} },
           { "nodeId": "x-llm", "field": "prompt", "label": "Prompt", "kind": "textarea", "optional": false, "def": {"$none": true} },
           {
             "nodeId": "x-llm",
@@ -143,6 +145,7 @@
         { "id": "x-inpaint", "type": "inpaint", "fields": {} },
         { "id": "x-ivideo", "type": "ivideo", "fields": {} },
         { "id": "x-join", "type": "join", "fields": {} },
+        { "id": "x-lettering", "type": "lettering", "fields": {} },
         { "id": "x-lipsync", "type": "lipsync", "fields": {} },
         { "id": "x-llm", "type": "llm", "fields": {} },
         { "id": "x-model3d", "type": "model3d", "fields": {} },
@@ -193,6 +196,7 @@
             ]
           },
           { "nodeId": "x-join", "type": "join", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-lettering", "type": "lettering", "ports": [{"name": "image", "type": "image"}] },
           { "nodeId": "x-lipsync", "type": "lipsync", "ports": [{"name": "video", "type": "video"}] },
           { "nodeId": "x-llm", "type": "llm", "ports": [{"name": "text", "type": "text"}] },
           {
@@ -266,6 +270,7 @@
         { "id": "x-depthshift", "type": "depthshift", "fields": {} },
         { "id": "x-extractaudio", "type": "extractaudio", "fields": {} },
         { "id": "x-join", "type": "join", "fields": {} },
+        { "id": "x-lettering", "type": "lettering", "fields": {} },
         { "id": "x-render3d", "type": "render3d", "fields": {} },
         { "id": "x-resize", "type": "resize", "fields": {} },
         { "id": "x-slice-3d", "type": "slice-3d", "fields": {} },
@@ -310,6 +315,23 @@
           { "key": "x-extractaudio.start", "field": "start", "label": "Start (s)", "kind": "number", "def": "0" },
           { "key": "x-extractaudio.length", "field": "length", "label": "Length (s)", "kind": "number", "def": {"$none": true} },
           { "key": "x-join.sep", "field": "sep", "label": "Separator (use \\n for a line break)", "kind": "text", "def": " " },
+          {
+            "key": "x-lettering.font",
+            "field": "font",
+            "label": "Font",
+            "kind": "select",
+            "options": ["rounded", "varsity", "slab", "serif", "script", "western", "blackletter", "retro"],
+            "def": "rounded"
+          },
+          { "key": "x-lettering.finish", "field": "finish", "label": "Finish", "kind": "select", "options": ["patch", "thread", "inlay"], "def": "patch" },
+          { "key": "x-lettering.color", "field": "color", "label": "Letter color (when no material is wired)", "kind": "color", "def": "#efe6d2" },
+          {
+            "key": "x-lettering.backgroundColor",
+            "field": "backgroundColor",
+            "label": "Background color (when no background is wired)",
+            "kind": "color",
+            "def": "#27456b"
+          },
           { "key": "x-render3d.mode", "field": "mode", "label": "Output", "kind": "select", "options": ["image", "video"], "def": "image" },
           { "key": "x-render3d.azimuth", "field": "azimuth", "label": "Azimuth (deg)", "kind": "number", "def": "35" },
           { "key": "x-render3d.elevation", "field": "elevation", "label": "Elevation (deg)", "kind": "number", "def": "18" },

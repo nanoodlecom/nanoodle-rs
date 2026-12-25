@@ -1,0 +1,17 @@
+<!doctype html>
+<!-- Runs the editor's own Lettering and Texture maker modules for the executors, in a headless Chromium. Nothing here
+     draws: lettering/ and texture/ are byte-identical copies of nanoodle's vendor/ folders. -->
+<meta charset="utf-8"><title>nanoodle page steps</title>
+<input type="file" id="material"><input type="file" id="background">
+<script type="module">
+  const picked = name => { const f = document.getElementById(name).files[0]; return f && URL.createObjectURL(f); };
+  const jobs = {
+    async lettering(fields) {
+      const { letter } = await import("./lettering/lettering.mjs");
+      return letter({ ...fields, material: picked("material") || fields.material, background: picked("background") || fields.background });
+    },
+    async texture(recipe) { return (await import("./texture/recipe.mjs")).recipePicture(recipe); },
+  };
+  // Resolves to { value } or { error }, so that a failure crosses to the executor as plain text.
+  window.__nanoodle = { ready: true, run: (job, input) => jobs[job](input).then(value => ({ value }), error => ({ error: String(error?.message || error) })) };
+</script>

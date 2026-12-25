@@ -264,7 +264,7 @@ fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
         return Err(refused(format!("couldn't fetch {shown} (HTTP {})", response.status)));
     }
     let mime = response.mime();
-    let bytes = response.body.unwrap_or_default();
+    let bytes = response.body.map_err(|error| refused(format!("couldn't fetch {shown} ({error})")))?;
     if bytes.is_empty() {
         return Err(refused(format!("{shown} answered with an empty file")));
     }

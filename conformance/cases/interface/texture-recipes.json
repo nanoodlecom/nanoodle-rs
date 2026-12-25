@@ -1,0 +1,365 @@
+[
+  {
+    "name": "good",
+    "note": "inspect shows a recipe as the saved value of the input, in its plain form, and draws nothing",
+    "command": "inspect",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "first", "type": "upload", "fields": {"image": "", "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {
+          "id": "mix",
+          "type": "upload",
+          "fields": {"image": "", "texture": {"v": 1, "a": 50, "b": 300, "mix": 0.5, "seed": 1, "size": 1024}}
+        },
+        {
+          "id": "edges",
+          "type": "upload",
+          "fields": {"image": "", "texture": {"v": 1, "a": 0, "b": 1023, "mix": 1, "seed": 4294967295, "size": 256}}
+        },
+        {
+          "id": "with-itself",
+          "type": "upload",
+          "fields": {"image": "", "texture": {"v": 1, "a": 50, "b": 50, "mix": 0.5, "seed": 1, "size": 256}}
+        },
+        {
+          "id": "second",
+          "type": "upload",
+          "fields": {
+            "image": "",
+            "texture": {"v": 2, "a": 50, "b": 300, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}
+          }
+        },
+        {
+          "id": "own",
+          "type": "upload",
+          "fields": {
+            "image": "",
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "b": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "pattern": 0.2,
+              "surface": 0.8,
+              "wear": 3,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {
+          "id": "own-with-itself",
+          "type": "upload",
+          "fields": {
+            "image": "",
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "b": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "pattern": 0.2,
+              "surface": 0.8,
+              "wear": 1.5,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {
+          "id": "more-keys",
+          "type": "upload",
+          "fields": {"image": "", "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256, "mode": "mix", "picture": "x"}}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          {
+            "nodeId": "first",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+          },
+          {
+            "nodeId": "mix",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 1, "a": 50, "b": 300, "mix": 0.5, "seed": 1, "size": 1024}}
+          },
+          {
+            "nodeId": "edges",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 1, "a": 0, "b": 1023, "mix": 1, "seed": 4294967295, "size": 256}}
+          },
+          {
+            "nodeId": "with-itself",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 1, "a": 50, "b": -1, "mix": 0.5, "seed": 1, "size": 256}}
+          },
+          {
+            "nodeId": "second",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 2, "a": 50, "b": 300, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
+          },
+          {
+            "nodeId": "own",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {
+              "$exact": {
+                "v": 2,
+                "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "b": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "pattern": 0.2,
+                "surface": 0.8,
+                "wear": 3,
+                "seed": 7,
+                "size": 512
+              }
+            }
+          },
+          {
+            "nodeId": "own-with-itself",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {
+              "$exact": {
+                "v": 2,
+                "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "b": -1,
+                "pattern": 0.2,
+                "surface": 0.8,
+                "wear": 1.5,
+                "seed": 7,
+                "size": 512
+              }
+            }
+          },
+          {
+            "nodeId": "more-keys",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-good",
+    "note": "a recipe that the editor would not draw is no saved value",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "no-version", "type": "upload", "fields": {"texture": {"a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "version-3", "type": "upload", "fields": {"texture": {"v": 3, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "version-text", "type": "upload", "fields": {"texture": {"v": "1", "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "row-too-high", "type": "upload", "fields": {"texture": {"v": 1, "a": 1024, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "row-below", "type": "upload", "fields": {"texture": {"v": 1, "a": -1, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "row-fraction", "type": "upload", "fields": {"texture": {"v": 1, "a": 1.5, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "row-text", "type": "upload", "fields": {"texture": {"v": 1, "a": "50", "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "second-missing", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "second-below", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -2, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "mix-too-high", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 1.01, "seed": 1, "size": 256}}},
+        {"id": "mix-text", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": "0", "seed": 1, "size": 256}}},
+        {
+          "id": "seed-too-high",
+          "type": "upload",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 4294967296, "size": 256}}
+        },
+        {"id": "seed-below", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": -1, "size": 256}}},
+        {"id": "seed-fraction", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 0.5, "size": 256}}},
+        {"id": "size", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 300}}},
+        {"id": "size-text", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": "256"}}},
+        {
+          "id": "own-in-first",
+          "type": "upload",
+          "fields": {"texture": {"v": 1, "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "b": -1, "mix": 0, "seed": 1, "size": 256}}
+        },
+        {
+          "id": "own-too-short",
+          "type": "upload",
+          "fields": {
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "b": 300,
+              "pattern": 0.2,
+              "surface": 0.8,
+              "wear": 1.5,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {
+          "id": "own-bad-end",
+          "type": "upload",
+          "fields": {
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB",
+              "b": 300,
+              "pattern": 0.2,
+              "surface": 0.8,
+              "wear": 1.5,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {
+          "id": "own-three",
+          "type": "upload",
+          "fields": {
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "b": 300,
+              "pattern": 0.2,
+              "surface": 0.8,
+              "wear": 1.5,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {
+          "id": "own-line-end",
+          "type": "upload",
+          "fields": {
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+              "b": 300,
+              "pattern": 0.2,
+              "surface": 0.8,
+              "wear": 1.5,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {
+          "id": "wear-too-high",
+          "type": "upload",
+          "fields": {"texture": {"v": 2, "a": 50, "b": 300, "pattern": 0.2, "surface": 0.8, "wear": 3.1, "seed": 7, "size": 512}}
+        },
+        {
+          "id": "pattern-missing",
+          "type": "upload",
+          "fields": {"texture": {"v": 2, "a": 50, "b": 300, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
+        },
+        {
+          "id": "surface-below",
+          "type": "upload",
+          "fields": {"texture": {"v": 2, "a": 50, "b": 300, "pattern": 0.2, "surface": -0.1, "wear": 1.5, "seed": 7, "size": 512}}
+        },
+        {"id": "text", "type": "upload", "fields": {"texture": "brick"}},
+        {"id": "list", "type": "upload", "fields": {"texture": [1, 50, -1, 0, 1, 256]}},
+        {"id": "null", "type": "upload", "fields": {"texture": null}},
+        {"id": "number", "type": "upload", "fields": {"texture": 1}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          {"nodeId": "no-version", "field": "image", "def": {"$none": true}},
+          {"nodeId": "version-3", "field": "image", "def": {"$none": true}},
+          {"nodeId": "version-text", "field": "image", "def": {"$none": true}},
+          {"nodeId": "row-too-high", "field": "image", "def": {"$none": true}},
+          {"nodeId": "row-below", "field": "image", "def": {"$none": true}},
+          {"nodeId": "row-fraction", "field": "image", "def": {"$none": true}},
+          {"nodeId": "row-text", "field": "image", "def": {"$none": true}},
+          {"nodeId": "second-missing", "field": "image", "def": {"$none": true}},
+          {"nodeId": "second-below", "field": "image", "def": {"$none": true}},
+          {"nodeId": "mix-too-high", "field": "image", "def": {"$none": true}},
+          {"nodeId": "mix-text", "field": "image", "def": {"$none": true}},
+          {"nodeId": "seed-too-high", "field": "image", "def": {"$none": true}},
+          {"nodeId": "seed-below", "field": "image", "def": {"$none": true}},
+          {"nodeId": "seed-fraction", "field": "image", "def": {"$none": true}},
+          {"nodeId": "size", "field": "image", "def": {"$none": true}},
+          {"nodeId": "size-text", "field": "image", "def": {"$none": true}},
+          {"nodeId": "own-in-first", "field": "image", "def": {"$none": true}},
+          {"nodeId": "own-too-short", "field": "image", "def": {"$none": true}},
+          {"nodeId": "own-bad-end", "field": "image", "def": {"$none": true}},
+          {"nodeId": "own-three", "field": "image", "def": {"$none": true}},
+          {"nodeId": "own-line-end", "field": "image", "def": {"$none": true}},
+          {"nodeId": "wear-too-high", "field": "image", "def": {"$none": true}},
+          {"nodeId": "pattern-missing", "field": "image", "def": {"$none": true}},
+          {"nodeId": "surface-below", "field": "image", "def": {"$none": true}},
+          {"nodeId": "text", "field": "image", "def": {"$none": true}},
+          {"nodeId": "list", "field": "image", "def": {"$none": true}},
+          {"nodeId": "null", "field": "image", "def": {"$none": true}},
+          {"nodeId": "number", "field": "image", "def": {"$none": true}}
+        ]
+      }
+    }
+  },
+  {
+    "name": "whole-numbers",
+    "note": "5.0 is the whole number 5",
+    "command": "inspect",
+    "graphText": "{\"nodes\": [{\"id\": \"u\", \"type\": \"upload\", \"fields\": {\"texture\": {\"v\": 1.0, \"a\": 5.0, \"b\": -1.0, \"mix\": 0.0, \"seed\": 1e2, \"size\": 256.0}}}], \"links\": []}",
+    "expect": {"report": {"inputs": [{"nodeId": "u", "def": {"$exact": {"v": 1, "a": 5, "b": -1, "mix": 0, "seed": 100, "size": 256}}}]}}
+  },
+  {
+    "name": "picture-first",
+    "note": "a saved picture comes before the recipe, and the recipe is not a setting",
+    "command": "inspect",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "u",
+          "type": "upload",
+          "fields": {"image": "{{data:pic}}", "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+        }
+      ],
+      "links": []
+    },
+    "expect": {"report": {"inputs": [{"nodeId": "u", "def": "{{data:pic}}"}], "settings": []}}
+  },
+  {
+    "name": "not-an-input",
+    "note": "the recipe cannot be given or set",
+    "apiKey": "test-key",
+    "inputs": {"u.texture": "x"},
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "unknown-input", "refused": true}
+  },
+  {
+    "name": "no-good-optional",
+    "note": "an optional step with a recipe that is no good is left out",
+    "hide": ["chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "u",
+          "type": "upload",
+          "name": "Out",
+          "fields": {"optional": true, "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 300}}
+        }
+      ],
+      "links": []
+    },
+    "expect": {"statuses": {"u": "done"}, "outputs": {"Out": ""}, "costUsd": 0, "requests": []}
+  }
+]

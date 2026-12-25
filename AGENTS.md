@@ -53,10 +53,11 @@ cargo run --locked -- run examples/greeting.json --json
 | `src/spec.rs` | Step types: ports, fields, defaults. Reads `conformance/nodes.json` at compile time |
 | `src/requirements.rs` | What a step must have before anything is paid for |
 | `src/nodes/`, `src/audio.rs`, `src/video.rs`, `src/endpoint.rs` | What each step sends |
-| `src/local_media/`, `src/render3d.rs` | Steps that work on this computer |
+| `src/local_media/`, `src/render3d.rs`, `src/page_drawing.rs` | Steps that work on this computer |
 | `src/step.rs`, `src/client.rs` | Billed requests, polling, prices, redirects |
 | `src/cli/` | The command line. `src/cli/plain.rs` is the older report without `--json` |
 | `docs/DESIGN.md` | How this crate works, all modules, library options |
+| `src/render3d-assets/`, `src/page-assets/` | What runs in Chromium. Copies, checked like the specs |
 | `docs/SPEC-*.md`, `docs/report.schema.json`, `conformance/` | Copies of the shared specs and cases. [How to use the kit](conformance/README.md) |
 
 ## Add a step type
@@ -69,7 +70,7 @@ cargo run --locked -- run examples/greeting.json --json
 
 ## Change shared behaviour
 
-The originals of `docs/SPEC-*.md`, `docs/report.schema.json` and `conformance/` are in nanoodle-js. **Never edit the copies here.** The next sync overwrites them, and the check fails.
+The originals of `docs/SPEC-*.md`, `docs/report.schema.json`, `conformance/`, `src/render3d-assets/` and `src/page-assets/` are in nanoodle-js. **Never edit the copies here.** The next sync overwrites them, and the check fails.
 
 1. In nanoodle-js: change the spec, add a case, fix JavaScript, run `node conformance/sync.mjs`.
 2. Also there: `node conformance/sync.mjs --to ../nanoodle-rs`.

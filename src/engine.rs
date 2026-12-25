@@ -5,6 +5,7 @@
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
 use crate::nodes::{run_node, NodeOutcome};
+use crate::page_drawing::Drawings;
 use crate::preflight::{skips_failure, step_limit, with_changes, Changes, Plan};
 use crate::requirements::{check_requirements, stored_field, wired_field, Given};
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
@@ -18,7 +19,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::Scope;
 use std::time::Instant;
 
@@ -53,6 +54,7 @@ struct Run<'a, 'g> {
     stop: &'a Stop,
     max_workers: usize,
     listener: Option<Mutex<Listener<'a>>>,
+    drawings: Arc<Drawings>,
     state: Mutex<State>,
 }
 
@@ -63,7 +65,7 @@ pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, l
     let ready = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
     let records = waiting.iter().map(|_| None).collect();
     let state = State { records, waiting, ready, workers: 1, cost_exact: true, balance: None };
-    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), state: Mutex::new(state) };
+    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), drawings: Arc::default(), state: Mutex::new(state) };
     std::thread::scope(|scope| run.work(scope));
     let state = run.state.into_inner().unwrap_or_else(PoisonError::into_inner);
     let records = state.records.into_iter().map(|record| record.expect("every step of an acyclic graph settles")).collect();
@@ -260,7 +262,8 @@ impl<'g> Run<'_, 'g> {
             }
             self.emit(index, event);
         };
-        let step = Step::new(self.ctx, &node.id, &name, &report);
+        let mut step = Step::new(self.ctx, &node.id, &name, &report);
+        step.drawings = self.drawings.clone();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.
         let limit = step_limit(node);

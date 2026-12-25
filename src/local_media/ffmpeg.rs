@@ -7,14 +7,14 @@ use crate::media::sniff_mime;
 use crate::values::{is_hosted, number_text};
 use crate::{stop, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::hash_map::{HashMap, RandomState};
 use std::ffi::{OsStr, OsString};
+use std::hash::{BuildHasher, Hasher};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, TryLockError};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
 
 const PROGRAM_LIMIT: Duration = Duration::from_secs(120);
 const STDOUT_MAX: u64 = 32 * 1024 * 1024;
@@ -29,12 +29,11 @@ pub(crate) struct TempDir(PathBuf);
 
 impl TempDir {
     pub(crate) fn new() -> Result<TempDir> {
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
         let failed = |e: io::Error| media_failed(format!("couldn't create a temporary folder: {e}"));
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_nanos());
         loop {
-            let number = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let folder = std::env::temp_dir().join(format!("{TEMP_PREFIX}{}-{nanos}-{number}", std::process::id()));
+            // Short, because Chromium puts a socket in it, whose path has a limit.
+            let number = RandomState::new().build_hasher().finish() as u32;
+            let folder = std::env::temp_dir().join(format!("{TEMP_PREFIX}{number:08x}"));
             let mut builder = std::fs::DirBuilder::new();
             // The files may be private, and the parent is open to everybody.
             #[cfg(unix)]
@@ -132,7 +131,7 @@ fn find_program(name: &str) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(&file)).find(|path| is_program(path))
 }
 
-fn is_program(path: &Path) -> bool {
+pub(crate) fn is_program(path: &Path) -> bool {
     let Ok(found) = path.metadata() else { return false };
     #[cfg(unix)]
     let runs = std::os::unix::fs::PermissionsExt::mode(&found.permissions()) & 0o111 != 0;
@@ -432,13 +431,7 @@ fn h264_encoder() -> Result<(&'static str, Mode)> {
     let changed = file.metadata().and_then(|found| found.modified()).ok();
     let search = SEARCHES.lock().unwrap_or_else(PoisonError::into_inner)
         .get_or_insert_default().entry((file, changed)).or_default().clone();
-    let mut found = loop {
-        match search.try_lock() {
-            Ok(found) => break found,
-            Err(TryLockError::Poisoned(found)) => break found.into_inner(),
-            Err(TryLockError::WouldBlock) => stop::current().sleep(POLL)?,
-        }
-    };
+    let mut found = stop::current().lock(&search)?;
     if let Some(answer) = &*found {
         return answer.clone();
     }

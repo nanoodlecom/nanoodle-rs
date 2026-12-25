@@ -36,7 +36,7 @@ pub(crate) struct Inputs {
 pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
-        "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "model" | "sheet" | "paletteImage"
+        "video" | "audio" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
     ) || ["img", "image", "vid", "clip", "ref", "frame"].iter().any(|family| port_number(port, family).is_some())
 }
 

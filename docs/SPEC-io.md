@@ -23,7 +23,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. Step
 
 | Step | Inputs |
 | --- | --- |
-| `text` | `text` |
+| `text`, `lettering` | `text` |
 | `choice` | `selected`: one of the lines in `options` |
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model` |
 | `llm` | `prompt`, and `system`, which is optional |
@@ -32,7 +32,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. Step
 | `model3d` | `prompt` or `image` or both, depending on the model |
 | `endpoint` | `prompt`. Optional when the `text` port is wired. |
 
-An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. A required input with no value stops the run with `missing-input` before anything is sent.
+An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. A [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in an `upload` is a saved value too. A required input with no value stops the run with `missing-input` before anything is sent.
 
 ## Input names
 
@@ -75,6 +75,7 @@ These rules hold for saved values, for `--input` and `--set`, and for values tha
 | --- | --- |
 | Text | Kept exactly, with spaces and line breaks. A saved number or yes/no value is written as JavaScript does: `0` is `"0"`, `5.0` is `"5"`, `true` is `"true"`. A saved or supplied list or object is refused with `invalid-input`. One that arrives by wire becomes compact JSON. |
 | Number | JavaScript number syntax. Outer spaces are fine. `0.5`, `.5`, `1e-1` and `0x10` are numbers. `50px`, `0,5`, `1_000`, `Infinity` and `NaN` are not. |
+| Color | `#` and six hexadecimal digits, as in `#efe6d2`, in any case. The `#` may be missing, and outer spaces are fine. |
 | Yes/no | `true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, in any case. |
 | Choice from a fixed list | One of the options, in any case. Lists marked "suggested" accept other values too. |
 | Option of a `choice` step | Exactly one of its lines. Case and spaces count. |
@@ -82,11 +83,11 @@ These rules hold for saved values, for `--input` and `--set`, and for values tha
 
 What happens to a value that cannot be used:
 
-| Where it comes from | Number, yes/no or choice that cannot be read | Number outside its limits |
+| Where it comes from | Number, color, yes/no or choice that cannot be read | Number outside its limits |
 | --- | --- | --- |
-| Saved in the file | A number counts as not set, and the default applies | Refused with `invalid-setting` |
+| Saved in the file | A number or color counts as not set, and the default applies | Refused with `invalid-setting` |
 | `--set` or the library | Refused with `invalid-setting` before anything is sent | The same |
-| A wire | A number fails the step with `invalid-setting` before it sends anything | The same |
+| A wire | A number or color fails the step with `invalid-setting` before it sends anything | The same |
 
 `--set` always accepts the value that is already saved.
 
@@ -161,6 +162,10 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 | `ivideo` | aspect | select | `16:9` | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
 | `ivideo` | duration | select | `5` | suggested: 5, 10 |
 | `join` | sep | text | ` ` | — |
+| `lettering` | font | select | `rounded` | rounded, varsity, slab, serif, script, western, blackletter, retro |
+| `lettering` | finish | select | `patch` | patch, thread, inlay |
+| `lettering` | color | color | `#efe6d2` | — |
+| `lettering` | backgroundColor | color | `#27456b` | — |
 | `lipsync` | prompt | textarea | — | — |
 | `lipsync` | resolution | select | blank | — |
 | `llm` | temperature | number | `0.8` | — |

@@ -200,15 +200,22 @@ fn signals_stop_the_program_and_still_print_the_report() {
 #[cfg(target_os = "linux")]
 fn a_browser_leaves_no_helper_and_no_folder_behind() {
     let model = json!({ "asset": { "version": "2.0" } }).to_string();
-    let step = node("n", "render3d", json!({ "timeoutMs": 700 }));
     let source = node("m", "mupload", json!({ "model": format!("data:model/gltf+json,{model}") }));
+    let render = graph(&[source, node("n", "render3d", json!({ "timeoutMs": 700 }))], &["m.model > n.model"]);
+    let letters = graph(&[node("n", "lettering", json!({ "text": "Hi", "timeoutMs": 700 }))], &[]);
+    let recipe = json!({ "v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256 });
+    let texture = graph(&[node("n", "upload", json!({ "texture": recipe, "timeoutMs": 700 }))], &[]);
     // One browser never answers. The other ends at once and leaves a helper.
-    for (name, end) in [("hang", "sleep 30"), ("exit", "exit 1")] {
+    let (hang, exit) = ("sleep 30", "exit 1");
+    for (name, graph, end) in [
+        ("hang", &render, hang), ("exit", &render, exit), ("hang-letters", &letters, hang), ("exit-letters", &letters, exit),
+        ("hang-texture", &texture, hang), ("exit-texture", &texture, exit),
+    ] {
         let bench = Bench::new(name);
         let pid = bench.0.join("pid");
         bench.program("chrome", &format!("mktemp -d\nsleep 30 &\necho $! > '{}'\n{end}", pid.display()));
         let provider = Provider::echo();
-        let mut command = bench.command(&provider, &graph(&[source.clone(), step.clone()], &["m.model > n.model"]), "/bin:/usr/bin".into());
+        let mut command = bench.command(&provider, graph, "/bin:/usr/bin".into());
         // Chromium's folder only moves to a short path.
         let temp = PathBuf::from(format!("/tmp/nb{}", std::process::id()));
         std::fs::create_dir(&temp).unwrap();
@@ -224,4 +231,25 @@ fn a_browser_leaves_no_helper_and_no_folder_behind() {
         }
         assert_eq!(left_behind, 0, "{name}");
     }
+}
+
+#[test]
+fn equal_recipes_of_a_run_are_drawn_once() {
+    let Some(chromium) = std::env::var_os("NANOODLE_CHROME").map(PathBuf::from).or_else(|| on_path("chromium")) else { return };
+    let bench = Bench::new("once");
+    let log = bench.0.join("log");
+    bench.program("chrome", &format!("echo start >> '{}'\nexec '{}' \"$@\"", log.display(), chromium.display()));
+    let upload = |id: &str, b: i32, seed: i32| {
+        node(id, "upload", json!({ "texture": { "v": 1, "a": 50, "b": b, "mix": 0, "seed": seed, "size": 256 } }))
+    };
+    let provider = Provider::echo();
+    // A material that is blended with itself is that material.
+    let steps = graph(&[upload("a", -1, 1), upload("same", 50, 1), upload("other", -1, 2)], &[]);
+    let path = "/bin:/usr/bin".into();
+    let output = bench.command(&provider, &steps, path).env("NANOODLE_CHROME", bench.0.join("bin/chrome")).output().unwrap();
+    let report = report(&output);
+    let picture = |id: &str| report["outputs"][id].as_str().unwrap_or_else(|| panic!("no picture of {id}: {}", report["runError"]));
+    assert!(picture("a").starts_with("data:image/jpeg;base64,"));
+    assert!(picture("a") == picture("same") && picture("a") != picture("other"));
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 2);
 }

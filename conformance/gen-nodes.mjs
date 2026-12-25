@@ -26,7 +26,7 @@ const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
 //   when     only in this case
 // "no wire and no field" for a requirement is a certain failure, so it is refused before any request.
 const REQUIRED = {
-  upload: [{ ports: ["image"], fields: ["image"], unless: "optional" }],
+  upload: [{ ports: ["image"], fields: ["image", "texture"], unless: "optional" }],
   aupload: [{ ports: ["audio"], fields: ["audio"], unless: "optional" }],
   vupload: [{ ports: ["video"], fields: ["video"], unless: "optional" }],
   mupload: [{ ports: ["model"], fields: ["model"], unless: "optional" }],
@@ -53,15 +53,19 @@ const REQUIRED = {
   soundtrack: [{ ports: ["video"] }, { ports: ["audio"] }],
   depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
   render3d: [{ ports: ["model"] }],
+  lettering: [{ ports: ["text"], fields: ["text"] }],
   "slice-3d": [{ ports: ["model"] }],
   "sprite-stack-render": [{ ports: ["sheet"] }],
 };
 
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
-const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"] };
+const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"], lettering: ["chrome"] };
 
 // The same, but only in one case.
-const NEEDS_WHEN = { combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }] };
+const NEEDS_WHEN = {
+  combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }],
+  upload: [{ program: "chrome", when: "its picture is drawn from a Texture maker recipe, the texture field" }],
+};
 
 // Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
 const NEVER_WIRED = ["onError", "branch"];

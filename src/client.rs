@@ -493,14 +493,15 @@ fn may_pass(status: u16) -> bool {
 /// GET a file. That is free, so a busy answer, a lost connection or a body
 /// that broke off is tried again, three times in all. A host that falls
 /// silent is not: that took five minutes already. The last answer comes back
-/// whatever its status, and its body is whole when the status is good.
+/// whatever its status. When that is good, its body is whole or larger than
+/// the request allows.
 pub(crate) fn fetch_file(request: &Request, agents: &Agents) -> Result<Response> {
     let mut attempt = 1;
     loop {
         let silent = |error: &ureq::Error| matches!(error, ureq::Error::Timeout(kind) if !is_connecting(*kind));
         let gave_up = || NanoodleError::with_code(ErrorCode::Download, format!("no data arrived for {} seconds", STALL_LIMIT.as_secs_f64()));
         let outcome = match request.clone().send(agents)? {
-            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) => {
+            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) && !matches!(error, ureq::Error::BodyExceedsLimit(_)) => {
                 if silent(&error) {
                     return Err(gave_up());
                 }

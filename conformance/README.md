@@ -41,7 +41,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 
 Exit code: 0 all passed or skipped, 1 something failed or no case matched, 2 wrong options.
 
-The 3D picture cases (`media/render3d`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
+The cases that draw in a browser (`media/render3d`, `media/lettering` and `media/texture`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
 
 No provider is called. Each case gets its own mock on 127.0.0.1, an empty home and working folder, and an environment without your keys. Proxy variables point at a trap that reports requests to real addresses. A program that ignores proxy variables gets past the trap, but it only ever has the key `test-key`.
 
@@ -243,9 +243,11 @@ node conformance/sync.mjs --to ../nanoodle-py --to ../nanoodle-rs   # write the 
 node conformance/sync.mjs --check                                   # in any repo
 ```
 
-This covers this folder except hidden folders inside it, `docs/SPEC-*.md` and `docs/report.schema.json`. Hashes cover exact bytes, so git must not convert line endings on Windows. The `.gitattributes` in this folder does that for the folder itself. Each repo also needs these lines in its own `.gitattributes`:
+This covers this folder except hidden folders inside it, `docs/SPEC-*.md`, `docs/report.schema.json` and the pages that steps draw with: `src/page-assets` and `src/render3d-assets`, which the Python package has as `src/nanoodle/page_assets` and `src/nanoodle/render3d_assets`. The manifest has the paths of nanoodle-js. Hashes cover exact bytes, so git must not convert line endings on Windows. The `.gitattributes` in this folder does that for the folder itself. Each repo also needs these lines in its own `.gitattributes`, with its own paths:
 
 ```
 docs/SPEC-*.md -text
 docs/report.schema.json -text
+src/page-assets/** -text
+src/render3d-assets/** -text
 ```

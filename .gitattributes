@@ -2,3 +2,5 @@
 conformance/** -text
 docs/SPEC-*.md -text
 docs/report.schema.json -text
+src/page-assets/** -text
+src/render3d-assets/** -text

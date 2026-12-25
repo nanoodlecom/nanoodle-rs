@@ -292,8 +292,8 @@ A run stopped with Ctrl-C while a video was rendering. `runId` finds the job at 
 | `nodes` | `id`, `type`, `name` (`null` when the author gave none), in file order |
 | `warnings` | as in the run report |
 
-- `kind` of an input is `text`, `textarea`, `choice`, `image`, `audio`, `video` or `model3d`. `kind` of a setting is `model`, `number`, `select`, `boolean`, `textarea` or `text`.
-- `def` is the saved value or the default.
+- `kind` of an input is `text`, `textarea`, `choice`, `image`, `audio`, `video` or `model3d`. `kind` of a setting is `model`, `number`, `select`, `boolean`, `textarea`, `text` or `color`.
+- `def` is the saved value or the default. For an `upload` with a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in place of a picture it is the recipe: an object with the keys `v`, `a`, `b`, `mix`, `seed` and `size`, or `v`, `a`, `b`, `pattern`, `surface`, `wear`, `seed` and `size`. `inspect` draws nothing.
 - With `open: true` the options are suggestions.
 
 ```json
@@ -478,7 +478,7 @@ This is the only list. Anything else that differs is a bug.
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
 | Pixels after a picture was decoded or resized | ffmpeg's | Pillow's. A few levels apart | its own. A few levels apart |
-| A video wired where a picture belongs, in a local step | its first picture is used | `media-failed` | its first picture is used |
+| A video wired where a picture belongs, in a local step other than `lettering` | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | `competing-input-wires` warnings on a graph that is refused anyway | one | sometimes more than one | one |

@@ -83,7 +83,7 @@ fn input_notes(input: &Input) -> String {
 
 /// A stored file can be megabytes of base64, so say only what it is.
 fn media_note(value: &Value) -> String {
-    let text = value.as_str().unwrap_or_default();
+    let Some(text) = value.as_str() else { return "prefilled: a Texture maker picture, drawn when the step runs".into() };
     match MediaRef::new(text).filter(|media| !media.is_hosted()) {
         Some(media) if text.len() >= 1 << 20 => format!("prefilled: inline {} ({:.1} MB)", media.mime().unwrap_or("file"), text.len() as f64 / 1_048_576.0),
         Some(media) => format!("prefilled: inline {} ({} KB)", media.mime().unwrap_or("file"), ((text.len() + 512) / 1024).max(1)),

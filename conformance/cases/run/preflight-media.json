@@ -375,5 +375,85 @@
     },
     "routes": [{"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
     "expect": {"statuses": {"i": "done"}, "costUsd": 0.02}
+  },
+  {
+    "name": "lettering-without-words",
+    "note": "blank lines and control characters are no words",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "lettering", "name": "Broken", "fields": {"text": " \u0007\t\n  "}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
+    "name": "lettering-with-too-many-letters",
+    "note": "121 letters, spaces between words included",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {
+          "id": "broken",
+          "type": "lettering",
+          "name": "Broken",
+          "fields": {
+            "text": "ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab a"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
+    "name": "lettering-with-too-many-lines",
+    "note": "seven lines",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "lettering", "name": "Broken", "fields": {"text": "1\n2 3 4\n5\n6\n7"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
+    "name": "lettering-words-from-an-input",
+    "note": "words given with --input are counted too",
+    "inputs": {
+      "broken.text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "lettering", "name": "Broken", "fields": {"text": "ok"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
+    "name": "recipe-that-is-no-good",
+    "note": "a Texture maker recipe that cannot be read is no picture",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {
+          "id": "broken",
+          "type": "upload",
+          "name": "Broken",
+          "fields": {"image": "", "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 300}}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
   }
 ]

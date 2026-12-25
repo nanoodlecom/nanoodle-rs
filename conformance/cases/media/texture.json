@@ -1,0 +1,278 @@
+[
+  {
+    "name": "first-version",
+    "note": "a recipe of the first texture maker, one material and a mix of two. The small copy shows the average color",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "one", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "mix", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": 300, "mix": 0.5, "seed": 1, "size": 512}}},
+        {"id": "j-one", "type": "resize", "name": "Full one", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "j-mix", "type": "resize", "name": "Full mix", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "s-one", "type": "resize", "name": "Mean one", "fields": {"mode": "exact", "width": 2, "height": 2}},
+        {"id": "s-mix", "type": "resize", "name": "Mean mix", "fields": {"mode": "exact", "width": 2, "height": 2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "one", "port": "image"}, "to": {"node": "j-one", "port": "image"}},
+        {"id": "2", "from": {"node": "mix", "port": "image"}, "to": {"node": "j-mix", "port": "image"}},
+        {"id": "3", "from": {"node": "one", "port": "image"}, "to": {"node": "s-one", "port": "image"}},
+        {"id": "4", "from": {"node": "mix", "port": "image"}, "to": {"node": "s-mix", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Full one": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Full mix": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Mean one": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#98725dff", 14], [1, 1, "#98725dff", 14]]},
+        "Mean mix": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#5c5b56ff", 14], [1, 1, "#5c5b56ff", 14]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "second-version",
+    "note": "a recipe of the second one, with a material by number and one of the writer's own",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "two",
+          "type": "upload",
+          "fields": {"texture": {"v": 2, "a": 50, "b": 300, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
+        },
+        {
+          "id": "own",
+          "type": "upload",
+          "fields": {
+            "texture": {
+              "v": 2,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "b": -1,
+              "pattern": 0,
+              "surface": 0,
+              "wear": 0,
+              "seed": 7,
+              "size": 512
+            }
+          }
+        },
+        {"id": "j-two", "type": "resize", "name": "Full two", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "j-own", "type": "resize", "name": "Full own", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "s-two", "type": "resize", "name": "Mean two", "fields": {"mode": "exact", "width": 2, "height": 2}},
+        {"id": "s-own", "type": "resize", "name": "Mean own", "fields": {"mode": "exact", "width": 2, "height": 2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "two", "port": "image"}, "to": {"node": "j-two", "port": "image"}},
+        {"id": "2", "from": {"node": "own", "port": "image"}, "to": {"node": "j-own", "port": "image"}},
+        {"id": "3", "from": {"node": "two", "port": "image"}, "to": {"node": "s-two", "port": "image"}},
+        {"id": "4", "from": {"node": "own", "port": "image"}, "to": {"node": "s-own", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Full two": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Full own": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Mean two": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#5a773fff", 14], [1, 1, "#5a773fff", 14]]},
+        "Mean own": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#7c736aff", 14], [1, 1, "#7c736aff", 14]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "large",
+    "note": "size 1024",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "one", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 1024}}},
+        {"id": "j-one", "type": "resize", "name": "Full one", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "s-one", "type": "resize", "name": "Mean one", "fields": {"mode": "exact", "width": 2, "height": 2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "one", "port": "image"}, "to": {"node": "j-one", "port": "image"}},
+        {"id": "2", "from": {"node": "one", "port": "image"}, "to": {"node": "s-one", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Full one": {"$media": "image/jpeg", "width": 1024, "height": 1024},
+        "Mean one": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#9a715bff", 14], [1, 1, "#9a715bff", 14]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "paid-step",
+    "note": "a paid step gets the picture as a JPEG. The recipe is not sent",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": "test-key",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "", "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "e", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "make it wet"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "routes": [{"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:pic}}"}},
+      "costUsd": 0.02,
+      "requests": [{"body": {"imageDataUrl": {"$media": "image/jpeg", "width": 512, "height": 512}}}]
+    }
+  },
+  {
+    "name": "material",
+    "note": "a recipe is a material for Lettering. It repeats at its own size",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "x", "type": "lettering", "fields": {"text": "I", "font": "slab", "finish": "inlay"}},
+        {"id": "s", "type": "resize", "name": "Out", "fields": {"mode": "exact", "width": 16, "height": 16}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "x", "port": "material"}},
+        {"id": "2", "from": {"node": "x", "port": "image"}, "to": {"node": "s", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 16, "height": 16, "pixels": [[8, 8, "#98725dff", 30], [1, 1, "#27456bff", 14]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "kept",
+    "note": "a blank --input keeps the recipe, an optional step uses it too, and so does a step whose wire brings nothing",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": "test-key",
+    "inputs": {"a.image": ""},
+    "graph": {
+      "nodes": [
+        {"id": "bad", "type": "llm", "fields": {"model": "m", "prompt": "x", "onError": "skip"}},
+        {"id": "ms", "type": "text", "fields": {"text": "110000"}},
+        {
+          "id": "a",
+          "type": "upload",
+          "name": "Blank input",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+        },
+        {
+          "id": "b",
+          "type": "upload",
+          "name": "Optional",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}, "optional": true}
+        },
+        {
+          "id": "c",
+          "type": "upload",
+          "name": "Nothing wired",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "bad", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "2", "from": {"node": "ms", "port": "text"}, "to": {"node": "c", "port": "timeoutMs"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 404, "json": {"error": "no"}}],
+    "expect": {
+      "statuses": {"bad": "skipped"},
+      "outputs": {
+        "Blank input": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Optional": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Nothing wired": {"$media": "image/jpeg", "width": 512, "height": 512}
+      },
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "not-drawn",
+    "note": "a saved picture, --input and a wired picture come before the recipe, a blank --input clears that of an optional step, and then no browser is needed",
+    "hide": ["chrome"],
+    "apiKey": null,
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "inputs": {"b.image": "@{{file:pic}}", "d.image": ""},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{{data:pic}}"}},
+        {
+          "id": "a",
+          "type": "upload",
+          "name": "Saved",
+          "fields": {"image": "{{data:pic}}", "texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+        },
+        {"id": "b", "type": "upload", "name": "Given", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "c", "type": "upload", "name": "Wired", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {
+          "id": "d",
+          "type": "upload",
+          "name": "Cleared",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}, "optional": true}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Saved": {"$media": "image/png", "same": "{{data:pic}}"},
+        "Given": {"$media": "image/png", "same": "{{data:pic}}"},
+        "Wired": {"$media": "image/png", "same": "{{data:pic}}"},
+        "Cleared": ""
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "wired-blank",
+    "note": "a blank that arrives by wire is blank. The recipe does not come back",
+    "hide": ["chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " ", "optional": true}},
+        {"id": "u", "type": "upload", "name": "Out", "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "statuses": {"u": "error"}, "errors": [{"nodeId": "u", "code": "missing-input"}], "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "step-timeout",
+    "note": "a step's time limit stops the browser and leaves nothing behind",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "u",
+          "type": "upload",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 1024}, "timeoutMs": 300}
+        }
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "statuses": {"u": "error"}, "errors": [{"nodeId": "u", "code": "timeout"}], "clean": true, "requests": []}
+  }
+]

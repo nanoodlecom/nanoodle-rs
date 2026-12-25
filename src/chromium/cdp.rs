@@ -1,6 +1,6 @@
 //! Drive one local Chromium process through its loopback DevTools endpoint.
 
-use super::{err, TIMEOUT_MESSAGE};
+use super::{failed, out_of_time, Site};
 use crate::local_media::ffmpeg::{command, Program};
 use crate::{NanoodleError, Result};
 use serde_json::{json, Value};
@@ -13,8 +13,9 @@ use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 
 const MAX_MESSAGE: usize = 32 * 1024 * 1024;
 const STARTUP_LIMIT: Duration = Duration::from_secs(30);
-/// A socket path holds 107 bytes, and Chromium adds up to 47 to its folder.
-const MAX_TEMP_PATH: usize = 60;
+/// A socket path holds 107 bytes, and Chromium adds up to 45 to its folder:
+/// "/org.chromium.Chromium.XXXXXX/SingletonSocket".
+const MAX_TEMP_PATH: usize = 62;
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {
@@ -25,10 +26,8 @@ fn remaining(deadline: Instant) -> io::Result<Duration> {
     Ok(time)
 }
 
-fn startup_timeout(phase: &str) -> NanoodleError {
-    err(format!(
-        "render3d: Chromium startup timed out during {phase}"
-    ))
+fn startup_timeout(step: &str, phase: &str) -> NanoodleError {
+    failed(step, format!("Chromium startup timed out during {phase}"))
 }
 
 // Apply the absolute deadline to each socket read/write, including a Chrome
@@ -74,6 +73,7 @@ impl Write for DeadlineSocket {
 }
 
 struct Cdp {
+    step: &'static str,
     socket: WebSocket<DeadlineSocket>,
     id: u64,
     startup_limited: bool,
@@ -82,9 +82,9 @@ struct Cdp {
 impl Cdp {
     fn timeout(&self, method: &str) -> NanoodleError {
         if self.startup_limited {
-            startup_timeout(method)
+            startup_timeout(self.step, method)
         } else {
-            err(TIMEOUT_MESSAGE)
+            out_of_time(self.step)
         }
     }
 
@@ -101,7 +101,7 @@ impl Cdp {
         {
             self.timeout(method)
         } else {
-            err(format!("render3d: Chromium connection failed: {error}"))
+            failed(self.step, format!("Chromium connection failed: {error}"))
         }
     }
 
@@ -125,12 +125,12 @@ impl Cdp {
                 continue;
             };
             let mut response: Value = serde_json::from_str(&text)
-                .map_err(|error| err(format!("render3d: invalid Chromium response: {error}")))?;
+                .map_err(|error| failed(self.step, format!("invalid Chromium response: {error}")))?;
             if response["id"].as_u64() != Some(self.id) {
                 continue;
             }
             if let Some(error) = response.pointer("/error/message").and_then(Value::as_str) {
-                return Err(err(format!("render3d: {method}: {error}")));
+                return Err(failed(self.step, format!("{method}: {error}")));
             }
             self.check_deadline(method)?;
             return Ok(response["result"].take());
@@ -149,28 +149,31 @@ impl Cdp {
                 return Ok(id.to_string());
             }
             let time = remaining(self.socket.get_ref().deadline)
-                .map_err(|_| err("render3d: Chromium did not open its initial page"))?;
+                .map_err(|_| failed(self.step, "Chromium did not open its initial page"))?;
             std::thread::sleep(Duration::from_millis(20).min(time));
         }
     }
 }
 
-pub(super) struct Chromium {
+pub(super) struct Browser {
+    step: &'static str,
     program: Program,
+    failure: &'static str,
     cdp: Option<Cdp>,
     session: String,
 }
 
-impl Chromium {
-    pub(super) fn open(exe: &Path, profile: &Path, port: u16, deadline: Instant) -> Result<Self> {
-        remaining(deadline).map_err(|_| err(TIMEOUT_MESSAGE))?;
+impl Browser {
+    /// Start it and open the page of `site` at `url`.
+    pub(super) fn open(step: &'static str, exe: &Path, profile: &Path, site: &Site, url: &str, deadline: Instant) -> Result<Self> {
+        remaining(deadline).map_err(|_| out_of_time(step))?;
         let startup_deadline = deadline.min(Instant::now() + STARTUP_LIMIT);
         let startup_limited = startup_deadline < deadline;
         let connect_timeout = |phase| {
             if startup_limited {
-                startup_timeout(phase)
+                startup_timeout(step, phase)
             } else {
-                err(TIMEOUT_MESSAGE)
+                out_of_time(step)
             }
         };
         let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
@@ -192,6 +195,8 @@ impl Chromium {
                 "--no-first-run",
                 "--no-proxy-server",
                 "--disable-background-networking",
+                // Full Chrome still calls its maker without this.
+                "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1",
                 "--disable-dev-shm-usage",
                 "--use-angle=swiftshader",
                 "--enable-unsafe-swiftshader",
@@ -201,9 +206,11 @@ impl Chromium {
             .stdout(Stdio::null())
             .stderr(Stdio::null());
         let program = Program::start(&mut start)
-            .map_err(|error| err(format!("render3d: could not launch Chromium: {error}")))?;
+            .map_err(|error| failed(step, format!("could not launch Chromium: {error}")))?;
         let mut browser = Self {
+            step,
             program,
+            failure: site.failure,
             cdp: None,
             session: String::new(),
         };
@@ -214,7 +221,7 @@ impl Chromium {
             if error.kind() == io::ErrorKind::TimedOut {
                 connect_timeout("DevTools TCP connection")
             } else {
-                err(format!("render3d: could not reach Chromium: {error}"))
+                failed(step, format!("could not reach Chromium: {error}"))
             }
         })?;
         let config = WebSocketConfig::default()
@@ -232,10 +239,11 @@ impl Chromium {
             if Instant::now() >= startup_deadline {
                 connect_timeout("DevTools WebSocket handshake")
             } else {
-                err(format!("render3d: could not connect to Chromium: {error}"))
+                failed(step, format!("could not connect to Chromium: {error}"))
             }
         })?;
         browser.cdp = Some(Cdp {
+            step,
             socket,
             id: 0,
             startup_limited,
@@ -251,21 +259,18 @@ impl Chromium {
         )?;
         browser.session = attached["sessionId"]
             .as_str()
-            .ok_or_else(|| err("render3d: Chromium did not attach to the target"))?
+            .ok_or_else(|| failed(step, "Chromium did not attach to the target"))?
             .into();
         cdp.socket.get_mut().deadline = deadline;
         cdp.startup_limited = false;
-        let url = format!("http://127.0.0.1:{port}/scene.html");
         let navigation = browser.command("Page.navigate", json!({"url": url}))?;
         if navigation["isDownload"] == true {
-            return Err(err(
-                "render3d: scene navigation started an unexpected download",
-            ));
+            return Err(failed(step, "page navigation started an unexpected download"));
         }
         if let Some(error) = navigation["errorText"].as_str() {
-            return Err(err(format!("render3d: scene navigation failed: {error}")));
+            return Err(failed(step, format!("page navigation failed: {error}")));
         }
-        browser.wait_for_scene(&url, deadline)?;
+        browser.wait_for_page(site.api, url, deadline)?;
         Ok(browser)
     }
 
@@ -297,15 +302,15 @@ impl Chromium {
             if self
                 .program
                 .has_ended()
-                .map_err(|error| err(format!("render3d: {error}")))?
+                .map_err(|error| failed(self.step, error))?
             {
-                return Err(err("render3d: Chromium exited during startup"));
+                return Err(failed(self.step, "Chromium exited during startup"));
             }
             let time = remaining(startup_deadline).map_err(|_| {
                 if Instant::now() >= deadline {
-                    err(TIMEOUT_MESSAGE)
+                    out_of_time(self.step)
                 } else {
-                    startup_timeout("DevTools endpoint discovery")
+                    startup_timeout(self.step, "DevTools endpoint discovery")
                 }
             })?;
             std::thread::sleep(Duration::from_millis(20).min(time));
@@ -319,20 +324,19 @@ impl Chromium {
             .send(method, params, Some(&self.session))
     }
 
-    fn evaluate(&mut self, expression: &str) -> Result<Value> {
+    /// The value of a JavaScript expression, or the one its promise brings.
+    pub(super) fn evaluate(&mut self, expression: &str, await_promise: bool) -> Result<Value> {
         let mut response = self.command(
             "Runtime.evaluate",
-            json!({"expression": expression, "returnByValue": true}),
+            json!({"expression": expression, "returnByValue": true, "awaitPromise": await_promise}),
         )?;
         if let Some(error) = response.get("exceptionDetails") {
             let detail = error
                 .pointer("/exception/description")
                 .and_then(Value::as_str)
                 .or_else(|| error["text"].as_str())
-                .unwrap_or("unknown scene error");
-            return Err(err(format!(
-                "render3d: scene did not produce a frame: {detail}"
-            )));
+                .unwrap_or("unknown error");
+            return Err(failed(self.step, format!("{}: {detail}", self.failure)));
         }
         Ok(response
             .pointer_mut("/result/value")
@@ -340,20 +344,20 @@ impl Chromium {
             .unwrap_or(Value::Null))
     }
 
-    fn wait_for_scene(&mut self, url: &str, deadline: Instant) -> Result<()> {
+    fn wait_for_page(&mut self, api: &str, url: &str, deadline: Instant) -> Result<()> {
         // Each probe is synchronous, so a probe on the initial about:blank
-        // context cannot wait forever or be mistaken for the navigated scene.
-        let probe = "({url: location.href, loaded: document.readyState === 'complete', initialized: !!window.__render3d, ready: !!window.__render3d?.ready, error: window.__render3d?.error})";
+        // context cannot wait forever or be mistaken for the navigated page.
+        let probe = format!(
+            "({{url: location.href, loaded: document.readyState === 'complete', initialized: !!window.{api}, ready: !!window.{api}?.ready, error: window.{api}?.error}})"
+        );
         loop {
-            match self.evaluate(probe) {
+            match self.evaluate(&probe, false) {
                 Ok(state) if state["url"].as_str() == Some(url) => {
                     if let Some(error) = state["error"].as_str() {
-                        return Err(err(format!(
-                            "render3d: scene did not produce a frame: {error}"
-                        )));
+                        return Err(failed(self.step, format!("{}: {error}", self.failure)));
                     }
                     if state["loaded"] == true && state["initialized"] == false {
-                        return Err(err("render3d: scene did not initialize"));
+                        return Err(failed(self.step, "the page did not start"));
                     }
                     if state["loaded"] == true && state["ready"] == true {
                         return Ok(());
@@ -370,23 +374,13 @@ impl Chromium {
                     }
                 }
             }
-            let time = remaining(deadline).map_err(|_| err(TIMEOUT_MESSAGE))?;
+            let time = remaining(deadline).map_err(|_| out_of_time(self.step))?;
             std::thread::sleep(Duration::from_millis(30).min(time));
-        }
-    }
-
-    pub(super) fn frame(&mut self, fields: &Value) -> Result<String> {
-        let result = self.evaluate(&format!(
-            "(() => {{ window.__render3d.apply({fields}); return document.getElementById('c').toDataURL('image/png'); }})()"
-        ))?;
-        match result {
-            Value::String(data) => Ok(data),
-            _ => Err(err("render3d: scene did not produce a frame")),
         }
     }
 }
 
-impl Drop for Chromium {
+impl Drop for Browser {
     fn drop(&mut self) {
         if let Some(cdp) = &mut self.cdp {
             let limit = Instant::now() + CLOSE_WAIT;
@@ -445,7 +439,7 @@ mod tests {
                 true,
                 "render3d: Chromium startup timed out during Target.attachToTarget",
             ),
-            ("Runtime.evaluate", false, TIMEOUT_MESSAGE),
+            ("Runtime.evaluate", false, "render3d exceeded the two-minute limit"),
         ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
@@ -459,6 +453,7 @@ mod tests {
                 None,
             );
             let mut cdp = Cdp {
+                step: "render3d",
                 socket,
                 id: 0,
                 startup_limited,

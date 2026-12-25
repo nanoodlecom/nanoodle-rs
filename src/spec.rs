@@ -29,6 +29,8 @@ pub enum Kind {
     Boolean,
     /// One of a list of options.
     Select,
+    /// A color such as `#efe6d2`.
+    Color,
     /// One of the options of a Choice step.
     Choice,
     /// A picture.
@@ -51,6 +53,7 @@ impl Kind {
             Kind::Number => "number",
             Kind::Boolean => "boolean",
             Kind::Select => "select",
+            Kind::Color => "color",
             Kind::Choice => "choice",
             Kind::Image => "image",
             Kind::Audio => "audio",
@@ -67,7 +70,7 @@ impl Kind {
     fn parse(text: &str) -> Kind {
         [
             Kind::Text, Kind::Textarea, Kind::Model, Kind::Number, Kind::Boolean, Kind::Select,
-            Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d,
+            Kind::Color, Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == text)
@@ -234,16 +237,14 @@ impl NodeSpec {
         self.port_aliases.iter().find(|(old, _)| *old == port).map_or(port, |(_, new)| new)
     }
 
-    /// The fields whose stored value has one reading, and whether that is a
-    /// number. The others hold text. Fields that are neither, such as flags
-    /// and media, are left out.
-    pub fn scalar_fields(&self) -> impl Iterator<Item = (&'static str, bool)> + '_ {
-        let listed = self.inputs.iter().chain(&self.settings).filter_map(|spec| match spec.kind {
-            Kind::Number => Some((spec.field, true)),
-            Kind::Text | Kind::Textarea | Kind::Model | Kind::Choice => Some((spec.field, false)),
-            _ => None,
+    /// The fields whose stored value has one reading: a number, a color or, for
+    /// the other kinds, text. Fields that have none, such as flags and media,
+    /// are left out.
+    pub fn scalar_fields(&self) -> impl Iterator<Item = (&'static str, Kind)> + '_ {
+        let listed = self.inputs.iter().chain(&self.settings).filter(|spec| {
+            matches!(spec.kind, Kind::Number | Kind::Color | Kind::Text | Kind::Textarea | Kind::Model | Kind::Choice)
         });
-        self.unlisted_text.iter().map(|&field| (field, false)).chain(listed)
+        self.unlisted_text.iter().map(|&field| (field, Kind::Text)).chain(listed.map(|spec| (spec.field, spec.kind)))
     }
 
     /// A setting's default, which the chosen preset can change.
@@ -370,7 +371,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 36);
+        assert_eq!(node_type_names().len(), 37);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -422,7 +423,7 @@ mod coverage {
             let graph: Graph = crate::materialize(&serde_json::json!({ "nodes": [{ "id": "n", "type": ty }], "links": [] })).unwrap();
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, true).is_empty();
             let expected = match ty {
-                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" => true,
+                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" => true,
                 "aupload" | "choice" | "composite" | "join" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
                 | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

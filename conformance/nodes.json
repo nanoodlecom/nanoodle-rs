@@ -953,6 +953,95 @@
     }
    ]
   },
+  "lettering": {
+   "title": "Lettering",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background",
+    "material"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "backgroundColor",
+    "color",
+    "finish",
+    "font",
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "fields": [
+      "text"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Words",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "font",
+     "label": "Font",
+     "kind": "select",
+     "options": [
+      "rounded",
+      "varsity",
+      "slab",
+      "serif",
+      "script",
+      "western",
+      "blackletter",
+      "retro"
+     ],
+     "default": "rounded"
+    },
+    {
+     "field": "finish",
+     "label": "Finish",
+     "kind": "select",
+     "options": [
+      "patch",
+      "thread",
+      "inlay"
+     ],
+     "default": "patch"
+    },
+    {
+     "field": "color",
+     "label": "Letter color (when no material is wired)",
+     "kind": "color",
+     "default": "#efe6d2"
+    },
+    {
+     "field": "backgroundColor",
+     "label": "Background color (when no background is wired)",
+     "kind": "color",
+     "default": "#27456b"
+    }
+   ]
+  },
   "lipsync": {
    "title": "Avatar / lipsync",
    "runs": "network",
@@ -2191,12 +2280,19 @@
       "image"
      ],
      "fields": [
-      "image"
+      "image",
+      "texture"
      ],
      "unless": "optional"
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "its picture is drawn from a Texture maker recipe, the texture field"
+    }
+   ],
    "inputs": [
     {
      "field": "image",

@@ -1,0 +1,47 @@
+//! Texture maker recipes. The editor keeps one beside the picture of an Image
+//! input, and a share link carries only the recipe.
+
+use crate::values::{is_blank, json_number};
+use crate::Node;
+use serde_json::{Map, Value};
+
+/// A valid recipe in its plain form. The same check as in
+/// `page-assets/texture/recipe.mjs`, which cannot be asked before a browser
+/// runs.
+pub(crate) fn texture_recipe(recipe: &Value) -> Option<Value> {
+    let number = |key: &str| recipe.get(key).filter(|value| value.is_number()).and_then(Value::as_f64);
+    let whole = |key: &str, max: f64| number(key).filter(|x| x.fract() == 0.0 && (0.0..=max).contains(x)).map(json_number);
+    let part = |key: &str, max: f64| number(key).filter(|x| (0.0..=max).contains(x)).map(json_number);
+    let second = match number("v")? {
+        1.0 => false,
+        2.0 => true,
+        _ => return None,
+    };
+    let material = |key: &str| whole(key, 1023.0).or_else(|| recipe.get(key).filter(|code| second && is_code(code)).cloned());
+    let a = material("a")?;
+    let none = Value::from(-1);
+    let b = if number("b") == Some(-1.0) { none } else { material("b").map(|b| if b == a { none } else { b })? };
+
+    let mut plain = Map::from_iter([("v".to_owned(), Value::from(1 + i32::from(second))), ("a".into(), a), ("b".into(), b)]);
+    let amounts: &[(&str, f64)] = if second { &[("pattern", 1.0), ("surface", 1.0), ("wear", 3.0)] } else { &[("mix", 1.0)] };
+    for (key, max) in amounts {
+        plain.insert((*key).to_owned(), part(key, *max)?);
+    }
+    plain.insert("seed".into(), whole("seed", 4_294_967_295.0)?);
+    plain.insert("size".into(), whole("size", 1024.0).filter(|size| [256, 512, 1024].iter().any(|known| size == known))?);
+    Some(plain.into())
+}
+
+/// A material of the writer's own: 32 bytes in base64url, once or twice.
+fn is_code(value: &Value) -> bool {
+    let Some(text) = value.as_str() else { return false };
+    let is_half = |part: &[u8]| part.len() == 43 && b"AEIMQUYcgkosw048".contains(&part[42])
+        && part.iter().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(b));
+    matches!(text.len(), 43 | 86) && text.as_bytes().chunks(43).all(is_half)
+}
+
+/// The recipe that stands for the saved picture of an Image input without one.
+pub(crate) fn saved_picture(node: &Node) -> Option<Value> {
+    let is_empty = node.ty == "upload" && is_blank(node.fields.get("image"));
+    node.fields.get("texture").filter(|_| is_empty).and_then(texture_recipe)
+}

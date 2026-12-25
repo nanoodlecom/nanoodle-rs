@@ -21,6 +21,7 @@
         {"id": "inpaint", "type": "inpaint", "fields": {}},
         {"id": "ivideo", "type": "ivideo", "fields": {}},
         {"id": "join", "type": "join", "fields": {}},
+        {"id": "lettering", "type": "lettering", "fields": {}},
         {"id": "lipsync", "type": "lipsync", "fields": {}},
         {"id": "llm", "type": "llm", "fields": {}},
         {"id": "model3d", "type": "model3d", "fields": {}},
@@ -265,7 +266,13 @@
         {"id": "219", "from": {"node": "src", "port": "text"}, "to": {"node": "vision", "port": "timeoutMs"}},
         {"id": "220", "from": {"node": "src", "port": "text"}, "to": {"node": "vupload", "port": "optional"}},
         {"id": "221", "from": {"node": "src", "port": "text"}, "to": {"node": "vupload", "port": "timeoutMs"}},
-        {"id": "222", "from": {"node": "src", "port": "text"}, "to": {"node": "vupload", "port": "video"}}
+        {"id": "222", "from": {"node": "src", "port": "text"}, "to": {"node": "vupload", "port": "video"}},
+        {"id": "223", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "backgroundColor"}},
+        {"id": "224", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "color"}},
+        {"id": "225", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "finish"}},
+        {"id": "226", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "font"}},
+        {"id": "227", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "text"}},
+        {"id": "228", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "timeoutMs"}}
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
@@ -292,6 +299,7 @@
         {"id": "inpaint", "type": "inpaint", "fields": {}},
         {"id": "ivideo", "type": "ivideo", "fields": {}},
         {"id": "join", "type": "join", "fields": {}},
+        {"id": "lettering", "type": "lettering", "fields": {}},
         {"id": "lipsync", "type": "lipsync", "fields": {}},
         {"id": "llm", "type": "llm", "fields": {}},
         {"id": "model3d", "type": "model3d", "fields": {}},
@@ -377,7 +385,9 @@
         {"id": "60", "from": {"node": "src", "port": "text"}, "to": {"node": "vedit", "port": "ref2"}},
         {"id": "61", "from": {"node": "src", "port": "text"}, "to": {"node": "vedit", "port": "ref12"}},
         {"id": "62", "from": {"node": "src", "port": "text"}, "to": {"node": "vframes", "port": "video"}},
-        {"id": "63", "from": {"node": "src", "port": "text"}, "to": {"node": "vision", "port": "image"}}
+        {"id": "63", "from": {"node": "src", "port": "text"}, "to": {"node": "vision", "port": "image"}},
+        {"id": "64", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "background"}},
+        {"id": "65", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "material"}}
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
@@ -404,6 +414,7 @@
         {"id": "inpaint", "type": "inpaint", "fields": {}},
         {"id": "ivideo", "type": "ivideo", "fields": {}},
         {"id": "join", "type": "join", "fields": {}},
+        {"id": "lettering", "type": "lettering", "fields": {}},
         {"id": "lipsync", "type": "lipsync", "fields": {}},
         {"id": "llm", "type": "llm", "fields": {}},
         {"id": "model3d", "type": "model3d", "fields": {}},
@@ -458,13 +469,17 @@
         {"id": "29", "from": {"node": "src", "port": "text"}, "to": {"node": "render3d", "port": "image"}},
         {"id": "30", "from": {"node": "src", "port": "text"}, "to": {"node": "slice-3d", "port": "image"}},
         {"id": "31", "from": {"node": "src", "port": "text"}, "to": {"node": "endpoint", "port": "temperature"}},
-        {"id": "32", "from": {"node": "src", "port": "text"}, "to": {"node": "music", "port": "voice"}}
+        {"id": "32", "from": {"node": "src", "port": "text"}, "to": {"node": "music", "port": "voice"}},
+        {"id": "33", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "image"}},
+        {"id": "34", "from": {"node": "src", "port": "text"}, "to": {"node": "upload", "port": "texture"}}
       ]
     },
     "expect": {
       "warnings": [
         "unsupported-target-port",
         "unsupported-target-port",
+        "invalid-target-port",
+        "invalid-target-port",
         "invalid-target-port",
         "invalid-target-port",
         "invalid-target-port",
@@ -519,6 +534,7 @@
         {"id": "inpaint", "type": "inpaint", "fields": {}},
         {"id": "ivideo", "type": "ivideo", "fields": {}},
         {"id": "join", "type": "join", "fields": {}},
+        {"id": "lettering", "type": "lettering", "fields": {}},
         {"id": "lipsync", "type": "lipsync", "fields": {}},
         {"id": "llm", "type": "llm", "fields": {}},
         {"id": "model3d", "type": "model3d", "fields": {}},
@@ -609,7 +625,8 @@
         {"id": "j66", "type": "join", "fields": {}},
         {"id": "j67", "type": "join", "fields": {}},
         {"id": "j68", "type": "join", "fields": {}},
-        {"id": "j69", "type": "join", "fields": {}}
+        {"id": "j69", "type": "join", "fields": {}},
+        {"id": "j70", "type": "join", "fields": {}}
       ],
       "links": [
         {"id": "1", "from": {"node": "aupload", "port": "audio"}, "to": {"node": "j0", "port": "a"}},
@@ -681,7 +698,8 @@
         {"id": "67", "from": {"node": "vframes", "port": "frame1"}, "to": {"node": "j66", "port": "a"}},
         {"id": "68", "from": {"node": "vframes", "port": "frame48"}, "to": {"node": "j67", "port": "a"}},
         {"id": "69", "from": {"node": "vision", "port": "text"}, "to": {"node": "j68", "port": "a"}},
-        {"id": "70", "from": {"node": "vupload", "port": "video"}, "to": {"node": "j69", "port": "a"}}
+        {"id": "70", "from": {"node": "vupload", "port": "video"}, "to": {"node": "j69", "port": "a"}},
+        {"id": "71", "from": {"node": "lettering", "port": "image"}, "to": {"node": "j70", "port": "a"}}
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
@@ -707,6 +725,7 @@
         {"id": "inpaint", "type": "inpaint", "fields": {}},
         {"id": "ivideo", "type": "ivideo", "fields": {}},
         {"id": "join", "type": "join", "fields": {}},
+        {"id": "lettering", "type": "lettering", "fields": {}},
         {"id": "lipsync", "type": "lipsync", "fields": {}},
         {"id": "llm", "type": "llm", "fields": {}},
         {"id": "model3d", "type": "model3d", "fields": {}},
@@ -743,7 +762,8 @@
         {"id": "j12", "type": "join", "fields": {}},
         {"id": "j13", "type": "join", "fields": {}},
         {"id": "j14", "type": "join", "fields": {}},
-        {"id": "j15", "type": "join", "fields": {}}
+        {"id": "j15", "type": "join", "fields": {}},
+        {"id": "j16", "type": "join", "fields": {}}
       ],
       "links": [
         {"id": "1", "from": {"node": "vframes", "port": "frame49"}, "to": {"node": "j0", "port": "a"}},
@@ -761,11 +781,13 @@
         {"id": "13", "from": {"node": "render3d", "port": "frame1"}, "to": {"node": "j12", "port": "a"}},
         {"id": "14", "from": {"node": "decide", "port": "images"}, "to": {"node": "j13", "port": "a"}},
         {"id": "15", "from": {"node": "vision", "port": "image"}, "to": {"node": "j14", "port": "a"}},
-        {"id": "16", "from": {"node": "slice-3d", "port": "video"}, "to": {"node": "j15", "port": "a"}}
+        {"id": "16", "from": {"node": "slice-3d", "port": "video"}, "to": {"node": "j15", "port": "a"}},
+        {"id": "17", "from": {"node": "lettering", "port": "text"}, "to": {"node": "j16", "port": "a"}}
       ]
     },
     "expect": {
       "warnings": [
+        "invalid-source-port",
         "invalid-source-port",
         "invalid-source-port",
         "invalid-source-port",

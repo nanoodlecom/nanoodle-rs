@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.4.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.5.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -145,8 +145,9 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | NanoGPT | llm (incl. vision + audio input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
-**composite** (several pictures into one) and **depthshift** (a picture with a depth map
-into a moving video) are local too. They need no key.
+**composite** (several pictures into one), **depthshift** (a picture with a depth map
+into a moving video) and **lettering** (words cut from cloth or any picture) are local too.
+They need no key.
 
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
@@ -158,7 +159,8 @@ into a moving video) are local too. They need no key.
 - ‡ **model3d:** turns a picture or a prompt into a GLB. The output port is `model`.
 - § **cleanvoice:** needs a public `http(s)` link to the sound or video.
 
-**render3d** also needs Chromium. Set `NANOODLE_CHROME` when it is not found.
+**render3d**, **lettering** and an image input that holds a recipe of the editor's Texture
+maker need Chromium. Set `NANOODLE_CHROME` when it is not found.
 
 ## Local examples
 
@@ -189,6 +191,23 @@ Without `--json` and `--out`, the first picture is in `outputs.frames` and the o
 
 ```sh
 cargo run --locked --example four_frames > stills.html
+```
+
+### Draw words and textures
+
+`lettering` sews words onto cloth. Wire a picture to `material` or `background` to make the
+letters or the ground from it. An image input can hold a recipe of the editor's Texture maker
+in place of a file, and draws it when it runs. Both need Chromium. Save this as `sign.json`:
+
+```json
+{
+  "nodes": [{ "id": "sign", "type": "lettering", "fields": { "text": "Corner Café" } }],
+  "links": []
+}
+```
+
+```sh
+nanoodle-rs run sign.json --input Words="Open late" --set sign.finish=thread --out ./sign --json
 ```
 
 ### Watch a fox walk

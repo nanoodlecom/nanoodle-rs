@@ -37,7 +37,8 @@ use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
 use crate::spec::port_number;
 use crate::values::{is_blank, number, object, value_text};
-use crate::{render3d, ErrorCode, NanoodleError, Node, Result};
+use crate::texture_recipe::texture_recipe;
+use crate::{chromium, lettering, render3d, ErrorCode, NanoodleError, Node, Result};
 use media_failed as err; // the short name in the sprite modules
 use png::PngImage;
 use serde_json::Value;
@@ -68,6 +69,7 @@ fn settings_check(ty: &str) -> Option<SettingsCheck> {
         "vframes" => (&["stride", "startSec", "endSec"], |node| frames::Request::from_node(node).map(drop)),
         "depthshift" => (&["shiftX", "shiftY"], |node| depthshift::Plan::from_node(node).map(drop)),
         "render3d" => (&["mode", "width", "height", "clipAxis", "fps", "duration"], |node| render3d::Plan::from_node(node).map(drop)),
+        "lettering" => (&["text"], |node| lettering::check_words(&text(node, "text"))),
         "slice-3d" => (&["preset", "resolution", "slices", "palette", "frames"], sprite_stack::check_settings),
         "sprite-stack-render" => (
             &["yaw", "pitch", "scale", "spacing", "turntable", "fps", "duration", "yawStart", "yawEnd"], sprite_stack::check_settings,
@@ -98,7 +100,8 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has_pictur
         // Matching clips are joined without ffmpeg when every picture stays.
         "combine" if known("dedup") && drops_seams(node) => &[Ffmpeg, Ffprobe, H264],
         "render3d" if known("mode") && render3d::makes_video(node) => &[Chromium, Ffmpeg, H264],
-        "render3d" => &[Chromium],
+        "render3d" | "lettering" => &[Chromium],
+        "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         // Pictures are made smaller for the decision model.
         "decide" if has_picture => &[Ffmpeg, Ffprobe],
         _ => &[],
@@ -112,7 +115,7 @@ pub(crate) fn missing_tool(tool: Tool) -> Result<Option<NanoodleError>> {
         Tool::Ffmpeg => Ok(ffmpeg::missing("ffmpeg")),
         Tool::Ffprobe => Ok(ffmpeg::missing("ffprobe")),
         Tool::H264 => ffmpeg::missing_encoder(),
-        Tool::Chromium => Ok(render3d::missing_chromium()),
+        Tool::Chromium => Ok(chromium::missing()),
     }
 }
 

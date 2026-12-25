@@ -8,7 +8,7 @@ use crate::model_rules::{lookup, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
 use crate::spec::{port_number, Kind, Runs};
 use crate::media::MEDIA_INLINE_MAX;
-use crate::values::{has_prefix, is_blank, number, number_text, value_text};
+use crate::values::{has_prefix, is_blank, number, number_text, reader, value_text};
 use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
 use crate::air::air_params;
 use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
@@ -349,11 +349,11 @@ impl Check<'_> {
 
 /// Bring one stored field to the type its step reads: `Ok(None)` when it is
 /// right as it stands, else the value to use, where None means unset. A
-/// number that does not parse counts as unset. A list or object where text
-/// belongs has no single meaning, so it is refused.
-pub(crate) fn normal_field(node: &str, field: &str, is_number: bool, value: &Value) -> Result<Option<Option<Value>>> {
-    if is_number {
-        return Ok(if value.is_number() { None } else { Some(crate::values::number(value).map(crate::values::json_number)) });
+/// number or color that cannot be read counts as unset. A list or object where
+/// text belongs has no single meaning, so it is refused.
+pub(crate) fn normal_field(node: &str, field: &str, kind: Kind, value: &Value) -> Result<Option<Option<Value>>> {
+    if let Some((read, _)) = reader(kind) {
+        return Ok(if kind == Kind::Number && value.is_number() { None } else { Some(read(value)) });
     }
     if let Some(shape) = crate::values::not_scalar(value) {
         return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("node {node}: fields.{field} expects text — got {shape}")).blaming(node));
@@ -372,7 +372,7 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
         crate::preflight::step_limit(node).is_err().then_some(None)
     } else {
         match spec.scalar_fields().find(|(name, _)| *name == field).zip(stored) {
-            Some(((_, is_number), value)) => normal_field(&node.id, field, is_number, value).unwrap_or(Some(None)),
+            Some(((_, kind), value)) => normal_field(&node.id, field, kind, value).unwrap_or(Some(None)),
             None => None,
         }
     };
@@ -386,20 +386,18 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
 }
 
 /// A value arriving on a wire that sets `field`; None when it sets nothing.
-/// Unlike a stored value, a number that does not parse is an error: something
-/// upstream made it, and dropping it would bill for another setting.
+/// Unlike a stored value, a number or color that cannot be read is an error:
+/// something upstream made it, and dropping it would bill for another setting.
 pub(crate) fn wired_field(node: &Node, field: &str, value: &Value) -> Result<Option<Value>> {
     let kind = node.spec().and_then(|spec| spec.scalar_fields().find(|(name, _)| *name == field));
-    let Some((_, is_number)) = kind else { return Ok(Some(value.clone())) };
+    let Some((_, kind)) = kind else { return Ok(Some(value.clone())) };
     let text = value_text(value);
-    if !is_number {
-        return Ok(Some(text.into()));
-    }
+    let Some((read, what)) = reader(kind) else { return Ok(Some(text.into())) };
     if text.trim().is_empty() {
         return Ok(None);
     }
-    crate::values::number(&Value::from(text.as_str())).map(|number| Some(crate::values::json_number(number))).ok_or_else(|| {
+    read(&Value::from(text.as_str())).map(Some).ok_or_else(|| {
         let shown: String = text.chars().take(60).collect();
-        NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{field} expects a number — got {}", Value::from(shown)))
+        NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{field} expects {what} — got {}", Value::from(shown)))
     })
 }

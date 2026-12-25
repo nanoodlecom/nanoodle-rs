@@ -1,6 +1,6 @@
 //! Media values: `data:` URLs, hosted files, and what kind of file they hold.
 
-use crate::client::{fetch_file, media_agents, read_error, Request};
+use crate::client::{fetch_file, media_agents, read_error, Request, Response};
 use crate::values::{has_prefix, is_hosted};
 use crate::stop::{self, CancelToken, Deadline, Stop};
 use crate::{ErrorCode, NanoodleError, Result};
@@ -159,18 +159,26 @@ pub(crate) fn is_page(mime: &str) -> bool {
 /// The bytes behind a media URL and the type its host states. Hosts get no
 /// credentials.
 pub(crate) fn download(url: &str) -> Result<(Vec<u8>, String)> {
-    let failed = |why: String| NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}")).with_url(url);
-    let request = Request::get(url);
+    let response = fetch(Request::get(url))?;
+    let mime = response.mime();
+    let bytes = response.body.map_err(|error| not_fetched(url, read_error(&error).message))?;
+    Ok((bytes, mime))
+}
+
+/// A good answer. Its body may be larger than the request allows.
+fn fetch(request: Request) -> Result<Response> {
     let response = fetch_file(&request, media_agents()).map_err(|error| match error.code {
-        Some(ErrorCode::Network | ErrorCode::Timeout | ErrorCode::Download) => failed(error.message),
+        Some(ErrorCode::Network | ErrorCode::Timeout | ErrorCode::Download) => not_fetched(&request.url, error.message),
         _ => error,
     })?;
     if !response.ok() {
-        return Err(failed(format!("http status: {}", response.status)));
+        return Err(not_fetched(&request.url, format!("http status: {}", response.status)));
     }
-    let mime = response.mime();
-    let bytes = response.body.map_err(|error| failed(read_error(&error).message))?;
-    Ok((bytes, mime))
+    Ok(response)
+}
+
+fn not_fetched(url: &str, why: String) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::Download, format!("can't download media: {why}")).with_url(url)
 }
 
 /// The bytes of a `data:` or hosted media value.
@@ -184,6 +192,21 @@ pub(crate) fn url_bytes(url: &str) -> Result<Vec<u8>> {
     } else {
         Err(NanoodleError::with_code(ErrorCode::InvalidInput, "media must be a data: or http(s) URL"))
     }
+}
+
+/// [`url_bytes`] of a file for Chromium: at most 64 MiB, and here in `time`.
+pub(crate) fn url_bytes_within(url: &str, what: &str, time: Duration) -> Result<Vec<u8>> {
+    const LIMIT: usize = 64 << 20;
+    let too_large = || NanoodleError::with_code(ErrorCode::MediaFailed, format!("{what} exceeds 64 MiB"));
+    if is_hosted(url) {
+        let request = Request { timeout: Some(time), max_bytes: LIMIT as u64, ..Request::get(url) };
+        return fetch(request)?.body.map_err(|_| too_large());
+    }
+    // Text in a data: URL takes up to three characters for a byte.
+    if url.len() > LIMIT * 3 + 256 {
+        return Err(too_large());
+    }
+    url_bytes(url).and_then(|bytes| if bytes.len() > LIMIT { Err(too_large()) } else { Ok(bytes) })
 }
 
 /// What a media value holds.

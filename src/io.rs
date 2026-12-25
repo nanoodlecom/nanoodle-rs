@@ -3,7 +3,8 @@
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
 use crate::spec::{Kind, MAX_FRAMES};
-use crate::values::{lines, value_text, whole_number};
+use crate::texture_recipe::saved_picture;
+use crate::values::{hex_color, lines, value_text, whole_number};
 use crate::video::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
@@ -28,7 +29,8 @@ pub struct Input {
     pub label: String,
     /// The run goes ahead without it.
     pub optional: bool,
-    /// Used when the caller supplies nothing.
+    /// Used when the caller supplies nothing. A Texture maker recipe is an
+    /// object, and the step draws its picture.
     pub default: Option<Value>,
     /// The choices, for [`Kind::Choice`]. Empty when they arrive on a wire.
     pub options: Vec<String>,
@@ -168,11 +170,11 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 label,
                 kind,
                 optional: optional || node.optional(),
-                default: match stored {
+                default: saved_picture(node).map(Cow::Owned).or(match stored {
                     Some(v @ (Value::Number(_) | Value::Bool(_))) => Some(Cow::Owned(value_text(v).into())),
                     Some(v) => Some(Cow::Borrowed(v)),
                     None => fallback.map(Cow::Borrowed),
-                },
+                }),
                 options: Vec::new(),
             });
         };
@@ -642,6 +644,7 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
             Some(number) if setting.max.is_some_and(|max| number > max) => refuse(format!("at most {}", setting.max.unwrap_or_default())),
             Some(_) => Ok(text.into()),
         },
+        Kind::Color if hex_color(value).is_none() => refuse("a color such as #efe6d2".into()),
         Kind::Boolean => boolean_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
         Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
             .find(|option| option.to_lowercase() == trimmed.to_lowercase())

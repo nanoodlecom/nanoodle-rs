@@ -8,7 +8,7 @@
 use crate::{ErrorCode, NanoodleError, Result};
 use std::cell::RefCell;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 use std::time::{Duration, Instant};
 
 /// How soon waiting work notices a cancelled run.
@@ -121,6 +121,17 @@ impl Stop {
                 return Ok(());
             }
             std::thread::sleep(left.min(TICK).min(self.time_left()));
+        }
+    }
+
+    /// Wait for what another step is working on.
+    pub fn lock<'m, T>(&self, shared: &'m Mutex<T>) -> Result<MutexGuard<'m, T>> {
+        loop {
+            match shared.try_lock() {
+                Ok(guard) => return Ok(guard),
+                Err(TryLockError::Poisoned(guard)) => return Ok(guard.into_inner()),
+                Err(TryLockError::WouldBlock) => self.sleep(Duration::from_millis(5))?,
+            }
         }
     }
 

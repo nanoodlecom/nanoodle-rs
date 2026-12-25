@@ -2,6 +2,7 @@
 //! JavaScript's, because the editor that writes the graphs uses them.
 
 use crate::json_text;
+use crate::spec::Kind;
 use crate::unset::{js_number, js_trim};
 use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
 use serde_json::{Map, Value};
@@ -101,6 +102,26 @@ pub(crate) fn number(v: &Value) -> Option<f64> {
     .filter(|x| x.is_finite())
 }
 
+/// A color as `#rrggbb`. The `#` may be missing, so 336699 may have been
+/// saved as a number.
+pub(crate) fn hex_color(v: &Value) -> Option<String> {
+    let text = value_text(v);
+    let text = js_trim(&text);
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("#{}", digits.to_ascii_lowercase()))
+}
+
+type Read = fn(&Value) -> Option<Value>;
+
+/// How a kind that not every text can be is read, and what messages call it.
+pub(crate) fn reader(kind: Kind) -> Option<(Read, &'static str)> {
+    match kind {
+        Kind::Number => Some((|value| number(value).map(json_number), "a number")),
+        Kind::Color => Some((|value| hex_color(value).map(Value::from), "a color such as #efe6d2")),
+        _ => None,
+    }
+}
+
 /// A stored count, or `fallback` when it is not a number.
 pub(crate) fn whole_number(v: Option<&Value>, fallback: i64) -> i64 {
     v.and_then(number).map_or(fallback, |x| x.trunc() as i64)
@@ -174,6 +195,17 @@ mod tests {
             assert_eq!(value_text(&value), text, "{value}");
         }
         assert_eq!(pretty_json(&json!({"b": [2.0]})), "{\n  \"b\": [\n    2\n  ]\n}");
+    }
+
+    #[test]
+    fn colors_are_six_hexadecimal_digits() {
+        for (value, want) in [
+            (json!("#efe6d2"), Some("#efe6d2")), (json!(" #Ff00fF\u{feff}"), Some("#ff00ff")), (json!("00FF00"), Some("#00ff00")),
+            (json!(336699), Some("#336699")), (json!(33669), None), (json!("#fff"), None), (json!("##12345"), None), (json!("red"), None),
+            (json!("# 12345"), None), (json!(""), None), (json!(null), None), (json!(["#efe6d2"]), None),
+        ] {
+            assert_eq!(hex_color(&value).as_deref(), want, "{value}");
+        }
     }
 
     #[test]

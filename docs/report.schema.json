@@ -138,7 +138,7 @@
         "kind": { "enum": ["text", "textarea", "choice", "image", "audio", "video", "model3d"] },
         "label": { "type": "string" },
         "optional": { "type": "boolean" },
-        "def": { "description": "Saved value or default. Missing when there is none." },
+        "def": { "description": "Saved value or default. An object when an Image input holds a Texture maker recipe. Missing when there is none." },
         "options": { "type": "array", "items": { "type": "string" } },
         "title": { "type": "string" }
       }
@@ -150,7 +150,7 @@
         "key": { "type": "string", "description": "The name for --set." },
         "nodeId": { "type": "string" },
         "field": { "type": "string" },
-        "kind": { "enum": ["model", "number", "select", "boolean", "textarea", "text"] },
+        "kind": { "enum": ["model", "number", "select", "boolean", "textarea", "text", "color"] },
         "label": { "type": "string" },
         "def": { "description": "Saved value or default. Missing when there is none." },
         "options": { "type": "array", "items": { "type": "string" } },

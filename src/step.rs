@@ -5,6 +5,7 @@ use crate::client::{
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
 use crate::media::MEDIA_INLINE_MAX;
+use crate::page_drawing::Drawings;
 use crate::values::{json_bytes, value_text};
 use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result, Warning};
 use serde_json::Value;
@@ -30,6 +31,8 @@ pub(crate) struct Step<'a> {
     ctx: &'a Ctx,
     pub id: &'a str,
     pub name: &'a str,
+    /// Shared by the steps of a run.
+    pub drawings: Arc<Drawings>,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
     refusal: RefCell<Refusal>,
@@ -101,7 +104,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
+        Step { ctx, id, name, drawings: Arc::default(), ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.

@@ -178,12 +178,14 @@ Source, by task:
 | `audio`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `media`, `local_media`, `local_media/` | Files, and the local steps for pictures, sound, video and sprites |
-| `render3d`, `render3d/`, `render3d-assets/` | Render 3D, which drives Chromium |
+| `render3d`, `render3d-assets/` | Render 3D |
+| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
+| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules |
 | `provider_tests` | Tests that need private parts |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.
 
-[`model_rules.rs`](../src/model_rules.rs) and [`prompt_caps.rs`](../src/prompt_caps.rs) carry the same tables as nanoodle-js. `vendor/avif/` is the C source of the AVIF decoder, which `build.rs` compiles.
+[`model_rules.rs`](../src/model_rules.rs) and [`prompt_caps.rs`](../src/prompt_caps.rs) carry the same tables as nanoodle-js. `vendor/avif/` is the C source of the AVIF decoder, which `build.rs` compiles. [`src/page-assets`](../src/page-assets/README.md) and `src/render3d-assets` are part of the program. Their originals are in nanoodle-js, and `conformance/sync.mjs` copies and checks them.
 
 ## Money and keys in the code
 

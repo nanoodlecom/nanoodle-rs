@@ -29,6 +29,7 @@ if (mode === "env") { console.error(JSON.stringify(process.env)); }
 if (mode === "--version") { console.log("tool 1.2.3"); process.exit(0); }
 if (mode === "silent") process.exit(0);
 if (mode === "stray") spawn("sleep", ["300"], { stdio: "ignore", detached: true }).unref();
+if (mode === "stray-below") spawn("sleep", ["300"], { stdio: "ignore", detached: true, env: { ...process.env, TMPDIR: process.env.TMPDIR + "/its-own" } }).unref();
 if (mode === "litter") writeFileSync(process.env.TMPDIR + "/left.txt", "x");
 if (mode === "helper") console.error("helper says " + spawnSync("helper", ["a"], { encoding: "utf8" }).stdout + JSON.parse(readFileSync(graph)).nodes.length);
 if (mode === "raw") console.error("raw answer: " + await (await fetch(base + "/raw")).text());
@@ -188,6 +189,7 @@ test("stand-in programs come first on PATH, and lists can be generated", { skip:
 test("caught: programs and temporary files left behind", { skip: process.platform !== "linux" }, async () => {
   assert.deepEqual((await go("good", { expect: { clean: true } })).failures, []);
   assert.deepEqual(places(await go("stray", { expect: { clean: true } })), ["clean"]);
+  assert.deepEqual(places(await go("stray-below", { expect: { clean: true } })), ["clean"]);
   assert.deepEqual(places(await go("litter", { expect: { clean: true } })), ["clean"]);
 });
 
@@ -405,6 +407,10 @@ test("sync writes, copies, removes and checks", () => {
   cpSync(HERE, join(from, "conformance"), { recursive: true });
   writeFileSync(join(from, "docs", "SPEC-x.md"), "one\ntwo\n");
   writeFileSync(join(from, "docs", "other.md"), "not shared");
+  mkdirSync(join(from, "src", "page-assets", "fonts"), { recursive: true });
+  writeFileSync(join(from, "src", "page-assets", "fonts", "a.woff2"), "a\nb\n");
+  writeFileSync(join(from, "src", "other.mjs"), "not shared");
+  mkdirSync(join(to, "src", "nanoodle"), { recursive: true });
   writeFileSync(join(from, "conformance", "old.txt"), "x");
   mkdirSync(join(from, "conformance", ".tool"));
   writeFileSync(join(from, "conformance", ".tool", "lock"), "");
@@ -414,12 +420,24 @@ test("sync writes, copies, removes and checks", () => {
   assert.deepEqual(readdirSync(join(to, "docs")), ["SPEC-x.md"]);
   assert.equal(existsSync(join(to, "conformance", ".tool")), false, "folders that tools leave are not shared");
   assert.equal(sync("--check", "--to", to).status, 0);
+  const font = join(to, "src", "nanoodle", "page_assets", "fonts", "a.woff2");
+  assert.equal(readFileSync(font, "utf8"), "a\nb\n", "Python keeps the pages under another path");
+  assert.deepEqual(readdirSync(join(to, "src")), ["nanoodle"]);
+  const own = spawnSync(process.execPath, [join(to, "conformance", "sync.mjs"), "--check"], { encoding: "utf8" });
+  assert.equal(own.status, 0, own.stderr);
+  writeFileSync(font, "a\r\nb\r\n");
+  assert.match(sync("--check", "--to", to).stderr, /line endings: src\/page-assets\/fonts\/a\.woff2[\s\S]*src\/nanoodle\/page_assets\/\*\* -text/);
+  writeFileSync(font, "changed");
+  assert.match(sync("--check", "--to", to).stderr, /changed: src\/page-assets\/fonts\/a\.woff2/);
+  assert.equal(sync("--to", to).status, 0);
   writeFileSync(join(to, "docs", "SPEC-x.md"), "one\r\ntwo\r\n");
   const crlf = sync("--check", "--to", to);
   assert.equal(crlf.status, 1);
   assert.match(crlf.stderr, /line endings: docs\/SPEC-x\.md[\s\S]*docs\/SPEC-\*\.md -text/);
   rmSync(join(from, "conformance", "old.txt"));
+  rmSync(join(from, "src", "page-assets", "fonts", "a.woff2"));
   assert.equal(sync("--check").status, 1);
   assert.equal(sync("--to", to).status, 0);
   assert.equal(existsSync(join(to, "conformance", "old.txt")), false);
+  assert.equal(existsSync(font), false);
 });
