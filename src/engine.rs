@@ -297,7 +297,7 @@ impl<'g> Run<'_, 'g> {
         }
         let mut ready = Ready { node: with_changes(node, changes), supplied: Vec::new(), note: None };
         if brought.contains(&"model") {
-            let (changes, note) = wired_model::fit(self.ctx, node, &ready.node, brought.contains(&"modelOpts"));
+            let (changes, note) = wired_model::fit(self.ctx, node, &ready.node, &brought);
             ready.node = Cow::Owned(with_changes(&ready.node, changes).into_owned());
             ready.note = note;
         }

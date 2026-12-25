@@ -2,7 +2,7 @@
 //! for it. nanoodle-js has patterns for this in `src/video-reference.mjs`.
 //! All texts are given in lowercase.
 
-use crate::model_settings::digits;
+use crate::source_shape::digits;
 use crate::unset::js_space;
 
 /// May the character stand in a word?

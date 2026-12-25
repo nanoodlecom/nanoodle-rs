@@ -4,7 +4,7 @@
 
 use crate::local_links::is_local_link;
 use crate::job_status::asset_kind;
-use crate::media::{data_url_bytes, download_start, is_no_file, sniff_mime, url_bytes};
+use crate::media::{data_url_bytes, download, download_start, is_no_file, sniff_mime};
 use crate::mesh_file::mesh_format;
 use crate::provider_media::{absolute, file_id, refused, resolve_file};
 use crate::step::Step;
@@ -15,6 +15,8 @@ use std::cell::RefCell;
 
 /// As many bytes of a file as its kind needs.
 const START_BYTES: usize = 1024;
+
+const NO_FILE: &str = "the host answered with a page or nothing instead of a file";
 
 /// What a link led to: an address that anybody can open, the file itself, or
 /// nothing.
@@ -79,11 +81,13 @@ impl<'s> ResultFiles<'s> {
             Ok(file) => file,
             lost => return Ok(lost),
         };
-        let words = if self.stays_closed(&file) {
+        let words = if has_prefix(&file, "data:") {
+            data_url_bytes(&file)
+        } else if self.stays_closed(&file) {
             Err(refused("the report is behind a link to your own computer or network, which is not opened"))
         } else {
-            url_bytes(&file).and_then(|bytes| if bytes.contains(&0) { Err(refused("the report is not text")) } else { Ok(bytes) })
-        };
+            download(&file).and_then(|(bytes, mime)| if is_no_file(&bytes, &mime, true) { Err(refused(NO_FILE)) } else { Ok((bytes, mime)) })
+        }.and_then(|(bytes, _)| if bytes.contains(&0) { Err(refused("the report is not text")) } else { Ok(bytes) });
         match words {
             Ok(bytes) => Ok(Ok(String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).into_owned())),
             Err(error) => self.lost(link, error),
@@ -102,7 +106,7 @@ impl<'s> ResultFiles<'s> {
             return Ok(named);
         }
         let start = download_start(&file, START_BYTES).and_then(|(bytes, mime)| {
-            if is_no_file(&bytes, &mime, json) { Err(refused("the host answered with a page or nothing instead of a file")) } else { Ok(file_kind(&bytes, &mime)) }
+            if is_no_file(&bytes, &mime, json) { Err(refused(NO_FILE)) } else { Ok(file_kind(&bytes, &mime)) }
         });
         match start {
             Ok(kind) => Ok(kind),
@@ -201,6 +205,14 @@ mod tests {
             assert_eq!(files.kind_of(LINK, false).unwrap(), "image");
         });
         assert!(read.load(Ordering::Relaxed) < 30 << 20, "{read:?} bytes were sent");
+    }
+
+    #[test]
+    fn a_report_may_be_json_but_no_web_page() {
+        for (mime, words) in [("application/json", Some("{}")), ("text/plain", Some("{}")), ("text/html", None)] {
+            with_files(move || Reply::file(mime, "{}"), |files| assert_eq!(files.read(LINK).unwrap().ok().as_deref(), words, "{mime}"));
+        }
+        with_files(|| Reply::file("text/plain", ""), |files| assert!(files.read(LINK).unwrap().is_err()));
     }
 
     #[test]

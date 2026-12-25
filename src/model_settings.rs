@@ -6,7 +6,7 @@
 use crate::air::is_air_model;
 use crate::model_rules::{lookup, lookup_start, SampleCount, ASPECT_RATIO_MODELS, EXTRA_IMAGE_SIZES, SAMPLE_COUNT_MODELS};
 use crate::nodes::{model_of, trimmed};
-use crate::source_shape::{is_automatic, source_shape};
+use crate::source_shape::{digits, sides_of, source_shape, Shape};
 use crate::step::Step;
 use crate::unset::{is_unset, js_parse_float, js_space, js_trim};
 use crate::values::{json_number, number, number_text, quoted_start, text_number, value_text, yes_no};
@@ -120,29 +120,6 @@ fn range_of(listed: &Value) -> Option<Range> {
     Some((number(&listed["min"])?, number(&listed["max"])?)).filter(|(min, max)| min < max)
 }
 
-/// How many digits the text starts with.
-pub(crate) fn digits(text: &str) -> usize {
-    text.bytes().take_while(u8::is_ascii_digit).count()
-}
-
-/// Width over height of "16:9", "1920x1080" or "landscape".
-fn shape_of(text: &str) -> Option<f64> {
-    const NAMED: &[(&str, f64)] = &[("square", 1.0), ("landscape", 3.0 / 2.0), ("portrait", 2.0 / 3.0)];
-    if let Some(named) = lookup(NAMED, &text.to_lowercase()) {
-        return Some(named);
-    }
-    sides_of(text).map(|((width, height), _)| width / height)
-}
-
-/// The two numbers of "1024x1536" or "2:3", and whether they are a bare ratio.
-pub(crate) fn sides_of(text: &str) -> Option<((f64, f64), bool)> {
-    let (width, rest) = text.split_at(digits(text));
-    let rest = rest.trim_start_matches(js_space);
-    let height = rest.strip_prefix(['x', 'X', '×', '*', ':'])?.trim_start_matches(js_space);
-    let side = |text: &str| text.parse::<f64>().ok().filter(|side| digits(text) == text.len() && *side > 0.0);
-    Some(((side(width)?, side(height)?), rest.starts_with(':')))
-}
-
 fn first_number(text: &str) -> Option<f64> {
     let first = text.find(|c: char| c.is_ascii_digit())?;
     let start = first - usize::from(text[..first].ends_with('-'));
@@ -156,12 +133,12 @@ fn first_number(text: &str) -> Option<f64> {
 /// The option closest in shape, else closest to the first number in the
 /// text, else the first one.
 fn closest<'o>(text: &str, options: &'o [String]) -> Option<&'o String> {
-    let nearest = |measure: fn(&str) -> Option<f64>, distance: fn(f64, f64) -> f64| {
+    fn nearest<'o, M: Copy>(text: &str, options: &'o [String], measure: fn(&str) -> Option<M>, distance: fn(M, M) -> f64) -> Option<&'o String> {
         let wanted = measure(text)?;
         let distances = options.iter().filter_map(|option| Some((option, distance(wanted, measure(option)?))));
         distances.reduce(|best, next| if next.1 < best.1 { next } else { best }).map(|(option, _)| option)
-    };
-    nearest(shape_of, |a, b| (a / b).ln().abs()).or_else(|| nearest(first_number, |a, b| (a - b).abs())).or(options.first())
+    }
+    nearest(text, options, Shape::of, Shape::unlike).or_else(|| nearest(text, options, first_number, |a, b| (a - b).abs())).or(options.first())
 }
 
 /// The same text, or the same number ("3.0" is 3)?
@@ -180,7 +157,8 @@ fn from_list(value: &Value, options: &[String], default: Option<&str>) -> Value 
     }
     let find = |fits: &dyn Fn(&str) -> bool| options.iter().find(|option| fits(option));
     let is_pixels = digits(text) > 0 && text[digits(text)..].trim_start_matches(js_space).starts_with(['x', '×', '*']);
-    let same_shape = if default == Some("auto") && is_pixels { find(&|option| option.contains(':') && shape_of(option) == shape_of(text)) } else { None };
+    let ratio = |text: &str| Shape::of(text).map(|shape| shape.ratio);
+    let same_shape = if default == Some("auto") && is_pixels { find(&|option| option.contains(':') && ratio(option) == ratio(text)) } else { None };
     json!(same_shape.or_else(|| find(&|option| Some(option) == default)).or_else(|| closest(text, options)))
 }
 
@@ -306,11 +284,10 @@ fn image_lists(model: &str, row: Option<&Value>) -> (Vec<String>, Option<Vec<Str
     (sizes, shapes)
 }
 
-/// Does a picture step leave the shape to its model? Only the setting that
-/// holds the shape counts, and only for a model that the catalog has.
-pub(crate) fn leaves_shape_to_model(node: &Node, row: Option<&Value>) -> bool {
-    let field = if image_lists(&model_of(node), row).1.is_some() { "aspect" } else { "size" };
-    row.is_some() && node.fields.get(field).and_then(Value::as_str).is_some_and(is_automatic)
+/// The field of a picture step that holds the shape for the model of this
+/// row.
+pub(crate) fn shape_field(node: &Node, row: &Value) -> &'static str {
+    if image_lists(&model_of(node), Some(row)).1.is_some() { "aspect" } else { "size" }
 }
 
 /// For a picture step. A size always goes out. `taken` are the keys that go
@@ -334,9 +311,11 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
     let aspect = chosen("aspect").map(|aspect| json!(value_text(aspect)));
     let copied = !is_unset(taken.get("aspect_ratio"));
     let own_shape = lookup(ASPECT_RATIO_MODELS, &model).filter(|_| supported.is_none());
+    // Older graphs keep their shape among the settings.
+    let old_shape = |shapes: &'_ [String]| shapes.iter().position(|shape| taken.get("aspect_ratio").is_some_and(|old| old == shape)).unwrap_or(0);
     let mut shape = match (&aspect, &shapes, own_shape) {
         (None, ..) if copied => None,
-        (Some(aspect), Some(shapes), _) => Some(from_list(aspect, shapes, shapes.first().map(String::as_str))),
+        (Some(aspect), Some(shapes), _) => Some(from_list(aspect, shapes, Some(&shapes[old_shape(shapes)]))),
         (None, Some(shapes), _) => Some(json!(shapes[0])),
         (Some(aspect), None, Some(_)) => Some(aspect.clone()),
         (None, None, Some(shape)) => Some(json!(shape)),
@@ -423,10 +402,9 @@ impl<'t> Size<'t> {
         let tier = digits(text);
         let (tier, rest) = text.split_at(if tier > 0 && text[tier..].starts_with('p') { tier + 1 } else { 0 });
         let rest = rest.strip_prefix('_').unwrap_or(rest);
-        let shape = shape_of(lookup(NAMED, &rest.to_lowercase()).unwrap_or(rest));
-        let sides = rest.split_once(['x', 'X', '×', '*']).filter(|_| shape.is_some());
-        let area = sides.and_then(|(width, height)| Some(text_number(width)? * text_number(height)?)).unwrap_or(0.0);
-        Size { tier, area, shape }
+        let sides = sides_of(lookup(NAMED, &rest.to_lowercase()).unwrap_or(rest));
+        let area = sides.filter(|(_, bare)| !bare).map_or(0.0, |((width, height), _)| width * height);
+        Size { tier, area, shape: sides.map(|((width, height), _)| width / height) }
     }
 }
 

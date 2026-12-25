@@ -1,7 +1,7 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
 use crate::local_links::is_local_link;
-use crate::values::json_bytes;
+use crate::values::{json_bytes, one_line};
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::cell::Cell;
@@ -890,7 +890,20 @@ pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> Nanoo
             "out of balance — this run needs more credit. Top up at nano-gpt.com, then run again.",
         );
     }
-    NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", body.chars().take(160).collect::<String>()))
+    // The reason in full: how to go on can stand at its end. Anything else may
+    // be a whole page.
+    let (said, most) = api_message(&body).map_or((body, 160), |said| (said.into(), 1000));
+    NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", said.chars().take(most).collect::<String>()))
+}
+
+/// The reason in the JSON of an error answer, on one line. Some servers write
+/// their own status in front of it.
+pub(crate) fn api_message(body: &str) -> Option<String> {
+    let status = body.split_once(':').filter(|(start, _)| start.len() == 3 && start.bytes().all(|b| b.is_ascii_digit()));
+    let answer: Value = serde_json::from_str(unset::js_trim(status.map_or(body, |(_, rest)| rest))).ok()?;
+    let reason = ["/error", "/error/message", "/message", "/detail", "/title"].iter()
+        .find_map(|place| answer.pointer(place)?.as_str().filter(|text| !text.is_empty()))?;
+    Some(one_line(reason)).filter(|reason| !reason.is_empty())
 }
 
 /// A reported cost as money, or None when it is not one. A run can only

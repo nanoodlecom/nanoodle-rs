@@ -74,6 +74,15 @@ pub(crate) fn image_limits(catalog: Option<&Value>, model: &str) -> Option<Image
     })
 }
 
+/// The field with the list that the question reads.
+pub(crate) fn list_of(node: &Node) -> Option<&'static str> {
+    match Mode::of(node) {
+        Mode::Choose => Some("options"),
+        Mode::Score => Some("levels"),
+        Mode::Pick | Mode::YesNo => None,
+    }
+}
+
 /// The question this node asks, or why it cannot be asked.
 pub(crate) fn question_for(node: &Node, images: usize) -> Result<Value> {
     let mode = Mode::of(node);

@@ -58,10 +58,11 @@ impl Sizes {
         } += url.len();
     }
 
-    /// The files in a JSON body.
-    pub fn of_request(body: &Value) -> Self {
+    /// The files and the text in a JSON body of this length.
+    pub fn of_request(body: &Value, length: usize) -> Self {
         let mut sizes = Sizes::default();
         sizes.add_files(body);
+        sizes.text = length.saturating_sub(sizes.total());
         sizes
     }
 
@@ -670,9 +671,10 @@ mod tests {
     #[test]
     fn a_request_over_the_limit_is_named_after_what_fills_it() {
         let file = |kind: &str, length| format!("data:{kind}/x;base64,{}", "A".repeat(length));
-        let blames = |body: Value| Sizes::of_request(&body).too_large().message.split(" too large").next().unwrap().to_owned();
+        let blames = |body: Value| Sizes::of_request(&body, body.to_string().len()).too_large().message.split(" too large").next().unwrap().to_owned();
         for (body, what) in [
             (json!({ "prompt": "x".repeat(50) }), "request body is"),
+            (json!({ "prompt": "x".repeat(99), "imageDataUrl": file("image", 40) }), "request body is"),
             (json!({ "videoDataUrl": file("video", 90), "images": [file("image", 40), file("image", 40)] }), "these pictures are"),
             (json!({ "videoDataUrl": file("video", 200), "images": [file("image", 40)] }), "this video is"),
             (json!({ "messages": [{ "content": [{ "input_audio": { "data": "A".repeat(90) } }, { "url": file("image", 40) }] }] }), "this audio is"),

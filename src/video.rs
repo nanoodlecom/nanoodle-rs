@@ -9,7 +9,7 @@ use crate::lora::lora_params;
 use crate::local_media::{self, Quality, INLINE_IMAGE_BUDGET};
 use crate::media::Sizes;
 use crate::model_settings::video_settings;
-use crate::nodes::pictures::{inline_length, send_pictures, Named};
+use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::requirements::{needs_portrait, sound_too_long, Portrait};
 use crate::step::{empty_result, job_id, Step};
@@ -149,7 +149,8 @@ fn send_video(node: &Node, step: &Step, job: VideoJob, image: Named, keyframe: O
     let (still, time) = keyframe.unzip();
     let pictures: Vec<Named> = [image, (still, "keyframe image")].into_iter().chain(stills_named).collect();
     // The clip of an edit is already in the job.
-    let mut beside = Sizes { video: job.wires.iter().filter_map(|(_, value)| value.as_str()).map(inline_length).sum(), ..Sizes::default() };
+    let clip = job.wires.iter().filter_map(|(_, value)| value.as_str()).map(inline_length).sum();
+    let mut beside = Sizes { video: clip, text: text_length(&job.prompt), ..Sizes::default() };
     others.iter().for_each(|wire| beside.add_as(wire.kind, &wire.value));
     send_pictures(step, node, &pictures, beside, |urls| {
         let mut urls = urls.into_iter();
@@ -319,7 +320,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         run_video(step, VideoJob { wires, ..job.clone() })
     };
     let submit = |audio: &str, refused: &dyn Fn(Option<NanoodleError>) -> Option<NanoodleError>| {
-        send_pictures(step, node, &[(picture, "portrait image")], Sizes { audio: inline_length(audio), ..Sizes::default() }, |images| {
+        send_pictures(step, node, &[(picture, "portrait image")], Sizes { audio: inline_length(audio), text: text_length(&job.prompt), ..Sizes::default() }, |images| {
             portrait.replace(images.into_iter().next().flatten().map(Cow::into_owned));
             post(audio)
         }, refused)

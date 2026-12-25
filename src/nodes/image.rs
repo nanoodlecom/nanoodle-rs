@@ -7,7 +7,7 @@ use crate::local_media::{mask_to_source, picture_size};
 use crate::lora::lora_params;
 use crate::media::{b64_image_mime, Sizes};
 use crate::model_settings::image_settings;
-use crate::nodes::pictures::{inline_length, model_pictures, send_pictures, Named};
+use crate::nodes::pictures::{inline_length, model_pictures, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, Step};
 use crate::values::{json_number, number, value_text, whole_number};
@@ -124,8 +124,13 @@ fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result
 
 pub(crate) fn run_image(node: &Node, step: &Step) -> Result<NodeOutcome> {
     let wanted = whole_number(node.fields.get("variations"), 1).max(1);
-    // More than the model returns would only be paid for.
-    let count = picture_limit(node, step, "max_output_images").map_or(wanted, |limit| wanted.min(limit as i64));
+    // More than the model returns would only be paid for. Some make, and bill,
+    // the same number whatever they are asked for.
+    let limit = |parameter| picture_limit(node, step, parameter).map(|limit| limit as i64);
+    let count = match limit("fixed_image_count") {
+        Some(fixed) if fixed > 1 => fixed,
+        _ => limit("max_output_images").map_or(wanted, |most| wanted.min(most)),
+    };
     let selected = whole_number(node.fields.get("sel"), 0);
     let params = image_params(node, step, None)?;
     generate(node, step, Picture { prompt: prompt_of(node), count, params, ..Picture::default() }, selected)
@@ -146,7 +151,7 @@ pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     let params = image_params(node, step, images.first().copied())?;
     let prompt = edit_prompt(node, step);
     let pictures: Vec<Named> = images.into_iter().map(|url| (Some(url), "source image")).collect();
-    send_pictures(step, node, &pictures, Sizes::default(), |images| {
+    send_pictures(step, node, &pictures, Sizes { text: text_length(&prompt), ..Sizes::default() }, |images| {
         let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
         generate(node, step, Picture { prompt: prompt.clone(), source: Some(source), count: 1, params: params.clone(), ..Picture::default() }, 0)
     }, |_| None)
@@ -173,7 +178,7 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     // A copy that was drawn for the model can take more room than the file it
     // was drawn from: a small AVIF is a large PNG.
     let drawn = picture_size(&source)?;
-    send_pictures(step, node, &[(Some(&source), WHAT)], Sizes { image: inline_length(&mask), ..Sizes::default() }, |images| {
+    send_pictures(step, node, &[(Some(&source), WHAT)], Sizes { image: inline_length(&mask), text: text_length(&prompt), ..Sizes::default() }, |images| {
         let image = images[0].as_deref().unwrap_or_default();
         let fits = image == source || picture_size(image)? == drawn;
         paint(image, if fits { mask.clone() } else { mask_to_source(&painted, image)? })

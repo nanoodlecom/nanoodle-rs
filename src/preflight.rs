@@ -319,8 +319,8 @@ fn fill_inputs(
 /// avatars, for which [`Known::check_avatar_sounds`] looks?
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
     let (port, steps): (_, &[&str]) = match graph.nodes[entry.node].ty.as_str() {
-        "aupload" => ("audio", &["trim", "mixaudio", "lipsync"]),
-        "vupload" => ("video", &["trimvideo", "extractaudio", "vframes"]),
+        "aupload" => ("audio", &["trim", "mixaudio", "vlettering", "lipsync"]),
+        "vupload" => ("video", &["trimvideo", "extractaudio", "vframes", "vlettering"]),
         _ => return false,
     };
     let uses = &wiring.outbound[entry.node];
@@ -379,7 +379,7 @@ impl Known<'_, '_> {
     fn held(&self, link: &Link) -> Option<&str> {
         let source = self.wiring.source(link);
         let field = match &*self.nodes[source].ty {
-            "trim" | "extractaudio" => return Some("data:audio/wav,"),
+            "trim" | "extractaudio" | "mixaudio" => return Some("data:audio/wav,"),
             "text" if JSON_PORTS.contains(&&*link.to_port) => "text",
             ty => held_media(ty)?.0,
         };
@@ -439,6 +439,11 @@ impl Known<'_, '_> {
             let from = &*self.nodes[source];
             let text = match from.ty.as_str() {
                 _ if !self.wiring.inbound[source].is_empty() => continue,
+                // It leaves the field alone (`quiet_wires.rs`).
+                "text" if from.optional() && is_blank(from.fields.get("text")) => {
+                    changes.insert(link.to_port.clone(), node.fields.get(&link.to_port).cloned());
+                    continue;
+                }
                 "text" => from.field_str("text").unwrap_or_default(),
                 "choice" => chosen_option(from),
                 _ => continue,

@@ -2,9 +2,10 @@
 //! result, so each mode looks in every place the editor knows.
 
 use super::Mode;
+use crate::client::api_message;
 use crate::media::{b64_image_mime, bytes_to_data_url, is_generic, is_no_file, sniff_mime};
 use crate::step::{empty_result, Reply};
-use crate::values::{has_prefix, is_hosted, object, pretty_json, value_text};
+use crate::values::{has_prefix, is_hosted, object, one_line, pretty_json, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{json, Map, Value};
 use url::Url;
@@ -21,8 +22,9 @@ fn shape(mode: Mode) -> &'static str {
     }
 }
 
-fn one_line(text: &str, max: usize) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(max).collect()
+/// The start of a text, on one line.
+fn sample(text: &str, max: usize) -> String {
+    one_line(text).chars().take(max).collect()
 }
 
 fn is_web_page(text: &str) -> bool {
@@ -35,14 +37,9 @@ fn first_text<'a>(answer: &'a Value, places: &[&str]) -> Option<&'a str> {
     places.iter().find_map(|place| answer.pointer(place)?.as_str().filter(|text| !text.trim().is_empty()))
 }
 
-/// What the server itself says went wrong.
-fn server_message(answer: &Value) -> Option<String> {
-    first_text(answer, &["/error", "/error/message", "/message", "/detail", "/title"]).map(|text| one_line(text, 800))
-}
-
 /// Why a request came back with an error status.
 pub(super) fn refusal(status: u16, body: &[u8]) -> String {
-    let body: String = String::from_utf8_lossy(body).chars().take(800).collect();
+    let body = String::from_utf8_lossy(body);
     let hint = match status {
         404 => Some("check the custom endpoint URL"),
         401 | 403 => Some("check the Authorization field"),
@@ -51,9 +48,7 @@ pub(super) fn refusal(status: u16, body: &[u8]) -> String {
         415 => Some("send JSON (Content-Type: application/json)"),
         _ => None,
     };
-    // Some servers write their own status in front of the JSON.
-    let json = body.split_once(':').filter(|(start, _)| start.len() == 3 && start.bytes().all(|b| b.is_ascii_digit())).map_or(&*body, |(_, rest)| rest);
-    if let Some(said) = serde_json::from_str(json).ok().as_ref().and_then(server_message) {
+    if let Some(said) = api_message(&body) {
         return hint.map_or(said.clone(), |hint| format!("{said} — {hint}"));
     }
     if is_web_page(&body) {
@@ -65,7 +60,7 @@ pub(super) fn refusal(status: u16, body: &[u8]) -> String {
     match body.trim_start().chars().next() {
         None => format!("{status} — the endpoint returned an error with no body; check the URL and mode"),
         Some('{' | '[') => format!("{status} — the endpoint rejected the request (check URL, mode, and the posted JSON)"),
-        Some(_) => format!("{status}: {}", one_line(&body, 160)),
+        Some(_) => format!("{status}: {}", sample(&body, 160)),
     }
 }
 
@@ -161,7 +156,7 @@ pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> 
         return Err(empty_result(if is_web_page(text) || mime == "text/html" {
             format!("the endpoint returned a web page, not JSON — check the URL (it must POST {})", shape(mode))
         } else {
-            format!("response is not JSON — return {} (got: {})", shape(mode), one_line(text, 80))
+            format!("response is not JSON — return {} (got: {})", shape(mode), sample(text, 80))
         }));
     };
     let linked = |port: &str, places: &[&str]| -> Result<Option<Ports>> {
@@ -179,7 +174,7 @@ pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> 
     };
     found.ok_or_else(|| {
         // Some servers report an error with status 200. Theirs says more.
-        let said = answer.get("error").filter(|error| !matches!(error, Value::Null | Value::Bool(false))).and_then(|_| server_message(&answer));
+        let said = answer.get("error").filter(|error| !matches!(error, Value::Null | Value::Bool(false))).and_then(|_| api_message(text));
         empty_result(match said {
             Some(said) => format!("the endpoint answered with an error: {said}"),
             None => format!("{wanted} — return {}", shape(mode)),

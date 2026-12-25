@@ -2,7 +2,7 @@
 //! JavaScript's, because the editor that writes the graphs uses them.
 
 use crate::json_text;
-use crate::unset::{js_number, js_trim};
+use crate::unset::{js_number, js_space, js_trim};
 use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
 use serde_json::{Map, Value};
 use std::io;
@@ -213,6 +213,11 @@ pub(crate) fn is_blank(v: Option<&Value>) -> bool {
         Some(Value::String(s)) => js_trim(s).is_empty(),
         Some(_) => false,
     }
+}
+
+/// The text with one space for each run of white space.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split(js_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// "an array" or "an object" for a value that has no single text, else None.

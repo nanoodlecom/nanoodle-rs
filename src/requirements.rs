@@ -8,7 +8,7 @@ use crate::known_picture::KnownPicture;
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
 use crate::nodes::model_of;
-use crate::nodes::decide::{image_limits, question_for};
+use crate::nodes::decide::{image_limits, list_of, question_for};
 use crate::nodes::pictures::inline_length;
 use crate::public_link::input_media;
 use crate::spec::{port_number, Kind, Runs};
@@ -112,6 +112,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         }
         if check.known(field) {
             input_media(node, field)?;
+            let file = node.fields.get(field).and_then(Value::as_str).filter(|file| has_prefix(js_trim(file), "data:"));
+            if file.is_some_and(|file| file.split_once(',').is_none_or(|(_, content)| js_trim(content).is_empty())) {
+                return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "the saved file is cut off — choose it again"));
+            }
         }
     }
     if check.known("model") && check.has("image") {
@@ -218,7 +222,7 @@ pub(crate) fn needs_portrait(catalog: Option<&Value>, model: &str) -> bool {
 /// nothing about it does not.
 fn refuses_portrait(catalog: Option<&Value>, model: &str) -> bool {
     !needs_portrait(catalog, model) && catalog.and_then(|catalog| cat_item(catalog, "video", model))
-        .is_some_and(|item| item.get("capabilities").is_some_and(|listed| !listed.is_null()) || item.get("i2v") == Some(&Value::Bool(false)))
+        .is_some_and(|item| item["capabilities"].as_object().is_some_and(|listed| !listed.is_empty()) || item["i2v"] == false)
 }
 
 /// Characters of a request that are kept free for an avatar's picture. Enough
@@ -445,7 +449,7 @@ impl Check<'_> {
             }
         }
         // The question builder already knows which setups cannot be asked.
-        if ["mode", "branch", "options", "levels"].iter().all(|field| self.known(field)) {
+        if ["mode", "branch"].into_iter().chain(list_of(self.node)).all(|field| self.known(field)) {
             let is_open = lists.iter().any(|(_, count)| *count == 0);
             question_for(self.node, if is_open { images.max(2) } else { images })?;
         }

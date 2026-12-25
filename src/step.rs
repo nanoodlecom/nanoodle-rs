@@ -290,7 +290,7 @@ impl<'a> Step<'a> {
     pub fn post(&self, path: &str, body: &Value, expect: Expect) -> Result<Answer> {
         let bytes = json_bytes(body);
         if bytes.len() > MEDIA_INLINE_MAX {
-            return Err(Sizes::of_request(body).too_large());
+            return Err(Sizes::of_request(body, bytes.len()).too_large());
         }
         self.submit(path, "application/json", bytes, expect)
     }

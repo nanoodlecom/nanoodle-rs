@@ -7,7 +7,7 @@ use crate::inputs::Inputs;
 use crate::media::Sizes;
 use crate::model3d_result::{nothing_usable, outputs, Finished, Returns};
 use crate::model_rules::MESH_MODE_MODELS;
-use crate::nodes::pictures::{inline_length, send_pictures, Named};
+use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::result_files::ResultFiles;
 use crate::spec::port_number;
@@ -347,7 +347,7 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &Res
     let url_of = |port: &usize| wired.iter().find(|(wired, _)| wired == port).map(|(_, url)| *url);
     let pictures: Vec<Named> = sent.iter().map(|port| (url_of(port), what)).chain(reference.map(|url| (Some(url), "reference image"))).collect();
     let returns = Returns::of(row_of(catalog, &model));
-    let finished = send_pictures(step, node, &pictures, Sizes { model: mesh.map_or(0, inline_length), ..Sizes::default() }, |images| {
+    let finished = send_pictures(step, node, &pictures, Sizes { model: mesh.map_or(0, inline_length), text: text_length(&prompt), ..Sizes::default() }, |images| {
         let image = |port: usize| json!(images[sent.iter().position(|sent| *sent == port).expect("a planned picture")]);
         run_job(step, VideoJob {
             model: model.clone(),

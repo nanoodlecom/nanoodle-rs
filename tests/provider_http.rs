@@ -271,6 +271,23 @@ fn an_error_answer_has_the_code_for_what_to_do() {
 }
 
 #[test]
+fn a_refusal_gives_the_reason_of_the_provider_in_full() {
+    let long = "x".repeat(2000);
+    let reason = |text: &str, length| format!("422: {}", &text[..length]);
+    for (body, message) in [
+        (json!({ "error": { "message": format!(" Too\n  long.{long}") } }).to_string(), reason(&format!("Too long.{long}"), 1000)),
+        (json!({ "error": "", "message": "", "detail": "no such size" }).to_string(), reason("no such size", 12)),
+        ("500: {\"title\":\"Upstream is down\"}".into(), reason("Upstream is down", 16)),
+        (json!({ "error": { "code": 7 } }).to_string(), "422: {\"error\":{\"code\":7}}".into()),
+        (long.clone(), reason(&long, 160)),
+    ] {
+        let shown = body.chars().take(60).collect::<String>();
+        let provider = Provider::start(move |_| Reply { status: 422, ..Reply::file("application/json", body.clone()) });
+        assert_eq!(fails(&provider, step("llm")).1, message, "{shown}");
+    }
+}
+
+#[test]
 fn a_price_on_an_error_answer_was_paid() {
     for (status, price, cost, exact) in [(500, true, 0.2, true), (401, true, 0.2, true), (401, false, 0.0, true), (500, false, 0.0, false)] {
         let provider = Provider::start(move |_| {

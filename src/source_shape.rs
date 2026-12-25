@@ -3,7 +3,7 @@
 //! to the picture.
 
 use crate::model_rules::lookup;
-use crate::model_settings::sides_of;
+use crate::unset::{js_space, js_trim};
 use std::collections::HashSet;
 
 /// Shapes this close to the nearest one count as equally near, as a
@@ -23,23 +23,47 @@ pub(crate) fn is_automatic(value: &str) -> bool {
     matches!(value, "auto" | "match_input_image" | "adaptive")
 }
 
+/// How many digits the text starts with.
+pub(crate) fn digits(text: &str) -> usize {
+    text.bytes().take_while(u8::is_ascii_digit).count()
+}
+
+/// The two numbers of "1024x1536" or "2:3", and whether they are a bare ratio.
+pub(crate) fn sides_of(text: &str) -> Option<((f64, f64), bool)> {
+    let (width, rest) = text.split_at(digits(text));
+    let rest = rest.trim_start_matches(js_space);
+    let height = rest.strip_prefix(['x', 'X', '×', '*', ':'])?.trim_start_matches(js_space);
+    let side = |text: &str| text.parse::<f64>().ok().filter(|side| digits(text) == text.len() && *side > 0.0);
+    Some(((side(width)?, side(height)?), rest.starts_with(':')))
+}
+
+fn far_apart(a: f64, b: f64) -> f64 {
+    (a / b).ln().abs()
+}
+
 /// What "1024x1536", "2:3" or "portrait" stands for.
-struct Shape<'v> {
-    value: &'v str,
+#[derive(Clone, Copy)]
+pub(crate) struct Shape {
     /// Width over height.
-    ratio: f64,
+    pub ratio: f64,
     /// None for a bare ratio.
     pixels: Option<f64>,
 }
 
-impl<'v> Shape<'v> {
-    fn of(value: &'v str) -> Option<Self> {
-        let text = value.trim().to_lowercase();
+impl Shape {
+    pub fn of(value: &str) -> Option<Self> {
+        let text = js_trim(value).to_lowercase();
         let ((width, height), bare) = match lookup(NAMED, &text) {
             Some(sides) => (sides, false),
             None => sides_of(&text)?,
         };
-        Some(Shape { value, ratio: width / height, pixels: (!bare).then_some(width * height) })
+        Some(Shape { ratio: width / height, pixels: (!bare).then_some(width * height) })
+    }
+
+    /// How different two shapes are. The ratio counts four times as much as
+    /// the pixels, which a bare ratio does not have.
+    pub fn unlike(self, other: Self) -> f64 {
+        4.0 * far_apart(self.ratio, other.ratio) + self.pixels.zip(other.pixels).map_or(0.0, |(a, b)| far_apart(a, b))
     }
 }
 
@@ -54,17 +78,17 @@ pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl F
     if let Some(automatic) = listed.iter().find(|value| is_automatic(value)) {
         return Some(automatic.clone());
     }
-    let shapes: Vec<Shape> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Shape::of(value)).collect();
-    if shapes.iter().map(|shape| format!("{:.2}", shape.ratio)).collect::<HashSet<_>>().len() < 2 {
+    let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
+    if shapes.iter().map(|(_, shape)| format!("{:.2}", shape.ratio)).collect::<HashSet<_>>().len() < 2 {
         return None;
     }
     let (width, height) = size()?;
     let wanted = chosen.and_then(Shape::of).and_then(|shape| shape.pixels);
-    let off = |shape: &Shape| (shape.ratio * f64::from(height) / f64::from(width)).ln().abs();
-    let least = shapes.iter().map(off).fold(f64::INFINITY, f64::min);
+    let off = |shape: Shape| far_apart(shape.ratio, f64::from(width) / f64::from(height));
+    let least = shapes.iter().map(|(_, shape)| off(*shape)).fold(f64::INFINITY, f64::min);
     // Among those that are about as near, the closest in pixels to the
     // chosen one.
-    let grown = |shape: &Shape| wanted.zip(shape.pixels).map_or(0.0, |(wanted, pixels)| (pixels / wanted).ln().abs());
-    shapes.iter().filter(|shape| off(shape) <= least + NEAR)
-        .min_by(|a, b| grown(a).total_cmp(&grown(b)).then(off(a).total_cmp(&off(b)))).map(|shape| shape.value.to_owned())
+    let grown = |shape: Shape| wanted.zip(shape.pixels).map_or(0.0, |(wanted, pixels)| far_apart(pixels, wanted));
+    shapes.into_iter().filter(|(_, shape)| off(*shape) <= least + NEAR)
+        .min_by(|(_, a), (_, b)| grown(*a).total_cmp(&grown(*b)).then(off(*a).total_cmp(&off(*b)))).map(|(value, _)| value.clone())
 }

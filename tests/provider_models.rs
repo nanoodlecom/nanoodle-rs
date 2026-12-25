@@ -531,6 +531,24 @@ fn a_half_score_rounds_up_as_in_the_editor() {
 }
 
 #[test]
+fn a_number_as_the_answer_marks_its_label_as_the_winner() {
+    let answer = json!({ "answers": { "answer": { "type": "choice", "choice": 2, "probabilities": { "1": 0.2, "2": 0.8 } } } });
+    let provider = Provider::start(move |_| answer.clone());
+    let result = run(&provider, json!({}), step("decide", json!({ "mode": "choose", "question": "q", "options": "1\n2" })), &[]).unwrap();
+    assert_eq!(result.outputs["n"], "2");
+    let rows = result.nodes["n"].out["decision"]["rows"].as_array().unwrap();
+    assert_eq!(rows.iter().map(|row| (&row["label"], &row["win"])).collect::<Vec<_>>(), [(&json!("1"), &json!(false)), (&json!("2"), &json!(true))]);
+}
+
+#[test]
+fn a_model_that_always_makes_the_same_number_is_asked_for_it() {
+    let count = |supported: Value| sent(json!({ "image": [{ "id": "m", "supported_parameters": supported }] }), step("image", json!({ "variations": 3 })), &[])["n"].clone();
+    assert_eq!(count(json!({ "fixed_image_count": 4, "max_output_images": 1 })), 4);
+    assert_eq!(count(json!({ "fixed_image_count": 1, "max_output_images": 2 })), 2);
+    assert_eq!(count(json!({})), 1);
+}
+
+#[test]
 fn an_empty_language_means_auto_and_lists_read_as_text() {
     for language in [json!(""), json!(" "), json!(null)] {
         let provider = Provider::start(|_| json!({ "transcription": ["one", "two"], "cost": 0.02 }));
