@@ -78,7 +78,7 @@
         {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 100, "guidance_scale": 0}},
         {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 13, "guidance_scale": 10}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "steps"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "guidance"}}, {"nodeId": "b", "code": "setting-not-sent", "message": {"$re": "steps"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "steps"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "guidance"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "steps"}}]}}
     }
   },
   {
@@ -254,7 +254,7 @@
       "requests": [
         {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "aspect.*moss-image.*--catalog"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "negativePrompt.*--catalog"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "steps.*--catalog"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "guidance.*--catalog"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "promptExpansion.*--catalog"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect.*moss-image.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "negativePrompt.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "steps.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "guidance.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "promptExpansion.*--catalog"}}]}}
     }
   },
   {
@@ -280,7 +280,7 @@
       "requests": [
         {"path": "/v1/images/generations", "bodyExact": {"model": "new-model", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}
       ],
-      "report": {"warnings": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "aspect.*new-model"}}]}
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect.*new-model"}}]}
     }
   },
   {
@@ -388,7 +388,7 @@
         {"path": "/v1/images/generations", "bodyExact": {"model": "auto-ratios", "prompt": "b", "size": "auto", "n": 1, "response_format": "b64_json", "aspect_ratio": "3:2"}},
         {"path": "/v1/images/generations", "bodyExact": {"model": "auto-ratios", "prompt": "c", "size": "auto", "n": 1, "response_format": "b64_json", "aspect_ratio": "auto"}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "aspect.*7:5.*ratios.*1:1"}}, {"nodeId": "b", "code": "setting-not-sent", "message": {"$re": "aspect"}}, {"nodeId": "c", "code": "setting-not-sent", "message": {"$re": "aspect"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect.*7:5.*ratios.*1:1"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "aspect"}}, {"nodeId": "c", "code": "setting-dropped", "message": {"$re": "aspect"}}]}}
     }
   },
   {
@@ -425,7 +425,7 @@
   },
   {
     "name": "aspect-and-model-options",
-    "note": "a chosen aspect wins over a copy in modelOpts. A blank one leaves the copy alone",
+    "note": "a chosen aspect wins over a copy in modelOpts. A warning names the copy. A blank one leaves it alone",
     "graph": {
       "nodes": [
         {"id": "a", "type": "image", "fields": {"model": "ratios", "prompt": "a", "aspect": "3:4", "modelOpts": {"aspect_ratio": "16:9"}}},
@@ -448,7 +448,7 @@
         {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "a", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "3:4"}},
         {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "b", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "16:9"}}
       ],
-      "warnings": []
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect_ratio.*16:9.*modelOpts.*3:4"}}]}
     }
   },
   {
@@ -500,7 +500,7 @@
         {"path": "/v1/images/generations", "bodyExact": {"model": "bare", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}},
         {"path": "/v1/images/generations", "bodyExact": {"model": "bare", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json", "aspect_ratio": "4:3"}}
       ],
-      "report": {"warnings": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "steps.*bare.*--catalog"}}]}
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "steps.*bare.*--catalog"}}]}
     }
   },
   {
@@ -544,7 +544,62 @@
         {"path": "/v1/images/generations", "body": {"prompt": "f", "size": "1024x1024"}},
         {"path": "/v1/images/generations", "body": {"prompt": "g", "size": "512x512"}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "c", "code": "setting-not-sent", "message": {"$re": "size.*1536x1024.*tiers.*1k"}}, {"nodeId": "d", "code": "setting-not-sent", "message": {"$re": "size"}}, {"nodeId": "e", "code": "setting-not-sent", "message": {"$re": "size"}}, {"nodeId": "g", "code": "setting-not-sent", "message": {"$re": "size"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "c", "code": "setting-dropped", "message": {"$re": "size.*1536x1024.*tiers.*1k"}}, {"nodeId": "d", "code": "setting-dropped", "message": {"$re": "size"}}, {"nodeId": "e", "code": "setting-dropped", "message": {"$re": "size"}}, {"nodeId": "g", "code": "setting-dropped", "message": {"$re": "size"}}]}}
+    }
+  },
+  {
+    "name": "size-with-spaces",
+    "note": "spaces around a size are no difference. They go out where nothing lists the sizes, and there is no warning in either case",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "new-model", "prompt": "a", "size": " 1536x1024 "}},
+        {"id": "b", "type": "image", "fields": {"model": "tiers", "prompt": "b", "size": " 2k "}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {"image": [{"id": "tiers", "supported_parameters": {"resolutions": ["1k", "2k"]}}]},
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "size": " 1536x1024 "}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "size": "2k"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "size-list-with-an-empty-one",
+    "note": "0 and a blank are no size, also when the row lists them. The first real one goes out, and the warning names it",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "inpaint", "fields": {"model": "odd", "prompt": "a", "size": "7:3", "image": "{{data:pic}}", "mask": "{{data:pic}}"}},
+        {"id": "b", "type": "image", "fields": {"model": "odd", "prompt": "b", "size": "0"}},
+        {"id": "c", "type": "image", "fields": {"model": "none", "prompt": "c", "size": "7:3"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "odd", "supported_parameters": {"resolutions": ["0", " ", "1k", "2k"]}},
+        {"id": "none", "supported_parameters": {"resolutions": ["0"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "size": "1k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "size": "1k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "c", "size": "7:3"}}
+      ],
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "size.*7:3.*odd.*1k"}}]}
     }
   },
   {

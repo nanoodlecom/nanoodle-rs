@@ -177,12 +177,14 @@ Spaces and line breaks around the key and the base URL are removed. A key with a
 
 ### Sent once
 
-A request that can bill is never sent again, whatever goes wrong. There is one exception. When a `lipsync` request is rejected because its audio is too long or too large, the audio is cut and the request is sent once more. That needs all of these:
+A request that can bill is never sent again, whatever goes wrong. There is one exception. When a `lipsync` request is rejected because its audio is too long, and the answer names the longest length, the audio is cut and the request is sent once more. The warning `audio-trimmed` says how much was used. That needs all of these:
 
-- The request never left because of its size, or the answer was 400, 413, 415 or 422 without a redirect before it.
+- The answer was 400, 413, 415 or 422 without a redirect before it.
 - The answer names no job, and no price above zero in its headers or its body. A refusal with a price was billed.
 - Nothing was paid for it with x402.
-- The words of the answer say so. They are matched whole: "enlarge" is not "large".
+- The answer speaks of the duration of the audio and gives a number, as in "audio duration may be up to 30 seconds". An answer that only calls something too large is final, because it does not say what would fit.
+
+The audio is cut to its first part, 0.1 seconds shorter than the length in the answer, but at least 1 second and at most 60. It goes out as a mono WAV at 24 kHz. So after "up to 30 seconds" 29.9 are sent, and after "up to 120 seconds" 60, because 60 seconds in that form already fill most of a request. The picture goes out as before. Only when it does not fit beside the cut audio is the original made smaller for it, [as below](#size). If that is not enough, nothing is sent again and the answer of the provider is the error. A second rejection is final.
 
 These cost nothing and are repeated after status 408, 409, 425, 429 or 5xx or a lost connection:
 
@@ -226,6 +228,40 @@ A result can be paid for and finished, and its link can still lead nowhere. What
 
 A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent. Results have no size limit.
 
+The pictures of a request go out as they are when each of their data URLs has at most 4,482,662 characters (the limit less 128 KiB for the rest of the request) and the whole request is within the limit. Otherwise they are made smaller. Links are never touched.
+
+**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip and the references of `vedit`, the sound of `lipsync`, the sound and the clip of `llm`, a mesh for `model3d`. The texts of `llm` and `vision` count too, in bytes as they stand in the JSON. Those can be whole documents.
+
+**The share of each picture.** Several pictures get equal shares of the room: the pictures of `edit` and `llm`, the first and last one of `ivideo`, the character and the keyframe of `vedit`, the views of `model3d`. A picture that needs less than an equal share stays as it is, and leaves the rest to the others. For example, with room for 4,400,000 characters and pictures of 400,000, 5,000,000 and 6,000,000, the first stays and each of the others gets 2,000,000. Every picture is made from its original, never from a version that was already made smaller.
+
+**How one is made smaller.** The first result that is within its share is used. Any program that reads the picture may scale it here. The [exact rule](#how-pictures-are-drawn) is for the pictures that a local step makes.
+
+1. A picture in which no pixel is see-through becomes a JPEG at its own size, first with a quality of about 92 of 100, then about 80. Whether it is a PNG, a JPEG or something else, and whether the file has an unused alpha channel, makes no difference.
+2. When that is still too large, both qualities are tried with the longer side at 4096, 2896, 2048, 1448, 1024, 724 and 512 pixels. Sides that are not shorter than the picture's own are skipped. The shape stays.
+3. A picture with see-through pixels stays a PNG with them. It goes through the same sizes, starting with its own.
+4. When one does not even fit at 512 pixels, or when a share is under 16,384 characters, the step fails with `body-too-large` before anything is sent. The same goes for a request whose pictures all have room as they are, but whose other parts are too large.
+
+Encoders differ a little, so near a limit two executors may end up with different sizes.
+
+When the size in pixels changed, the warning `image-resized` gives both sizes. When only the file changed, a progress remark says so. Some pictures are refused instead of made smaller: the one for `inpaint`, because it must match its mask, and references (`ref1…`). `decide` has limits of its own.
+
+### A sound that is too long for an avatar
+
+The sound of `lipsync` is never cut to make it fit. When it does not fit beside the smallest version of the picture, or not even without a picture, the step fails with `body-too-large` before anything is sent. The message says how many seconds would fit, and that many do. The picture is to blame only when it leaves no room for one second.
+
+The number is (4,482,562 − P) ÷ 42,666.67, rounded down. A second of sound from a `trim` step has 42,666.67 characters. P is what the picture needs:
+
+| Picture | P |
+| --- | --- |
+| None, or a link | 0 |
+| Inline, up to 524,288 characters | its characters |
+| Inline and longer | the characters of its smallest version, but at least 524,288. The smallest version is the JPEG with quality 80, or the PNG when it is see-through, with the longer side at 512 pixels or its own if that is shorter. A picture that cannot be read counts with all of its characters. |
+| Not known yet, because an earlier step makes it | 524,288 |
+
+That is 105 without an inline picture, 92 with most large ones, and fewer with a see-through one.
+
+A sound that is over the limit of a request by itself is refused like this before the run starts, so no earlier step is paid for. That holds for a sound in the graph when the step is sure to run and its failure would stop the run, and always for a sound that is given for the run, also behind a gate or with `onError` "skip".
+
 ### Empty lengths and sizes
 
 A length, size, shape, frame rate, number of samples or token limit is empty when it is missing, blank, `false`, `0`, `"0"`, or not text or a number.
@@ -251,14 +287,14 @@ A step keeps these settings for every model. The row of its model in the [catalo
 
 | Field | Key | The row lists it with | What goes out |
 | --- | --- | --- | --- |
-| `size` | `size` | `resolutions`, a list of texts that are not blank | text from the list. `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` also take `960x960`. |
-| `aspect` | `aspect_ratio` | a list of two or more texts, blank ones not counted, that are not all in `resolutions` too | text from the list |
+| `size` | `size` | `resolutions`, a list of texts. [Empty](#empty-lengths-and-sizes) ones, also `0`, do not count. | text from the list. `gpt-image-2.6-flare` and `gpt-image-2.6-sunburst` also take `960x960`. |
+| `aspect` | `aspect_ratio` | a list of two or more texts, empty ones not counted, that are not all in `resolutions` too: then `size` already carries the shape | text from the list |
 | `negativePrompt` | `negative_prompt` | `true` | the text without spaces around it |
 | `steps` | `num_inference_steps` | an object with a `min` below its `max` | a number, held to that range and then rounded, halves up. 0 is a value. |
 | `guidance` | `guidance_scale` | the same | a number, held to that range. 0 is a value. |
 | `promptExpansion` | `enable_prompt_expansion` | `true` or an object | `true` or `false`. A word that is neither yes nor no is blank. |
 
-A blank `aspect` goes out as the first one in the list. A chosen one wins over a copy in `modelOpts`. The last four are left out when blank, and also when `modelOpts`, a LoRA or an AIR model has already set that key. A size always goes out: as it was saved when nothing lists the sizes.
+A blank `aspect` goes out as the first one in the list, unless `modelOpts` has an `aspect_ratio`. A chosen one wins over that copy. The last four are left out when blank, and also when `modelOpts`, a LoRA or an AIR model has already set that key. A size always goes out: as it was saved when nothing lists the sizes.
 
 **Video** (`tvideo`, `ivideo`, `vedit` and `lipsync`). The keys are in `supported_parameters.parameters`. The first one that the row has is used in the request too.
 
@@ -272,6 +308,7 @@ A blank `aspect` goes out as the first one in the list. A chosen one wins over a
 - `tvideo`, `ivideo` and `vedit` send their LoRAs only when the row, if there is one, has a parameter whose name starts with `lora_url`, in any case. Otherwise the links are not checked either.
 - `tvideo` and `ivideo` send a chosen aspect and length even when the row lists none, as `aspect_ratio` and `duration`, just as they were saved.
 - A chosen value wins over the same key in `modelOpts`. A blank one is described [above](#empty-lengths-and-sizes).
+- `num_frames` is only sent from `modelOpts`.
 
 **Sound** (`music`, `remix` and `tts`). The other fields of these steps go out under their own name when they are filled in.
 
@@ -282,7 +319,7 @@ A blank `aspect` goes out as the first one in the list. A chosen one wins over a
 | `lyrics` and `instrumental` of `music` | Not sent to a sound effect model: one whose id, a space and `name` fit `(^\|[/\s._-])sfx\|sound[\s_-]?effects?`, in any case | The same, by the id |
 | `voice` of `tts` | Sent when the row lists `voices` | Sent |
 | `response_format` | Goes out as `upload_audio_format` when the row has `upload_audio_format.options` (texts, or objects with a `value`), else as `output_format` when it has `output_format.values`. The default is `default`; without one it is the first option of `upload_audio_format`, and `mp3` for `output_format`. When the row lists neither, `music` and `tts` send `response_format` unless it is `mp3`, and `remix` sends nothing. | `mirelo-ai/sfx2…`: as `upload_audio_format`, one of `wav` (the default), `mp3`, `aac` and `flac`. Others: as `response_format`, unless it is `mp3` |
-| `language` of `tts` | One of `language.values`. The default is `language.default`. | Sent as it is, unless it is `auto` in any case, to the families known to take one: ids that fit `qwen[^/]*tts\|seed-(?:speech-)?tts\|^async/tts-pro\|^heygen/heygen-voice`, in any case. Others: not sent |
+| `language` of `tts` | [See below](#the-language-of-speech) | [See below](#the-language-of-speech) |
 
 - Where the table gives a list, a value in it goes out in the spelling of the list. Spaces around it do not count. The default is not sent, and any other value is left out.
 - A list of formats or languages that is empty, or holds something other than text, counts as not there.
@@ -313,15 +350,34 @@ A blank `aspect` goes out as the first one in the list. A chosen one wins over a
 - the number of samples of the models above
 - the negative prompt of a model named by an AIR (`civitai:…`, `runware:…`, `persona:…` or `custom-civitai`), except from the FLUX family, where it has no effect
 
-**The warning `setting-not-sent`.** The step runs. Its message names the setting, the model and what to do: pass a catalog when no row says anything about the model, else change or clear the setting. A step gives one for each setting, when it builds its request, so a step that does not run gives none, and one that asks again does not repeat it.
+**The warning `setting-dropped`.** The step runs. Its message names the setting, the model and what to do: pass a catalog when no row says anything about the model, else change or clear the setting. For a language it also says how to send it all the same. A step gives one for each setting, when it builds its request, so a step that does not run gives none, and one that asks again does not repeat it.
 
 | Case | Warning |
 | --- | --- |
 | No row and no rule above says that the model takes the setting, and it is not blank | Yes |
 | The value is not offered, so another one goes out or the model uses its default. A number that was rounded or moved into its range counts too. | Yes. It has both values, when the default is known. |
+| A value in `modelOpts` gives way to another one that the step sends under the same key | Yes. It has both values. |
+| The language of speech is one that nobody picked | [See below](#the-language-of-speech) |
 | The row of the model does not list the setting. The editor does not show it there either. The same goes for `lyrics` and `instrumental` of a sound effect. | No |
 | The setting is blank, or what the model does without it: its default, `auto` as a `language`, `mp3` as a `response_format` | No |
 | The value that goes out for the key is the one in `modelOpts` or `extraJson`, or it is the negative prompt of an AIR model from the FLUX family | No |
+
+### The language of speech
+
+Only text counts as a `language`, without the spaces around it. The first line that fits decides.
+
+| Case | Sent | Warning |
+| --- | --- | --- |
+| It is blank, or the default in the row (`language.default` in `supported_parameters`) | No | No |
+| The row has no list of languages (`language.values`) | No | No |
+| Nobody picked it, and the editor used to fill it in by itself: the first one in the list, when the row names no default or says `autodetect_when_omitted: true`. Without a row it is `ar`, for ids that start with `heygen/heygen-voice`. | No | Yes, unless it is `auto` |
+| It is in the list. Letter case counts. | Yes | No |
+| It is `auto`, in any letter case | No | No |
+| There is a list without it | No | Yes |
+| There is no row, and the id fits `qwen[^/]*tts\|seed-(?:speech-)?tts\|^async/tts-pro\|^heygen/heygen-voice`, in any letter case | Yes | No |
+| There is no row, and the id is another one | No | Yes |
+
+The third line is for saved graphs. Nobody chose the language there, and an English text must not be read as Arabic, so the model detects the language. A language counts as picked when the field `languagePicked` has the same value, which is what the editor saves beside a language that somebody chose, or when it comes from a wire or from `--set`. In an older graph, put `{"language": "ar"}` into `extraJson` to ask for it all the same. A `language` there always goes out, and no warning is given.
 
 ## What each kind of step sends
 
@@ -366,12 +422,13 @@ A blank `aspect` goes out as the first one in the list. A chosen one wins over a
 
 - `image` sends model, prompt, size and the number of pictures (`variations`). `sel` picks the one on the port `image`, counted from 0. All of them are on `images`.
 - `edit` sends its pictures in port order. The order can carry meaning: for a try-on model, `image` is the person and `image2` the garment.
-- `inpaint` [draws](#how-pictures-are-drawn) the mask on black at the size of the picture. White is repainted. The picture itself is sent as it is.
+- `inpaint` [draws](#how-pictures-are-drawn) the mask on black at the size of the picture. White is repainted.
 - All three send the [settings that the model takes](#settings-that-only-some-models-take).
 - `modelOpts` adds the model's own keys. It cannot replace the model, prompt, size, count, picture or mask.
 
 ### Video and 3D
 
+- All of them but `model3d` send the [settings that the model takes](#settings-that-only-some-models-take).
 - `tvideo` and `vedit` send `ref1…` as references in port order.
 - `ivideo` sends `image` as the first picture. `endframe`, when wired, is always sent as the last one, in place of a `last_image` in `modelOpts`.
 - `vedit` sends the clip, and `keyframe` with `keyframeTime` in seconds. `background` must be a public `https` link, with MP4 output.
@@ -481,7 +538,7 @@ A step's time limit, the run's limit and Ctrl-C stop the programs that a step st
 
 ### How pictures are drawn
 
-`resize`, `composite` and the mask of `inpaint` draw a picture onto a canvas by one rule:
+`resize`, `composite` and the mask of `inpaint` draw a picture onto a canvas by one rule. It does not hold for a picture that is only made smaller to [fit into a request](#size).
 
 1. **Average.** `nx` is the width of the picture divided by the width it is drawn at, rounded down, and at least 1. `ny` is the same for the heights. Every block of `nx` × `ny` pixels becomes one pixel, its average. The blocks start at the top left. Those at the right and bottom edge hold what is left.
 2. **Blend.** Canvas pixel `x` lies at `(x + 0.5 − left) ÷ drawn width × picture width ÷ nx − 0.5` in the averaged picture, and is a linear blend of the two pixels there. Downwards it is the same, so four pixels count. A position before the first pixel or after the last one takes that pixel.

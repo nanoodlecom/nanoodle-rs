@@ -3,15 +3,19 @@
 
 use crate::inputs::Inputs;
 use crate::lora::lora_params;
-use crate::local_media;
+use crate::local_media::{self, INLINE_IMAGE_BUDGET};
 use crate::model_rules::MESH_MODE_MODELS;
 use crate::model_settings::video_settings;
-use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
+use crate::nodes::pictures::{inline_length, send_pictures, Named};
+use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::requirements::{needs_portrait, sound_too_long, Portrait};
 use crate::step::{empty_result, job_id, Step};
+use crate::unset::js_trim;
 use crate::values::{is_hosted, json_number, number, value_text};
 use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
+use std::cell::RefCell;
 
 fn model_opts(node: &Node) -> Map<String, Value> {
     match node.fields.get("modelOpts") {
@@ -380,9 +384,17 @@ pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
 
 pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let job = video_job(node, step)?;
-    let last_image = inputs.text("endframe").map(|url| fit_image(step, url, "end frame")).transpose()?;
-    let image = inputs.text("image").map(|url| fit_image(step, url, "source image")).transpose()?;
-    run_job("video", step, VideoJob { image, last_image, ..job })
+    let pictures = [(inputs.text("image"), "source image"), (inputs.text("endframe"), "end frame")];
+    send_pictures(step, &pictures, 0, |images| {
+        let [image, last_image] = pair(images);
+        run_job("video", step, VideoJob { image, last_image, ..job.clone() })
+    }, |_| None)
+}
+
+/// The two pictures that were asked for.
+fn pair<T>(pictures: Vec<Option<T>>) -> [Option<T>; 2] {
+    let mut pictures = pictures.into_iter();
+    std::array::from_fn(|_| pictures.next().flatten())
 }
 
 /// Does this edit model take keyframes? A wire to one that is not in the
@@ -421,14 +433,12 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     let video = inputs.text("video").unwrap_or_default();
     // Some models require a keyframe. Its wire wins over a stored list, and a
     // model known to take none gets neither.
-    let mut keyframes = None;
+    let mut still = inputs.text("keyframe");
     if !takes_keyframes(ctx, &job.model) {
         job.extra.shift_remove("keyframes");
-        if inputs.text("keyframe").is_some() {
+        if still.take().is_some() {
             step.dropped("keyframe image ignored — this model doesn't take keyframes");
         }
-    } else if let Some(url) = inputs.text("keyframe") {
-        keyframes = Some(json!([{ "time": keyframe_time(node), "image_url": fit_image(step, url, "keyframe image")? }]));
     }
     let mut character = inputs.text("image");
     if character.is_some() && !takes_character(ctx, &job.model) {
@@ -457,13 +467,14 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
         }
         job.extra.insert("background_image".into(), json!(url));
     }
-    run_job("video", step, VideoJob {
-        image: character.map(|url| fit_image(step, url, "character image")).transpose()?,
-        source: Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video)),
-        refs: references(step, &job.model, inputs),
-        keyframes,
-        ..job
-    })
+    job.source = Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video));
+    job.refs = references(step, &job.model, inputs);
+    let other = inline_length(video) + job.refs.iter().flat_map(|(_, refs)| refs).map(|url| inline_length(url)).sum::<usize>();
+    send_pictures(step, &[(character, "character image"), (still, "keyframe image")], other, |images| {
+        let [image, still] = pair(images);
+        let keyframes = still.map(|url| json!([{ "time": keyframe_time(node), "image_url": url }]));
+        run_job("video", step, VideoJob { image, keyframes, ..job.clone() })
+    }, |_| None)
 }
 
 /// The model a 3D step uses. A blank field means the default, as in the
@@ -535,24 +546,22 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         }
     }
     let stored = node.field_str("image").unwrap_or_default();
-    let image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !url.is_empty()) }
+    let image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !js_trim(url).is_empty()) }
         .filter(|_| takes_image);
-    let mut image = image.map(|url| fit_image(step, url, "source image")).transpose()?;
+    let mut pictures: Vec<Named> = vec![(image, "source image")];
+    let mut views_key = None;
     // image2, image3, … are further views of the same object, in order.
     // Models that take several get them in place of the single picture.
     let views = inputs.numbered("image");
     if mesh.is_none() && takes_image && views.len() > 1 {
         match view_spec(step, &model) {
             Some(spec) if views.len() >= spec.min => {
-                let sent = &views[..views.len().min(spec.max)];
-                let sent = sent.iter().map(|url| fit_image(step, url, "view image")).collect::<Result<Vec<_>>>()?;
-                check_total_size(&sent)?;
                 // Do not mix these with a picture saved under another model.
                 for key in ["images", "image_urls", "imageDataUrl", "image_url"] {
                     extra.shift_remove(key);
                 }
-                extra.insert(spec.key.into(), json!(sent));
-                image = None;
+                views_key = Some(spec.key);
+                pictures = views.iter().take(spec.max).map(|url| (Some(*url), "view image")).collect();
                 if views.len() > spec.max {
                     step.dropped(format!("dropped {} view image(s) over this model's limit of {}", views.len() - spec.max, spec.max));
                 }
@@ -562,52 +571,29 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         }
     }
     let prompt = if takes_text { prompt } else { String::new() };
-    run_job("model", step, VideoJob { model, prompt, extra, image, is3d: true, ..VideoJob::default() })
+    send_pictures(step, &pictures, mesh.map_or(0, inline_length), |mut images| {
+        let mut extra = extra.clone();
+        let image = match views_key {
+            Some(key) => {
+                extra.insert(key.into(), json!(images));
+                None
+            }
+            None => images.remove(0),
+        };
+        run_job("model", step, VideoJob { model: model.clone(), prompt: prompt.clone(), extra, image, is3d: true, ..VideoJob::default() })
+    }, |_| None)
 }
 
 // ---------------------------------------------------------------- lipsync
 
-/// Animate a portrait, or a preset avatar, to a recording.
-///
-/// Models cap the length of the sound, and the catalog does not always say
-/// where. So the sound goes out as it is, and when the model refuses it, a
-/// trimmed copy goes out once. A refused request started no job. Once a job
-/// was accepted, its failure is final: another submit would bill twice. So is
-/// any answer that does not prove that the request was refused for free.
-pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let portrait = crate::requirements::needs_portrait(step.catalog.as_ref(), &model_of(node));
-    if !portrait && inputs.text("image").is_some() {
-        step.dropped("portrait image ignored — the catalog doesn't say this model animates one");
-    }
-    let image = inputs.text("image").filter(|_| portrait).map(|url| fit_image(step, url, "portrait image")).transpose()?;
-    let audio = inputs.text("audio").unwrap_or_default();
-    let job = VideoJob { image, ..video_job(node, step)? };
-    let submit = |audio: &str| -> Result<NodeOutcome> {
-        let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
-        let (url, _) = gen_video(step, VideoJob { source, ..job.clone() })?;
-        Ok(NodeOutcome::Done(crate::values::object("video", url)))
-    };
-    let refusal = match submit(audio) {
-        // Not sent at all, because of its size.
-        Err(e) if e.code == Some(ErrorCode::BodyTooLarge) => e,
-        // Any other status can come from a gateway after the job started,
-        // and a refusal with a price was billed.
-        Err(e) if e.code == Some(ErrorCode::Http) && matches!(step.free_refusal(), Some(400 | 413 | 415 | 422)) => e,
-        done => return done,
-    };
-    let said = refusal.message.to_lowercase();
-    let seconds = if let Some(cap) = duration_cap(&said) {
-        (cap - 0.1).clamp(1.0, 60.0)
-    } else if refusal.code == Some(ErrorCode::BodyTooLarge) || is_about_size(&said) {
-        15.0
-    } else if is_about_two_voices(&said) {
-        return Err(NanoodleError::with_code(
-            ErrorCode::UnsupportedModelInput,
-            "This avatar model needs two separate audio tracks (multi-speaker). Pick a single-speaker avatar model.",
-        ));
-    } else {
-        return Err(refusal);
-    };
+/// Most seconds of mono sound at 24 kHz that ride in one request beside a
+/// picture.
+const MAX_TRIM_SECONDS: f64 = 60.0;
+
+/// The first part of a sound, just under the longest that the provider said
+/// this model takes.
+fn trim_sound(step: &Step, audio: &str, cap: f64) -> Result<String> {
+    let seconds = (cap - 0.1).clamp(1.0, MAX_TRIM_SECONDS);
     note(step, format!("trimming audio to {}s…", seconds.round()));
     let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), 24000).map_err(|e| {
         if is_hosted(audio) {
@@ -619,7 +605,69 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
             e
         }
     })?;
-    submit(&trimmed)
+    let limit = if seconds < cap - 0.1 { format!(", and about {MAX_TRIM_SECONDS} s fit into a request") } else { String::new() };
+    step.warn(ErrorCode::AudioTrimmed, format!(
+        "only the first {} s of the audio were used: the provider takes at most {cap} s for this model{limit}", (seconds * 10.0).round() / 10.0
+    ));
+    Ok(trimmed)
+}
+
+/// Animate a portrait, or a preset avatar, to a recording.
+///
+/// An inline sound and the picture share one request. The picture gives way.
+/// The sound is never cut to make it fit, because the video would end in the
+/// middle of a sentence and be paid for.
+///
+/// Models cap the length of the sound, and the catalog does not always say
+/// where. So the sound goes out as it is, and when the model refuses it and
+/// says how much it takes, a trimmed copy goes out once. A refused request
+/// started no job. Once a job was accepted, its failure is final: another
+/// submit would bill twice. So is any answer that does not prove that the
+/// request was refused for free.
+pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let mut picture = inputs.text("image");
+    if !needs_portrait(step.catalog.as_ref(), &model_of(node)) && picture.take().is_some() {
+        step.dropped("portrait image ignored — the catalog doesn't say this model animates one");
+    }
+    let audio = inputs.text("audio").unwrap_or_default();
+    let job = video_job(node, step)?;
+    // The picture as it went out last.
+    let portrait = RefCell::new(None);
+    let post = |audio: &str| -> Result<NodeOutcome> {
+        let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
+        let image = portrait.borrow().as_deref().map(|url: &str| Cow::Owned(url.to_owned()));
+        let (url, _) = gen_video(step, VideoJob { image, source, ..job.clone() })?;
+        Ok(NodeOutcome::Done(crate::values::object("video", url)))
+    };
+    let submit = |audio: &str, refused: &dyn Fn(Option<NanoodleError>) -> Option<NanoodleError>| {
+        send_pictures(step, &[(picture, "portrait image")], inline_length(audio), |images| {
+            portrait.replace(images.into_iter().next().flatten().map(Cow::into_owned));
+            post(audio)
+        }, refused)
+    };
+    let too_long = |cause| Some(sound_too_long(picture.map_or(Portrait::None, Portrait::Known), cause));
+    let refusal = match submit(audio, &too_long) {
+        // Any other status can come from a gateway after the job started,
+        // and a refusal with a price was billed.
+        Err(e) if e.code == Some(ErrorCode::Http) && matches!(step.free_refusal(), Some(400 | 413 | 415 | 422)) => e,
+        done => return done,
+    };
+    let said = refusal.message.to_lowercase();
+    let Some(cap) = duration_cap(&said) else {
+        return Err(if is_about_two_voices(&said) {
+            NanoodleError::with_code(
+                ErrorCode::UnsupportedModelInput,
+                "This avatar model needs two separate audio tracks (multi-speaker). Pick a single-speaker avatar model.",
+            )
+        } else {
+            refusal
+        });
+    };
+    let trimmed = trim_sound(step, audio, cap)?;
+    // The same picture again, unless this sound leaves less room for it than
+    // the first did.
+    let taken = portrait.borrow().as_deref().map_or(0, inline_length);
+    if taken + inline_length(&trimmed) <= INLINE_IMAGE_BUDGET { post(&trimmed) } else { submit(&trimmed, &|_| Some(refusal.clone())) }
 }
 
 /// Every place where `word` stands in the text and no letter or digit
@@ -660,10 +708,6 @@ fn duration_cap(said: &str) -> Option<f64> {
         let whole = number.len() < rest.len() && !unit.starts_with(|c: char| c.is_ascii_alphanumeric());
         number[..length].parse().ok().filter(|_| whole)
     })
-}
-
-fn is_about_size(said: &str) -> bool {
-    ["large", "inline", "4 mb"].iter().any(|word| places(said, word).next().is_some())
 }
 
 fn is_about_two_voices(said: &str) -> bool {

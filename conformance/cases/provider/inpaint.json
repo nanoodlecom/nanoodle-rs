@@ -212,5 +212,41 @@
       ]
     },
     "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "aspect-when-listed",
+    "note": "an inpaint sends the shape like an Image step",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:pic}}" } },
+        { "id": "n", "type": "inpaint", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "9:16" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "2", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "mask" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "m",
+            "prompt": "cat",
+            "size": "2k",
+            "n": 1,
+            "response_format": "b64_json",
+            "imageDataUrl": "{{data:pic}}",
+            "maskDataUrl": { "$media": "image/png" },
+            "aspect_ratio": "9:16"
+          }
+        }
+      ]
+    }
   }
 ]

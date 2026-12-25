@@ -4,12 +4,11 @@ use super::{err, PngImage};
 use crate::{NanoodleError, Result};
 use std::sync::OnceLock;
 
-const ZIG: [usize; 64] = [
+pub(super) const ZIG: [usize; 64] = [
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
     13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
     52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
-const MAX_PIXELS: usize = 16 * 1024 * 1024;
 
 fn invalid() -> NanoodleError {
     err("Invalid or truncated JPEG texture")
@@ -156,7 +155,7 @@ struct Frame {
     components: Vec<Component>,
 }
 impl Frame {
-    fn parse(mut r: Reader, progressive: bool) -> Result<Self> {
+    fn parse(mut r: Reader, progressive: bool, max_pixels: usize) -> Result<Self> {
         if r.byte()? != 8 {
             return Err(err("JPEG texture requires 8-bit samples"));
         }
@@ -166,7 +165,7 @@ impl Frame {
         if !matches!(count, 1 | 3 | 4) {
             return Err(err("Unsupported JPEG component count"));
         }
-        if w == 0 || h == 0 || w * h > MAX_PIXELS {
+        if w == 0 || h == 0 || w * h > max_pixels {
             return Err(err("Invalid or oversized JPEG dimensions"));
         }
         let mut components = Vec::with_capacity(count);
@@ -209,7 +208,7 @@ impl Frame {
             c.sh = (h * c.v).div_ceil(max_v);
             let n = c.stride * rows * c.v;
             total_blocks += n;
-            if total_blocks > MAX_PIXELS / 16 {
+            if total_blocks > max_pixels / 16 {
                 return Err(err("JPEG coefficient planes exceed memory budget"));
             }
             c.blocks
@@ -622,7 +621,7 @@ fn render(f: Frame, adobe: Option<u8>) -> Result<PngImage> {
     })
 }
 
-pub(super) fn decode_jpeg(raw: &[u8]) -> Result<PngImage> {
+pub(super) fn decode_jpeg(raw: &[u8], max_pixels: usize) -> Result<PngImage> {
     let mut data = Reader::new(raw);
     if data.word()? != 0xffd8 {
         return Err(invalid());
@@ -643,7 +642,7 @@ pub(super) fn decode_jpeg(raw: &[u8]) -> Result<PngImage> {
                 if frame.is_some() {
                     return Err(invalid());
                 }
-                frame = Some(Frame::parse(r, m == 0xc2)?);
+                frame = Some(Frame::parse(r, m == 0xc2, max_pixels)?);
             }
             0xdb => {
                 while !r.end() {
@@ -711,8 +710,8 @@ mod tests {
 
     #[test]
     fn spectral_refinement_matches_the_sequential_texture() {
-        let img = decode_jpeg(BASELINE).unwrap();
-        let progressive = decode_jpeg(PROGRESSIVE).unwrap();
+        let img = decode_jpeg(BASELINE, 4096).unwrap();
+        let progressive = decode_jpeg(PROGRESSIVE, 4096).unwrap();
         assert_eq!((img.width, img.height), (35, 19));
         assert_eq!(img.rgba, progressive.rgba);
         for (x, y, rgb) in [
@@ -731,7 +730,7 @@ mod tests {
 
     #[test]
     fn incomplete_scan_is_an_error() {
-        assert!(decode_jpeg(&PROGRESSIVE[..PROGRESSIVE.len() - 8]).is_err());
-        assert!(decode_jpeg(&BASELINE[..BASELINE.len() / 2]).is_err());
+        assert!(decode_jpeg(&PROGRESSIVE[..PROGRESSIVE.len() - 8], 4096).is_err());
+        assert!(decode_jpeg(&BASELINE[..BASELINE.len() / 2], 4096).is_err());
     }
 }

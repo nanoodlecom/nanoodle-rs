@@ -17,7 +17,7 @@ use url::Url;
 
 /// The longest `data:` URL a request to NanoGPT can carry. The JavaScript
 /// executor uses the same number: 4.4 × 1024 × 1024 characters.
-pub(crate) const MEDIA_INLINE_MAX: usize = 4_610_334;
+pub(crate) const MEDIA_INLINE_MAX: usize = 4_613_734;
 
 /// Writes padding, and reads text with or without it.
 const BASE64: GeneralPurpose = GeneralPurpose::new(

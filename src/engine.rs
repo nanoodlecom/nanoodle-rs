@@ -6,7 +6,7 @@ use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
 use crate::nodes::{run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
-use crate::preflight::{skips_failure, step_limit, with_changes, Changes, Plan};
+use crate::preflight::{choose, skips_failure, step_limit, with_changes, Changes, Plan};
 use crate::requirements::{check_requirements, stored_field, wired_field, Given};
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
 use crate::step::{Ledger, Step};
@@ -239,7 +239,7 @@ impl<'g> Run<'_, 'g> {
                     ports: &source.out, port: &link.from_port, name: &|| named(link), foreign: self.plan.foreign[wiring.source(link)],
                 })?;
             } else {
-                changes.insert(port.to_owned(), wired_field(node, port, &source.out[link.from_port.as_str()])?);
+                choose(&mut changes, port, wired_field(node, port, &source.out[link.from_port.as_str()])?);
             }
         }
         if node.ty == "vframes" {

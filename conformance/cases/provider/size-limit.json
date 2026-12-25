@@ -81,20 +81,35 @@
   },
   {
     "name": "edit-images-together",
-    "note": "images that fit one by one but not together are refused for free",
-    "assets": {"half": {"png": [900, 620, "noise"]}},
+    "note": "pictures that fit one by one but not together are all made smaller. See-through ones stay PNGs",
+    "assets": { "half": { "png": [900, 620, "noise"] }, "pic": { "png": [8, 6, "#ff0000"] } },
     "requires": ["ffmpeg"],
     "graph": {
       "nodes": [
-        {"id": "u", "type": "upload", "fields": {"image": "{{data:half}}"}},
-        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "mix"}}
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:half}}" } },
+        { "id": "n", "type": "edit", "name": "Out", "fields": { "model": "m", "prompt": "mix" } }
       ],
       "links": [
-        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}},
-        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image2"}}
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "2", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image2" } }
       ]
     },
-    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["image-resized", "image-resized"],
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": {
+            "imageDataUrl": [
+              { "$media": "image/png", "pixfmt": "rgba", "width": { "min": 512, "max": 899 } },
+              { "$media": "image/png", "pixfmt": "rgba", "width": { "min": 512, "max": 899 } }
+            ]
+          }
+        }
+      ]
+    }
   },
   {
     "name": "inpaint-source",
@@ -597,6 +612,287 @@
       "exit": 1,
       "runError": "body-too-large",
       "refused": "n"
+    }
+  },
+  {
+    "name": "opaque-picture-keeps-its-size",
+    "note": "a large PNG without see-through pixels becomes a JPEG with all its pixels, although the file has an alpha channel. Nothing was lost that needs a warning",
+    "assets": { "big": { "png": [1400, 1000, "opaque-noise"] }, "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "n", "type": "edit", "name": "Out", "fields": { "model": "m", "prompt": "mix" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        { "bodyText": { "$len": { "max": 4613734 } }, "body": { "imageDataUrl": { "$media": "image/jpeg", "width": 1400, "height": 1000 } } }
+      ]
+    }
+  },
+  {
+    "name": "very-large-picture-loses-pixels",
+    "note": "when a JPEG of that size does not fit either, the picture is made smaller, and the report says so",
+    "assets": { "big": { "png": [3400, 2500, "opaque-noise"] }, "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "n", "type": "edit", "name": "Out", "fields": { "model": "m", "prompt": "mix" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["image-resized"],
+      "requests": [
+        { "bodyText": { "$len": { "max": 4613734 } }, "body": { "imageDataUrl": { "$media": "image/jpeg", "width": { "min": 1448, "max": 3399 } } } }
+      ]
+    }
+  },
+  {
+    "name": "see-through-picture-stays-a-png",
+    "note": "a picture with see-through pixels keeps them, so it is made smaller at once",
+    "assets": { "big": { "png": [1100, 950, "noise"] }, "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "n", "type": "edit", "name": "Out", "fields": { "model": "m", "prompt": "mix" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["image-resized"],
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": { "imageDataUrl": { "$media": "image/png", "pixfmt": "rgba", "width": { "min": 512, "max": 1099 } } }
+        }
+      ]
+    }
+  },
+  {
+    "name": "stored-lipsync-clip",
+    "note": "the same for the sound of an avatar, which is never cut to make it fit",
+    "assets": { "clip": { "bytes": 3800000, "mime": "audio/wav" } },
+    "graph": {
+      "nodes": [
+        { "id": "w", "type": "llm", "fields": { "model": "m", "prompt": "hi" } },
+        { "id": "i", "type": "upload", "fields": { "image": "https://cdn.example/i.png" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "n", "type": "lipsync", "name": "Out", "fields": { "model": "m" } }
+      ],
+      "links": [
+        { "id": "l0", "from": { "node": "w", "port": "text" }, "to": { "node": "n", "port": "prompt" } },
+        { "id": "l1", "from": { "node": "i", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "l2", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "body-too-large", "refused": "n" }
+  },
+  {
+    "name": "large-photos-share-the-room",
+    "note": "two photos that are each over the limit go out together, each in half of the room. The small picture between them stays as it is",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "wide": {
+        "ffmpeg": ["-f", "lavfi", "-i", "color=gray:size=3000x2000", "-frames:v", "1", "-vf", "noise=alls=100:allf=t", "-q:v", "2"],
+        "ext": "jpg"
+      },
+      "tall": {
+        "ffmpeg": ["-f", "lavfi", "-i", "color=gray:size=2000x3000", "-frames:v", "1", "-vf", "noise=alls=100:allf=t", "-q:v", "2"],
+        "ext": "jpg"
+      },
+      "pic": { "png": [8, 6, "#ff0000"] }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "upload", "fields": { "image": "{{data:wide}}" } },
+        { "id": "b", "type": "upload", "fields": { "image": "{{data:pic}}" } },
+        { "id": "c", "type": "upload", "fields": { "image": "{{data:tall}}" } },
+        { "id": "n", "type": "edit", "name": "Out", "fields": { "model": "m", "prompt": "mix" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "2", "from": { "node": "b", "port": "image" }, "to": { "node": "n", "port": "image2" } },
+        { "id": "3", "from": { "node": "c", "port": "image" }, "to": { "node": "n", "port": "image3" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["image-resized", "image-resized"],
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": {
+            "imageDataUrl": [
+              { "$media": "image/jpeg", "width": { "min": 1024, "max": 2999 }, "height": { "min": 600, "max": 1999 } },
+              "{{data:pic}}",
+              { "$media": "image/jpeg", "width": { "min": 600, "max": 1999 }, "height": { "min": 1024, "max": 2999 } }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "too-many-pictures",
+    "note": "when not even the smallest versions fit together, nothing is sent",
+    "assets": { "half": { "png": [900, 620, "noise"] } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:half}}" } },
+        { "id": "n", "type": "edit", "name": "Out", "fields": { "model": "m", "prompt": "mix" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "2", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image2" } },
+        { "id": "3", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image3" } },
+        { "id": "4", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image4" } },
+        { "id": "5", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image5" } },
+        { "id": "6", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image6" } },
+        { "id": "7", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image7" } },
+        { "id": "8", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image8" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "warnings": 0, "requests": [] }
+  },
+  {
+    "name": "picture-beside-a-sound",
+    "note": "a picture for a chat model gets the room that the sound leaves, and the sound goes out whole",
+    "assets": { "big": { "png": [2000, 1500, "opaque-noise"] }, "track": { "wav": { "seconds": 100, "rate": 8000 } } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:track}}" } },
+        { "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "see", "system": " " } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "img1" } },
+        { "id": "2", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.01 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["image-resized"],
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {},
+                  { "type": "image_url", "image_url": { "url": { "$media": "image/jpeg", "width": { "min": 724, "max": 1999 } } } },
+                  { "type": "input_audio", "input_audio": { "data": "{{b64:track}}", "format": "wav" } }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "picture-beside-a-clip",
+    "note": "a picture for a chat model gets the room that an inline clip leaves, and the clip goes out whole",
+    "assets": { "big": { "png": [1500, 1000, "opaque-noise"] }, "clip": { "bytes": 2400000, "mime": "video/mp4", "ext": "mp4" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "a", "type": "vupload", "fields": { "video": "{{data:clip}}" } },
+        { "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "see", "system": " " } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "img1" } },
+        { "id": "2", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.01 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {},
+                  { "type": "image_url", "image_url": { "url": { "$media": "image/jpeg", "width": { "min": 724, "max": 1500 } } } },
+                  { "type": "video_url", "video_url": { "url": "{{data:clip}}" } }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "picture-beside-a-long-text",
+    "note": "a chat model reads whole documents, so the picture leaves room for a long prompt",
+    "assets": { "big": { "png": [2000, 1500, "opaque-noise"] }, "book": { "bytes": 1500000 } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "{{b64:book}}", "system": " " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "img1" } }]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.01 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["image-resized"],
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  { "type": "text", "text": "{{b64:book}}" },
+                  { "type": "image_url", "image_url": { "url": { "$media": "image/jpeg", "width": { "min": 724, "max": 1999 } } } }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "sound-for-an-avatar-that-may-fail",
+    "note": "a sound given for this run that no request can carry is refused before the portrait is paid for, also when a failure of the avatar would be skipped. The portrait is not known yet, so the message leaves room for one",
+    "assets": { "clip": { "bytes": 3800000, "mime": "audio/wav" } },
+    "graph": {
+      "nodes": [
+        { "id": "w", "type": "image", "fields": { "model": "m", "prompt": "a face" } },
+        { "id": "a", "type": "aupload", "name": "Song", "fields": {} },
+        { "id": "n", "type": "lipsync", "name": "Out", "fields": { "model": "m", "onError": "skip" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "w", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "2", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "inputs": { "Song": "@{{file:clip}}" },
+    "expect": {
+      "exit": 1,
+      "runError": "body-too-large",
+      "refused": "n",
+      "errors": [{ "nodeId": "n", "code": "body-too-large", "message": { "$re": "\\b92 seconds" } }]
     }
   }
 ]

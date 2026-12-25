@@ -10,7 +10,9 @@ mod combine;
 mod combine_tests;
 mod depthshift;
 pub(crate) mod ffmpeg;
+mod fit;
 mod frames;
+mod jpeg;
 mod mp4;
 mod picture;
 mod png;
@@ -28,7 +30,8 @@ mod sprite_webp;
 mod tests;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
-pub(crate) use picture::{fit_image_inline, fit_image_jpeg, mask_to_source};
+pub(crate) use fit::{fit_image_inline, smallest_inline, INLINE_IMAGE_BUDGET};
+pub(crate) use picture::{fit_image_jpeg, mask_to_source};
 #[cfg(test)]
 pub(crate) use png::decode_png;
 pub(crate) use sound::cut_sound;

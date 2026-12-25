@@ -126,7 +126,7 @@ These work in every string of the graph, inputs, settings, catalog, arguments, e
 
 | Content | |
 | --- | --- |
-| `"png": [width, height, color]` | Color `#rrggbb`, `#rrggbbaa` or `"noise"` (does not compress, for large files). |
+| `"png": [width, height, color]` | Color `#rrggbb`, `#rrggbbaa` or, for large files that do not compress, `"noise"` (some of it see-through) or `"opaque-noise"`. |
 | `"wav": { "seconds", "rate", "channels", "hz" }` | Defaults 1, 8000, 1, 440. |
 | `"mp4": { "width", "height", "fps", "seconds", "color", "audio" }` | Defaults 64, 64, 10, 1, a test pattern, false. Adds `h264` to the requirements. |
 | `"ffmpeg": [arguments], "ext": "mp3"` | Made by ffmpeg. The output file is added for you. |
@@ -222,7 +222,7 @@ A plain value must be equal. Numbers compare by value, and `1` is not `"1"`. An 
 | `{ "$exact": x }` | No keys beyond those in x, at any depth. |
 | `{ "$media": "image/png", ... }` | A media file: a data URL, a saved path, `{ "file" }` or an uploaded form file. |
 
-Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `pixfmt`, `peak` (loudest sample in dB, give or take 1) and `lag` (seconds the picture starts after the sound). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
+Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1) and `lag` (seconds the picture starts after the sound). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
 
 An output that does not exist is null in one executor and missing in another. Use `{ "$none": true }`.
 

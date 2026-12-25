@@ -9,7 +9,7 @@ use crate::nodes::{model_of, trimmed};
 use crate::step::Step;
 use crate::unset::{is_unset, js_parse_float, js_space, js_trim};
 use crate::values::{json_number, number, number_text, quoted_start, text_number, value_text, yes_no};
-use crate::Node;
+use crate::{ErrorCode, Node};
 use serde_json::{json, Map, Value};
 
 /// The request keys that a step's settings make, and a warning for every
@@ -42,22 +42,54 @@ impl Settings {
     pub fn replaced(&mut self, field: &str, chosen: &Value, used: Option<&str>) {
         let used = used.map_or_else(|| "its default".to_owned(), |used| Value::from(used).to_string());
         self.warnings.push(format!(
-            "{field} {} is not offered by {}, so {used} is used. Change or clear the setting.", quoted_start(&value_text(chosen)), self.model
+            "{field} {} is not offered by {}, so {used} is used. Change or clear the setting.{}",
+            quoted_start(&value_text(chosen)), self.model, by_hand(field, chosen)
         ));
     }
 
     /// Nothing says that the model takes the setting.
-    pub fn left_out(&mut self, field: &str) {
+    pub fn left_out(&mut self, field: &str, chosen: &Value) {
         self.warnings.push(format!(
-            "{field} was not sent, because nothing says that {} takes it. Pass a model catalog that has this model with --catalog.", self.model
+            "{field} was not sent, because nothing says that {} takes it. Pass a model catalog that has this model with --catalog.{}",
+            self.model, by_hand(field, chosen)
         ));
+    }
+
+    /// Nobody chose this value.
+    pub fn filled_in(&mut self, field: &str, value: &Value) {
+        self.warnings.push(format!(
+            "{field} {} was not sent, because the editor used to fill it in by itself. {} detects the language.{}",
+            quoted_start(&value_text(value)), self.model, by_hand(field, value)
+        ));
+    }
+
+    /// Values in modelOpts give way to what the step itself has put so far.
+    fn overrule(&mut self, copies: Option<&Map<String, Value>>) {
+        for (key, used) in &self.keys {
+            let Some(copy) = copies.and_then(|copies| copies.get(key)).filter(|copy| !is_unset(Some(copy))) else { continue };
+            let (copy, used) = (value_text(copy), value_text(used));
+            if !is_same(&copy, &used) {
+                self.warnings.push(format!(
+                    "{key} {} in modelOpts gave way to {}, the step's own value. Remove it there, or change the step.",
+                    quoted_start(&copy), Value::from(used)
+                ));
+            }
+        }
     }
 
     /// The request keys. The step passes the warnings on.
     pub fn send(self, step: &Step) -> Map<String, Value> {
-        self.warnings.into_iter().for_each(|warning| step.setting_not_sent(warning));
+        self.warnings.into_iter().for_each(|warning| step.warn(ErrorCode::SettingDropped, warning));
         self.keys
     }
+}
+
+/// A step has no field that sends a language against the list.
+fn by_hand(field: &str, value: &Value) -> String {
+    if field != "language" {
+        return String::new();
+    }
+    format!(" To ask for it all the same, put {{\"language\": {value}}} into extraJson.")
 }
 
 // ---- values that a row offers ----
@@ -126,7 +158,7 @@ fn closest<'o>(text: &str, options: &'o [String]) -> Option<&'o String> {
 
 /// The same text, or the same number ("3.0" is 3)?
 pub(crate) fn is_same(value: &str, other: &str) -> bool {
-    js_trim(value) == other || text_number(value).is_some_and(|value| text_number(other) == Some(value))
+    js_trim(value) == js_trim(other) || text_number(value).is_some_and(|value| text_number(other) == Some(value))
 }
 
 /// What goes out for a chosen value: itself when it is in the list, else the
@@ -226,10 +258,10 @@ fn is_yes(listed: &Value) -> bool {
 
 // ---- pictures ----
 
-/// The texts of a list in the catalog, without blank ones.
+/// The texts of a list in the catalog, without empty ones.
 fn texts(list: Option<&Value>) -> Vec<String> {
     let list = list.and_then(Value::as_array).into_iter().flatten();
-    list.filter_map(Value::as_str).filter(|text| !text.is_empty()).map(str::to_owned).collect()
+    list.filter(|text| !is_unset(Some(text))).filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
 /// For a picture step. A size always goes out. `taken` are the keys that go
@@ -268,9 +300,10 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
         (None, Some(shapes), _) => out.put("aspect_ratio", shapes[0].as_str()),
         (Some(aspect), None, Some(_)) => out.put("aspect_ratio", value_text(aspect)),
         (None, None, Some(shape)) => out.put("aspect_ratio", shape),
-        (Some(_), None, None) if supported.is_none() && !copied => out.left_out("aspect"),
+        (Some(aspect), None, None) if supported.is_none() && !copied => out.left_out("aspect", aspect),
         _ => {}
     }
+    out.overrule(Some(taken));
 
     // What goes out for a chosen value when the row lists its key like this.
     type Offer = fn(&Value, &Value) -> Option<Value>;
@@ -281,7 +314,7 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
         } else if supported.is_none() && !(field == "negativePrompt" && is_air_model(&model)) {
             // An AIR model of the FLUX family has no use for a negative
             // prompt (air.rs).
-            out.left_out(field);
+            out.left_out(field, &chosen);
         }
     };
     let number_of = |field: &str| node.fields.get(field).and_then(number).map(json_number);
@@ -331,7 +364,7 @@ pub(crate) fn video_settings(node: &Node, row: Option<&Value>) -> Settings {
                 }
             }
             (Some(value), None) if always && makes_clip => out.put(keys[0], value.clone()),
-            (Some(_), None) if supported.is_none() && !keys.iter().any(|key| copy(key).is_some()) => out.left_out(field),
+            (Some(value), None) if supported.is_none() && !keys.iter().any(|key| copy(key).is_some()) => out.left_out(field, value),
             _ => {}
         }
     }
@@ -342,6 +375,7 @@ pub(crate) fn video_settings(node: &Node, row: Option<&Value>) -> Settings {
     if samples.count.is_some() || copy(&samples.key).is_none() {
         samples.note(&mut out);
     }
+    out.overrule(copies);
     out
 }
 
@@ -361,7 +395,7 @@ impl Samples {
     pub fn note(&self, out: &mut Settings) {
         match (self.chosen, self.count) {
             (Some(chosen), Some(count)) if chosen != count => out.replaced(&self.key, &json_number(chosen), Some(&number_text(count))),
-            (Some(_), None) => out.left_out(&self.key),
+            (Some(chosen), None) => out.left_out(&self.key, &json_number(chosen)),
             _ => {}
         }
     }
@@ -419,8 +453,6 @@ mod tests {
         check(json!({}), &[(json!("9999p"), json!("9999p"))]);
     }
 
-    /// nanoodle-js warns about spaces around such a value, too, though it
-    /// goes out unchanged.
     #[test]
     fn a_value_that_goes_out_as_chosen_gives_no_warning() {
         let mut settings = Settings { model: "m".into(), keys: Map::new(), warnings: Vec::new() };

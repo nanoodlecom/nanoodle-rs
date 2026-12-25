@@ -371,5 +371,208 @@
       "statuses": { "n": "done" },
       "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
     }
+  },
+  {
+    "name": "aspect-when-listed",
+    "note": "a model that lists size tiers and ratios gets the shape beside the size",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "9:16" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "9:16" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "aspect-auto",
+    "note": "auto is one of the ratios, and goes out like the others",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "auto" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "auto" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "aspect-empty",
+    "note": "a step without a shape sends the first of the list",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "" } }], "links": [] },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "auto" } }
+      ]
+    }
+  },
+  {
+    "name": "aspect-not-listed-by-the-model",
+    "note": "a listed model without ratios gets no shape",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"] } }] },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "16:9" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json" } }
+      ]
+    }
+  },
+  {
+    "name": "aspect-repeats-the-sizes",
+    "note": "ratios that are the sizes of the model already go out as size",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["auto", "1:1", "16:9"], "aspect_ratio": ["", "1:1", "16:9"] } }] },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "16:9", "aspect": "16:9" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "16:9", "n": 1, "response_format": "b64_json" } }
+      ]
+    }
+  },
+  {
+    "name": "aspect-as-a-range",
+    "note": "a range of ratios is no list, so no shape is sent. The size has a list",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["auto", "16:9"], "aspect_ratio": { "min": "1:4", "max": "4:1" } } }] },
+    "graph": {
+      "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "16:9" } }],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "n", "code": "setting-dropped", "message": { "$re": "size.*2k.*auto" } }] },
+      "requests": [
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "auto", "n": 1, "response_format": "b64_json" } }
+      ]
+    }
+  },
+  {
+    "name": "aspect-in-model-options",
+    "note": "the step's own shape wins over an aspect_ratio in modelOpts, with a warning",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "9:16", "modelOpts": { "aspect_ratio": "1:1" } }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "n", "code": "setting-dropped", "message": { "$re": "aspect_ratio.*1:1.*modelOpts.*9:16" } }] },
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "9:16" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "aspect-blank-in-model-options",
+    "note": "a blank one does not",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "9:16", "modelOpts": { "aspect_ratio": "" } }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "9:16" }
+        }
+      ]
+    }
+  },
+  {
+    "name": "fibo-aspect-in-model-options",
+    "note": "the same for FIBO 1.5, which has a shape of its own when nothing is set",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": { "model": "bria/fibo-generate-1.5/text-to-image", "prompt": "cat", "size": "2k", "modelOpts": { "aspect_ratio": "16:9" } }
+        }
+      ],
+      "links": []
+    },
+    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "bria/fibo-generate-1.5/text-to-image",
+            "prompt": "cat",
+            "size": "2k",
+            "n": 1,
+            "response_format": "b64_json",
+            "aspect_ratio": "16:9"
+          }
+        }
+      ]
+    }
   }
 ]

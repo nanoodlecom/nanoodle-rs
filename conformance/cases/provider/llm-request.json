@@ -280,7 +280,7 @@
         {"path": "/api/v1/chat/completions", "bodyExact": {"model": "no-reasoning", "messages": [{"role": "user", "content": "e"}], "temperature": 0.8}},
         {"path": "/api/v1/chat/completions", "bodyExact": {"model": "levels", "messages": [{"role": "user", "content": "f"}], "temperature": 0.8}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "reasoningEffort.*max.*levels.*medium"}}, {"nodeId": "c", "code": "setting-not-sent", "message": {"$re": "reasoningEffort"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "reasoningEffort.*max.*levels.*medium"}}, {"nodeId": "c", "code": "setting-dropped", "message": {"$re": "reasoningEffort"}}]}}
     }
   },
   {

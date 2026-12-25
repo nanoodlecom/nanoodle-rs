@@ -139,6 +139,27 @@
     }
   },
   {
+    "name": "blank-wire-into-the-image",
+    "note": "a wire that brings a blank means that there is no picture, also when the step holds one of its own. The prompt goes out alone",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": " "}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "wavespeed-ai/hunyuan-3d-v3.1-rapid", "prompt": "a chair", "image": "https://cdn.example/saved.png"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"path": "/api/generate-video", "bodyExact": {"model": "wavespeed-ai/hunyuan-3d-v3.1-rapid", "prompt": "a chair"}}]
+    }
+  },
+  {
     "name": "text-only-model",
     "note": "an image wired to a model that the catalog says is text-only is refused before paying",
     "graph": {
@@ -731,6 +752,67 @@
       "requests": [
         {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "acme/remesh", "model_url": "https://cdn.example/hero.glb"}},
         {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "large-views-share-the-room",
+    "note": "several views that are each over the limit go out together",
+    "assets": {
+      "front": { "png": [1500, 1000, "opaque-noise"] },
+      "back": { "png": [1000, 1500, "opaque-noise"] },
+      "model": { "base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb" }
+    },
+    "catalog": {
+      "model3d": [
+        {
+          "id": "m1",
+          "supported_parameters": { "parameters": { "images": { "type": "array", "minItems": 2, "maxItems": 4 } } },
+          "modalities": ["image"]
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "upload", "fields": { "image": "{{data:front}}" } },
+        { "id": "b", "type": "upload", "fields": { "image": "{{data:back}}" } },
+        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "m1" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "a", "port": "image" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "b", "port": "image" }, "to": { "node": "v", "port": "image2" } },
+        { "id": "l3", "from": { "node": "a", "port": "image" }, "to": { "node": "v", "port": "image3" } },
+        { "id": "l4", "from": { "node": "b", "port": "image" }, "to": { "node": "v", "port": "image4" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb" } } }
+      },
+      { "origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "costUsd": 0.5,
+      "warnings": ["image-resized", "image-resized", "image-resized", "image-resized"],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyText": { "$len": { "max": 4613734 } },
+          "bodyExact": {
+            "model": "m1",
+            "images": [
+              { "$media": "image/jpeg", "width": { "min": 512, "max": 1499 }, "height": { "min": 300, "max": 999 } },
+              { "$media": "image/jpeg", "width": { "min": 300, "max": 999 }, "height": { "min": 512, "max": 1499 } },
+              { "$media": "image/jpeg", "width": { "min": 512, "max": 1499 }, "height": { "min": 300, "max": 999 } },
+              { "$media": "image/jpeg", "width": { "min": 300, "max": 999 }, "height": { "min": 512, "max": 1499 } }
+            ]
+          }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
       ]
     }
   }

@@ -2,12 +2,12 @@
 //! `model_settings.rs` does it for the other paid steps.
 
 use crate::model_rules::{
-    lookup_start, makes_sound_effects, orders_songs, takes_audio_language, AUDIO_FORMAT_MODELS,
+    lookup_start, makes_sound_effects, orders_songs, takes_audio_language, AUDIO_FORMAT_MODELS, FILLED_IN_LANGUAGES,
 };
 use crate::model_settings::{clamp, is_same, samples_of, supported, Settings};
 use crate::nodes::model_of;
 use crate::step::Step;
-use crate::unset::is_unset;
+use crate::unset::{is_unset, js_trim};
 use crate::values::{is_blank, is_true, is_word, json_number, number, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -174,16 +174,41 @@ impl<'a> Sound<'a> {
         }
     }
 
+    /// Until December 2026 the editor filled in the first language of the list
+    /// where the row names no default, or says that the model detects the
+    /// language by itself: "ar" for HeyGen. Nobody chose that one, and an
+    /// English text must not be read as Arabic. So it goes out only when it
+    /// was picked: the editor saves a picked language as `languagePicked` too,
+    /// and a wire or a setting counts (`preflight::choose`).
     fn language(&mut self) {
-        let Some(language) = self.filled("language") else { return };
-        let is_auto = is_word(&value_text(language), "auto");
-        if let Some(supported) = self.supported {
-            let Some(values) = words(&supported["language"]) else { return };
-            self.listed("language", language, Listed { key: "language", values, default: supported["language"]["default"].as_str() }, is_auto);
-        } else if takes_audio_language(&model_of(self.node)) && !is_auto {
-            self.out.put("language", language.clone());
-        } else if !is_auto && !self.extra.contains_key("language") {
-            self.out.left_out("language");
+        let field = |name: &str| self.node.fields.get(name);
+        let Some(chosen) = field("language").filter(|language| language.is_string()) else { return };
+        let text = value_text(chosen);
+        let language = js_trim(&text);
+        let listed = self.supported.map_or(&Value::Null, |supported| &supported["language"]);
+        let (values, default) = (words(listed), listed["default"].as_str());
+        if language.is_empty() || self.supported.is_some() && values.is_none() || default == Some(language) {
+            return;
+        }
+        let model = model_of(self.node);
+        let filled_in = match &values {
+            Some(values) => Some(values[0]).filter(|_| listed["default"].is_null() || listed["autodetect_when_omitted"] == true),
+            None => lookup_start(FILLED_IN_LANGUAGES, &model),
+        };
+        let picked = filled_in != Some(language) || field("languagePicked").is_some_and(|picked| js_trim(&value_text(picked)) == language);
+        let is_auto = is_word(language, "auto");
+        let is_reported = !self.extra.contains_key("language");
+        match values {
+            _ if is_auto && (values.is_none() || !picked) => {}
+            _ if !picked => {
+                if is_reported {
+                    self.out.filled_in("language", &language.into());
+                }
+            }
+            Some(values) => self.listed("language", chosen, Listed { key: "language", values, default }, is_auto),
+            None if takes_audio_language(&model) => self.out.put("language", language),
+            None if is_reported => self.out.left_out("language", &language.into()),
+            None => {}
         }
     }
 

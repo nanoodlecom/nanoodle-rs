@@ -130,7 +130,7 @@ fn indexed_colors(video: &str, fields: Value) -> Result<Vec<u8>> {
     (1..=out.len()).map(|i| {
         let url = out[&format!("frame{i}")].as_str().unwrap();
         let (jpeg, _) = data_url_bytes(url)?;
-        let image = sprite_jpeg::decode_jpeg(&jpeg)?;
+        let image = sprite_jpeg::decode_jpeg(&jpeg, 1 << 24)?;
         Ok((image.rgba[(8 * 16 + 8) * 4] as f64 / 10.0).round() as u8)
     }).collect()
 }

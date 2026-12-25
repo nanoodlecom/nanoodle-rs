@@ -73,8 +73,8 @@
       "requests": [
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "rain", "num_samples": 4 } }
       ],
-      "warnings": ["setting-not-sent", "setting-not-sent"],
-      "report": { "warnings": { "$contains": [{ "code": "setting-not-sent", "nodeId": "n", "message": { "$re": "num_samples.*9.*4" } }, { "code": "setting-not-sent", "nodeId": "n", "message": { "$re": "response_format.*opus.*wav" } }] } }
+      "warnings": ["setting-dropped", "setting-dropped"],
+      "report": { "warnings": { "$contains": [{ "code": "setting-dropped", "nodeId": "n", "message": { "$re": "num_samples.*9.*4" } }, { "code": "setting-dropped", "nodeId": "n", "message": { "$re": "response_format.*opus.*wav" } }] } }
     }
   },
   {
@@ -116,8 +116,8 @@
       "requests": [
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/songs", "input": "rain" } }
       ],
-      "warnings": ["setting-not-sent"],
-      "report": { "warnings": [{ "code": "setting-not-sent", "nodeId": "n", "message": { "$re": "num_samples.*x/songs.*--catalog" } }] }
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "n", "message": { "$re": "num_samples.*x/songs.*--catalog" } }] }
     }
   },
   {
@@ -145,7 +145,7 @@
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/takes", "input": "one", "takes": 3 } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/songs", "input": "two" } }
       ],
-      "report": { "warnings": [{ "code": "setting-not-sent", "nodeId": "a", "message": { "$re": "takes.*2.6.*3" } }] }
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "a", "message": { "$re": "takes.*2.6.*3" } }] }
     }
   },
   {
@@ -206,7 +206,7 @@
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/long", "input": "two", "duration": 5 } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/extend", "input": "three", "duration": 60, "audio": "{{other}}/in.mp3" } }
       ],
-      "warnings": ["setting-not-sent", "setting-not-sent", "setting-not-sent"]
+      "warnings": ["setting-dropped", "setting-dropped", "setting-dropped"]
     }
   },
   {
@@ -273,8 +273,8 @@
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/voice", "input": "three" } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "alibaba/qwen-audio-3-tts", "input": "four" } }
       ],
-      "warnings": ["setting-not-sent"],
-      "report": { "warnings": [{ "code": "setting-not-sent", "nodeId": "d", "message": { "$re": "language.*qwen-audio-3-tts" } }] }
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "d", "message": { "$re": "language.*qwen-audio-3-tts" } }] }
     }
   },
   {
@@ -302,8 +302,66 @@
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/voice", "input": "four" } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/voice", "input": "five" } }
       ],
-      "warnings": ["setting-not-sent"],
-      "report": { "warnings": [{ "code": "setting-not-sent", "nodeId": "d", "message": { "$re": "language.*x/voice.*--catalog" } }] }
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "d", "message": { "$re": "language.*x/voice.*--catalog" } }] }
+    }
+  },
+  {
+    "name": "language-filled-in-without-catalog",
+    "note": "the ar that the editor filled in for HeyGen does not go out without a catalog either, nor when the model is not in it. A picked one does, and one that comes by wire",
+    "catalog": { "audio": [{ "id": "x/other", "supported_parameters": {} }] },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "ar" } },
+        { "id": "a", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "one", "language": "ar" } },
+        { "id": "b", "type": "tts", "fields": { "model": "heygen/heygen-voice/turbo", "prompt": "two", "language": "ar", "languagePicked": "ar" } },
+        { "id": "c", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "three" } },
+        { "id": "d", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "four", "language": "de" } },
+        { "id": "e", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "five", "language": "ar", "extraJson": "{\"language\": \"ar\"}" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "c", "port": "language" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "one" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice/turbo", "input": "two", "language": "ar" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "three", "language": "ar" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "four", "language": "de" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "five", "language": "ar" } }
+      ],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "a", "message": { "$re": "language.*ar.*extraJson" } }] }
+    }
+  },
+  {
+    "name": "language-auto-in-the-list",
+    "note": "auto goes out when the row lists it and has another default. One that is first in a list without a default was filled in by the editor and means nothing, so there is no warning",
+    "catalog": {
+      "audio": [
+        { "id": "x/default", "supported_parameters": { "language": { "values": ["en", "auto"], "default": "en" } } },
+        { "id": "x/first", "supported_parameters": { "language": { "values": ["auto", "en"] } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "x/default", "prompt": "one", "language": "auto" } },
+        { "id": "b", "type": "tts", "fields": { "model": "x/first", "prompt": "two", "language": "auto" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/default", "input": "one", "language": "auto" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/first", "input": "two" } }
+      ],
+      "warnings": []
     }
   },
   {
@@ -331,7 +389,7 @@
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/many", "input": "one", "num_samples": 25 } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/many", "input": "two", "num_samples": 30 } }
       ],
-      "report": { "warnings": [{ "code": "setting-not-sent", "nodeId": "b", "message": { "$re": "num_samples.*40.*30" } }] }
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "b", "message": { "$re": "num_samples.*40.*30" } }] }
     }
   }
 ]

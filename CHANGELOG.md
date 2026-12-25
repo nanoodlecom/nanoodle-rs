@@ -8,13 +8,15 @@
 - **An SVG works in `resize`, `inpaint`, `composite`, `depthshift` and `decide`.** It is drawn at the size the editor gives it, which needs Chromium. Scripts in it do not run, and nothing is fetched for it.
 - **A video can be wired into an LLM step.** An `https` link goes out as it is, any other clip inline, up to about 4 MB. With `--catalog`, a model that cannot watch video is refused before anything is paid.
 - `--catalog` takes a sixth list, `decision`. A Decide step reads its picture limits there first, then under `chat`. A text-only model in that list is refused before anything is paid.
-- **The settings that only some models take reach the model, as in the editor.** Pictures send `aspect`, `negativePrompt`, `steps`, `guidance` and `promptExpansion`, video sends `fps` and `num_samples`, Music sends `num_samples` and Speech sends `language`. Most need `--catalog`. `inspect` lists them, and `--set` and wires can change them. On `edit` and `inpaint` that holds for `aspect` only, and the others go out as saved.
-- **A setting that the model does not get as chosen is reported** with the new warning `setting-not-sent` (`ErrorCode::SettingNotSent`). It names the setting and the model.
+- **More settings that only some models take reach the model, as in the editor.** Pictures send `negativePrompt`, `steps`, `guidance` and `promptExpansion` beside `aspect`. Video and Music send `num_samples`. Most need `--catalog`. `inspect` lists them, and `--set` and wires can change them. On `edit` and `inpaint` that holds for `aspect` only, and the others go out as saved.
+- **Every setting that the model does not get as chosen is reported** with the warning `setting-dropped`. In 0.4.1 only a language was. The warning names the setting and the model.
 - Settings have a new kind, `color` (`Kind::Color`): six hexadecimal digits, with or without `#`.
 
 ### Changed
 - **Everything that a step returned is saved, not only its main output.** A run used to pay for four variations and keep one. The other pictures, the matte, cutout and maps that come with a video or 3D model, the layout and preview of `slice-3d`, the picture and scores of `decide` and the layer notes of `edit` are now in `extraOutputs`, also without `--json`, and with `--save-step` in `stepFiles`. One that cannot be saved fails the run with `output-save-failed` and its link.
-- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was. A blank `resolution` of a video goes out as the default too. The size of a picture becomes the first one that the model offers, and a `reasoningEffort` becomes `medium`, or the first one offered.
+- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was, `fps` too. A blank `resolution` or `fps` of a video goes out as the default. The size and the `aspect` of a picture become the first one that the model offers, `aspect` also when it is blank, and a `reasoningEffort` becomes `medium`, or the first one offered.
+- **The step's own `fps` and picture `aspect` win over a copy in `modelOpts`**, as its length and resolution did before. In 0.4.1 the copy won. A warning names a copy that is not used.
+- Speech sends its `language` without a catalog too, to the model families that are known to take one. The `ar` that the editor used to fill in for HeyGen still stays out unless somebody picked it. `auto` goes out to a model that lists it and has another default.
 - **With a catalog, a LoRA goes only to a video model that lists one**, and a `reasoningEffort` only to a model that reasons, as in the editor.
 - **A song model that needs lyrics and has none stops the run before it starts**: Mureka Generate Song and Yue2, in Music and Remix. The provider used to refuse the request, after the steps before it were paid.
 - A missing Chromium is reported in the same words for every step that needs it.
@@ -46,6 +48,22 @@
 - On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.
 - `render3d` with full Chrome no longer connects to Google. Chrome did so by itself when it started.
 - A `NANOODLE_CHROME` that names a folder, or a file that is not a program, is reported before the run with `missing-tool`. The run used to start, and could pay for other steps first.
+
+## 0.4.1 (2026-12-25)
+
+### Fixed
+- **Settings that were saved in a workflow but never sent now go out**, to the models that list them in the `--catalog`:
+  - the language of Speech. Auto, an empty one and the model's own default are left out as before. So is the first language of a model that names no default (`ar` for HeyGen), because the editor used to fill that in by itself. A warning says so. It does go out when somebody picked it: the editor now marks that, and a language that comes from a wire counts too. `extraJson` always sends it.
+  - the frame rate of all video steps, as `fps` or `frames_per_second`. Some models cost more at 60.
+  - the shape of a picture for models that take a size like `2k` and an `aspect_ratio`, in Image, Edit and Inpaint. An `aspect_ratio` in `modelOpts` wins.
+- **Avatar no longer cuts the sound to 15 seconds** when it does not fit into the request together with the portrait. The portrait is made smaller instead. If that is not enough, the step fails before anything is sent, and says how many seconds fit. A sound given for the run that no request can carry is still refused before any step is paid for.
+- When the provider refuses a sound as too long and names the longest length, the sound is still cut to that and sent once more. The report now has the warning `audio-trimmed`. A refusal that only says "too large" is not answered with another request.
+- **A picture that is too large to send keeps its size if it can.** Without see-through pixels it becomes a JPEG at full resolution first, and loses pixels only when that is still too large. A see-through picture stays a PNG. When pixels are lost, the report has the warning `image-resized` with both sizes. JPEG, WebP, AVIF, GIF and BMP pictures no longer need ffmpeg for this.
+- **Several pictures that do not fit into one request together share the room**, instead of being refused. So does a picture beside a clip, a sound or a long text. This holds for Edit, LLM, Vision, Image to video with an end frame, Video edit and the views of a 3D model.
+- The size limit of a request is the one of the other executors, 4,613,734 bytes. It was 3,400 bytes less.
+
+### Changes for Rust code that uses the library
+- `ErrorCode` has the codes of the new warnings: `SettingDropped`, `ImageResized` and `AudioTrimmed`.
 
 ## 0.4.0 (2026-12-22)
 

@@ -1,4 +1,5 @@
-//! Pictures: resizing, masks, composites, and shrinking one to fit a request.
+//! Pictures: resizing, masks, composites, and shrinking one for a decision
+//! model. Shrinking one to fit any other request is in `fit`.
 //!
 //! PNG is read, drawn and written here, with the geometry of a browser
 //! canvas. WebP and AVIF are read by the decoders of the sprite steps, SVG is
@@ -7,9 +8,9 @@
 
 use super::ffmpeg::{ffmpeg, ffprobe, is_final, read_output, Args, TempDir};
 use super::png::{decode_png, encode_png_fast, encode_png_rgba, png_size, PngImage};
-use super::sprite_codecs::decode_image;
+use super::sprite_codecs::{decode_image, decode_image_up_to};
 use super::{bad_setting, media_failed, sprite_orientation, MAX_IMAGE_DIM};
-use crate::media::{bytes_to_data_url, data_url_bytes, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
+use crate::media::{bytes_to_data_url, data_url_bytes, sniff_mime, url_bytes};
 use crate::page_drawing::draw_svg;
 use crate::stop::{self, Stop};
 use crate::values::whole_number;
@@ -106,28 +107,46 @@ fn png_pixels(bytes: &[u8]) -> Result<PngImage> {
     Ok(sprite_orientation::apply(bytes, decode_png(bytes)?))
 }
 
-/// Upright pixels of any picture. ffmpeg reads what the codecs here do not.
+/// The size of a picture, and `own` or its upright pixels as another decoder
+/// here or ffmpeg reads them. Those of a picture with a side over
+/// [`MAX_IMAGE_DIM`] can be those of a copy that is just within it.
+fn or_decoded(own: Option<PngImage>, bytes: &[u8], url: &str) -> Result<((u32, u32), PngImage)> {
+    if let Some(image) = own.or_else(|| decode_image_up_to(bytes, (MAX_IMAGE_DIM as usize).pow(2)).ok()) {
+        return Ok(((image.width, image.height), image));
+    }
+    let dir = TempDir::new()?;
+    let picture = Stored::write(&dir, "image", bytes, url)?;
+    let ((w, h), _) = resize_plan(picture.size, "fit", (MAX_IMAGE_DIM, MAX_IMAGE_DIM))?;
+    let out = dir.path("out.png");
+    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}scale={w}:{h},format=rgba", picture.turn)).opts("-frames:v 1").arg(&out))?;
+    Ok((picture.size, decode_png(&read_output(&out)?)?))
+}
+
+/// Upright pixels of any picture that is not too large to work on.
 pub(super) fn load_pixels(url: &str) -> Result<PngImage> {
     let bytes = url_bytes(url)?;
     stop::current().check()?;
-    let image = match own_pixels(&bytes, None)? {
-        Some(image) => image,
-        None => decode_image(&bytes).or_else(|_| {
-            let dir = TempDir::new()?;
-            let picture = Stored::write(&dir, "image", &bytes, url)?;
-            let out = dir.path("out.png");
-            ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}format=rgba", picture.turn)).opts("-frames:v 1").arg(&out))?;
-            decode_png(&read_output(&out)?)
-        })?,
+    let (size, image) = or_decoded(own_pixels(&bytes, None)?, &bytes, url)?;
+    check_size(size).map(|()| image)
+}
+
+/// The size of any picture, and its upright pixels or those of a copy that is
+/// not too large to work on.
+pub(super) fn open_picture(url: &str) -> Result<((u32, u32), PngImage)> {
+    let bytes = url_bytes(url)?;
+    stop::current().check()?;
+    let own = match own_pixels(&bytes, None) {
+        Err(e) if is_too_large(&e) && sniff_mime(&bytes) == PNG => None,
+        own => own?,
     };
-    check_size((image.width, image.height)).map(|()| image)
+    or_decoded(own, &bytes, url)
 }
 
 // ---------------------------------------------------------------- drawing
 
 /// Where a picture goes on a canvas.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Place {
+pub(super) struct Place {
     x: f64,
     y: f64,
     w: f64,
@@ -268,7 +287,7 @@ fn output_size(width: f64, height: f64) -> Result<()> {
 }
 
 /// Canvas size, and where the whole source picture lands on it.
-fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)) -> Result<((u32, u32), Place)> {
+pub(super) fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)) -> Result<((u32, u32), Place)> {
     let (sw, sh, tw, th) = (f64::from(sw), f64::from(sh), f64::from(tw), f64::from(th));
     let side = |length: f64| js_round(length).max(1.0);
     let wanted = |target: f64, source: f64| if target > 0.0 { target / source } else { f64::INFINITY };
@@ -321,39 +340,10 @@ pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String
     Ok(bytes_to_data_url(&read_output(&out)?, Some(JPEG)))
 }
 
-// ---------------------------------------------------------------- fitting into a request
-
-/// Long edges to try in order. "fit" never upscales, so a dense small
-/// picture only shrinks from the rung below its own size.
-const FIT_SIDES: [u32; 5] = [2048, 1448, 1024, 724, 512];
-/// Leaves room for the JSON around the picture.
-const INLINE_IMAGE_BUDGET: usize = MEDIA_INLINE_MAX - 128 * 1024;
+// ---------------------------------------------------------------- fitting a decision model
 
 fn too_large(message: impl Into<String>) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::BodyTooLarge, message)
-}
-
-/// The picture itself when it can be sent inline, or a smaller copy. A
-/// hosted one is sent as its link.
-pub(crate) fn fit_image_inline(url: &str) -> Result<Cow<'_, str>> {
-    if !crate::values::has_prefix(url, "data:") || url.len() <= INLINE_IMAGE_BUDGET {
-        return Ok(url.into());
-    }
-    for side in FIT_SIDES {
-        let smaller = resize(url, "fit", (side, side)).map_err(|e| {
-            if matches!(e.code, Some(ErrorCode::Timeout | ErrorCode::Cancelled)) {
-                return e;
-            }
-            let code = e.code.filter(|_| is_final(&e)).unwrap_or(ErrorCode::BodyTooLarge);
-            NanoodleError::with_code(code, format!(
-                "image is too large to send inline (~4 MB max) and couldn't be resized down ({}) — use a smaller image", e.message
-            ))
-        })?;
-        if smaller.len() <= INLINE_IMAGE_BUDGET {
-            return Ok(smaller.into());
-        }
-    }
-    Err(too_large("image is too large to send inline even after resizing (~4 MB max) — use a smaller image"))
 }
 
 /// A JPEG for a decision model: long edge up to `max_side` and a data: URL

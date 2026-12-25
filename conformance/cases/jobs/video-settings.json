@@ -104,7 +104,7 @@
   },
   {
     "name": "saved-over-model-options",
-    "note": "a chosen value wins over a copy in modelOpts. A blank resolution, frame rate or number of samples leaves the copy alone",
+    "note": "a chosen value wins over a copy in modelOpts. A warning names each copy that is not used. A blank resolution, frame rate or number of samples leaves the copy alone",
     "graph": {
       "nodes": [
         {"id": "src", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
@@ -137,7 +137,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "upscale", "prompt": "b", "videoUrl": "https://cdn.example/in.mp4", "resolution": "720p", "fps": "30"}},
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "c", "videoUrl": "https://cdn.example/in.mp4", "duration": 3, "num_samples": 3}}
       ],
-      "warnings": []
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "resolution.*720p.*modelOpts.*4k"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "fps.*30.*modelOpts.*60"}}]}}
     }
   },
   {
@@ -170,7 +170,35 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "lists", "prompt": "a", "resolution": "720p", "aspect_ratio": "16:9", "duration": "10"}},
         {"path": "/api/generate-video", "bodyExact": {"model": "lists", "prompt": "b", "resolution": "480p", "aspect_ratio": "9:16", "duration": "5"}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "resolution.*4k.*lists.*720p"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "aspect"}}, {"nodeId": "b", "code": "setting-not-sent", "message": {"$re": "duration"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "resolution.*4k.*lists.*720p"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "duration"}}]}}
+    }
+  },
+  {
+    "name": "spaces-around-a-value",
+    "note": "spaces around a value are no difference. They go out where nothing lists the values, and there is no warning in either case",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "a", "aspect": "16:9 ", "resolution": " 720p "}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "m1", "prompt": "b", "aspect": "16:9", "resolution": "720p", "modelOpts": {"aspect_ratio": " 16:9 ", "resolution": "720p "}}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [{"id": "m1", "supported_parameters": {"parameters": {"aspect_ratio": {"type": "string"}, "resolution": {"options": [{"value": "480p"}, {"value": "720p"}]}}}}]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a", "aspect_ratio": "16:9 ", "resolution": "720p"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "b", "aspect_ratio": "16:9", "resolution": "720p"}}
+      ],
+      "warnings": []
     }
   },
   {
@@ -202,7 +230,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "no-default", "prompt": "b", "aspect_ratio": "4:3"}},
         {"path": "/api/generate-video", "bodyExact": {"model": "no-default", "prompt": "c", "aspect_ratio": "16:9"}}
       ],
-      "warnings": ["setting-not-sent", "setting-not-sent"]
+      "warnings": ["setting-dropped", "setting-dropped"]
     }
   },
   {
@@ -233,7 +261,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "ratios", "prompt": "a", "aspect_ratio": "3:4"}},
         {"path": "/api/generate-video", "bodyExact": {"model": "names", "prompt": "b", "orientation": "landscape"}}
       ],
-      "warnings": ["setting-not-sent", "setting-not-sent"]
+      "warnings": ["setting-dropped", "setting-dropped"]
     }
   },
   {
@@ -308,7 +336,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "c", "videoUrl": "https://cdn.example/in.mp4", "duration": 5.5, "num_samples": 2}},
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "d", "videoUrl": "https://cdn.example/in.mp4", "duration": 5.5, "num_samples": 4}}
       ],
-      "report": {"warnings": [{"nodeId": "d", "code": "setting-not-sent", "message": {"$re": "num_samples"}}]}
+      "report": {"warnings": [{"nodeId": "d", "code": "setting-dropped", "message": {"$re": "num_samples"}}]}
     }
   },
   {
@@ -348,7 +376,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "c", "videoUrl": "https://cdn.example/in.mp4", "duration": 1, "num_samples": 1}},
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "d", "videoUrl": "https://cdn.example/in.mp4", "duration": 7.3, "num_samples": 1}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "c", "code": "setting-not-sent", "message": {"$re": "duration"}}, {"nodeId": "d", "code": "setting-not-sent", "message": {"$re": "duration"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "c", "code": "setting-dropped", "message": {"$re": "duration"}}, {"nodeId": "d", "code": "setting-dropped", "message": {"$re": "duration"}}]}}
     }
   },
   {
@@ -382,7 +410,39 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "range", "prompt": "c", "duration": "5"}},
         {"path": "/api/generate-video", "bodyExact": {"model": "range", "prompt": "d", "duration": 30}}
       ],
-      "report": {"warnings": [{"nodeId": "c", "code": "setting-not-sent", "message": {"$re": "duration"}}]}
+      "report": {"warnings": [{"nodeId": "c", "code": "setting-dropped", "message": {"$re": "duration"}}]}
+    }
+  },
+  {
+    "name": "length-without-a-default",
+    "note": "a range with more than 120 steps and no default: the smallest length goes out for one that is no number, as a number. A blank one is not sent",
+    "graph": {
+      "nodes": [
+        {"id": "src", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "m1", "prompt": "a", "duration": "as long as it takes"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "m1", "prompt": "b", "duration": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "src", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "2", "from": {"node": "src", "port": "text"}, "to": {"node": "b", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {"type": "number", "min": 1.5, "max": 60, "step": 0.1}}}}]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a", "videoUrl": "https://cdn.example/in.mp4", "duration": 1.5}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "b", "videoUrl": "https://cdn.example/in.mp4"}}
+      ],
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "duration.*as long as it takes.*1\\.5"}}]}
     }
   },
   {
@@ -410,7 +470,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a", "aspect_ratio": "9:16", "duration": "8"}},
         {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "b", "videoUrl": "https://cdn.example/in.mp4"}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "resolution.*m1.*--catalog"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "fps.*m1.*--catalog"}}, {"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "num_samples.*m1.*--catalog"}}, {"nodeId": "b", "code": "setting-not-sent", "message": {"$re": "aspect.*--catalog"}}, {"nodeId": "b", "code": "setting-not-sent", "message": {"$re": "duration.*--catalog"}}]}}
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "resolution.*m1.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "fps.*m1.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "num_samples.*m1.*--catalog"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "aspect.*--catalog"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "duration.*--catalog"}}]}}
     }
   },
   {
@@ -442,7 +502,7 @@
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "b", "videoUrl": "https://cdn.example/in.mp4", "num_samples": 4}},
         {"path": "/api/generate-video", "bodyExact": {"model": "mirelo-ai/sfx2.0", "prompt": "c", "videoUrl": "https://cdn.example/in.mp4", "num_samples": 2}}
       ],
-      "report": {"warnings": [{"nodeId": "b", "code": "setting-not-sent", "message": {"$re": "num_samples"}}]}
+      "report": {"warnings": [{"nodeId": "b", "code": "setting-dropped", "message": {"$re": "num_samples"}}]}
     }
   },
   {
@@ -501,7 +561,7 @@
     "expect": {
       "statuses": {"a": "done"},
       "requestCount": 3,
-      "report": {"warnings": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "resolution"}}]}
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "resolution"}}, {"nodeId": "a", "code": "audio-trimmed", "message": {"$re": "9\\.9 s.*10 s"}}]}
     }
   },
   {
@@ -556,7 +616,7 @@
       "requests": [
         {"path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a", "videoUrl": "https://cdn.example/in.mp4", "takes": 2}}
       ],
-      "report": {"warnings": [{"nodeId": "a", "code": "setting-not-sent", "message": {"$re": "fps.*m1.*--catalog"}}]}
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "fps.*m1.*--catalog"}}]}
     }
   }
 ]

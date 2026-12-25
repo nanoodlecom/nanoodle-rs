@@ -170,6 +170,10 @@ pub(crate) fn takes_audio_language(model: &str) -> bool {
         || ["async/tts-pro", "heygen/heygen-voice"].iter().any(|start| id.starts_with(start))
 }
 
+/// Of those, by the start of their id: the language that the editor used to
+/// fill in by itself. The others have a default, which is "Auto" or blank.
+pub(crate) const FILLED_IN_LANGUAGES: &[(&str, &str)] = &[("heygen/heygen-voice", "ar")];
+
 /// Keys that order more than one track. The steps keep one, so none is ever
 /// sent. `^n$|^number_of_songs$|generation_count|num_?songs|song_?count`
 pub(crate) fn orders_songs(key: &str) -> bool {

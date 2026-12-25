@@ -5,7 +5,8 @@ use crate::inputs::Inputs;
 use crate::media::{check_inline_clip, clip_type, sound_format};
 use crate::model_rules::FIXED_SAMPLING_MODELS;
 use crate::model_settings::chat_settings;
-use crate::nodes::{fit_image, model_of, prompt_of, trimmed, NodeOutcome};
+use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
+use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::step::{answer_text, empty_result, Step};
 use crate::unset::is_unset;
@@ -25,7 +26,7 @@ struct ChatOptions {
     max_tokens: Option<f64>,
 }
 
-fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) -> Result<String> {
+fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<String> {
     let mut body = json!({ "model": model, "messages": messages });
     if let Some(tokens) = options.max_tokens {
         body["max_tokens"] = json_number(tokens);
@@ -38,8 +39,8 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
     if options.json && chat_model_can(step.catalog.as_ref(), model, "structured_output") {
         body["response_format"] = json!({ "type": "json_object" });
     }
-    if let Some(effort) = options.reasoning_effort.filter(|_| tunable) {
-        body["reasoning_effort"] = effort;
+    if let Some(effort) = options.reasoning_effort.as_ref().filter(|_| tunable) {
+        body["reasoning_effort"] = effort.clone();
     }
     let answer = step.post_json("/api/v1/chat/completions", &body)?;
     let message = &answer["choices"][0]["message"];
@@ -83,22 +84,11 @@ fn video_part(url: &str) -> Result<Value> {
 
 pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let prompt = prompt_of(node);
-    let images = inputs.numbered("img").into_iter().map(|url| fit_image(step, url, "wired image")).collect::<Result<Vec<_>>>()?;
     let audio = inputs.text("audio").map(audio_part).transpose()?;
     let video = inputs.text("video").map(video_part).transpose()?;
-    let mut messages = Vec::new();
+    let pictures: Vec<Named> = inputs.numbered("img").into_iter().map(|url| (Some(url), "wired image")).collect();
     // Blank means none. The editor's default was filled in with the inputs.
     let system = trimmed(node, "system");
-    if !system.is_empty() {
-        messages.push(json!({ "role": "system", "content": system }));
-    }
-    let content = if images.is_empty() && audio.is_none() && video.is_none() {
-        json!(prompt)
-    } else {
-        let images = images.into_iter().map(|url| json!({ "type": "image_url", "image_url": { "url": url } }));
-        std::iter::once(json!({ "type": "text", "text": prompt })).chain(images).chain(audio).chain(video).collect()
-    };
-    messages.push(json!({ "role": "user", "content": content }));
     let field = |name: &str| node.fields.get(name);
     let model = model_of(node);
     let mut own = chat_settings(node, step.cat_item("chat", &model)).send(step);
@@ -109,20 +99,33 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
         show_thinking: is_true(field("showThinking")),
         max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
     };
-    let text = chat(step, &model, messages, options)?;
+    // A chat model reads whole documents, so here the text needs room too.
+    let sound = audio.as_ref().and_then(|part| part["input_audio"]["data"].as_str()).map_or(0, str::len);
+    let clip = video.as_ref().and_then(|part| part["video_url"]["url"].as_str()).map_or(0, inline_length);
+    let text = send_pictures(step, &pictures, sound + clip + text_length(&prompt) + text_length(&system), |images| {
+        let content = if images.is_empty() && audio.is_none() && video.is_none() {
+            json!(prompt)
+        } else {
+            let images = images.into_iter().map(|url| json!({ "type": "image_url", "image_url": { "url": url } }));
+            std::iter::once(json!({ "type": "text", "text": prompt })).chain(images).chain(audio.clone()).chain(video.clone()).collect()
+        };
+        let system = Some(&system).filter(|system| !system.is_empty()).map(|system| json!({ "role": "system", "content": system }));
+        chat(step, &model, system.into_iter().chain([json!({ "role": "user", "content": content })]).collect(), &options)
+    }, |_| None)?;
     Ok(NodeOutcome::Done(object("text", text)))
 }
 
 pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let question = Some(trimmed(node, "q")).filter(|q| !q.is_empty()).unwrap_or_else(|| "Describe this image.".into());
-    let image = inputs.text("image").map(|url| fit_image(step, url, "image")).transpose()?;
-    let messages = vec![json!({
-        "role": "user",
-        "content": [
-            { "type": "text", "text": question },
-            { "type": "image_url", "image_url": { "url": image } }
-        ]
-    })];
-    let text = chat(step, &model_of(node), messages, ChatOptions::default())?;
+    let text = send_pictures(step, &[(inputs.text("image"), "image")], text_length(&question), |images| {
+        let messages = vec![json!({
+            "role": "user",
+            "content": [
+                { "type": "text", "text": question },
+                { "type": "image_url", "image_url": { "url": images[0] } }
+            ]
+        })];
+        chat(step, &model_of(node), messages, &ChatOptions::default())
+    }, |_| None)?;
     Ok(NodeOutcome::Done(object("text", text)))
 }

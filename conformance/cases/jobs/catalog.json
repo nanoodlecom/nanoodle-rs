@@ -375,5 +375,399 @@
       ],
       "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
     }
+  },
+  {
+    "name": "fps-when-listed",
+    "note": "a chosen frame rate goes out as given to a model that lists it",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "50" } }], "links": [] },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": "50" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-as-frames-per-second",
+    "note": "a model that lists frames_per_second gets it under that name",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "48" } }], "links": [] },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": { "parameters": { "frames_per_second": { "type": "select" } } }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "frames_per_second": "48" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-as-a-number",
+    "note": "a number stays a number",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": 50 } }], "links": [] },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": 50 } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-of-image-to-video",
+    "note": "the same for Image→Video",
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image" } },
+        { "id": "v", "type": "ivideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "50" } }
+      ],
+      "links": [{ "id": "limage", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } }]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/image", "fps": "50" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-of-video-edit",
+    "note": "the same for a video edit, which is all that a frame interpolation model is for. A rate that is not offered gives way to the default",
+    "graph": {
+      "nodes": [
+        { "id": "video", "type": "text", "fields": { "text": "https://cdn.example/video" } },
+        { "id": "v", "type": "vedit", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "120" } }
+      ],
+      "links": [{ "id": "lvideo", "from": { "node": "video", "port": "text" }, "to": { "node": "v", "port": "video" } }]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "v", "code": "setting-dropped", "message": { "$re": "fps.*120.*m1.*24" } }] },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video", "fps": "24" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-of-lipsync",
+    "note": "the same for an avatar",
+    "graph": {
+      "nodes": [
+        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image" } },
+        { "id": "audio", "type": "text", "fields": { "text": "https://cdn.example/audio" } },
+        { "id": "v", "type": "lipsync", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "50" } }
+      ],
+      "links": [
+        { "id": "limage", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
+        { "id": "laudio", "from": { "node": "audio", "port": "text" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": "https://cdn.example/image",
+            "audioUrl": "https://cdn.example/audio",
+            "fps": "50"
+          }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-in-words",
+    "note": "some models take a word, such as source",
+    "graph": {
+      "nodes": [
+        { "id": "video", "type": "text", "fields": { "text": "https://cdn.example/video" } },
+        { "id": "v", "type": "vedit", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "source" } }
+      ],
+      "links": [{ "id": "lvideo", "from": { "node": "video", "port": "text" }, "to": { "node": "v", "port": "video" } }]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "source" }, { "value": "24" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": { "model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video", "fps": "source" }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-empty",
+    "note": "in place of an empty or zero frame rate the default of the catalog goes out",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "0" } }], "links": [] },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": "24" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-not-listed",
+    "note": "a frame rate left from another model is not sent",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "50" } }], "links": [] },
+    "catalog": { "video": [{ "id": "m1", "capabilities": { "image_to_video": true }, "supported_parameters": { "parameters": { "duration": {} } } }] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-without-a-catalog",
+    "note": "without a catalog no frame rate is sent, and a warning says so",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "50" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "v", "code": "setting-dropped", "message": { "$re": "fps.*m1.*--catalog" } }] },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "fps-in-model-options",
+    "note": "the step's own frame rate wins over one in modelOpts, with a warning",
+    "graph": {
+      "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "24", "modelOpts": { "fps": 50 } } }],
+      "links": []
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": {
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+          }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "v", "code": "setting-dropped", "message": { "$re": "fps.*50.*modelOpts.*24" } }] },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": "24" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
+  },
+  {
+    "name": "num-frames-is-not-a-setting",
+    "note": "num_frames is only sent from modelOpts",
+    "graph": {
+      "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "num_frames": "97", "fps": "16" } }],
+      "links": []
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "capabilities": { "image_to_video": true },
+          "supported_parameters": { "parameters": { "frames_per_second": {}, "num_frames": {} } }
+        }
+      ]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "warnings": 0,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "frames_per_second": "16" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
   }
 ]

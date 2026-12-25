@@ -5,7 +5,8 @@ use crate::inputs::Inputs;
 use crate::lora::lora_params;
 use crate::media::b64_image_mime;
 use crate::model_settings::image_settings;
-use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
+use crate::nodes::pictures::{send_pictures, Named};
+use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, Step};
 use crate::values::{json_number, number, value_text, whole_number};
 use crate::{local_media, Node, Result};
@@ -58,6 +59,8 @@ pub(crate) struct Picture {
     pub source: Option<Value>,
     pub mask: Option<String>,
     pub count: i64,
+    /// The other keys of the request, from [`image_params`].
+    pub params: Map<String, Value>,
 }
 
 /// Does this text begin as base64 does? Anything else holds no picture.
@@ -69,7 +72,7 @@ fn is_base64(text: &str) -> bool {
 
 /// Ask for pictures. Returns `image` (the one at `selected`), `images`, and
 /// `layers` when the model describes them: one entry for each picture.
-pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result<NodeOutcome> {
+fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result<NodeOutcome> {
     let mut body = json!({ "model": model_of(node), "n": picture.count, "response_format": "b64_json" });
     let mut put = |key: &str, value: Option<Value>| {
         if let Some(value) = value {
@@ -79,7 +82,7 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
     put("prompt", Some(picture.prompt).filter(|prompt| !prompt.is_empty()).map(Value::from));
     put("imageDataUrl", picture.source);
     put("maskDataUrl", picture.mask.map(Value::from));
-    for (key, value) in image_params(node, step)? {
+    for (key, value) in picture.params {
         put(&key, Some(value));
     }
     let answer = step.post_json("/v1/images/generations", &body)?;
@@ -112,7 +115,8 @@ pub(crate) fn run_image(node: &Node, step: &Step) -> Result<NodeOutcome> {
     // More than the model returns would only be paid for.
     let count = picture_limit(node, step, "max_output_images").map_or(wanted, |limit| wanted.min(limit as i64));
     let selected = whole_number(node.fields.get("sel"), 0);
-    generate(node, step, Picture { prompt: prompt_of(node), count, ..Picture::default() }, selected)
+    let params = image_params(node, step)?;
+    generate(node, step, Picture { prompt: prompt_of(node), count, params, ..Picture::default() }, selected)
 }
 
 pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
@@ -122,10 +126,12 @@ pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         step.dropped(format!("dropped {} image(s) over this model's limit of {limit}", images.len() - limit));
         images.truncate(limit);
     }
-    let images = images.into_iter().map(|url| fit_image(step, url, "source image")).collect::<Result<Vec<_>>>()?;
-    check_total_size(&images)?;
-    let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
-    generate(node, step, Picture { prompt: prompt_of(node), source: Some(source), count: 1, ..Picture::default() }, 0)
+    let params = image_params(node, step)?;
+    let pictures: Vec<Named> = images.into_iter().map(|url| (Some(url), "source image")).collect();
+    send_pictures(step, &pictures, 0, |images| {
+        let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
+        generate(node, step, Picture { prompt: prompt_of(node), source: Some(source), count: 1, params: params.clone(), ..Picture::default() }, 0)
+    }, |_| None)
 }
 
 pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
@@ -136,5 +142,6 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     };
     let source = picture("image");
     let mask = local_media::mask_to_source(&picture("mask"), &source)?;
-    generate(node, step, Picture { prompt: prompt_of(node), source: Some(source.into()), mask: Some(mask), count: 1 }, 0)
+    let params = image_params(node, step)?;
+    generate(node, step, Picture { prompt: prompt_of(node), source: Some(source.into()), mask: Some(mask), count: 1, params }, 0)
 }

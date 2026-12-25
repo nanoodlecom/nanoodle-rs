@@ -34,14 +34,14 @@ fn run(provider: &Provider, catalog: Value, step: &Value, wires: &[(&str, &str)]
     provider.workflow(graph(&nodes, &links)).with_ctx(ctx).run(RunOptions::new())
 }
 
-/// The body of the one submit, and how many inputs were left out.
+/// The body of the one submit, and how many warnings there are.
 fn sent(catalog: Value, step: &Value, wires: &[(&str, &str)]) -> (Value, usize) {
     let provider = provider();
     let result = run(&provider, catalog, step, wires).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(result.nodes["n"].run_id.as_deref(), Some("job-1"));
     let submits: Vec<_> = provider.requests().into_iter().filter(|request| request.method == "POST").collect();
     let [submit] = &submits[..] else { panic!("one submit") };
-    assert!(result.warnings.iter().all(|w| w.code == Some(ErrorCode::InputDropped) && w.node_id.as_deref() == Some("n")));
+    assert!(result.warnings.iter().all(|w| matches!(w.code, Some(ErrorCode::InputDropped | ErrorCode::SettingDropped)) && w.node_id.as_deref() == Some("n")));
     (submit.body.clone(), result.warnings.len())
 }
 
@@ -80,6 +80,41 @@ fn reference_pictures_go_out_under_the_models_own_name_and_limit() {
     let many: Vec<(&str, &str)> = many.iter().map(|(port, url)| (&**port, &**url)).collect();
     let (body, warnings) = sent(json!({ "video": [] }), &step("tvideo"), &many);
     assert_eq!((body["reference_images"].as_array().unwrap().len(), warnings), (4, 1));
+}
+
+#[test]
+fn a_frame_rate_goes_out_under_the_models_own_name() {
+    let row = |listed: Value| video(json!({ "i2v": true, "supported_parameters": { "parameters": listed } }));
+    let steps: [(&str, &[(&str, &str)]); 4] = [
+        ("tvideo", &[]), ("ivideo", &[("image", PIC)]), ("vedit", &[("video", CLIP)]), ("lipsync", &[("audio", SOUND), ("image", PIC)]),
+    ];
+    let fields = |ty: &str, extra: Value| {
+        let mut step = step(ty);
+        step["fields"].as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        step
+    };
+    for (ty, wires) in steps {
+        for (listed, stored, sent_as) in [
+            (json!({ "fps": { "default": 25 } }), json!({ "fps": "50" }), json!({ "fps": "50" })),
+            (json!({ "frames_per_second": {} }), json!({ "fps": 60 }), json!({ "frames_per_second": 60 })),
+            (json!({ "fps": {}, "frames_per_second": {} }), json!({ "fps": "source" }), json!({ "fps": "source" })),
+            // A blank one is the default, unless modelOpts has one.
+            (json!({ "fps": { "default": 25 } }), json!({ "fps": "0" }), json!({ "fps": 25 })),
+            (json!({ "fps": { "default": 25 } }), json!({ "modelOpts": { "fps": 30 } }), json!({ "fps": 30 })),
+            (json!({ "num_frames": {} }), json!({ "fps": 60 }), json!({})),
+            // The step's own wins, with a warning.
+            (json!({ "fps": {} }), json!({ "fps": 60, "modelOpts": { "fps": 24 } }), json!({ "fps": 60 })),
+        ] {
+            let (body, warnings) = sent(row(listed.clone()), &fields(ty, stored.clone()), wires);
+            let rates: Value = body.as_object().unwrap().iter().filter(|(key, _)| ["fps", "frames_per_second", "num_frames"].contains(&key.as_str()))
+                .map(|(key, value)| (key.clone(), value.clone())).collect();
+            assert_eq!(rates, sent_as, "{ty} {listed} {stored}");
+            let gave_way = stored["fps"] == 60 && stored.get("modelOpts").is_some();
+            assert_eq!(warnings, usize::from(gave_way), "{ty} {listed} {stored}");
+        }
+        let (body, warnings) = sent(json!({ "video": [] }), &fields(ty, json!({ "fps": 60 })), wires);
+        assert!(body.get("fps").is_none() && warnings == 1, "{ty} without a row");
+    }
 }
 
 #[test]

@@ -122,10 +122,11 @@ Look at its inputs and models first. This is free:
 nanoodle-rs inspect workflow.json
 ```
 
-Each video model has its own names for length and resolution. Save
+Each video model has its own names for length, resolution and frame rate. Save
 [NanoGPT’s list](https://nano-gpt.com/api/v1/video-models) as `video-models.json` and
-pass it along. Without it the resolution is left out, and the provider may use a more
-expensive one. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
+pass it along. Without it the resolution and the frame rate are left out, and the provider
+may use a more expensive one. Most settings of pictures and sound, such as `aspect` and the
+language of speech, need the image and the audio list in the same way. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
 
 **The next command pays for every model step, each time you run it.** It takes the key from
 `NANOGPT_API_KEY`. In Bash, the first line reads it without showing it.
@@ -148,6 +149,10 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 **composite** (several pictures into one), **depthshift** (a picture with a depth map
 into a moving video) and **lettering** (words cut from cloth or any picture) are local too.
 They need no key.
+
+Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
+pictures are compressed, and made smaller only when that is not enough. The report then has a
+warning with both sizes. Other files are refused before paying.
 
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
