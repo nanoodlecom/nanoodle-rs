@@ -11,7 +11,9 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 use tungstenite::{client, protocol::WebSocketConfig, Message, WebSocket};
 
-const MAX_MESSAGE: usize = 32 * 1024 * 1024;
+/// Holds the largest picture, 8192 × 8192 pixels, even if its PNG does not
+/// get smaller than the pixels.
+const MAX_MESSAGE: usize = 360 * 1024 * 1024;
 const STARTUP_LIMIT: Duration = Duration::from_secs(30);
 /// A socket path holds 107 bytes, and Chromium adds up to 45 to its folder:
 /// "/org.chromium.Chromium.XXXXXX/SingletonSocket".

@@ -153,6 +153,7 @@ They need no key.
 
 - † **Local media:** PNG resizing, trimming of PCM WAV and joining of matching MP4 files
   with `dedup: false` work without FFmpeg. Everything else needs `ffmpeg` and `ffprobe` on your `PATH`.
+  An SVG needs Chromium.
 - \* **inpaint:** white in the mask is painted, black is kept.
 - † **decide:** picks a picture, chooses a label, scores, or answers yes or no.
   [It can also stop or route a workflow](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#gates-and-routes).

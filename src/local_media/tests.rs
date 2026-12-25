@@ -18,6 +18,12 @@ fn data_url_from_file(path: &Path, mime: Option<&str>) -> Result<String> {
     ffmpeg::read_output(path).map(|bytes| bytes_to_data_url(&bytes, mime))
 }
 
+/// The samples of a WAV.
+fn mono(bytes: &[u8]) -> Vec<f32> {
+    let wav = sound::parse_wav(bytes).unwrap();
+    (0..wav.len()).map(|index| wav.sample(index) as f32).collect()
+}
+
 fn probe_duration(path: &Path) -> Option<f64> {
     ffmpeg::positive(&ffmpeg::ffprobe("-show_entries format=duration", path).unwrap()["format"]["duration"])
 }
@@ -308,7 +314,7 @@ fn trims_compressed_audio_from_zero_for_negative_starts() {
         let graph = materialize(data).unwrap();
         let result = run_graph(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
         let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
-        sound::parse_wav(&bytes).unwrap().unwrap().mono
+        mono(&bytes)
     };
     let expected = samples(&data);
     assert_eq!(expected.len(), 4_000);
@@ -369,7 +375,7 @@ fn trims_compressed_audio_from_a_one_use_url() {
     let result = run_graph(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
     server.join().unwrap();
     let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
-    assert_eq!(sound::parse_wav(&bytes).unwrap().unwrap().mono.len(), 4_000);
+    assert_eq!(mono(&bytes).len(), 4_000);
 }
 
 #[test]
@@ -406,7 +412,7 @@ fn trims_a_hosted_recording_larger_than_ten_megabytes() {
     let result = run_graph(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
     server.join().unwrap();
     let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
-    assert_eq!(sound::parse_wav(&bytes).unwrap().unwrap().mono.len(), 4_000);
+    assert_eq!(mono(&bytes).len(), 4_000);
 }
 
 #[test]
@@ -453,10 +459,10 @@ fn extracts_audio_from_the_authored_or_wired_start() {
         let graph = materialize(&input).unwrap();
         let result = run_graph(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
         let (bytes, _) = data_url_bytes(result.outputs["audio"].as_str().unwrap()).unwrap();
-        let audio = sound::parse_wav(&bytes).unwrap().unwrap();
-        assert_eq!(audio.sample_rate, sample_rate);
-        assert_eq!(audio.mono.len(), sample_rate as usize / 4);
-        let rises = audio.mono.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count();
+        assert_eq!(sound::parse_wav(&bytes).unwrap().sample_rate, sample_rate);
+        let audio = mono(&bytes);
+        assert_eq!(audio.len(), sample_rate as usize / 4);
+        let rises = audio.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count();
         let expected = if high_tone { 200..245 } else { 60..90 };
         assert!(expected.contains(&rises), "start={start}, wired={wired}: {rises} upcrossings");
     }
@@ -587,7 +593,7 @@ fn wav_formats_give_the_same_sound() {
     let tone = |codec: &str| std::fs::read(make(&dir, "tone.wav", &format!("-f lavfi -i sine=frequency=100:sample_rate=16000:duration=0.2 -c:a {codec}"))).unwrap();
     let cut = |bytes: &[u8]| {
         let url = step("trim", json!({"length": "0.1", "start": " 0.05 "}), &[("audio", &bytes_to_data_url(bytes, Some("audio/wav")))]).unwrap();
-        sound::parse_wav(&data_url_bytes(&url).unwrap().0).unwrap().unwrap().mono
+        mono(&data_url_bytes(&url).unwrap().0)
     };
     let want = cut(&tone("pcm_s16le"));
     assert_eq!(want.len(), 1600);
@@ -598,7 +604,7 @@ fn wav_formats_give_the_same_sound() {
         ("pcm_u8", true), ("pcm_s32le", false), ("pcm_f32le", true), ("pcm_f64le", true), ("pcm_s24le", false), ("pcm_alaw", false), ("adpcm_ms", false),
     ] {
         let bytes = tone(codec);
-        assert_eq!(sound::parse_wav(&bytes).unwrap().is_some(), native, "{codec}");
+        assert_eq!(sound::parse_wav(&bytes).is_some(), native, "{codec}");
         let got = cut(&bytes);
         assert_eq!(got.len(), want.len(), "{codec}");
         let worst = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);

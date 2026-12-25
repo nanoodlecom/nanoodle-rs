@@ -1,6 +1,7 @@
 //! ffmpeg and ffprobe: finding them, running them on private files, and
 //! choosing an H.264 encoder. What they are asked to do is in `picture`,
-//! `sound`, `frames`, `combine`, `soundtrack`, `depthshift` and `render3d`.
+//! `sound`, `clip`, `frames`, `combine`, `soundtrack`, `depthshift` and
+//! `render3d`.
 
 use super::media_failed;
 use crate::media::sniff_mime;
@@ -101,7 +102,7 @@ pub(crate) fn read_output(file: &Path) -> Result<Vec<u8>> {
 
 /// The arguments of a command. Options are written as one string, split at
 /// spaces; anything that may hold a space goes through `arg`.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Args(Vec<OsString>);
 
 impl Args {
@@ -328,7 +329,17 @@ fn without_temp_paths(text: &str) -> String {
 /// Run ffmpeg. Only errors are printed, so the message holds the cause and
 /// not the build banner.
 pub(crate) fn ffmpeg(args: Args) -> Result<String> {
-    ffmpeg_within(args, PROGRAM_LIMIT)
+    let older = args.0.iter().map(|arg| if arg == "-fps_mode" { "-vsync".into() } else { arg.clone() }).collect();
+    ffmpeg_or_older(args, Args(older))
+}
+
+/// Run ffmpeg, with `older` arguments when it does not know -fps_mode. That
+/// is new in 5.1, and 9 dropped its old name, -vsync.
+pub(super) fn ffmpeg_or_older(args: Args, older: Args) -> Result<String> {
+    match ffmpeg_within(args, PROGRAM_LIMIT) {
+        Err(e) if !is_final(&e) && e.message.contains("Unrecognized option 'fps_mode'") => ffmpeg_within(older, PROGRAM_LIMIT),
+        done => done,
+    }
 }
 
 pub(crate) fn ffmpeg_within(args: Args, limit: Duration) -> Result<String> {
@@ -346,9 +357,10 @@ pub(super) fn positive(value: &Value) -> Option<f64> {
     crate::values::number(value).filter(|n| *n > 0.0)
 }
 
-/// A fraction such as "24000/1001" as its two numbers, both above zero.
+/// A fraction such as "24000/1001" or "32:27" as its two numbers, both above
+/// zero.
 pub(super) fn fraction(value: &Value) -> Option<(f64, f64)> {
-    let (n, d) = value.as_str()?.split_once('/')?;
+    let (n, d) = value.as_str()?.split_once(['/', ':'])?;
     Some((n.parse().ok()?, d.parse().ok()?)).filter(|(n, d): &(f64, f64)| *n > 0.0 && *d > 0.0 && n.is_finite() && d.is_finite())
 }
 

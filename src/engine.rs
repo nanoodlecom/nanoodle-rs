@@ -246,7 +246,7 @@ impl<'g> Run<'_, 'g> {
             // Applies to the final count, which a wire can set.
             let floor = wiring.frame_floor(graph, index);
             let frames = changes.get("frames").map_or(node.fields.get("frames"), Option::as_ref);
-            if floor > whole_number(frames, 1) {
+            if floor > whole_number(frames, 1).max(1) {
                 changes.insert("frames".into(), Some(json_number(floor as f64)));
             }
         }

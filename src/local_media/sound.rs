@@ -9,14 +9,31 @@ use crate::media::{bytes_to_data_url, sniff_mime, url_bytes};
 use crate::values::number_text;
 use crate::{stop, ErrorCode, Result};
 
-/// Most samples read in memory: about 17 minutes of mono at 48 kHz.
-const MAX_WAV_SAMPLES: usize = 50_000_000;
 const MIN_SECONDS: f64 = 0.05;
 const WAV: &str = "audio/wav";
 
-pub(super) struct Wav {
+/// The sound in a WAV. Samples are read when they are asked for, so a long
+/// file costs nothing extra.
+pub(super) struct Wav<'a> {
     pub(super) sample_rate: u32,
-    pub(super) mono: Vec<f32>,
+    channels: usize,
+    /// Bytes in one sample of one channel.
+    width: usize,
+    read: fn(&[u8]) -> f64,
+    data: &'a [u8],
+}
+
+impl Wav<'_> {
+    /// How many samples each channel has.
+    pub(super) fn len(&self) -> usize {
+        self.data.len() / (self.width * self.channels)
+    }
+
+    /// The mean of the channels.
+    pub(super) fn sample(&self, index: usize) -> f64 {
+        let frame = self.width * self.channels;
+        self.data[index * frame..][..frame].chunks_exact(self.width).map(self.read).sum::<f64>() / self.channels as f64
+    }
 }
 
 fn word(bytes: &[u8], at: usize) -> u16 {
@@ -44,7 +61,7 @@ fn sample_reader(format: u16, bits: u16) -> Option<(usize, fn(&[u8]) -> f64)> {
 }
 
 /// The sound of a WAV, or None when ffmpeg must read it.
-pub(super) fn parse_wav(bytes: &[u8]) -> Result<Option<Wav>> {
+pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
     let mut layout = None;
     let mut at = 12;
     while at + 8 <= bytes.len() {
@@ -52,28 +69,23 @@ pub(super) fn parse_wav(bytes: &[u8]) -> Result<Option<Wav>> {
         match &bytes[at..at + 4] {
             b"fmt " => {
                 if size < 16 || body + 16 > bytes.len() {
-                    return Ok(None);
+                    return None;
                 }
                 layout = sample_reader(word(bytes, body), word(bytes, body + 14))
                     .map(|reader| (usize::from(word(bytes, body + 2)), dword(bytes, body + 4), reader))
                     .filter(|(channels, sample_rate, _)| *channels > 0 && *sample_rate > 0);
             }
             b"data" => {
-                let Some((channels, sample_rate, (width, read))) = layout else { return Ok(None) };
+                let (channels, sample_rate, (width, read)) = layout?;
                 // A header may claim more than the file holds.
                 let data = &bytes[body..bytes.len().min(body.saturating_add(size))];
-                if data.len() / width > MAX_WAV_SAMPLES {
-                    return Err(media_failed("audio is too long to trim in-process — use a shorter clip"));
-                }
-                let mono = data.chunks_exact(width * channels)
-                    .map(|frame| (frame.chunks_exact(width).map(read).sum::<f64>() / channels as f64) as f32).collect();
-                return Ok(Some(Wav { sample_rate, mono }));
+                return Some(Wav { sample_rate, channels, width, read, data });
             }
             _ => {}
         }
         at = body.saturating_add(size).saturating_add(size & 1);
     }
-    Ok(None)
+    None
 }
 
 /// Mono samples as a 16-bit WAV.
@@ -97,21 +109,6 @@ pub(super) fn encode_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
     out
 }
 
-/// Linear interpolation between samples.
-fn resample(samples: &[f32], from: u32, to: u32) -> Vec<f32> {
-    if from == to {
-        return samples.to_vec();
-    }
-    let ratio = f64::from(from) / f64::from(to);
-    let count = ((samples.len() as f64 / ratio) as usize).max(1);
-    (0..count).map(|index| {
-        let position = index as f64 * ratio;
-        let first = position as usize;
-        let part = position - first as f64;
-        (f64::from(samples[first]) * (1.0 - part) + f64::from(samples[(first + 1).min(samples.len() - 1)]) * part) as f32
-    }).collect()
-}
-
 /// Where a piece starts and how long it is. No length means up to the end,
 /// which is unknown while the clip's duration is.
 fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64, Option<f64>)> {
@@ -127,13 +124,29 @@ fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64
     Ok((start, Some(seconds.unwrap_or(f64::INFINITY).min(duration - start).max(MIN_SECONDS))))
 }
 
+/// A piece of a WAV at another rate: linear between the two nearest samples.
 fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, rate: u32) -> Result<Vec<u8>> {
     let source_rate = f64::from(wav.sample_rate);
-    let (start, seconds) = piece(start, seconds, Some(wav.mono.len() as f64 / source_rate))?;
+    let (start, seconds) = piece(start, seconds, Some(wav.len() as f64 / source_rate))?;
     let first = (start * source_rate) as usize;
     let count = ((seconds.unwrap_or_default() * source_rate) as usize).max(1);
-    let samples = &wav.mono[first..wav.mono.len().min(first + count)];
-    Ok(encode_wav(&resample(samples, wav.sample_rate, rate), rate))
+    let last = wav.len().min(first + count) - 1;
+    let step = source_rate / f64::from(rate);
+    let stop = stop::current();
+    let samples = (0..(((last - first + 1) as f64 / step) as usize).max(1)).map(|index| {
+        if index % 65536 == 0 {
+            stop.check()?;
+        }
+        let position = index as f64 * step;
+        let part = position - (position as usize) as f64;
+        let left = first + position as usize;
+        let sample = match wav.sample(left) {
+            sample if part > 0.0 => sample * (1.0 - part) + wav.sample((left + 1).min(last)) * part,
+            sample => sample,
+        };
+        Ok(sample as f32)
+    }).collect::<Result<Vec<_>>>()?;
+    Ok(encode_wav(&samples, rate))
 }
 
 fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, rate: u32) -> Result<Vec<u8>> {
@@ -180,7 +193,7 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
 pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, rate: u32) -> Result<String> {
     let bytes = url_bytes(url)?;
     stop::current().check()?;
-    let wav = if sniff_mime(&bytes) == WAV { parse_wav(&bytes)? } else { None };
+    let wav = if sniff_mime(&bytes) == WAV { parse_wav(&bytes) } else { None };
     let piece = match wav {
         Some(wav) => cut_wav(&wav, start, seconds, rate),
         None => cut_with_ffmpeg(url, bytes, start, seconds, rate),

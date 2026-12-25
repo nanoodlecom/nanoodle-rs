@@ -1,14 +1,16 @@
 //! Pictures: resizing, masks, composites, and shrinking one to fit a request.
 //!
 //! PNG is read, drawn and written here, with the geometry of a browser
-//! canvas. Other formats go through ffmpeg. Camera orientation counts
-//! everywhere, as it does in a browser.
+//! canvas. WebP and AVIF are read by the decoders of the sprite steps, SVG is
+//! drawn in Chromium, and other formats go through ffmpeg. Camera orientation
+//! counts everywhere, as it does in a browser.
 
 use super::ffmpeg::{ffmpeg, ffprobe, is_final, read_output, Args, TempDir};
-use super::png::{decode_png, encode_png_rgba, PngImage};
+use super::png::{decode_png, encode_png_fast, encode_png_rgba, png_size, PngImage};
 use super::sprite_codecs::decode_image;
-use super::{bad_setting, media_failed, sprite_orientation, MAX_IMAGE_DIM};
-use crate::media::{bytes_to_data_url, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
+use super::{bad_setting, media_failed, sprite_avif, sprite_orientation, MAX_IMAGE_DIM};
+use crate::media::{bytes_to_data_url, data_url_bytes, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
+use crate::page_drawing::draw_svg;
 use crate::stop::{self, Stop};
 use crate::values::whole_number;
 use crate::{ErrorCode, NanoodleError, Node, Result};
@@ -17,6 +19,7 @@ use std::path::PathBuf;
 
 const PNG: &str = "image/png";
 const JPEG: &str = "image/jpeg";
+const SVG: &str = "image/svg+xml";
 
 /// JavaScript's Math.round.
 pub(super) fn js_round(x: f64) -> f64 {
@@ -29,6 +32,46 @@ pub(super) fn js_round(x: f64) -> f64 {
 const UPRIGHT: [&str; 9] =
     ["", "", "hflip,", "hflip,vflip,", "vflip,", "transpose=0,", "transpose=1,", "transpose=3,", "transpose=2,"];
 
+/// The ffmpeg filters that lay a picture on black, before it is scaled. Its
+/// opacity is kept beside it.
+const ON_BLACK: &str = "format=gbrap,premultiply=inplace=1,";
+
+const TOO_LARGE: &str = "the picture is too large";
+
+fn is_too_large(e: &NanoodleError) -> bool {
+    e.message.starts_with(TOO_LARGE)
+}
+
+fn check_size((width, height): (u32, u32)) -> Result<()> {
+    if width.max(height) <= MAX_IMAGE_DIM {
+        return Ok(());
+    }
+    Err(media_failed(format!("{TOO_LARGE} ({width}×{height}, at most {MAX_IMAGE_DIM} pixels a side)")))
+}
+
+/// Upright pixels of a PNG, SVG, WebP or AVIF. None for a picture that is
+/// left to ffmpeg. That cannot draw an SVG or read an animated WebP, and it
+/// hands over the opacity of an AVIF apart from its colours. An SVG gets the
+/// size a browser gives it, or `size`.
+fn own_pixels(bytes: &[u8], size: Option<(u32, u32)>) -> Result<Option<PngImage>> {
+    match sniff_mime(bytes) {
+        PNG => match png_pixels(bytes) {
+            Err(e) if !is_too_large(&e) => Ok(None), // ffmpeg reads some damaged ones
+            done => done.map(Some),
+        },
+        SVG => {
+            let png = draw_svg(bytes, PNG, |own| {
+                let (w, h) = size.unwrap_or(own);
+                check_size((w, h))?;
+                Ok(((w, h), [0.0, 0.0, w.into(), h.into()]))
+            })?;
+            decode_png(&data_url_bytes(&png)?.0).map(Some)
+        }
+        // ffmpeg reads larger ones.
+        kind => Ok((kind == "image/webp" || sprite_avif::is_avif(bytes)).then(|| decode_image(bytes).ok()).flatten()),
+    }
+}
+
 /// A picture on disk for ffmpeg.
 struct Stored {
     file: PathBuf,
@@ -40,6 +83,11 @@ struct Stored {
 
 impl Stored {
     fn write(dir: &TempDir, name: &str, bytes: &[u8], url: &str) -> Result<Stored> {
+        if sniff_mime(bytes) != PNG {
+            if let Some(image) = own_pixels(bytes, None)? {
+                return Ok(Stored { file: dir.write(name, &encode_png_fast(&image), "")?, size: (image.width, image.height), turn: "" });
+            }
+        }
         let (tag, bytes) = if sniff_mime(bytes) == JPEG { sprite_orientation::take_from_jpeg(bytes) } else { (1, Cow::Borrowed(bytes)) };
         let file = dir.write(name, &bytes, url)?;
         let found = ffprobe("-select_streams v:0 -show_entries stream=width,height", &file)?;
@@ -54,6 +102,7 @@ impl Stored {
 
 /// Upright pixels of a PNG.
 fn png_pixels(bytes: &[u8]) -> Result<PngImage> {
+    png_size(bytes).map_or(Ok(()), check_size)?;
     Ok(sprite_orientation::apply(bytes, decode_png(bytes)?))
 }
 
@@ -61,17 +110,17 @@ fn png_pixels(bytes: &[u8]) -> Result<PngImage> {
 pub(super) fn load_pixels(url: &str) -> Result<PngImage> {
     let bytes = url_bytes(url)?;
     stop::current().check()?;
-    let image = decode_image(&bytes).or_else(|_| {
-        let dir = TempDir::new()?;
-        let picture = Stored::write(&dir, "image", &bytes, url)?;
-        let out = dir.path("out.png");
-        ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}format=rgba", picture.turn)).opts("-frames:v 1").arg(&out))?;
-        decode_png(&read_output(&out)?)
-    })?;
-    if image.width.max(image.height) > MAX_IMAGE_DIM {
-        return Err(media_failed(format!("unsupported image dimensions {}×{}", image.width, image.height)));
-    }
-    Ok(image)
+    let image = match own_pixels(&bytes, None)? {
+        Some(image) => image,
+        None => decode_image(&bytes).or_else(|_| {
+            let dir = TempDir::new()?;
+            let picture = Stored::write(&dir, "image", &bytes, url)?;
+            let out = dir.path("out.png");
+            ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}format=rgba", picture.turn)).opts("-frames:v 1").arg(&out))?;
+            decode_png(&read_output(&out)?)
+        })?,
+    };
+    check_size((image.width, image.height)).map(|()| image)
 }
 
 // ---------------------------------------------------------------- drawing
@@ -85,6 +134,42 @@ struct Place {
     h: f64,
 }
 
+/// The picture with every block of `nx` × `ny` pixels averaged into one.
+/// Those at the right and bottom edge hold what is left.
+fn averaged(img: &PngImage, nx: usize, ny: usize, stop: &Stop) -> Result<PngImage> {
+    let width = img.width as usize;
+    // Colours times their opacity, and the opacity itself.
+    let mut sums = vec![[0u64; 4]; width.div_ceil(nx)];
+    let height = (img.height as usize).div_ceil(ny);
+    let mut rgba = Vec::with_capacity(sums.len() * height * 4);
+    for rows in img.rgba.chunks(width * 4 * ny) {
+        stop.check()?;
+        sums.fill([0; 4]);
+        for row in rows.chunks_exact(width * 4) {
+            for (sum, block) in sums.iter_mut().zip(row.chunks(nx * 4)) {
+                let mut part = [0u32; 4]; // enough for a row, and faster
+                for pixel in block.chunks_exact(4) {
+                    let alpha = u32::from(pixel[3]);
+                    part[0] += u32::from(pixel[0]) * alpha;
+                    part[1] += u32::from(pixel[1]) * alpha;
+                    part[2] += u32::from(pixel[2]) * alpha;
+                    part[3] += alpha;
+                }
+                for (sum, part) in sum.iter_mut().zip(part) {
+                    *sum += u64::from(part);
+                }
+            }
+        }
+        let rows = rows.len() / (width * 4);
+        for (column, [red, green, blue, alpha]) in sums.iter().enumerate() {
+            let pixels = nx.min(width - column * nx) * rows;
+            let mean = |sum: u64, count: u64| (sum + count / 2).checked_div(count).unwrap_or(0) as u8;
+            rgba.extend([mean(*red, *alpha), mean(*green, *alpha), mean(*blue, *alpha), mean(*alpha, pixels as u64)]);
+        }
+    }
+    Ok(PngImage { width: sums.len() as u32, height: height as u32, rgba })
+}
+
 struct Canvas(PngImage);
 
 impl Canvas {
@@ -92,39 +177,46 @@ impl Canvas {
         Canvas(PngImage { width, height, rgba: fill.repeat(width as usize * height as usize) })
     }
 
-    /// The canvas drawImage with smoothing: sample at pixel centres, blending
-    /// the four nearest pixels, and lay the result over what is there.
-    fn draw(&mut self, img: &PngImage, at: Place, stop: &Stop) -> Result<()> {
+    /// The canvas drawImage with smoothing. A side that shrinks to half or
+    /// less is first made smaller by averaging. Then sample at pixel centres,
+    /// blending the four nearest pixels, and lay the result over what is
+    /// there. Colours count by their opacity.
+    fn draw(&mut self, source: &PngImage, at: Place, stop: &Stop) -> Result<()> {
+        let block = |size: u32, length: f64| (f64::from(size) / length).max(1.0) as usize;
+        let (nx, ny) = (block(source.width, at.w), block(source.height, at.h));
+        let img = if (nx, ny) == (1, 1) { Cow::Borrowed(source) } else { Cow::Owned(averaged(source, nx, ny, stop)?) };
         // Source position of a destination pixel along one side: the two
         // nearest pixels and the weight of the second.
-        let sample = |pixel: u32, start: f64, length: f64, size: u32| {
-            let position = (f64::from(pixel) + 0.5 - start) / length * f64::from(size) - 0.5;
-            let inside = (-0.5..=f64::from(size) - 0.5).contains(&position);
+        let sample = |pixel: u32, start: f64, length: f64, size: u32, block: usize, last: u32| {
+            let size = f64::from(size);
+            let position = (f64::from(pixel) + 0.5 - start) / length * size / block as f64 - 0.5;
+            let inside = (-0.5..=size / block as f64 - 0.5).contains(&position);
             inside.then(|| {
-                let position = position.clamp(0.0, f64::from(size) - 1.0);
-                let first = position.floor();
-                (first as usize, (first as usize + 1).min(size as usize - 1), position - first)
+                let position = position.clamp(0.0, last.into());
+                let first = position as usize;
+                (first, (first + 1).min(last as usize), position - first as f64)
             })
         };
         let span = |start: f64, length: f64, limit: u32| start.floor().max(0.0) as u32..((start + length).ceil().max(0.0) as u32).min(limit);
         let columns: Vec<_> = span(at.x, at.w, self.0.width)
-            .filter_map(|x| sample(x, at.x, at.w, img.width).map(|found| (x as usize * 4, found))).collect();
+            .filter_map(|x| sample(x, at.x, at.w, source.width, nx, img.width - 1).map(|found| (x as usize * 4, found))).collect();
         let line = self.0.width as usize * 4;
         for y in span(at.y, at.h, self.0.height) {
             stop.check()?;
-            let Some((top, bottom, fy)) = sample(y, at.y, at.h, img.height) else { continue };
+            let Some((top, bottom, fy)) = sample(y, at.y, at.h, source.height, ny, img.height - 1) else { continue };
             let row = |y: usize| &img.rgba[y * img.width as usize * 4..][..img.width as usize * 4];
             let (top, bottom) = (row(top), row(bottom));
             let out = &mut self.0.rgba[y as usize * line..][..line];
             for &(x, (left, right, fx)) in &columns {
-                let blend = |channel: usize| {
-                    let (l, r) = (left * 4 + channel, right * 4 + channel);
-                    js_round(
-                        f64::from(top[l]) * (1.0 - fx) * (1.0 - fy) + f64::from(top[r]) * fx * (1.0 - fy)
-                            + f64::from(bottom[l]) * (1.0 - fx) * fy + f64::from(bottom[r]) * fx * fy,
-                    )
-                };
-                over(&mut out[x..x + 4], [blend(0), blend(1), blend(2), blend(3)]);
+                let pixel = |row: &[u8], x: usize| [row[x * 4], row[x * 4 + 1], row[x * 4 + 2], row[x * 4 + 3]].map(f64::from);
+                let [a, b, c, d] = [pixel(top, left), pixel(top, right), pixel(bottom, left), pixel(bottom, right)];
+                let (wa, wb) = ((1.0 - fx) * (1.0 - fy) * a[3], fx * (1.0 - fy) * b[3]);
+                let (wc, wd) = ((1.0 - fx) * fy * c[3], fx * fy * d[3]);
+                let opacity = wa + wb + wc + wd;
+                if opacity > 0.0 {
+                    let blend = |i: usize| rounded((a[i] * wa + b[i] * wb + c[i] * wc + d[i] * wd) / opacity);
+                    over(&mut out[x..x + 4], [blend(0), blend(1), blend(2), rounded(opacity)]);
+                }
             }
         }
         Ok(())
@@ -135,18 +227,21 @@ impl Canvas {
     }
 }
 
+/// js_round for a byte. Adding 0.5 would make 1 of the number just below 0.5.
+fn rounded(value: f64) -> u8 {
+    (value + 0.5_f64.next_down()) as u8
+}
+
 /// Lay one pixel over another. Halves round to even, as canvas bytes do.
-fn over(under: &mut [u8], pixel: [f64; 4]) {
-    let alpha = pixel[3] / 255.0;
-    if under[3] == 0 || alpha >= 1.0 {
-        for (out, value) in under.iter_mut().zip(pixel) {
-            *out = value as u8;
-        }
-    } else if alpha > 0.0 {
+fn over(under: &mut [u8], pixel: [u8; 4]) {
+    if under[3] == 0 || pixel[3] == 255 {
+        under.copy_from_slice(&pixel);
+    } else if pixel[3] > 0 {
+        let alpha = f64::from(pixel[3]) / 255.0;
         let below = f64::from(under[3]) / 255.0 * (1.0 - alpha);
         let total = alpha + below;
         for channel in 0..3 {
-            under[channel] = ((pixel[channel] * alpha + f64::from(under[channel]) * below) / total).round_ties_even() as u8;
+            under[channel] = ((f64::from(pixel[channel]) * alpha + f64::from(under[channel]) * below) / total).round_ties_even() as u8;
         }
         under[3] = (total * 255.0).round_ties_even() as u8;
     }
@@ -196,12 +291,16 @@ fn resize_plan((sw, sh): (u32, u32), mode: &str, (tw, th): (u32, u32)) -> Result
 }
 
 /// Resize a picture. `mode` is fit, fill or exact. A PNG stays a PNG and
-/// needs no other program; anything else comes back as a JPEG. The size is
-/// limited in pixels only: whether the result fits into a request is up to
-/// the step that sends it.
+/// needs no other program; anything else comes back as a JPEG, on black. The
+/// size is limited in pixels only: whether the result fits into a request is
+/// up to the step that sends it.
 pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String> {
     let bytes = url_bytes(url)?;
-    if sniff_mime(&bytes) == PNG {
+    let kind = sniff_mime(&bytes);
+    if kind == SVG {
+        return draw_svg(&bytes, JPEG, |own| resize_plan(own, mode, target).map(|(size, at)| (size, [at.x, at.y, at.w, at.h])));
+    }
+    if kind == PNG {
         let img = png_pixels(&bytes)?;
         let (size, place) = resize_plan((img.width, img.height), mode, target)?;
         let mut canvas = Canvas::new(size, [0; 4]);
@@ -216,8 +315,9 @@ pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String
     } else {
         format!("scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}:exact=1")
     };
+    let flat = if kind == JPEG { "" } else { ON_BLACK };
     let out = dir.path("out.jpg");
-    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}{scale}", picture.turn)).opts("-frames:v 1 -q:v 2").arg(&out))?;
+    ffmpeg(Args::new("-i").arg(&picture.file).opts("-vf").arg(format!("{}{flat}{scale}", picture.turn)).opts("-frames:v 1 -q:v 2").arg(&out))?;
     Ok(bytes_to_data_url(&read_output(&out)?, Some(JPEG)))
 }
 
@@ -271,7 +371,8 @@ pub(crate) fn fit_image_jpeg(url: &str, max_side: i64, budget: usize) -> Result<
         for quality in ["3", "5", "8", "12"] {
             ffmpeg(Args::new("-i").arg(&picture.file).opts("-filter_complex")
                 .arg(format!(
-                    "color=c=white:s={w}x{h}[bg];[0:v]{}scale={w}:{h},format=rgba[fg];[bg][fg]overlay=shortest=1,format=yuvj420p",
+                    "color=c=white:s={w}x{h}[bg];[0:v]{}{ON_BLACK}scale={w}:{h},format=rgba[fg];\
+                     [bg][fg]overlay=shortest=1:format=rgb:alpha=premultiplied,format=yuvj420p",
                     picture.turn
                 ))
                 .opts("-frames:v 1 -q:v").arg(quality).arg(&out))?;
@@ -292,23 +393,26 @@ pub(crate) fn fit_image_jpeg(url: &str, max_side: i64, budget: usize) -> Result<
 pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
     let (source, mask) = (url_bytes(source_url)?, url_bytes(mask_url)?);
     // Name the picture that failed, unless something else ended the work.
-    let reading = |what: &'static str| move |e: NanoodleError| if is_final(&e) { e } else { media_failed(format!("couldn't read the {what}")) };
-    if sniff_mime(&source) == PNG && sniff_mime(&mask) == PNG {
-        let source = png_pixels(&source).map_err(reading("source image"))?;
-        let mask = png_pixels(&mask).map_err(reading("mask"))?;
-        let mut canvas = Canvas::new((source.width, source.height), [0, 0, 0, 255]);
-        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: source.width.into(), h: source.height.into() }, &stop::current())?;
+    let reading = |what: &'static str| move |e: NanoodleError| {
+        if is_final(&e) || is_too_large(&e) { e } else { media_failed(format!("couldn't read the {what}")) }
+    };
+    let (w, h) = own_pixels(&source, None).and_then(|own| match own {
+        Some(image) => Ok((image.width, image.height)),
+        None => Stored::write(&TempDir::new()?, "source", &source, source_url).map(|stored| stored.size),
+    }).map_err(reading("source image"))?;
+    if u64::from(w) * u64::from(h) > u64::from(MAX_IMAGE_DIM).pow(2) {
+        return Err(media_failed(format!("the source image is too large ({w}×{h})")));
+    }
+    if let Some(mask) = own_pixels(&mask, Some((w, h))).map_err(reading("mask"))? {
+        let mut canvas = Canvas::new((w, h), [0, 0, 0, 255]);
+        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: w.into(), h: h.into() }, &stop::current())?;
         return Ok(canvas.into_url());
     }
     let dir = TempDir::new()?;
-    let (w, h) = Stored::write(&dir, "source", &source, source_url).map_err(reading("source image"))?.size;
     let mask = Stored::write(&dir, "mask", &mask, mask_url).map_err(reading("mask"))?;
     let out = dir.path("out.png");
-    // ffmpeg makes a plain picture in even sizes only: 3x5 would come out as 2x4.
-    ffmpeg(Args::new("-f lavfi -i").arg(format!("color=c=black:s={}x{}:d=1", w + w % 2, h + h % 2)).opts("-i").arg(&mask.file).opts("-filter_complex")
-        .arg(format!(
-            "[1:v]{}scale={w}:{h}:flags=bilinear,format=rgba[m];[0:v]format=rgba[b];[b][m]overlay=0:0:format=rgb,crop={w}:{h}:0:0:exact=1", mask.turn
-        ))
+    ffmpeg(Args::new("-i").arg(&mask.file).opts("-vf")
+        .arg(format!("{}{ON_BLACK}scale={w}:{h}:flags=bilinear,format=rgb24", mask.turn))
         .opts("-frames:v 1").arg(&out)).map_err(reading("mask"))?;
     Ok(bytes_to_data_url(&read_output(&out)?, Some(PNG)))
 }
@@ -422,11 +526,13 @@ mod tests {
     #[test]
     fn a_half_clear_pixel_blends_with_what_is_under_it() {
         let mut pixel = [0, 0, 0, 255];
-        over(&mut pixel, [255.0, 255.0, 255.0, 128.0]);
+        over(&mut pixel, [255, 255, 255, 128]);
         assert_eq!(pixel, [128, 128, 128, 255]);
         let mut pixel = [0; 4];
-        over(&mut pixel, [9.0, 8.0, 7.0, 6.0]);
+        over(&mut pixel, [9, 8, 7, 6]);
         assert_eq!(pixel, [9, 8, 7, 6]);
+        // Math.round: 1 for a half, 0 for the number just below.
+        assert_eq!([0.5_f64.next_down(), 0.5, 1.5, 254.5, 255.0].map(rounded), [0, 1, 2, 255, 255]);
         assert_eq!(background_colour("#0a0B0c"), [10, 11, 12, 255]);
         assert_eq!(background_colour("+12345"), [0; 4]);
     }

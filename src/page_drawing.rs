@@ -1,17 +1,17 @@
-//! What the website's own drawing modules make for a step: the words of a
-//! Lettering step cut from cloth, and the picture of a Texture maker recipe.
-//! `page-assets/page.html` runs them in Chromium.
+//! What `page-assets/page.html` makes in Chromium. With the website's own
+//! drawing modules: the words of a Lettering step cut from cloth, and the
+//! picture of a Texture maker recipe. By itself: an SVG as pixels.
 
-use crate::chromium::{assets, with_chromium, File, Session, Site};
+use crate::chromium::{assets, with_chromium, File, Page, Session, Site};
 use crate::inputs::Inputs;
 use crate::lettering::{NO_WORDS, TOO_MANY_LETTERS};
 use crate::local_media::TempDir;
-use crate::media::{sniff_mime, url_bytes_within};
+use crate::media::{bytes_to_data_url, sniff_mime, url_bytes_within};
 use crate::nodes::NodeOutcome;
 use crate::unset::js_trim;
 use crate::values::{compact_json, object, value_text};
 use crate::{stop, ErrorCode, NanoodleError, Node, Result};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -31,22 +31,53 @@ static PAGE: Site = Site {
     failure: "the page failed",
 };
 
-fn draw(session: &Session, job: &str, input: Value, files: Vec<File>) -> Result<String> {
-    let folder = TempDir::new()?;
-    let mut page = session.open(&folder, &PAGE, files)?;
-    let answer = page.evaluate_promise(&format!("window.__nanoodle.run({}, {})", Value::from(job), compact_json(&input)))?;
-    match answer["value"].as_str() {
-        Some(picture) => Ok(picture.to_owned()),
-        None => {
-            let why = answer["error"].as_str().unwrap_or("the page made no picture");
-            let code = match why {
-                NO_WORDS => ErrorCode::MissingInput,
-                TOO_MANY_LETTERS => ErrorCode::InvalidInput,
-                _ => ErrorCode::MediaFailed,
-            };
-            Err(NanoodleError::with_code(code, why))
+/// The page, open for one step after another. Its folder goes after it.
+struct Drawer {
+    page: Page,
+    _folder: TempDir,
+}
+
+impl Drawer {
+    fn open(session: &Session, files: Vec<File>) -> Result<Drawer> {
+        let folder = TempDir::new()?;
+        Ok(Drawer { page: session.open(&folder, &PAGE, files)?, _folder: folder })
+    }
+
+    fn run(&mut self, job: &str, input: impl Into<Value>) -> Result<Value> {
+        let call = format!("window.__nanoodle.run({}, {})", Value::from(job), compact_json(&input.into()));
+        let mut answer = self.page.evaluate_promise(&call)?;
+        let Some(why) = answer["error"].as_str() else { return Ok(answer["value"].take()) };
+        let code = match why {
+            NO_WORDS => ErrorCode::MissingInput,
+            TOO_MANY_LETTERS => ErrorCode::InvalidInput,
+            _ => ErrorCode::MediaFailed,
+        };
+        Err(NanoodleError::with_code(code, why))
+    }
+
+    /// Run a job that makes a picture.
+    fn draw(&mut self, job: &str, input: impl Into<Value>) -> Result<String> {
+        match self.run(job, input)? {
+            Value::String(picture) => Ok(picture),
+            _ => Err(NanoodleError::with_code(ErrorCode::MediaFailed, "the page made no picture")),
         }
     }
+}
+
+/// An SVG as a `data:` URL of type `mime`: a PNG, or a JPEG on black. `plan`
+/// gets the size a browser gives the SVG. It answers with the size of the
+/// picture, and where on it the SVG goes: left, top, width and height.
+pub(crate) fn draw_svg(bytes: &[u8], mime: &str, plan: impl FnOnce((u32, u32)) -> Result<((u32, u32), [f64; 4])>) -> Result<String> {
+    with_chromium("SVG drawing", |session| {
+        // With HTML inside, an SVG from another address makes the canvas
+        // unreadable.
+        let svg = bytes_to_data_url(bytes, Some("image/svg+xml"));
+        let mut drawer = Drawer::open(session, Vec::new())?;
+        let own = drawer.run("svgSize", json!({ "svg": svg }))?;
+        let side = |at: usize| own[at].as_u64().and_then(|side| u32::try_from(side).ok()).unwrap_or(u32::MAX);
+        let ((width, height), place) = plan((side(0), side(1)))?;
+        drawer.draw("svgPicture", json!({ "svg": svg, "type": mime, "canvas": [width, height], "place": place }))
+    })
 }
 
 /// The words, cut from the picture on `material` and sewn on the one on
@@ -67,7 +98,7 @@ pub(crate) fn run_lettering(node: &Node, inputs: &Inputs) -> Result<NodeOutcome>
             // Chromium looks at the bytes of every picture but an SVG.
             files.push((format!("/{port}"), sniff_mime(&bytes), bytes));
         }
-        draw(session, "lettering", input.into(), files)
+        Drawer::open(session, files)?.draw("lettering", input)
     })?;
     Ok(NodeOutcome::Done(object("image", picture)))
 }
@@ -88,7 +119,7 @@ impl Drawings {
         if let Some(done) = &*picture {
             return done.clone();
         }
-        let drawn = with_chromium("texture recipe", |session| draw(session, "texture", recipe, Vec::new()));
+        let drawn = with_chromium("texture recipe", |session| Drawer::open(session, Vec::new())?.draw("texture", recipe));
         if stop::current().check().is_ok() {
             *picture = Some(drawn.clone());
         }
@@ -102,7 +133,6 @@ mod tests {
     use crate::chromium;
     use crate::stop::{CancelToken, Stop};
     use crate::texture_recipe::texture_recipe;
-    use serde_json::json;
 
     fn recipe() -> Value {
         json!({"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256})

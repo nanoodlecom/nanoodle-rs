@@ -180,7 +180,7 @@ Source, by task:
 | `media`, `local_media`, `local_media/` | Files, and the local steps for pictures, sound, video and sprites |
 | `render3d`, `render3d-assets/` | Render 3D |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
-| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules |
+| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `provider_tests` | Tests that need private parts |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.
@@ -202,7 +202,7 @@ The step must exist in nanoodle-js first, because the specs, the node table and 
 1. Copy the shared files: in nanoodle-js, run `node conformance/sync.mjs --to ../nanoodle-rs`. [`spec.rs`](../src/spec.rs) reads [`conformance/nodes.json`](../conformance/nodes.json) when it compiles. Loading, `inspect`, inputs, settings, defaults, number limits, wire checks and the need for a model or key now work.
 2. `cargo test --locked --lib spec::` fails until lists in the code agree with the table. The number of types and the programs of local steps are in the tests of `spec.rs`. Media ports are named in [`inputs.rs`](../src/inputs.rs), ports that can stay empty in [`wires.rs`](../src/wires.rs).
 3. [`requirements.rs`](../src/requirements.rs): what must be there. Ports that must carry a value go into `required_ports`, the rest into `check_requirements`. The check runs before anything is paid for, and again when the step's wires have delivered.
-4. For a local step, [`local_media.rs`](../src/local_media.rs): `needed_tools` for the programs it cannot do without, and `settings_check` when settings alone can make it fail.
+4. For a local step, [`local_media.rs`](../src/local_media.rs): `needed_tools` for the programs it cannot do without, `draws` for its ports whose picture may be an SVG, and `settings_check` when settings alone can make it fail.
 5. The runner, in the file of its closest relative. It gets the `Node`, whose `fields` already have inputs, settings and wired fields, and `Inputs`, the values on its ports. A step that calls the provider also gets the `Step`, and sends only through that. It returns `NodeOutcome::Done` with the values by port name.
 6. Its line in `dispatch` in [`nodes/mod.rs`](../src/nodes/mod.rs). Without one, the step fails with "is not implemented in nanoodle-rs".
 7. The kit: `node conformance/run.mjs --cmd "target/release/nanoodle-rs" --lacks x402,estimate --filter THE_NAME`, then all of it. A missing case goes into nanoodle-js, not here. It should have the request that the step sends, the output, a missing input and a failure. [How to write one](../conformance/README.md#a-case).

@@ -4,6 +4,7 @@
 //! runs ffmpeg and ffprobe from PATH, with the arguments the JavaScript
 //! executor uses. Results are data: URLs.
 
+mod clip;
 mod combine;
 #[cfg(test)]
 mod combine_tests;
@@ -105,6 +106,19 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has_pictur
         // Pictures are made smaller for the decision model.
         "decide" if has_picture => &[Ffmpeg, Ffprobe],
         _ => &[],
+    }
+}
+
+/// Does this step draw the picture on this port? For an SVG that takes
+/// Chromium.
+pub(crate) fn draws(ty: &str, port: &str) -> bool {
+    match ty {
+        "resize" => port == "image",
+        "inpaint" => matches!(port, "image" | "mask"),
+        "composite" => port_number(port, "image").is_some(),
+        "depthshift" => matches!(port, "image" | "depth"),
+        "decide" => port_number(port, "img").is_some(),
+        _ => false,
     }
 }
 

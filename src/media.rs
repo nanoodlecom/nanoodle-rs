@@ -73,21 +73,42 @@ fn percent_decode(text: &str) -> Vec<u8> {
     out
 }
 
-/// SVG is text. A mention of "<svg" inside a comment or a longer tag name is
-/// not sufficient. Never parse external declarations.
+/// How much of the start of a file is looked at to tell an SVG.
+const SVG_HEAD: usize = 6144;
+
+/// SVG is text. Its first tag may stand after a declaration, comments and a
+/// document type. A mention of "<svg" inside one of them or a longer tag name
+/// is not sufficient. Never parse external declarations.
 fn is_svg_prefix(bytes: &[u8]) -> bool {
-    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
-    let mut s = bytes.trim_ascii_start();
-    if s.starts_with(b"<?xml") {
-        let Some(end) = s.windows(2).position(|w| w == b"?>") else { return false };
-        s = s[end + 2..].trim_ascii_start();
+    let starts = |s: &[u8], word: &[u8]| s.get(..word.len()).is_some_and(|start| start.eq_ignore_ascii_case(word));
+    let mut s = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).trim_ascii_start();
+    let mut first = true;
+    loop {
+        let close: &[u8] = if first && starts(s, b"<?xml") {
+            b">"
+        } else if s.starts_with(b"<!--") {
+            b"-->"
+        } else if starts(s, b"<!doctype") {
+            // A [ opens declarations of its own.
+            if s.iter().find(|c| matches!(c, b'[' | b'>')) == Some(&b'[') { b"]>" } else { b">" }
+        } else {
+            break;
+        };
+        let Some(end) = s[4..].windows(close.len()).position(|w| w == close) else { return false };
+        s = s[4 + end + close.len()..].trim_ascii_start();
+        first = false;
     }
-    while s.starts_with(b"<!--") {
-        let Some(end) = s.windows(3).position(|w| w == b"-->") else { return false };
-        s = s[end + 3..].trim_ascii_start();
-    }
-    s.len() >= 5 && s[..4].eq_ignore_ascii_case(b"<svg")
-        && (s[4].is_ascii_whitespace() || s[4] == b'>' || s[4..].starts_with(b"/>"))
+    starts(s, b"<svg") && s.get(4).is_some_and(|c| c.is_ascii_whitespace() || *c == b'>' || s[4..].starts_with(b"/>"))
+}
+
+/// Does this `data:` URL hold an SVG? A link says no: nobody knows yet what
+/// it leads to.
+pub(crate) fn is_svg_url(url: &str) -> bool {
+    // Its start will do. Text takes up to three characters for a byte. As
+    // base64 that is more than enough, and still whole groups of four, unless
+    // it is broken into lines.
+    let start = url.find(',').and_then(|comma| url.get(..comma + 1 + 3 * SVG_HEAD)).unwrap_or(url);
+    data_url_bytes(start).or_else(|_| data_url_bytes(url)).is_ok_and(|(bytes, _)| sniff_mime(&bytes) == "image/svg+xml")
 }
 
 /// The type a file's first bytes give away.
@@ -115,7 +136,7 @@ pub(crate) fn sniff_mime(b: &[u8]) -> &'static str {
         "video/webm"
     } else if at(0, b"glTF") {
         "model/gltf-binary"
-    } else if is_svg_prefix(&b[..b.len().min(3072)]) {
+    } else if is_svg_prefix(&b[..b.len().min(SVG_HEAD)]) {
         "image/svg+xml"
     } else {
         "application/octet-stream"
@@ -125,7 +146,7 @@ pub(crate) fn sniff_mime(b: &[u8]) -> &'static str {
 /// The type of a base64 picture from an API answer. PNG when unclear.
 pub(crate) fn b64_image_mime(b64: &str) -> &'static str {
     // A prefix is enough, even for an SVG with an XML declaration.
-    let head: String = b64.chars().take(4096).collect();
+    let head: String = b64.chars().take(SVG_HEAD / 3 * 4).collect();
     let bytes = b64_decode(&head).unwrap_or_default();
     let mime = sniff_mime(&bytes);
     if mime.starts_with("image/") { mime } else { "image/png" }
@@ -356,17 +377,33 @@ mod tests {
     fn vector_outputs_retain_their_mime_without_matching_arbitrary_text() {
         for text in [
             "<svg/>", "<svg viewBox='0 0 10 10'>", "\u{feff}  <?xml version='1.0'?>\n<!-- drawing -->\n<svg>",
+            "<!DOCTYPE svg PUBLIC 'a' 'b'><svg>", "<!-- a --><!doctype svg [ <!ENTITY a '<b>'> ]>\n<!-- b --><SVG\t",
         ] {
-            assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/svg+xml");
+            assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/svg+xml", "{text}");
         }
         for text in [
-            "", "<svg", "<svg-other>", "<!-- <svg/> -->", "<html><svg>", "<?xml <svg/>", "<!-- <svg/>",
+            "", "<svg", "<svg-other>", "<!-- <svg/> -->", "<html><svg>", "<?xml <svg/>", "<!-- <svg/>", "<!--><svg>",
+            "<!doctype html><html><svg>", "<!doctype svg [ <!ENTITY a '<svg>'>",
         ] {
-            assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/png");
+            assert_eq!(b64_image_mime(&b64_encode(text.as_bytes())), "image/png", "{text}");
         }
         assert_eq!(b64_image_mime("R0lGODlh"), "image/gif");
         assert_eq!(b64_image_mime("/9j/4A=="), "image/jpeg");
         assert_eq!(b64_image_mime("UklGRgAAAABXRUJQ"), "image/webp");
+    }
+
+    #[test]
+    fn the_start_of_a_data_url_tells_that_it_holds_an_svg() {
+        let url = bytes_to_data_url(format!("<svg>{}", "é".repeat(20_000)).as_bytes(), Some("text/plain"));
+        assert!(is_svg_url(&url));
+        assert!(is_svg_url(&url.replace('w', "w\n")), "base64 in lines");
+        // Wherever the start ends, also inside a character.
+        for (before, letter) in ["", " ", "  "].into_iter().flat_map(|before| [(before, "é"), (before, "%C3%A9")]) {
+            assert!(is_svg_url(&format!("DATA:image/svg+xml,{before}%3Csvg%3E{}", letter.repeat(20_000))));
+        }
+        for url in ["https://a.test/x.svg", "data:image/svg+xml;base64,!", "data:image/svg+xml,%3Chtml%3E", ""] {
+            assert!(!is_svg_url(url), "{url}");
+        }
     }
 
     #[test]

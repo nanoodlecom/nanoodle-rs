@@ -1,46 +1,47 @@
 //! Joining videos at the first clip's display size.
 
-use super::ffmpeg::{ffmpeg, ffprobe, fraction, h264_args, positive, read_output, Args, Encode, TempDir};
+use super::clip::{Clip, Pictures, SLACK, SQUARE};
+use super::ffmpeg::{ffmpeg, ffmpeg_or_older, h264_args, read_output, Args, Encode, TempDir};
 use super::media_failed;
 use super::mp4::join_mp4;
 use crate::media::{bytes_to_data_url, url_bytes};
 use crate::values::number_text;
 use crate::Result;
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 pub(super) const MP4: &str = "video/mp4";
 pub(super) const AAC: &str = "-c:a aac -b:a 128k";
 
-/// What ffprobe says about a clip.
-pub(super) struct Clip {
-    /// As shown, with a phone's rotation applied.
-    pub(super) size: (u32, u32),
-    duration: Option<f64>,
-    /// Seconds one picture lasts, on average.
-    pub(super) frame: f64,
-    audio: bool,
+/// A clip as a join needs it.
+struct Part {
+    clip: Clip,
+    /// Seconds its first picture stays, 0 when there is no other.
+    first: f64,
+    /// Seconds its last picture stays.
+    last: f64,
 }
 
-impl Clip {
-    pub(super) fn probe(file: &Path) -> Result<Clip> {
-        let found = ffprobe(concat!(
-            "-show_entries stream=codec_type,width,height,duration,avg_frame_rate:",
-            "stream_disposition=attached_pic:stream_side_data=rotation:format=duration"
-        ), file)?;
-        let streams = found["streams"].as_array().map_or(&[][..], Vec::as_slice);
-        let video = streams.iter().find(|stream| stream["codec_type"] == "video" && stream["disposition"]["attached_pic"] != 1);
-        let side = |key: &str| video?[key].as_u64().and_then(|side| u32::try_from(side).ok()).filter(|side| (1..u32::MAX).contains(side));
-        let (Some(video), Some(width), Some(height)) = (video, side("width"), side("height")) else {
-            return Err(media_failed("clip has no video track"));
+impl Part {
+    /// Only a clip that may be uneven, or does not state its length, is read
+    /// for this.
+    fn measure(file: &Path) -> Result<Part> {
+        let clip = Clip::probe(file)?;
+        let frame = clip.frame;
+        let pictures = if clip.even { None } else { Some(Pictures::read(file)?).filter(|pictures| !pictures.times.is_empty()) };
+        let Some(Pictures { times, end, .. }) = pictures else {
+            let first = if clip.duration.is_some_and(|duration| duration > frame) { frame } else { 0.0 };
+            return Ok(Part { clip, first, last: frame });
         };
-        let turned = video["side_data_list"].as_array().into_iter().flatten()
-            .any(|data| data["rotation"].as_f64().is_some_and(|degrees| degrees.abs() % 180.0 == 90.0));
-        Ok(Clip {
-            size: if turned { (height, width) } else { (width, height) },
-            duration: positive(&video["duration"]).or_else(|| positive(&found["format"]["duration"])),
-            frame: fraction(&video["avg_frame_rate"]).map_or(1.0 / 30.0, |(n, d)| d / n),
-            audio: streams.iter().any(|stream| stream["codec_type"] == Value::from("audio")),
+        let begin = times[0];
+        // An uneven MP4 with B-frames can state a length that ends before its
+        // last picture.
+        let length = clip.duration.unwrap_or(0.0).max(end.map_or(0.0, |end| end - begin));
+        let last = length - (times[times.len() - 1] - begin);
+        let even = times.iter().enumerate().all(|(i, time)| (time - begin - i as f64 * frame).abs() < 3.0 * SLACK);
+        Ok(Part {
+            clip: Clip { duration: Some(length).filter(|length| *length > 0.0), even, ..clip },
+            first: times.get(1).map_or(0.0, |second| second - begin),
+            last: if last > 0.0 { last } else { frame },
         })
     }
 }
@@ -72,55 +73,72 @@ pub(super) fn join(urls: &[&str], drop_seams: bool) -> Result<String> {
 /// differ. Decode each input on its own clock, then join pictures of one
 /// size and plain samples.
 fn encode(files: &[PathBuf], drop_seams: bool, dir: &TempDir) -> Result<String> {
-    let mut args = Args::new("-filter_complex_threads 1");
-    let mut clips = Vec::with_capacity(files.len());
+    let mut input = Args::new("-filter_complex_threads 1");
+    let mut parts = Vec::with_capacity(files.len());
     for file in files {
-        clips.push(Clip::probe(file)?);
-        args = args.opts("-threads 2 -i").arg(file);
+        parts.push(Part::measure(file)?);
+        input = input.opts("-threads 2 -i").arg(file);
     }
-    let (first, last) = (&clips[0], &clips[clips.len() - 1]);
-    let (w, h) = (first.size.0.next_multiple_of(2), first.size.1.next_multiple_of(2));
-    let audio = clips.iter().any(|clip| clip.audio);
+    let first = &parts[0].clip;
+    let even = |side: u32| side.saturating_add(side % 2);
+    let size = (even(first.size.0), even(first.size.1));
+    let frame = first.frame;
+    let audio = parts.iter().any(|part| part.clip.audio);
+    let encoder = h264_args(&Encode { crf: 18, preset: Some("ultrafast"), size, fps: frame.recip() })?;
+    let out = dir.path("out.mp4");
+    let join = |filters: String, timing: Args| {
+        let args = input.clone().opts("-filter_complex").arg(filters).opts("-map [v]").args(timing).args(encoder.clone()).opts("-threads 4");
+        (if audio { args.opts("-map [a]").opts(AAC) } else { args }).opts("-movflags +faststart").arg(&out)
+    };
+    // setpts drops the length of each picture. With one rate for all clips
+    // ffmpeg can fill it in; otherwise the last picture would get none and be
+    // lost, so give it its own.
+    if (1.0 / 240.0..=1.0).contains(&frame) && parts.iter().all(|part| part.clip.even && part.clip.frame == frame) {
+        ffmpeg(join(filters(&parts, size, drop_seams, "")?, Args::new("-r").arg(number_text(frame.recip()))))?;
+    } else {
+        let last = number_text(parts[parts.len() - 1].last);
+        let own_length = format!("setts=duration=if(eq(NEXT_PTS\\,NOPTS)\\,{last}/TB\\,NEXT_PTS-PTS)");
+        // An older setts cannot set lengths. Show the last picture twice
+        // there: only the copy is lost. The copy of a picture without a
+        // length comes at the same time, so move it.
+        let twice = format!("tpad=stop=1:stop_mode=clone,setpts=PTS+eq(PTS\\,PREV_INPTS)*{last}/TB,");
+        ffmpeg_or_older(
+            join(filters(&parts, size, drop_seams, "")?, Args::new("-fps_mode vfr -bsf:v").arg(own_length)),
+            join(filters(&parts, size, drop_seams, &twice)?, Args::new("-vsync vfr -enc_time_base 1/90000")),
+        )?;
+    }
+    Ok(bytes_to_data_url(&read_output(&out)?, Some(MP4)))
+}
+
+/// The filters that make [v], and [a] when a clip has sound. `closing` goes
+/// before those of the last clip.
+fn filters(parts: &[Part], (w, h): (u32, u32), drop_seams: bool, closing: &str) -> Result<String> {
+    let audio = parts.iter().any(|part| part.clip.audio);
     let mut filters = Vec::new();
-    let mut parts = String::new();
-    for (i, clip) in clips.iter().enumerate() {
-        let skip = drop_seams && i > 0 && clip.duration.is_some_and(|duration| duration > clip.frame);
-        let trim = if skip { "trim=start_frame=1," } else { "" };
+    let mut labels = String::new();
+    for (i, Part { clip, first, .. }) in parts.iter().enumerate() {
+        let skip = if drop_seams && i > 0 { *first } else { 0.0 };
+        let trim = if skip > 0.0 { "trim=start_frame=1," } else { "" };
+        let closing = if i == parts.len() - 1 { closing } else { "" };
         filters.push(format!(
-            "[{i}:V:0]{trim}setpts=PTS-STARTPTS,scale={w}:{h}:force_original_aspect_ratio=decrease:\
+            "[{i}:V:0]{trim}{closing}setpts=PTS-STARTPTS,{SQUARE},scale={w}:{h}:force_original_aspect_ratio=decrease:\
              force_divisible_by=2,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p[v{i}]"
         ));
-        parts.push_str(&format!("[v{i}]"));
+        labels.push_str(&format!("[v{i}]"));
         if audio {
             // A silent clip still occupies its place on the timeline.
-            let duration = clip.duration.ok_or_else(|| media_failed("clip has no readable duration"))?;
-            let length = duration - if skip { clip.frame } else { 0.0 };
+            let length = clip.duration.ok_or_else(|| media_failed("clip has no readable duration"))? - skip;
             let source = if clip.audio {
-                let trim = if skip { format!("atrim=start={:.6},", clip.frame) } else { String::new() };
+                let trim = if skip > 0.0 { format!("atrim=start={skip:.6},") } else { String::new() };
                 format!("[{i}:a:0]{trim}asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad")
             } else {
                 "anullsrc=r=48000:cl=stereo".into()
             };
             filters.push(format!("{source},atrim=duration={length:.6}[a{i}]"));
-            parts.push_str(&format!("[a{i}]"));
+            labels.push_str(&format!("[a{i}]"));
         }
     }
     let outputs = if audio { "1[v][a]" } else { "0[v]" };
-    filters.push(format!("{parts}concat=n={}:v=1:a={outputs}", clips.len()));
-    args = args.opts("-filter_complex").arg(filters.join(";")).opts("-map [v]");
-    // setpts drops the length of each picture. With one rate for all clips
-    // ffmpeg can fill it in; otherwise the last picture would get none and be
-    // lost, so give it its own.
-    args = if (1.0 / 240.0..=1.0).contains(&first.frame) && clips.iter().all(|clip| clip.frame == first.frame) {
-        args.opts("-r").arg(number_text(first.frame.recip()))
-    } else {
-        args.opts("-fps_mode vfr -bsf:v").arg(format!("setts=duration=if(eq(NEXT_PTS\\,NOPTS)\\,{}/TB\\,NEXT_PTS-PTS)", last.frame))
-    };
-    args = args.args(h264_args(&Encode { crf: 18, preset: Some("ultrafast"), size: (w, h), fps: first.frame.recip() })?).opts("-threads 4");
-    if audio {
-        args = args.opts("-map [a]").opts(AAC);
-    }
-    let out = dir.path("out.mp4");
-    ffmpeg(args.opts("-movflags +faststart").arg(&out))?;
-    Ok(bytes_to_data_url(&read_output(&out)?, Some(MP4)))
+    filters.push(format!("{labels}concat=n={}:v=1:a={outputs}", parts.len()));
+    Ok(filters.join(";"))
 }

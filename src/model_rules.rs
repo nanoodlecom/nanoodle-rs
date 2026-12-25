@@ -21,6 +21,9 @@ pub(crate) const ASPECT_RATIO_MODELS: &[(&str, &str)] = &[("bria/fibo-generate-1
 /// declares this. The first role is the `image` port, the second `image2`.
 pub(crate) const IMG_INPUT_ROLES: &[(&str, &[&str])] = &[("flux-pro/v1/vto", &["person", "garment"])];
 
+/// Models whose pictures are always SVG.
+pub(crate) const SVG_MODELS: &[&str] = &["ideogram/vector", "recraft-ai/recraft-vectorize/image-to-vector"];
+
 // ---- LoRA ----
 
 /// Words that must all be in a model id, and the way it takes LoRAs, None

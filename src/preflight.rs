@@ -5,13 +5,15 @@
 use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
-use crate::media::MEDIA_INLINE_MAX;
+use crate::local_media::Tool;
+use crate::media::{is_svg_url, MEDIA_INLINE_MAX};
+use crate::model_rules::SVG_MODELS;
 use crate::requirements::{check_requirements, held_media, normal_field, Given};
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::saved_picture;
 use crate::values::{is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
-use crate::{local_media, Ctx, ErrorCode, Graph, NanoodleError, Node, Result};
+use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -304,31 +306,48 @@ fn check_certain_steps(
     conditional: &[bool],
     catalog: Option<&Value>,
 ) -> Result<()> {
-    let certain = || nodes.iter().enumerate().filter(|(index, node)| !conditional[*index] && !skips_failure(node));
-    for (index, node) in certain() {
+    // What an input step hands on is what the graph holds.
+    let held = |link: &Link| {
+        let source = wiring.source(link);
+        let (field, _) = held_media(&nodes[source].ty).filter(|(field, _)| !pending[source].contains(field))?;
+        let value = nodes[source].fields.get(field);
+        // Nobody has seen the picture of a recipe yet.
+        (!value.is_some_and(Value::is_object)).then(|| value.and_then(Value::as_str).unwrap_or_default())
+    };
+    // Is this wire sure to bring an SVG?
+    let brings_svg = |link: &Link| {
+        let source = wiring.source(link);
+        match nodes[source].ty.as_str() {
+            "upload" => held(link).is_some_and(is_svg_url),
+            "image" | "edit" | "inpaint" => matches!(link.from_port.as_str(), "image" | "images")
+                && !pending[source].contains(&"model") && nodes[source].field_str("model").is_some_and(|model| SVG_MODELS.contains(&model.trim())),
+            _ => false,
+        }
+    };
+    let mut tools = Vec::new();
+    for (index, node) in nodes.iter().enumerate().filter(|(index, node)| !conditional[*index] && !skips_failure(node)) {
         // Data ports count as filled: only the run can tell what they carry.
-        // But an input step hands on what the graph holds. One port with
-        // several suppliers counts once.
-        let ports: HashMap<&str, Option<&str>> = wiring.inbound[index].iter().map(|&link| &graph.links[link])
-            .filter(|link| !is_field_wire(node, link)).map(|link| {
-                let source = wiring.source(link);
-                let held = held_media(&nodes[source].ty).filter(|(field, _)| !pending[source].contains(field))
-                    .map(|(field, _)| nodes[source].fields.get(field));
-                // Nobody has seen the picture of a recipe yet.
-                let held = held.filter(|value| !value.is_some_and(Value::is_object));
-                (link.to_port.as_str(), held.map(|value| value.and_then(Value::as_str).unwrap_or_default()))
-            }).collect();
+        // One port with several suppliers counts once.
+        let wires = || wiring.inbound[index].iter().map(|&link| &graph.links[link]).filter(|link| !is_field_wire(node, link));
+        let ports: HashMap<&str, Option<&str>> = wires().map(|link| (link.to_port.as_str(), held(link))).collect();
         let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
-        let ports: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
-        check_requirements(node, &Given { ports: &ports, media: &media, pending: &pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
+        let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
+        check_requirements(node, &Given { ports: &filled, media: &media, pending: &pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
+
+        let has_picture = filled.iter().any(|(port, filled)| *filled && port_number(port, "img").is_some());
+        let needed = local_media::needed_tools(node, |field| !pending[index].contains(&field), has_picture);
+        tools.extend(needed.iter().map(|tool| (*tool, node)));
+        let own = ["image", "mask"].into_iter().filter(|port| node.ty == "inpaint" && !ports.contains_key(port));
+        if wires().any(|link| local_media::draws(&node.ty, &link.to_port) && brings_svg(link))
+            || own.filter_map(|port| node.fields.get(port)?.as_str()).any(is_svg_url)
+        {
+            tools.push((Tool::Chromium, node));
+        }
     }
     let mut found = HashSet::new();
-    for (index, node) in certain() {
-        let has_picture = wiring.inbound[index].iter().any(|&link| port_number(&graph.links[link].to_port, "img").is_some());
-        for tool in local_media::needed_tools(node, |field| !pending[index].contains(&field), has_picture) {
-            if found.insert(*tool) {
-                local_media::missing_tool(*tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
-            }
+    for (tool, node) in tools {
+        if found.insert(tool) {
+            local_media::missing_tool(tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
         }
     }
     Ok(())

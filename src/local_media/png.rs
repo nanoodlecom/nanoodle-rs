@@ -18,6 +18,12 @@ pub(crate) fn decode_png(bytes: &[u8]) -> Result<PngImage> {
     sprite_codecs::read_png(bytes, false)
 }
 
+/// The size that the header of a PNG states.
+pub(super) fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    let side = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    Some((side(16)?, side(20)?))
+}
+
 /// Inflate no more than the picture's header asks for.
 pub(super) fn zlib_inflate(data: &[u8], limit: usize) -> Result<Vec<u8>> {
     let mut out = Vec::new();
