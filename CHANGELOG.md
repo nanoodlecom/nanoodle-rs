@@ -20,6 +20,7 @@
 ### Fixed
 - A text that a branching Decide or a Split text step brings to the `model` of a 3D step picks the model. It used to be taken for a mesh, and the step failed after the Decide was paid for.
 - A step that a Decide's Yes or No wire opens is refused before anything is paid when another wire goes into the same input. It used to stop after the Decide was paid for.
+- A link that a text brings to a media input can have spaces around it.
 
 ## 0.5.0 (2026-12-25)
 

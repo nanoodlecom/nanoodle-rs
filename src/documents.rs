@@ -29,7 +29,7 @@ fn unreadable() -> NanoodleError {
     invalid("Couldn’t read this document. Choose the file again.")
 }
 
-fn wrong_kind() -> NanoodleError {
+pub(crate) fn wrong_kind() -> NanoodleError {
     invalid("Choose a PDF, .txt, .md or .csv file.")
 }
 

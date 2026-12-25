@@ -107,8 +107,8 @@ pub struct Ctx {
     pub api_key: String,
     /// Opt-in model catalog ({chat, image, video, audio, model3d, decision}
     /// raw arrays). The library fetches a list itself only where nothing can
-    /// run without it: for a text wire into a setting of a model that is not
-    /// in here.
+    /// run without it: for a text wire into a setting, or a voice sample, of
+    /// a model that is not in here.
     pub catalog: Option<Value>,
     /// How often to ask about provider jobs and how long to wait for them.
     pub polling: Polling,

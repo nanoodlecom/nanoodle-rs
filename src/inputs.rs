@@ -2,6 +2,7 @@
 
 use crate::local_links::Writers;
 use crate::spec::port_number;
+use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, is_hosted, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
@@ -92,6 +93,8 @@ impl Inputs {
                 }
             }
             _ if is_blank(Some(value)) => Supplied::Own("".into()),
+            // A text can have spaces around the link.
+            Value::String(link) if from.writers.is_none() && js_trim(link).len() < link.len() => Supplied::Own(js_trim(link).into()),
             _ => whole(),
         };
         let usable = match supplied.value() {
@@ -241,6 +244,8 @@ mod tests {
             assert_eq!(error.code, Some(ErrorCode::InvalidInput));
             assert_eq!(error.message, "the image port needs a link to a file or the file itself, but Pics gave something else");
         }
+        assert_eq!(wired("edit", "image", json!(format!(" {PIC}\n")), false).unwrap().get("image"), Some(&json!(PIC)));
+        assert!(wired("edit", "image", json!(format!(" {PIC}")), true).is_err());
         // The endpoint would choose what the key opens.
         assert!(wired("edit", "image", json!([PIC, "/v1/media/content?id=1"]), true).is_err());
         assert!(wired("edit", "image", json!([PIC, PIC]), true).is_ok());

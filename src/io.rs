@@ -8,7 +8,7 @@ use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
 use crate::values::{has_prefix, hex_color, is_blank, is_word, lines, value_text, whole_number, yes_no_word};
-use crate::documents::{check_document, store_document};
+use crate::documents::{check_document, store_document, wrong_kind};
 use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
@@ -710,6 +710,8 @@ fn document_value(key: &str, value: Value) -> Result<Value> {
         return store_document(&bytes, name, mime.unwrap_or_default()).map(Value::from).map_err(refused);
     }
     match &value {
+        // A file whose ending says what it is comes without its name.
+        Value::String(url) if ["image", "audio", "video", "model"].iter().any(|kind| has_prefix(url, &format!("data:{kind}/"))) => Err(refused(wrong_kind())),
         Value::String(url) if has_prefix(url, "data:") => check_document(url, false).map(|()| value).map_err(refused),
         value if is_blank(Some(value)) => Ok("".into()),
         _ => Err(refused(NanoodleError::with_code(

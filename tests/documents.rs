@@ -52,7 +52,8 @@ fn a_program_gives_a_document_as_a_file_with_its_name() {
 fn a_document_without_a_name_to_tell_its_kind_is_refused_and_the_message_says_how_to_give_one() {
     for (value, words) in [
         (json!("hello"), "media_from_file"), (json!(5), "media_from_file"), (json!({}), "media_from_file"), (json!({ "url": "x" }), "media_from_file"),
-        (json!({ "data": "AQ==" }), "Choose a PDF, .txt, .md or .csv file."), (json!({ "data": "", "name": "a.txt" }), "This file is empty."),
+        (json!({ "data": "AQ==" }), "Choose a PDF, .txt, .md or .csv file."), (json!("data:image/png;base64,AQ=="), "Choose a PDF, .txt, .md or .csv file."),
+        (json!({ "data": "", "name": "a.txt" }), "This file is empty."),
         (json!({ "data": "no base64!", "name": "a.txt" }), "media_from_file"), (json!({ "data": 5, "name": "a.txt" }), "media_from_file"),
     ] {
         let (code, message) = sent(value.clone()).unwrap_err();

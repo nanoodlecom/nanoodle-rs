@@ -18,7 +18,6 @@ use crate::render3d::makes_video;
 use crate::requirements::{check_requirements, held_media, mesh_source, normal_field, planned_pictures, sound_too_long, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::{saved_file, texture_recipe};
-use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, number};
 use crate::video_reference::JSON_PORTS;
 use crate::wires::{conditional_nodes, foreign_writers, static_competing_wires};
@@ -422,9 +421,7 @@ impl Plan<'_> {
     fn is_empty_upload(&self, link: &Link) -> bool {
         let source = self.wiring.source(link);
         let node = &self.nodes[source];
-        held_media(&node.ty).is_some_and(|(field, _)| {
-            !self.pending[source].contains(&field) && node.field_str(field).is_none_or(|file| js_trim(&file).is_empty())
-        })
+        held_media(&node.ty).is_some_and(|(field, _)| !self.pending[source].contains(&field) && is_blank(node.fields.get(field)))
     }
 
     /// What a wire will deliver, when that is known now: the file that an

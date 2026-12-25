@@ -605,7 +605,8 @@ impl From<MediaRef<'_>> for Value {
 
 /// Read a local file as a media input. Its extension tells the type, or
 /// else its first bytes. A document, which is a PDF or a `.txt`, `.md` or
-/// `.csv` file, keeps its name.
+/// `.csv` file, keeps its name. For one that is no file yet, pass
+/// `json!({ "data": BASE64, "name": "report.txt" })`.
 ///
 /// ```
 /// use nanoodle::{media_from_file, RunOptions, Workflow};
