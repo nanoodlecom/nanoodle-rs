@@ -17,7 +17,7 @@ use crate::values::{number, number_text, object};
 use crate::{stop, ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::fs::File;
-use std::io;
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout, Stdio};
 use std::sync::mpsc::{channel, sync_channel, Receiver, Sender, SyncSender};
@@ -152,8 +152,52 @@ enum Wish {
 /// The film on its way to ffmpeg.
 #[derive(Default)]
 struct Reel {
-    encoder: Option<ChildStdin>,
+    encoder: Option<Box<dyn Write + Send>>,
+    /// The pictures that ffmpeg has, and the bytes of the next one.
     pictures: u32,
+    taken: u64,
+    /// Requests that brought a picture. Only the last one counts.
+    requests: u32,
+}
+
+/// Take one picture of this many bytes. When its request breaks off, it comes
+/// again in another one, and goes on after the bytes that ffmpeg has. False
+/// when ffmpeg takes no more.
+fn add(reel: &Mutex<Reel>, picture: u32, bytes: u64, body: &mut impl Read) -> io::Result<bool> {
+    let lock = || reel.lock().unwrap_or_else(PoisonError::into_inner);
+    let (request, mut skip) = {
+        let mut reel = lock();
+        reel.requests += 1;
+        (reel.requests, if picture < reel.pictures { bytes } else { reel.taken })
+    };
+    let mut piece = vec![0; 1 << 16];
+    loop {
+        let read = body.read(&mut piece)?;
+        let mut reel = lock();
+        if request != reel.requests {
+            return Ok(true); // nobody waits for this answer
+        }
+        if read == 0 {
+            break;
+        }
+        let known = skip.min(read as u64);
+        skip -= known;
+        let fresh = &piece[known as usize..read];
+        reel.taken += fresh.len() as u64;
+        // One piece after the other: the page draws no faster than ffmpeg writes.
+        if reel.encoder.as_mut().is_none_or(|encoder| encoder.write_all(fresh).is_err()) {
+            return Ok(false);
+        }
+    }
+    let mut reel = lock();
+    if picture == reel.pictures {
+        if reel.taken < bytes {
+            return Err(io::ErrorKind::UnexpectedEof.into());
+        }
+        reel.pictures += 1;
+        reel.taken = 0;
+    }
+    Ok(true)
 }
 
 /// Answers the page. `song` is where a wired song goes that the page has cut
@@ -181,17 +225,13 @@ fn answers(wishes: Sender<Wish>, reel: Arc<Mutex<Reel>>, song: PathBuf) -> Answe
                 io::copy(&mut sent.body, &mut File::create(&song)?)?;
             }
             "/film" => {
-                let (size, fps) = ((asked("width")?, asked("height")?), asked("fps")?);
-                let mut reel = reel.lock().unwrap_or_else(PoisonError::into_inner);
-                let encoder = match &mut reel.encoder {
-                    Some(encoder) => encoder,
-                    none => none.insert(wait(&wishes, |give| Wish::Encoder { size, fps, give })?),
-                };
-                let whole = sent.body.limit();
-                if !io::copy(&mut sent.body, encoder).is_ok_and(|taken| taken == whole) {
+                let (size, fps, picture) = ((asked("width")?, asked("height")?), asked("fps")?, asked("picture")?);
+                if let encoder @ None = &mut reel.lock().unwrap_or_else(PoisonError::into_inner).encoder {
+                    *encoder = Some(Box::new(wait(&wishes, |give| Wish::Encoder { size, fps, give })?));
+                }
+                if !add(&reel, picture, 4 * u64::from(size.0) * u64::from(size.1), &mut sent.body)? {
                     wait(&wishes, Wish::Why)?;
                 }
-                reel.pictures += 1;
             }
             _ => return Err(io::ErrorKind::NotFound.into()),
         }
@@ -320,7 +360,7 @@ fn draw(session: &Session, fields: &Map<String, Value>, inputs: &Inputs, step: &
     drop(drawer);
 
     let (mut encoder, fps) = encoder.ok_or_else(|| media_failed("the page made no picture"))?;
-    let Reel { encoder: input, pictures } = std::mem::take(&mut *reel.lock().unwrap_or_else(PoisonError::into_inner));
+    let Reel { encoder: input, pictures, .. } = std::mem::take(&mut *reel.lock().unwrap_or_else(PoisonError::into_inner));
     drop(input); // the end of the film
     encoder.wait()?;
     let film = with_sound(&dir, silent, f64::from(pictures) / f64::from(fps), clip.as_ref(), song.as_deref(), step)?;
@@ -332,6 +372,50 @@ mod tests {
     use super::*;
     use crate::chromium::{missing, with_chromium_within};
     use std::time::Instant;
+
+    /// Keeps what the film gets.
+    struct Film(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Film {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_picture_whose_request_breaks_off_is_sent_again_and_the_film_is_the_same() {
+        const BYTES: usize = 200_000;
+        let film = Arc::new(Mutex::new(Vec::new()));
+        let reel = Mutex::new(Reel { encoder: Some(Box::new(Film(film.clone()))), ..Reel::default() });
+        let picture = |number: u32| (0..BYTES).map(|at| (at as u32 * 7 + number * 31) as u8).collect::<Vec<_>>();
+        let send = |number: u32, bytes: usize| add(&reel, number, BYTES as u64, &mut &picture(number)[..bytes]).ok();
+        for number in 0..5 {
+            // Before the first byte, in the middle twice, and when all of it is there.
+            for cut in [&[0][..], &[BYTES], &[70_000, 150_000], &[150_000, 70_000], &[]][number as usize] {
+                assert_eq!(send(number, *cut), (*cut == BYTES).then_some(true));
+            }
+            assert_eq!(send(number, BYTES), Some(true));
+        }
+        assert!(*film.lock().unwrap() == (0..5).flat_map(picture).collect::<Vec<_>>());
+        assert_eq!(reel.lock().unwrap().pictures, 5);
+
+        // The first request is still there when the picture comes again.
+        struct Slow<'a>(&'a dyn Fn(), &'a [u8]);
+        impl Read for Slow<'_> {
+            fn read(&mut self, piece: &mut [u8]) -> io::Result<usize> {
+                let read = self.1.read(piece)?;
+                if self.1.len() < BYTES / 2 { self.0() }
+                Ok(read)
+            }
+        }
+        let again = || { send(5, BYTES); };
+        assert!(add(&reel, 5, BYTES as u64, &mut Slow(&again, &picture(5))).unwrap());
+        assert!(*film.lock().unwrap() == (0..6).flat_map(picture).collect::<Vec<_>>());
+    }
 
     /// The page keeps saying that it goes on, but not while it waits.
     #[test]

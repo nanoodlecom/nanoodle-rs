@@ -6,6 +6,7 @@
 use super::media_failed;
 use super::picture::js_round;
 use crate::media::{extension_for, sniff_mime};
+use crate::unset::js_space;
 use crate::values::{is_hosted, number_text};
 use crate::{stop, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
@@ -54,10 +55,13 @@ impl TempDir {
     }
 
     /// Write one input. The bytes decide the extension; `url` only helps
-    /// with types they do not give away.
+    /// with types they do not give away. ffmpeg runs an .avs file as a script.
     pub(super) fn write(&self, name: &str, bytes: &[u8], url: &str) -> Result<PathBuf> {
+        if is_playlist(bytes) {
+            return Err(media_failed("this is a playlist, a list of other files, and not the picture, sound or video itself"));
+        }
         let known = extension_for(sniff_mime(bytes));
-        let extension = url_extension(url).filter(|_| known == "bin").unwrap_or_else(|| known.into());
+        let extension = url_extension(url).filter(|named| known == "bin" && named != "avs").unwrap_or_else(|| known.into());
         let file = self.path(&format!("{name}.{extension}"));
         std::fs::write(&file, bytes).map_err(|e| media_failed(format!("couldn't write a temporary file: {e}")))?;
         Ok(file)
@@ -75,6 +79,16 @@ impl Drop for TempDir {
             }
         }
     }
+}
+
+/// Is this a list of other files: HLS, DASH or ffmpeg's own? ffmpeg would open
+/// each one, whatever path or address it names. DASH is looked for in the
+/// first megabyte, up to a zero byte.
+fn is_playlist(bytes: &[u8]) -> bool {
+    let start = bytes[..bytes.len().min(1 << 20)].split(|byte| *byte == 0).next().unwrap_or_default();
+    let text = String::from_utf8_lossy(start).to_ascii_lowercase();
+    let first = text.trim_start_matches(js_space);
+    first.starts_with("#extm3u") || first.starts_with("ffconcat") || text.contains("<mpd")
 }
 
 fn url_extension(url: &str) -> Option<String> {
@@ -364,7 +378,7 @@ pub(crate) fn ffmpeg_within(args: Args, limit: Duration) -> Result<String> {
 /// Run ffmpeg, with `older` arguments when it does not know -fps_mode. That
 /// is new in 5.1, and 9 dropped its old name, -vsync.
 pub(super) fn ffmpeg_or_older(args: Args, older: Args, limit: Duration) -> Result<String> {
-    let run = |args| run_program("ffmpeg", Args::new("-hide_banner -loglevel error -y").args(args), limit);
+    let run = |args| run_program("ffmpeg", Args::new(QUIET).args(args), limit);
     match run(args) {
         Err(e) if !is_final(&e) && e.message.contains("Unrecognized option 'fps_mode'") => run(older),
         done => done,
@@ -544,11 +558,27 @@ mod tests {
     }
 
     #[test]
+    fn a_playlist_is_refused_before_a_program_can_open_it() {
+        let dir = TempDir::new().unwrap();
+        let dash = |gap: &str| format!("<?xml version=\"1.0\"?><!--{gap}--><mpd type=\"static\"><BaseURL>file:///a.mp4</BaseURL></mpd>");
+        for list in ["#EXTM3U\n#EXTINF:2,\nhttp://a.test/a.ts", "\u{feff}\n #extm3u", "ffconcat version 1.0\nfile a.mp4", &dash(""), &dash(&" ".repeat(70_000))] {
+            let error = dir.write("in", list.as_bytes(), "https://a.test/clip.mp4").unwrap_err();
+            assert_eq!(error.code, Some(ErrorCode::MediaFailed));
+            assert!(error.message.contains("playlist"), "{error}");
+        }
+        assert_eq!(std::fs::read_dir(dir.path("")).unwrap().count(), 0);
+        for file in ["no #EXTM3U in front", "\0<MPD in a clip", &dash(&" ".repeat(1 << 20))] {
+            dir.write("in", file.as_bytes(), "").unwrap();
+        }
+    }
+
+    #[test]
     fn the_bytes_name_the_file_before_the_link_does() {
         let dir = TempDir::new().unwrap();
         for (bytes, url, want) in [
             (&b"\x89PNG\r\n\x1a\n"[..], "https://a.test/x.mp4", "in.png"),
             (b"unknown", "https://a.test/clip.MKV?sig=a.b", "in.mkv"),
+            (b"unknown", "https://a.test/script.avs", "in.bin"),
             (b"unknown", "https://a.test/clip", "in.bin"),
             (b"unknown", "data:video/x-matroska;base64,x.mkv", "in.bin"),
         ] {
