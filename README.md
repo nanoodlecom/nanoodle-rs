@@ -148,7 +148,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
 **depthshift** makes a moving video from a picture and its depth map. **qr**, **lettering** and
-**vlettering** draw codes and words. [Try them](#draw-words-and-textures).
+**vlettering** draw codes and words, as shown below.
 
 Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
 pictures are compressed, and made smaller only when that is not enough. The report then has a
