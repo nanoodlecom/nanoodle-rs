@@ -71,9 +71,9 @@ impl Finished {
     /// goes to. Links need not tell it: the provider's own have no ending, and
     /// a reply may name no type. Those files are opened.
     pub fn with_kinds(mut self, files: &ResultFiles, returns: &Returns) -> Result<Self> {
-        // The link of a mesh is handed on as it stands, so a mesh is only
-        // looked at when it came with the link.
-        if !self.mesh.is_empty() && asset_kind("", &self.mesh) == "file" && files.kind_of_enclosed(&self.mesh)? == "image" {
+        // The link of a mesh is handed on as it stands, so the file behind it
+        // is only looked at when it came from the provider itself.
+        if !self.mesh.is_empty() && asset_kind("", &self.mesh) == "file" && files.kind_unopened(&self.mesh)? == "image" {
             let url = std::mem::take(&mut self.mesh);
             if !self.assets.iter().any(|asset| asset.url == url) {
                 self.assets.insert(0, Asset { label: "result".into(), url, kind: "image" });
@@ -198,6 +198,7 @@ pub(crate) fn outputs(finished: Finished, returns: &Returns) -> Map<String, Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mock::{Provider, Reply};
     use crate::step::Step;
     use crate::{Ctx, ErrorCode};
     use serde_json::json;
@@ -256,6 +257,19 @@ mod tests {
         assert_eq!(read(json!({ "kind": "3d", "model_url": preview }), idol, &Returns::default()).unwrap()["model"], preview);
         let row = json!({ "architecture": { "output_modalities": ["3d"] } });
         assert!(read(json!({ "kind": "3d", "format": "glb" }), idol, &Returns::of(Some(&row))).is_none());
+    }
+
+    #[test]
+    fn a_link_of_the_provider_that_leads_to_a_picture_is_no_mesh() {
+        for (leads_to, mesh) in [("https://files.example.test/height.jpg", false), ("https://files.example.test/1", true)] {
+            let provider = Provider::start(move |_| Reply::redirect(302, leads_to));
+            let ctx = Ctx::new(&provider.url, "test-key");
+            let step = Step::detached(&ctx);
+            let link = "/api/generate-video/content?id=1";
+            let job = Finished { mesh: link.into(), assets: Vec::new(), report: String::new() }.with_kinds(&ResultFiles::new(&step), &Returns::default()).unwrap();
+            let kinds: Vec<_> = job.assets.iter().map(|asset| (asset.kind, asset.url.as_str())).collect();
+            assert_eq!((!job.mesh.is_empty(), kinds), (mesh, if mesh { vec![] } else { vec![("image", link)] }), "{leads_to}");
+        }
     }
 
     #[test]

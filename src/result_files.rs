@@ -118,12 +118,13 @@ impl<'s> ResultFiles<'s> {
         }
     }
 
-    /// The same for a file that comes with the link. A link that anybody can
-    /// open stays closed.
-    pub fn kind_of_enclosed(&self, link: &str) -> Result<&'static str> {
+    /// The same, but a link that anybody can open stays closed: only its
+    /// ending counts.
+    pub fn kind_unopened(&self, link: &str) -> Result<&'static str> {
         match self.collect(link, false)? {
             Ok(file) if has_prefix(&file, "data:") => kind_of_enclosed(&file),
-            _ => Ok(""),
+            Ok(file) => Ok(asset_kind("", &file)),
+            Err(_) => Ok(""),
         }
     }
 
