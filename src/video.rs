@@ -4,6 +4,7 @@
 use crate::inputs::Inputs;
 use crate::lora::lora_params;
 use crate::local_media;
+use crate::model_rules::MESH_MODE_MODELS;
 use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, job_id, Step};
 use crate::unset::is_unset;
@@ -420,7 +421,8 @@ fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
     let model = model_of(node);
     Ok(VideoJob {
         dims: video_dims(step, node),
-        lora: lora_params(node)?,
+        // An avatar model takes none. A saved one is left from another step.
+        lora: if node.ty == "lipsync" { Map::new() } else { lora_params(node)? },
         extra: model_opts(node),
         prompt: prompt_of(node),
         model,
@@ -532,22 +534,24 @@ pub(crate) fn model3d_model(node: &Node) -> String {
 
 /// What a 3D model reads: a picture, text, or a mesh to work on. Without a
 /// catalog, the models that take no text or that need a mesh are known by
-/// name.
-pub(crate) fn model3d_input_mods(catalog: Option<&Value>, model: &str) -> (bool, bool, bool) {
+/// name. None for the mesh means that nobody knows: a wired one goes out, but
+/// none is asked for.
+pub(crate) fn model3d_input_mods(catalog: Option<&Value>, model: &str) -> (bool, bool, Option<bool>) {
     if let Some(item) = catalog.and_then(|catalog| cat_item(catalog, "model3d", model)) {
         let listed = ["/modalities", "/architecture/input_modalities"].iter().find_map(|place| item.pointer(place)?.as_array());
         let has = |kind: &str| listed.is_some_and(|listed| listed.iter().any(|entry| entry == kind));
         let kinds = (has("image"), has("text"), has("3d"));
         if kinds != (false, false, false) {
-            return kinds;
+            return (kinds.0, kinds.1, Some(kinds.2));
         }
     }
     match model {
-        "tripo3d/v2.5" => (true, false, false),
-        "hyper3d/rigging" => (true, false, true),
-        "hyper3d/lowpoly" => (true, true, true),
-        "tripo3d/segment" => (false, false, true),
-        _ => (true, true, false),
+        "tripo3d/v2.5" => (true, false, Some(false)),
+        "wavespeed-ai/hunyuan-3d-v3.1-rapid" => (true, true, Some(false)),
+        "hyper3d/rigging" => (true, false, Some(true)),
+        "hyper3d/lowpoly" => (true, true, Some(true)),
+        "tripo3d/segment" => (false, false, Some(true)),
+        _ => (true, true, None),
     }
 }
 
@@ -575,7 +579,8 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let model = model3d_model(node);
     let (takes_image, takes_text, takes_mesh) = model3d_input_mods(step.catalog.as_ref(), &model);
     let prompt = prompt_of(node);
-    if !takes_mesh && inputs.contains_key("model") {
+    let takes_mesh = takes_mesh != Some(false);
+    if !takes_mesh && inputs.text("model").is_some() {
         step.dropped("This model generates from scratch — the model wire stays, but this run ignores it.");
     }
     if !takes_text && !prompt.is_empty() {
@@ -585,6 +590,9 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let mesh = inputs.text("model").filter(|_| takes_mesh);
     if let Some(mesh) = mesh {
         extra.insert("model_url".into(), json!(mesh)); // the wire wins over a static modelOpts copy
+        if MESH_MODE_MODELS.contains(&&*model) {
+            extra.insert("input_mode".into(), json!("mesh"));
+        }
     }
     let stored = node.field_str("image").unwrap_or_default();
     let image = if inputs.contains_key("image") { inputs.text("image") } else { Some(&*stored).filter(|url| !url.is_empty()) }
@@ -635,7 +643,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let audio = inputs.text("audio").unwrap_or_default();
     let submit = |audio: &str| -> Result<NodeOutcome> {
         let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
-        let job = VideoJob { image: image.clone(), source, lora: Map::new(), ..video_job(node, step)? };
+        let job = VideoJob { image: image.clone(), source, ..video_job(node, step)? };
         let (url, _) = gen_video(step, job)?;
         Ok(NodeOutcome::Done(crate::values::object("video", url)))
     };
@@ -655,7 +663,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     } else if is_about_two_voices(&said) {
         return Err(NanoodleError::with_code(
             ErrorCode::UnsupportedModelInput,
-            "this clip has different voices on the left and right channels — the model can't tell who's speaking. Use a mono or single-speaker clip.",
+            "This avatar model needs two separate audio tracks (multi-speaker). Pick a single-speaker avatar model.",
         ));
     } else {
         return Err(refusal);

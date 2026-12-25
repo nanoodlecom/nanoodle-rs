@@ -152,14 +152,14 @@ fn media_goes_in_and_out_as_files() {
 }
 
 #[test]
-fn an_old_or_unsupported_wire_is_a_warning_until_the_run() {
+fn a_wrong_wire_is_a_warning_until_the_run() {
     let nodes = [
         node("v", "vupload", json!({ "video": "https://example.invalid/a.mp4" })),
         node("n", "llm", json!({ "model": "m", "prompt": "p" })),
     ];
     let provider = Provider::echo();
     for (wire, code) in [
-        ("v.video > n.video", ErrorCode::UnsupportedTargetPort),
+        ("v.video > n.onError", ErrorCode::UnsupportedTargetPort),
         ("v.nope > n.prompt", ErrorCode::InvalidSourcePort),
         ("v.video > n.nope", ErrorCode::InvalidTargetPort),
         ("gone.text > n.prompt", ErrorCode::MissingWireNode),

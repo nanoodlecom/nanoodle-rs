@@ -139,6 +139,11 @@ impl<'a> Step<'a> {
         self.warn(ErrorCode::InputDropped, message.into());
     }
 
+    /// Say that a chosen setting does not go out as it is.
+    pub fn setting_not_sent(&self, message: String) {
+        self.warn(ErrorCode::SettingNotSent, message);
+    }
+
     fn warn(&self, code: ErrorCode, message: String) {
         self.warnings.borrow_mut().push(Warning::new(code, message.as_str(), Some(self.id)));
         self.report(Event::NodeProgress { message });

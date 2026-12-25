@@ -19,7 +19,7 @@ extern "C" {
     fn nanoodle_avif_free(rgba: *mut u8);
 }
 
-pub(super) fn is_avif(raw: &[u8]) -> bool {
+pub(crate) fn is_avif(raw: &[u8]) -> bool {
     if raw.get(4..8) != Some(b"ftyp") {
         return false;
     }
@@ -32,7 +32,7 @@ pub(super) fn is_avif(raw: &[u8]) -> bool {
         ),
         n => (8, n as usize),
     };
-    let Some(brands) = raw.get(offset..size) else {
+    let Some(brands) = raw.get(offset..size.min(raw.len())) else {
         return false;
     };
     brands.len() >= 8

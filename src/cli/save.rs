@@ -1,8 +1,9 @@
 //! Writes a run's results to disk. A result that cannot be written stays in
 //! the report: it may have been paid for.
 
-use nanoodle::{CancelToken, ErrorCode, Kind, MediaRef, NanoodleError, Node, NodeRecord, Port, Result, RunResult, Workflow};
-use serde_json::{Map, Value};
+use nanoodle::{value_text, CancelToken, ErrorCode, Kind, MediaRef, NanoodleError, Node, NodeRecord, Output, Result, RunResult, Workflow};
+use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::OpenOptions;
 use std::io::{self, Write};
@@ -59,15 +60,57 @@ pub fn select_steps(workflow: &Workflow, ids: &[String]) -> Result<Vec<Node>> {
     }).collect()
 }
 
-/// What a final step made besides its main output: port and media.
-pub fn extra_outputs<'a>(node_type: &str, record: &'a NodeRecord) -> Vec<(String, &'a Value)> {
-    let ports = match node_type {
-        // An animated sheet makes a movie even without the turntable.
-        "sprite-stack-render" => vec!["video".to_owned()],
-        "vframes" => (2..=record.out.len()).map(|number| format!("frame{number}")).collect(),
-        _ => Vec::new(),
+/// One result of a step.
+pub struct StepResult<'a> {
+    pub port: String,
+    /// The text, or where the file is. Empty for a file that was left out.
+    pub value: Cow<'a, Value>,
+    pub is_text: bool,
+    /// The one a workflow output shows. The others stand beside it.
+    pub is_main: bool,
+}
+
+/// Everything a step returned, its main output first. The rules are in
+/// SPEC-report, "All results of a step".
+pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'a>> {
+    let Some((main, main_value)) = record.main_output().filter(|(_, value)| !value.is_null()) else { return Vec::new() };
+    let filled = |port: &str| record.out.get(port).filter(|value| !matches!(value, Value::Null | Value::Bool(false)) && *value != "");
+    let file = |port: &str, value| StepResult { port: port.to_owned(), value: Cow::Borrowed(value), is_text: false, is_main: false };
+
+    let ports = node.outputs();
+    let kind = ports.iter().find(|port| port.name == main).map(|port| port.kind);
+    // The mode of a custom endpoint can change its port.
+    let is_text = kind.map_or(main == "text", |kind| kind == Kind::Text);
+    let mut results = vec![StepResult { is_text, is_main: true, ..file(main, main_value) }];
+
+    // Some steps have as many ports as there are files.
+    let family = match node.ty.as_str() {
+        "vframes" => Some("frame"),
+        "model3d" => Some("model"),
+        _ => None,
     };
-    ports.into_iter().filter_map(|port| Some((record.out.get(&port)?, port))).map(|(value, port)| (port, value)).collect()
+    let is_numbered = |port: &str| {
+        family.and_then(|family| port.strip_prefix(family)).is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+    };
+    let named = ports.iter().filter(|port| port.kind.is_media()).map(|port| port.name.as_str()).filter(|port| !is_numbered(port));
+    let numbered = record.out.keys().map(String::as_str).filter(|port| is_numbered(port));
+    // Except for pick, the picture of a Decide is only the one that it was
+    // asked about.
+    let was_asked = |port: &str| node.ty == "decide" && port == "image" && record.out.get("decision").is_none_or(|decision| decision["mode"] != "pick");
+    let media = named.chain(numbered).filter(|port| *port != main && !was_asked(port));
+    results.extend(media.filter_map(|port| Some(file(port, filled(port)?))));
+
+    let mut pictures: Vec<&Value> = record.out.get("images").and_then(Value::as_array).into_iter().flatten().collect();
+    if let Some(shown) = pictures.iter().position(|picture| *picture == main_value) {
+        pictures.remove(shown);
+    }
+    results.extend((2..).zip(pictures).map(|(number, picture)| file(&format!("image{number}"), picture)));
+
+    results.extend(["layout", "layers", "assets", "decision"].into_iter().filter_map(|port| {
+        let text = Cow::Owned(value_text(filled(port)?).into());
+        Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_main: false })
+    }));
+    results
 }
 
 /// Something that was made but not written.
@@ -102,87 +145,59 @@ pub fn save_results(
 ) -> Saved {
     let mut folder = Folder { path: folder.into(), deadline, stop, say, names: HashSet::new(), errors: Vec::new() };
     let mut saved = Saved::default();
-    // Step and port → its path, so that nothing is downloaded twice.
-    let mut paths: HashMap<(String, String), Value> = HashMap::new();
 
     let outputs = workflow.outputs();
-    for output in &outputs {
-        let value = result.outputs.get(&output.key);
-        let main = result.nodes.get(&output.node_id).and_then(NodeRecord::main_output).map(|(port, _)| port);
-        let is_text = carries_text(&output.ports, main);
-        let shown = match value.and_then(Value::as_str).filter(|_| !is_text).and_then(MediaRef::new) {
-            Some(media) => {
-                let path = folder.save(&output.node_id, &output.key, &output.key, "", Content::Media(media));
-                if let Some((port, _)) = result.nodes[&output.node_id].main_output() {
-                    paths.insert((output.node_id.clone(), port.to_owned()), path.clone());
-                }
-                path
-            }
-            None => match value.and_then(Value::as_str).filter(|text| !text.is_empty() && !is_text) {
-                // Text that a wire put where a file belongs.
-                Some(text) => {
-                    if let Some(port) = main {
-                        paths.insert((output.node_id.clone(), port.to_owned()), Value::Null);
-                    }
-                    folder.lost(&output.node_id, &output.key, &output.key, &NO_FILE, ("url", text.to_owned()))
-                }
-                None => value.cloned().unwrap_or_default(),
-            },
-        };
-        saved.outputs.insert(output.key.clone(), shown);
+    let finals: Vec<(&Output, Vec<StepResult>)> = outputs.iter().map(|output| {
+        let node = workflow.graph().nodes.iter().find(|node| node.id == output.node_id);
+        (output, node.map(|node| step_results(node, &result.nodes[&node.id])).unwrap_or_default())
+    }).collect();
+    // Step and port → what became of the file, so that nothing is downloaded
+    // twice, even after a failure.
+    let mut kept: HashMap<(String, String), Value> = HashMap::new();
+    let mut keep = |output: &Output, found: &StepResult| {
+        if found.is_text {
+            return found.value.clone().into_owned();
+        }
+        let path = folder.save(&output.node_id, &output.key, &output.key, found);
+        kept.insert((output.node_id.clone(), found.port.clone()), path.clone());
+        path
+    };
+    // The main results come first, so that no other takes the name of one.
+    for (output, results) in &finals {
+        saved.outputs.insert(output.key.clone(), results.first().map(|main| keep(output, main)).unwrap_or_default());
     }
-    // After all main outputs, so that none of these takes a name another
-    // output prefers.
-    for output in outputs.iter().filter(|output| result.outputs.contains_key(&output.key)) {
-        let mut files = Map::new();
-        for (port, value) in extra_outputs(&output.node_type, &result.nodes[&output.node_id]) {
-            let Some(media) = value.as_str().and_then(MediaRef::new) else { continue };
-            let path = folder.save(&output.node_id, &output.key, &output.key, &format!("_{port}"), Content::Media(media));
-            paths.insert((output.node_id.clone(), port.clone()), path.clone());
-            files.insert(port, path);
-        }
-        if files.is_empty() {
-            continue;
-        }
-        if output.node_type == "vframes" {
-            let first = saved.outputs[&output.key].clone();
-            let all = std::iter::once(first).chain(files.into_iter().map(|(_, path)| path)).collect();
-            saved.frame_files.insert(output.key.clone(), all);
-        } else {
-            saved.extra_outputs.insert(output.node_id.clone(), files.into());
+    for (output, results) in &finals {
+        for other in results.iter().skip(1) {
+            let shown = keep(output, other);
+            if output.node_type == "vframes" {
+                let first = &saved.outputs[&output.key];
+                let frames = saved.frame_files.entry(&*output.key).or_insert_with(|| json!([first]));
+                frames.as_array_mut().expect("a list of frames").push(shown);
+            } else {
+                saved.extra_outputs.entry(&*output.node_id).or_insert_with(|| json!({}))[&other.port] = shown;
+            }
         }
     }
 
     for node in steps {
-        let Some(record) = result.nodes.get(&node.id) else { continue };
-        let Some((main, value)) = record.main_output().filter(|(_, value)| !value.is_null()) else { continue };
-        let main = (main.to_owned(), String::new(), value);
-        let extra = extra_outputs(&node.ty, record).into_iter().map(|(port, value)| (port.clone(), format!("_{port}"), value));
         let mut files = Map::new();
-        for (port, suffix, value) in std::iter::once(main).chain(extra) {
-            let path = paths.remove(&(node.id.clone(), port.clone())).unwrap_or_else(|| {
-                let text = value.as_str().unwrap_or_default();
-                let label = format!("step-{}", node.id);
-                match MediaRef::new(text) {
-                    _ if carries_text(&node.outputs(), Some(&port)) => folder.save(&node.id, &node.id, &label, &suffix, Content::Text(text)),
-                    Some(media) => folder.save(&node.id, &node.id, &label, &suffix, Content::Media(media)),
-                    // An optional file that was left out.
-                    None if text.is_empty() => "".into(),
-                    None => folder.lost(&node.id, &node.id, &(label + &suffix), &NO_FILE, ("url", text.to_owned())),
-                }
-            });
-            files.insert(port, path);
+        for found in result.nodes.get(&node.id).map(|record| step_results(node, record)).unwrap_or_default() {
+            let path = kept.remove(&(node.id.clone(), found.port.clone()))
+                .unwrap_or_else(|| folder.save(&node.id, &node.id, &format!("step-{}", node.id), &found));
+            files.insert(found.port, path);
         }
-        saved.step_files.insert(node.id.clone(), files.into());
+        if !files.is_empty() {
+            saved.step_files.insert(node.id.clone(), files.into());
+        }
     }
     // Pictures of a failed step, by their place in what is left of the batch.
     for node in &workflow.graph().nodes {
         let pictures = result.nodes.get(&node.id).map(|record| record.salvaged.as_slice()).unwrap_or_default();
         let mut files = Map::new();
         for (number, picture) in (1..).zip(pictures) {
-            let Some(media) = MediaRef::new(picture.as_str()) else { continue };
-            let path = folder.save(&node.id, &node.display_name(), &format!("step-{}", node.id), &format!("_image{number}"), Content::Media(media));
-            files.insert(format!("image{number}"), path);
+            let port = format!("image{number}");
+            let found = StepResult { port: port.clone(), value: Cow::Owned(picture.as_str().into()), is_text: false, is_main: false };
+            files.insert(port, folder.save(&node.id, &node.display_name(), &format!("step-{}", node.id), &found));
         }
         if !files.is_empty() {
             saved.step_files.insert(node.id.clone(), files.into());
@@ -190,19 +205,6 @@ pub fn save_results(
     }
     saved.errors = folder.errors;
     saved
-}
-
-const NO_FILE: &str = "it is neither a link nor a file";
-
-/// Does this port carry text? An answer that is a link stays an answer: only
-/// a media port has files behind its links. Without a name, the first port counts.
-fn carries_text(ports: &[Port], name: Option<&str>) -> bool {
-    ports.iter().find(|port| Some(port.name.as_str()) == name).or(ports.first()).is_none_or(|port| port.kind == Kind::Text)
-}
-
-enum Content<'a> {
-    Media(MediaRef<'a>),
-    Text(&'a str),
 }
 
 struct Folder<'a> {
@@ -217,42 +219,43 @@ struct Folder<'a> {
 
 impl Folder<'_> {
     /// The path as text, or null after noting why there is none. A long
-    /// label is cut before the suffix.
-    fn save(&mut self, node_id: &str, name: &str, label: &str, suffix: &str, content: Content) -> Value {
-        let stem = file_stem(label) + suffix;
+    /// label is cut before the port.
+    fn save(&mut self, node_id: &str, name: &str, label: &str, found: &StepResult) -> Value {
+        let content = value_text(&found.value);
+        // An optional file that was left out.
+        if content.is_empty() && !found.is_text {
+            return "".into();
+        }
+        let suffix = if found.is_main { String::new() } else { format!("_{}", found.port) };
+        let stem = file_stem(label) + &suffix;
         let label = format!("{label}{suffix}");
-        match self.write(&stem, &content) {
+        match self.write(&stem, &content, found) {
             Ok(path) => {
                 (self.say)(&format!("{label}: saved {}", path.display()));
                 path.to_string_lossy().into()
             }
-            Err(why) => self.lost(node_id, name, &label, &why, match content {
-                Content::Media(media) => ("url", media.url().to_owned()),
-                Content::Text(text) => ("text", text.to_owned()),
-            }),
+            Err(why) => {
+                let message = format!("could not save output {label:?} — {why}");
+                super::note(&format!("error: {message}"));
+                let unsaved = (if found.is_text { "text" } else { "url" }, content);
+                self.errors.push(SaveError { node_id: node_id.to_owned(), name: name.to_owned(), message, unsaved });
+                Value::Null
+            }
         }
     }
 
-    /// Note what could not be saved, and say null for its path.
-    fn lost(&mut self, node_id: &str, name: &str, label: &str, why: &dyn std::fmt::Display, unsaved: (&'static str, String)) -> Value {
-        let message = format!("could not save output {label:?} — {why}");
-        super::note(&format!("error: {message}"));
-        self.errors.push(SaveError { node_id: node_id.to_owned(), name: name.to_owned(), message, unsaved });
-        Value::Null
-    }
-
-    fn write(&mut self, stem: &str, content: &Content) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
+    fn write(&mut self, stem: &str, content: &str, found: &StepResult) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
         // Read first, then name the file: only a download tells its type.
         let file;
-        let (bytes, extension) = match content {
-            Content::Media(media) => {
-                file = self.fetch(media)?;
-                (file.bytes.as_slice(), file.extension())
-            }
-            Content::Text(text) => (text.as_bytes(), "txt"),
+        let (bytes, extension) = if found.is_text {
+            (content.as_bytes(), if found.is_main { "txt" } else { "json" })
+        } else {
+            // A wire can put any text where a file belongs.
+            file = self.fetch(&MediaRef::new(content).ok_or("it is neither a link nor a file")?)?;
+            (file.bytes.as_slice(), file.extension())
         };
         std::fs::create_dir_all(&self.path)?;
-        let (mut path, mut out) = self.claim(stem, extension, matches!(content, Content::Text(_)))?;
+        let (mut path, mut out) = self.claim(stem, extension, found.is_text)?;
         if let Err(e) = out.write_all(bytes) {
             // Half a file would look like the result.
             let _ = std::fs::remove_file(&path);

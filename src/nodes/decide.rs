@@ -55,10 +55,12 @@ pub(crate) struct ImageLimits {
 }
 
 /// None when the catalog says that the model cannot see. The limits all
-/// models had at launch apply when the catalog says nothing.
+/// models had at launch apply when the catalog says nothing. Decision models
+/// have a list of their own; older saved catalogs have them among the chat
+/// models.
 pub(crate) fn image_limits(catalog: Option<&Value>, model: &str) -> Option<ImageLimits> {
-    let item = catalog.and_then(|catalog| cat_item(catalog, "chat", model));
-    let input = item.and_then(|item| item.get("decision_input")).filter(|input| !input.is_null());
+    let row = |list| cat_item(catalog?, list, model)?.get("decision_input").filter(|input| !input.is_null());
+    let input = ["decision", "chat"].into_iter().find_map(row);
     if input.is_some_and(|input| matches!(input.get("image_input"), None | Some(Value::Null | Value::Bool(false)))) {
         return None;
     }

@@ -1,6 +1,7 @@
 //! Media values: `data:` URLs, hosted files, and what kind of file they hold.
 
 use crate::client::{fetch_file, media_agents, read_error, Request, Response};
+use crate::local_media::is_avif;
 use crate::values::{has_prefix, is_hosted};
 use crate::stop::{self, CancelToken, Deadline, Stop};
 use crate::{ErrorCode, NanoodleError, Result};
@@ -12,6 +13,7 @@ use std::borrow::Cow;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use url::Url;
 
 /// The longest `data:` URL a request to NanoGPT can carry. The JavaScript
 /// executor uses the same number: 4.4 × 1024 × 1024 characters.
@@ -23,6 +25,7 @@ const BASE64: GeneralPurpose = GeneralPurpose::new(
     GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent).with_decode_allow_trailing_bits(true),
 );
 
+#[cfg(test)]
 pub(crate) fn b64_encode(bytes: &[u8]) -> String {
     BASE64.encode(bytes)
 }
@@ -90,6 +93,14 @@ fn is_svg_prefix(bytes: &[u8]) -> bool {
         && (s[4].is_ascii_whitespace() || s[4] == b'>' || s[4..].starts_with(b"/>"))
 }
 
+fn is_ply(bytes: &[u8]) -> bool {
+    let mut lines = bytes[..bytes.len().min(64)].split_inclusive(|b| *b == b'\n')
+        .map(|line| line.strip_suffix(b"\r\n").or(line.strip_suffix(b"\n")).unwrap_or_default());
+    lines.next() == Some(b"ply") && lines.next().is_some_and(|format| {
+        [&b"format ascii 1.0"[..], b"format binary_little_endian 1.0", b"format binary_big_endian 1.0"].contains(&format)
+    })
+}
+
 /// The type a file's first bytes give away.
 pub(crate) fn sniff_mime(b: &[u8]) -> &'static str {
     let at = |offset: usize, text: &[u8]| b.get(offset..).is_some_and(|rest| rest.starts_with(text));
@@ -110,11 +121,25 @@ pub(crate) fn sniff_mime(b: &[u8]) -> &'static str {
     } else if at(0, b"fLaC") {
         "audio/flac"
     } else if at(4, b"ftyp") && b.len() >= 12 {
-        "video/mp4"
+        match &b[8..12] {
+            _ if is_avif(b) => "image/avif",
+            b"M4A " => "audio/mp4",
+            b"qt  " => "video/quicktime",
+            _ => "video/mp4",
+        }
     } else if at(0, b"\x1a\x45\xdf\xa3") {
         "video/webm"
+    } else if at(0, b"BM") && at(6, &[0; 4]) {
+        // Two of its fields are reserved and always zero.
+        "image/bmp"
+    } else if at(0, b"FORM") && (at(8, b"AIFF") || at(8, b"AIFC")) {
+        "audio/aiff"
     } else if at(0, b"glTF") {
         "model/gltf-binary"
+    } else if at(0, b"Kaydara FBX Binary") {
+        "model/fbx"
+    } else if is_ply(b) {
+        "model/ply"
     } else if is_svg_prefix(&b[..b.len().min(3072)]) {
         "image/svg+xml"
     } else {
@@ -132,19 +157,34 @@ pub(crate) fn b64_image_mime(b64: &str) -> &'static str {
 }
 
 /// File endings and their types. For a type, the first ending is the one
-/// written.
-const EXTENSIONS: [(&str, &str); 25] = [
-    ("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp"),
-    ("bmp", "image/bmp"), ("svg", "image/svg+xml"), ("avif", "image/avif"),
-    ("mp3", "audio/mpeg"), ("wav", "audio/wav"), ("ogg", "audio/ogg"), ("opus", "audio/ogg"), ("aac", "audio/aac"),
-    ("flac", "audio/flac"), ("m4a", "audio/mp4"),
-    ("mp4", "video/mp4"), ("webm", "video/webm"), ("mov", "video/quicktime"), ("mkv", "video/x-matroska"),
-    ("glb", "model/gltf-binary"), ("gltf", "model/gltf+json"), ("ply", "model/ply"),
-    ("txt", "text/plain"), ("json", "application/json"), ("ply", "application/ply"),
+/// written. For an ending, the first type is the one it is read as; the
+/// others are more names that hosts and browsers have for it.
+const EXTENSIONS: &[(&str, &str)] = &[
+    ("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("jpg", "image/jpg"), ("gif", "image/gif"), ("webp", "image/webp"),
+    ("bmp", "image/bmp"), ("svg", "image/svg+xml"), ("avif", "image/avif"), ("apng", "image/apng"),
+    ("ico", "image/vnd.microsoft.icon"), ("ico", "image/x-icon"), ("cur", "image/x-win-bitmap"),
+    ("mp3", "audio/mpeg"), ("mp3", "audio/mp3"),
+    ("wav", "audio/wav"), ("wav", "audio/x-wav"), ("wav", "audio/wave"), ("wav", "audio/vnd.wave"),
+    ("ogg", "audio/ogg"), ("opus", "audio/ogg"), ("ogg", "audio/opus"), ("aac", "audio/aac"),
+    ("flac", "audio/flac"), ("flac", "audio/x-flac"), ("m4a", "audio/mp4"), ("m4a", "audio/m4a"), ("m4a", "audio/x-m4a"),
+    ("aiff", "audio/aiff"), ("aif", "audio/aiff"), ("aiff", "audio/x-aiff"),
+    ("mp4", "video/mp4"), ("webm", "video/webm"), ("webm", "audio/webm"), ("mov", "video/quicktime"), ("mkv", "video/x-matroska"),
+    ("glb", "model/gltf-binary"), ("gltf", "model/gltf+json"),
+    ("ply", "model/ply"), ("ply", "application/ply"), ("ply", "application/x-ply"),
+    ("fbx", "model/fbx"), ("obj", "model/obj"), ("stl", "model/stl"), ("usdz", "model/vnd.usdz+zip"), ("3mf", "model/3mf"),
+    ("txt", "text/plain"), ("json", "application/json"),
 ];
 
-fn extension_for(mime: &str) -> &'static str {
+/// The ending for a type, without a dot. `bin` when unknown.
+pub(crate) fn extension_for(mime: &str) -> &'static str {
     EXTENSIONS.iter().find(|(_, listed)| listed.eq_ignore_ascii_case(mime)).map_or("bin", |(extension, _)| extension)
+}
+
+/// The type a file's ending stands for. Text and JSON are no media, whatever
+/// they are called.
+fn media_type_for(extension: &str) -> Option<&'static str> {
+    EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime)
+        .filter(|mime| !matches!(*mime, "text/plain" | "application/json"))
 }
 
 pub(crate) fn is_generic(mime: &str) -> bool {
@@ -153,7 +193,71 @@ pub(crate) fn is_generic(mime: &str) -> bool {
 
 /// A type that says the server sent a page or a message, not a file.
 pub(crate) fn is_page(mime: &str) -> bool {
-    matches!(mime, "text/html" | "application/xhtml+xml" | "application/json" | "application/problem+json")
+    // Of the JSON types, model/gltf+json is a file.
+    let is_json = |kind: &str| kind == "json" || kind.ends_with("+json");
+    matches!(mime, "text/html" | "application/xhtml+xml")
+        || ["application/", "text/"].iter().any(|family| mime.strip_prefix(family).is_some_and(is_json))
+}
+
+/// The type a file is named after. Hosts commonly call a 3D file binary, text
+/// or something of their own. Then its first bytes tell what it is, and after
+/// them the ending of its link.
+fn file_type(stated: String, bytes: &[u8], url: &str) -> String {
+    if is_generic(&stated) || stated.eq_ignore_ascii_case("text/plain") {
+        let seen = sniff_mime(bytes);
+        if !is_generic(seen) {
+            return seen.to_owned();
+        }
+    } else if extension_for(&stated) != "bin" || is_page(&stated.to_ascii_lowercase()) {
+        return stated;
+    }
+    let link = Url::parse(url).ok().filter(|_| is_hosted(url));
+    link.and_then(|link| media_type_for(link.path().rsplit_once('.')?.1)).map_or(stated, str::to_owned)
+}
+
+// ------------------------------------------------------- clips in a chat
+
+/// The type of a `data:` URL that holds sound or a clip. A stated type that
+/// says neither gives way to what the first bytes are. None when those are
+/// unknown too.
+pub(crate) fn clip_type(url: &str) -> Option<String> {
+    let is_clip = |mime: &str| ["audio/", "video/"].iter().any(|family| mime.strip_prefix(family).is_some_and(|kind| !kind.is_empty()));
+    let (head, body) = url.split_once(',')?;
+    let stated = head.get(5..)?.split(';').next()?.trim().to_ascii_lowercase();
+    if is_clip(&stated) {
+        return Some(stated);
+    }
+    let start: String = body.chars().filter(|c| !c.is_ascii_whitespace()).take(88).collect();
+    Some(sniff_mime(&b64_decode(&start).ok()?)).filter(|mime| is_clip(mime)).map(str::to_owned)
+}
+
+/// The word a chat request has for a sound's format.
+pub(crate) fn sound_format(url: &str) -> Option<String> {
+    let mime = clip_type(url)?;
+    Some(match mime.split('/').nth(1)? {
+        "mpeg" => "mp3",
+        "x-wav" | "wave" => "wav",
+        format => format,
+    }.to_owned())
+}
+
+/// Refuse a clip, `audio` or `video`, that no chat request can carry.
+pub(crate) fn check_inline_clip(url: &str, what: &str) -> Result<()> {
+    if !has_prefix(url, "data:") || !url.contains(',') {
+        return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("{what} input must be a data: URL or a link to a clip")));
+    }
+    if url.len() > MEDIA_INLINE_MAX {
+        return Err(NanoodleError::with_code(
+            ErrorCode::BodyTooLarge, format!("{what} clip is too large to inline (~4 MB send limit) — use a shorter clip"),
+        ));
+    }
+    if clip_type(url).is_none() {
+        let known = if what == "audio" { "MP3 or WAV" } else { "MP4 or WebM" };
+        return Err(NanoodleError::with_code(
+            ErrorCode::InvalidInput, format!("cannot tell what kind of {what} clip this is — use a file with a known type, such as {known}"),
+        ));
+    }
+    Ok(())
 }
 
 /// The bytes behind a media URL and the type its host states. Hosts get no
@@ -215,8 +319,8 @@ pub(crate) fn url_bytes_within(url: &str, what: &str, time: Duration) -> Result<
 pub struct MediaFile {
     /// The whole file.
     pub bytes: Vec<u8>,
-    /// Its type, such as `image/png`. The first bytes tell it when the host
-    /// did not.
+    /// Its type, such as `image/png`. When the host stated none that is known,
+    /// the first bytes or the ending of the link tell it.
     pub mime: String,
 }
 
@@ -275,8 +379,7 @@ impl<'a> MediaRef<'a> {
     /// [`MediaRef::read_until`] can stop sooner.
     pub fn read(&self) -> Result<MediaFile> {
         let (bytes, stated) = if is_hosted(&self.url) { download(&self.url)? } else { data_url_bytes(&self.url)? };
-        // File hosts often serve models and clips as plain binary.
-        let mime = if is_generic(&stated) { sniff_mime(&bytes).to_owned() } else { stated };
+        let mime = file_type(stated, &bytes, &self.url);
         Ok(MediaFile { bytes, mime })
     }
 
@@ -342,10 +445,7 @@ pub fn media_from_file(path: impl AsRef<Path>) -> Result<MediaRef<'static>> {
     let bytes = std::fs::read(path)
         .map_err(|e| NanoodleError::unreadable(format_args!("cannot read {}", path.display()), &e))?;
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
-    // Text and JSON are no media, whatever they are called.
-    let mime = EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime)
-        .filter(|mime| !matches!(*mime, "text/plain" | "application/json"));
-    Ok(MediaRef { url: bytes_to_data_url(&bytes, mime).into() })
+    Ok(MediaRef { url: bytes_to_data_url(&bytes, media_type_for(extension)).into() })
 }
 
 #[cfg(test)]

@@ -152,7 +152,6 @@ pub(crate) struct NodeSpec {
     unlisted_text: &'static [&'static str],
     input_ports: Vec<&'static str>,
     input_families: Vec<Family>,
-    unsupported: Vec<&'static str>,
     wireable: Vec<&'static str>,
     extra_outputs: Vec<&'static str>,
     output_families: Vec<Family>,
@@ -189,7 +188,6 @@ impl NodeSpec {
             },
             input_ports: texts(node, "inputPorts"),
             input_families: families("inputPortFamilies"),
-            unsupported: texts(node, "unsupportedInputPorts"),
             wireable: texts(node, "wireableFields"),
             extra_outputs: texts(node, "extraOutputPorts"),
             output_families: families("outputPortFamilies"),
@@ -211,10 +209,6 @@ impl NodeSpec {
 
     pub fn accepts_wire(&self, port: &str) -> bool {
         self.is_input_port(port) || self.wireable.contains(&port)
-    }
-
-    pub fn is_unsupported_input(&self, port: &str) -> bool {
-        self.unsupported.contains(&port)
     }
 
     /// Could this port carry a value in some mode of the step?

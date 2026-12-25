@@ -264,6 +264,17 @@ fn the_older_report_stays_as_it_was_when_files_are_saved_too() {
 }
 
 #[test]
+fn the_older_report_has_the_other_pictures_of_a_batch() {
+    let folder = Folder::new("batch");
+    let provider = Provider::start(|_| json!({ "data": [{ "b64_json": "iVBORw0KGgoB" }, { "b64_json": "iVBORw0KGgoC" }], "cost": 0.04 }));
+    folder.graph(&graph(&[named("i", "image", "Poster", json!({ "model": "im", "prompt": "a fox", "n": 2 }))], &[]));
+    let output = folder.command(&["run", "graph.json", "--api-key", "k", "--base-url", &provider.url]).output().unwrap();
+    let report = report(&output);
+    assert_eq!(report["outputs"]["i"], "data:image/png;base64,iVBORw0KGgoB");
+    assert_eq!(report["extraOutputs"], json!({ "i": { "image2": "data:image/png;base64,iVBORw0KGgoC" } }));
+}
+
+#[test]
 fn wrong_usage_exits_with_2_and_prints_no_report() {
     let folder = Folder::new("usage");
     folder.graph(&graph(&[], &[]));
