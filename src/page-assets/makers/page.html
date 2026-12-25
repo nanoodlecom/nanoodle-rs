@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Written by scripts/makers-page.mjs in nanoodle-js. Do not edit. What it is and how to use it: README.md -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vTwgtIhaHwjKlP5CQqEai8WMYVhiDnq5gvRj6wGdlGc='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-v/I5xCgIMEhYvkDKJoECHUcydCKQ1Xav96I1MLyWX0A='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -1328,20 +1328,23 @@ function gamePageOf(reply) {
 /** Play a page and say what holds. `play` is the host's. seen(label, picture) hears of each picture as it comes in. */
 async function playtestGame(play, html, { art = {}, videos = {}, signal, seen } = {}) {
   const page = gamePage(html, { art, videos, playtest: true });
+  let gone = "";
   const call = async (method, ...args) => {
     signal?.throwIfAborted();
     try { return (await play(page, method, args)) || { failed: true, errors: ["the page gave no answer"] }; }
     catch (error) {
       signal?.throwIfAborted();
       if (error?.code === "missing-tool") throw error;
-      return { failed: true, errors: [String(error?.message || error).slice(0, 300)] };
+      const message = String(error?.message || error).slice(0, 300);
+      if (error?.code) gone = message; // what a page does wrong has no code: the browser itself has ended
+      return { failed: true, errors: [message] };
     }
   };
   const info = await call("info");
   // The page is a model's work: take pictures from it only as pictures.
   const picture = (src) => (typeof src === "string" && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(src) ? src : null);
   const none = { basics: {}, map: {}, cast: {}, plays: [], passed: 0, winLog: null };
-  if (info.failed) return { ...none, checks: { runs: false }, score: 0, info, errors: info.errors || [] };
+  if (info.failed) return { ...none, checks: { runs: false }, score: 0, info, gone, errors: info.errors || [] };
   const count = Math.min(8, info.plays?.length || 0);
   const show = (label, key) => (r) => { seen?.(label, picture(r[key])); return r; };
   const [basics, map, cast, ...plays] = await Promise.all([call("basics").then(show("title", "title")), call("view", "map").then(show("map", "picture")), call("view", "cast").then(show("cast", "picture")),
@@ -1368,7 +1371,7 @@ async function playtestGame(play, html, { art = {}, videos = {}, signal, seen } 
     plays: count >= 3 && plays.every((p) => p.ok), winnable,
   };
   const passed = plays.filter((p) => p.ok).length;
-  return { checks, score: Object.values(checks).filter(Boolean).length + (count ? passed / count : 0), info, basics, map, cast, plays, passed, errors, winLog: winnable ? pilot.log : null };
+  return { checks, score: Object.values(checks).filter(Boolean).length + (count ? passed / count : 0), info, basics, map, cast, plays, passed, gone, errors, winLog: winnable ? pilot.log : null };
 }
 
 const gameFinished = (result) => Object.keys(CHECKS).every((name) => result.checks[name]);
@@ -1477,8 +1480,9 @@ async function buildGame({ brief, start, art = {}, images = [], three = null, vi
   };
   progress("playing it…"); live.stage("look");
   let best = { html, result: await test(html) }, trouble = "", wish = changing ? brief : "";
-  let stopped = "";
-  for (let round = 1; round <= rounds && (wish || !gameFinished(best.result)); round++) {
+  // Without the browser no repair can be checked, so none is paid for.
+  let stopped = best.result.gone;
+  for (let round = 1; round <= rounds && !stopped && (wish || !gameFinished(best.result)); round++) {
     signal?.throwIfAborted();
     const failing = Object.values(best.result.checks).filter((ok) => !ok).length;
     progress(wish ? "making the change…" : `repair ${round} of ${rounds}: ${failing} check${failing === 1 ? "" : "s"} left…`);
@@ -1513,12 +1517,13 @@ async function buildGame({ brief, start, art = {}, images = [], three = null, vi
     if (!next || next === best.html) { trouble = "\nYour last diff changed nothing in index.html."; continue; }
     progress("playing it again…"); live.stage(wish && round === 1 ? "look" : "again", at);
     const result = await test(next);
+    stopped = result.gone;
     // A wish may cost a check for one round; the repairs that follow bring it back.
     if (result.score >= best.result.score || (wish && result.checks.runs)) { best = { html: next, result }; trouble = left; wish = ""; }
     else trouble = "\nYour last diff made it worse and was undone:\n" + gameReport(result).split("\n").filter((line) => /^(?:FAIL|error)/.test(line)).join("\n");
   }
   live.end();
-  if (wish) throw new NanoodleError("the change could not be made: " + (trouble.trim() || "the model sent no edit"), { code: "empty-result" });
+  if (wish) throw new NanoodleError("the change could not be made: " + (stopped || trouble.trim() || "the model sent no edit"), { code: "empty-result" });
   return { ...best, stopped };
 }
 return { get GAME_ROUNDS_MAX() { return GAME_ROUNDS_MAX; }, get GAME_REPAIR_MODEL() { return GAME_REPAIR_MODEL; }, get EMPTY() { return EMPTY; }, get gamePageOf() { return gamePageOf; }, get playtestGame() { return playtestGame; }, get gameFinished() { return gameFinished; }, get gameReport() { return gameReport; }, get applyParts() { return applyParts; }, get buildGame() { return buildGame; } };
@@ -1591,10 +1596,11 @@ function craftCodeOf(reply, kind) {
 /** Run the code and say what holds. */
 async function inspectCraft(play, code, kind, { art = {}, extras } = {}) {
   const k = KINDS[kind];
-  let out;
+  let out, gone = "";
   try { out = (await play(craftPage(code, { art, three: !!k.three }), k.method, [extras])) || {}; } catch (error) {
     if (error?.code === "missing-tool" || error?.name === "AbortError") throw error;
     out = { errors: [String(error?.message || error).slice(0, 300)] };
+    if (error?.code) [gone] = out.errors; // what the code does wrong has no code: the browser itself has ended
   }
   // The code is a model's work: take files from its page only as files, never as an address.
   const isText = (value, form) => typeof value === "string" && form.test(value);
@@ -1602,7 +1608,7 @@ async function inspectCraft(play, code, kind, { art = {}, extras } = {}) {
   if (!isText(out.model, /^[A-Za-z0-9+/=]+$/)) delete out.model;
   const errors = out.errors || [], made = !!(out.image && (k.three ? out.model : out.sheet)), checks = { runs: made, clean: !errors.length }, why = {};
   for (const name of Object.keys(k.checks).slice(2)) { checks[name] = out.found?.[name]?.ok === true; if (!checks[name]) why[name] = out.found?.[name]?.why || ""; }
-  return { ...out, errors, checks, why, score: Object.values(checks).filter(Boolean).length };
+  return { ...out, errors, checks, why, gone, score: Object.values(checks).filter(Boolean).length };
 }
 const craftFinished = (r) => Object.values(r.checks).every(Boolean);
 
@@ -1666,8 +1672,10 @@ async function craft({ kind, brief, start, about = "", art = {}, images = [], pi
     if (!code) throw new NanoodleError(`the model answered without code for a ${k.what}. Try again, or choose a stronger model`, { code: "empty-result" });
   }
   progress("looking at it…"); live.stage("look");
-  let best = { code, result: await test(code) }, wish = start ? brief : "", reviewed = !!start, trouble = "", stopped = "";
-  for (let round = 1; round <= rounds; round++) {
+  let best = { code, result: await test(code) }, wish = start ? brief : "", reviewed = !!start, trouble = "";
+  // Without the browser no repair can be checked, so none is paid for.
+  let stopped = best.result.gone;
+  for (let round = 1; round <= rounds && !stopped; round++) {
     signal?.throwIfAborted();
     const failing = !craftFinished(best.result);
     if (!wish && !failing && reviewed) break;
@@ -1694,11 +1702,12 @@ async function craft({ kind, brief, start, about = "", art = {}, images = [], pi
     if (!next || next === best.code) { trouble = left || "\nYour last diff changed nothing."; continue; }
     progress("looking at it again…"); live.stage(wish && round === 1 ? "look" : "again", { round, rounds });
     const result = await test(next);
+    stopped = result.gone;
     if (result.score >= best.result.score || (wish && result.checks.runs)) { best = { code: next, result }; trouble = left; wish = ""; }
     else trouble = "\nYour last diff made it worse and was undone:\n" + craftReport(result, kind).split("\n").filter((line) => /^(?:FAIL|error)/.test(line)).join("\n");
   }
   live.end();
-  if (wish) throw new NanoodleError("the change could not be made: " + (trouble.trim() || "the model sent no edit"), { code: "empty-result" });
+  if (wish) throw new NanoodleError("the change could not be made: " + (stopped || trouble.trim() || "the model sent no edit"), { code: "empty-result" });
   if (!best.result.checks.runs) throw new NanoodleError(`the ${k.what} does not run: ` + (best.result.errors[0] || "unknown error"), { code: "empty-result" });
   return { ...best, stopped };
 }

@@ -3,7 +3,7 @@
 use super::closed::Given;
 use super::{failed, Site};
 use crate::local_media::ffmpeg::{command, Program};
-use crate::{json_text, stop, NanoodleError, Result};
+use crate::{json_text, stop, ErrorCode, NanoodleError, Result};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -31,9 +31,14 @@ fn remaining(deadline: Option<Instant>) -> io::Result<Duration> {
     Ok(time)
 }
 
+/// A Chromium that does not start is as good as missing.
+fn not_started(step: &str, message: impl std::fmt::Display) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::MissingTool, format!("{step}: {message}."))
+}
+
 /// Why there was no time left.
 fn out_of_time(step: &str, phase: &str) -> NanoodleError {
-    let startup = || failed(step, format!("Chromium startup timed out during {phase}"));
+    let startup = || not_started(step, format!("Chromium startup timed out during {phase}"));
     stop::current().check().err().unwrap_or_else(startup)
 }
 
@@ -186,7 +191,7 @@ impl Cdp {
                 return Ok(id.to_string());
             }
             let time = remaining(self.socket.get_ref().deadline)
-                .map_err(|_| failed(self.step, "Chromium did not open its initial page"))?;
+                .map_err(|_| not_started(self.step, "Chromium did not open its initial page"))?;
             std::thread::sleep(Duration::from_millis(20).min(time));
         }
     }
@@ -225,7 +230,7 @@ pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Command {
 impl Chromium {
     pub fn launch(step: &'static str, start: &mut Command) -> Result<Program> {
         stop::current().check()?;
-        Program::start(start).map_err(|error| failed(step, format!("could not launch Chromium: {error}")))
+        Program::start(start).map_err(|error| not_started(step, format!("could not launch Chromium: {error}")))
     }
 
     /// Wait until this one takes orders.
@@ -251,7 +256,7 @@ impl Chromium {
                 }
             }
             if program.has_ended().map_err(|error| failed(step, error))? {
-                return Err(failed(step, "Chromium exited during startup"));
+                return Err(not_started(step, "Chromium exited during startup"));
             }
             let time = remaining(deadline).map_err(|_| out_of_time(step, "DevTools endpoint discovery"))?;
             std::thread::sleep(Duration::from_millis(20).min(time));
@@ -267,7 +272,7 @@ impl Chromium {
             if error.kind() == io::ErrorKind::TimedOut {
                 out_of_time(step, "DevTools TCP connection")
             } else {
-                failed(step, format!("could not reach Chromium: {error}"))
+                not_started(step, format!("could not reach Chromium: {error}"))
             }
         })?;
         let config = WebSocketConfig::default()
@@ -282,7 +287,7 @@ impl Chromium {
             if remaining(deadline).is_err() {
                 out_of_time(step, "DevTools WebSocket handshake")
             } else {
-                failed(step, format!("could not connect to Chromium: {error}"))
+                not_started(step, format!("could not connect to Chromium: {error}"))
             }
         })?;
         Ok(Cdp { step, socket, id: 0, given: None })
@@ -456,12 +461,12 @@ mod tests {
             (
                 "Target.getTargets",
                 true,
-                "render3d: Chromium startup timed out during Target.getTargets",
+                "render3d: Chromium startup timed out during Target.getTargets.",
             ),
             (
                 "Target.attachToTarget",
                 true,
-                "render3d: Chromium startup timed out during Target.attachToTarget",
+                "render3d: Chromium startup timed out during Target.attachToTarget.",
             ),
             ("Runtime.evaluate", false, "render3d exceeded the two-minute limit"),
         ] {

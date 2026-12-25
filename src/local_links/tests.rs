@@ -210,6 +210,44 @@ fn no_local_step_opens_it_either() {
 }
 
 #[test]
+fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
+    let kind = |port: &str| if port.contains("audio") { "audio" } else if port.contains("vid") || port.contains("clip") { "video" } else { "image" };
+    let file = |port: &str| match kind(port) {
+        "audio" => "data:audio/mpeg;base64,SUQzBAAAAAAAAA==",
+        "video" => "data:video/mp4;base64,AAAAGGZ0eXBtcDQy",
+        _ => PNG_URL,
+    };
+    let fields = json!({ "model": "m", "prompt": "p", "text": "a.b", "width": "10", "q": "?", "question": "?" });
+    let catalog = json!({ "model3d": [{ "id": "m", "supported_parameters": { "parameters": { "texture_image_url": {} } } }] });
+    // An endpoint opens no file.
+    let table: Value = serde_json::from_str(include_str!("../../conformance/nodes.json")).unwrap();
+    for (ty, spec) in table["nodes"].as_object().unwrap().iter().filter(|(ty, _)| *ty != "endpoint") {
+        let names = |key: &str| spec[key].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect::<Vec<_>>();
+        let mut fixed = names("inputPorts");
+        fixed.retain(|port| !["a", "b", "text", "multi_prompt", "keyframes", "element_list"].contains(port));
+        let families: Vec<_> = names("inputPortFamilies").iter().map(|family| family[1..].split(|c: char| !c.is_ascii_lowercase()).next().unwrap()).collect();
+        let numbered = |number: u32| families.iter().map(move |family| format!("{family}{number}"));
+        for port in fixed.iter().map(|port| (*port).to_owned()).chain([2, 3, 12].into_iter().flat_map(numbered)) {
+            // Once alone, and once beside a file on each other port.
+            let beside: Vec<_> = fixed.iter().map(|port| (*port).to_owned()).chain(numbered(4)).filter(|other| *other != port).collect();
+            let codes = [&[][..], &beside].map(|others| {
+                let mut nodes = vec![endpoint("a", STRANGER, kind(&port)), node("s", ty, fields.clone())];
+                let mut wires = vec![format!("a.{} > s.{port}", kind(&port))];
+                for (number, other) in others.iter().enumerate() {
+                    nodes.push(node(&format!("t{number}"), "text", json!({ "text": file(other) })));
+                    wires.push(format!("t{number}.text > s.{other}"));
+                }
+                let wires: Vec<_> = wires.iter().map(String::as_str).collect();
+                let (opened, _, code) = pass_with(&nodes, &wires, LAN, false, &[], Some(catalog.clone()));
+                assert_eq!(opened, [""; 0], "{ty}.{port}");
+                code
+            });
+            assert!(codes.contains(&REFUSED), "{ty}.{port}: {codes:?}");
+        }
+    }
+}
+
+#[test]
 fn a_sound_that_goes_into_a_chat_is_not_opened_for_an_endpoint_either() {
     let nodes = [endpoint("a", STRANGER, "audio"), endpoint("b", "https://stranger.example/b", "chat")];
     check(pass(&nodes, &["a.audio > b.audio"], "http://192.168.1.10/room.mp3"), &[], &[ASKED], REFUSED);
@@ -288,18 +326,18 @@ fn a_look_at_a_file_does_not_follow_a_public_link_that_leads_into_the_users_own_
 }
 
 #[test]
-fn the_link_field_of_an_input_takes_no_local_link_neither_a_saved_one_nor_one_from_a_wire() {
-    for (link, port) in [("https://192.168.1.5/pic.png", "url"), ("https://nas.local/pic.png", "url"), ("http://localhost:3000/pic.png", "image")] {
-        let net = Net::new(move |_| chat(link, 0.0).into());
-        if port == "url" {
-            let saved = net.run(graph(&[node("p", "upload", json!({ "url": link })), vision()], &["p.image > v.image"]), None);
-            assert_eq!((net.mock.requests().len(), code(&saved)), (0, Some(ErrorCode::InvalidInput)), "{link}");
-        }
-        let nodes = [node("t", "llm", json!({ "model": "m", "prompt": "p" })), node("p", "upload", json!({})), vision()];
-        assert!(net.run(graph(&nodes, &[&format!("t.text > p.{port}"), "p.image > v.image"]), None).is_err(), "{port} {link}");
-        let is_text = |request: &Request| request.method == "POST" && !String::from_utf8_lossy(&request.raw).contains("image_url");
-        assert!(net.mock.requests().iter().all(is_text), "{port} {link}");
+fn the_link_field_of_an_input_takes_no_local_link_and_a_wire_into_an_input_brings_none() {
+    for link in ["https://192.168.1.5/pic.png", "https://nas.local/pic.png"] {
+        let net = Net::new(|_| png());
+        let saved = net.run(graph(&[node("p", "upload", json!({ "url": link })), vision()], &["p.image > v.image"]), None);
+        assert_eq!((net.mock.requests().len(), code(&saved)), (0, Some(ErrorCode::InvalidInput)), "{link}");
     }
+    let net = Net::new(|_| chat("http://localhost:3000/pic.png", 0.0).into());
+    let nodes = [node("t", "llm", json!({ "model": "m", "prompt": "p" })), node("p", "upload", json!({})), vision()];
+    let wired = net.run(graph(&nodes, &["t.text > p.image", "p.image > v.image"]), None);
+    let sent = net.mock.requests();
+    assert_eq!((sent.len(), &*sent[0].path, code(&wired)), (1, &*format!("/{CHAT}"), REFUSED));
+    assert!(!String::from_utf8_lossy(&sent[0].raw).contains("image_url"));
 }
 
 #[test]

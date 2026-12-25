@@ -977,5 +977,8 @@
       "runError": "download",
       "requests": [{"origin": "files.example", "path": "/a.png", "times": 21}]
     }
-  }
+  },
+  {"name": "link-in-a-list", "note": "a list or an object is no link", "apiKey": null, "graph": {"nodes": [{"id": "u", "type": "upload", "name": "In", "fields": {"image": "", "url": ["https://files.example/a.png"]}}], "links": []}, "expect": {"exit": 1, "requests": [], "runError": "invalid-input"}},
+  {"name": "empty-list-as-link", "note": "a list or an object is no link", "apiKey": null, "graph": {"nodes": [{"id": "u", "type": "aupload", "name": "In", "fields": {"audio": "", "url": []}}], "links": []}, "expect": {"exit": 1, "requests": [], "runError": "invalid-input"}},
+  {"name": "object-as-link", "note": "a list or an object is no link", "apiKey": null, "graph": {"nodes": [{"id": "u", "type": "vupload", "name": "In", "fields": {"video": "", "url": {"a": 1}}}], "links": []}, "expect": {"exit": 1, "requests": [], "runError": "invalid-input"}}
 ]

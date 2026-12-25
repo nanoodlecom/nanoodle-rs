@@ -239,7 +239,7 @@ An output that does not exist is null in one executor and missing in another. Us
 
 ## Prices
 
-A file in `estimates/` is named after a list of the catalog: `video`, `image`, `model3d` or `audio`. Each entry has a `name`, a `note`, the catalog row in `model`, and `steps`:
+A file in `estimates/` is named after a list of the catalog: `video`, `image`, `model3d`, `audio` or `chat`. Each entry has a `name`, a `note`, the catalog row in `model`, and `steps`:
 
 ```json
 { "type": "vedit", "fields": { "model": "m1", "prompt": "p", "duration": "6" }, "wires": { "video": "vupload" }, "usd": 1.2, "basis": "catalog" }

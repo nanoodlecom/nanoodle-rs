@@ -1281,5 +1281,6 @@
    },
    "refused": "x"
   }
- }
+ },
+ {"name": "json-format", "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "note": "a request for a JSON answer goes only to a model that can give one, as for an llm step", "requires": ["chrome"], "graph": {"nodes": [{"id": "words", "type": "draw2d", "fields": {"model": "words", "prompt": "a ball", "rounds": 0, "format": "JSON"}}, {"id": "lists", "type": "draw2d", "fields": {"model": "lists", "prompt": "a ball", "rounds": 0, "format": "JSON"}}], "links": []}, "catalog": {"chat": [{"id": "words", "capabilities": {"structured_output": false}}, {"id": "lists", "capabilities": {"structured_output": true}}]}, "routes": [{"method": "POST", "path": "/chat/completions$", "json": {"choices": [{"message": {"content": "No."}}], "cost": 0.01}}], "expect": {"exit": 1, "costUsd": 0.02, "errors": [{"nodeId": "words", "code": "empty-result"}, {"nodeId": "lists", "code": "empty-result"}], "requests": [{"path": {"$re": "/chat/completions$"}, "body": {"model": "words", "response_format": {"$absent": true}}}, {"path": {"$re": "/chat/completions$"}, "body": {"model": "lists", "response_format": {"type": "json_object"}}}]}}
 ]

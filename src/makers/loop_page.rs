@@ -397,11 +397,15 @@ fn chat_fault(chat: &Value, own: &Effort) -> Option<&'static str> {
 /// The keys of a live report that the shared spec lists, each with a value
 /// of its type. None without a stage.
 fn live(info: &Value) -> Option<Live> {
+    let usual = info["usual"].as_array().and_then(|usual| match &usual[..] {
+        [from, to] => from.as_f64().zip(to.as_f64()),
+        _ => None,
+    });
     let text = |key: &str| info[key].as_str().map(|text| readable(text).into_owned());
     let count = |key: &str| info[key].as_u64();
     Some(Live {
         stage: text("stage")?,
-        usual: info["usual"][0].as_f64().zip(info["usual"][1].as_f64()),
+        usual,
         round: count("round"),
         rounds: count("rounds"),
         passed: count("passed"),

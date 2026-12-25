@@ -3,10 +3,11 @@
 //! models wrote. The rules are in `src/page-assets/makers/README.md`.
 
 use super::cdp::{chromium, is_between_pages, thrown, value_of, Cdp, Chromium, STARTUP_LIMIT};
-use super::{failed, find_chromium, no_chromium_error};
+use super::{find_chromium, no_chromium_error};
 use crate::local_media::ffmpeg::keep_tail;
 use crate::local_media::TempDir;
 use crate::stop;
+use crate::values::value_text;
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{json, Value};
 use std::process::Stdio;
@@ -48,7 +49,6 @@ impl Given {
 
 /// A Chromium for such pages, with its sandbox. It ends when this is dropped.
 pub(crate) struct ClosedBrowser {
-    step: &'static str,
     chromium: Chromium,
     /// Gone after the program.
     _folder: TempDir,
@@ -91,7 +91,9 @@ impl ClosedBrowser {
         }
         let mut program = Chromium::launch(step, start.stderr(Stdio::piped()))?;
         let said = keep_tail(program.child.stderr.take().expect("piped"));
-        let chromium = Chromium::ready(step, program, &profile, Some(Instant::now() + STARTUP_LIMIT)).map_err(|error| {
+        let limit = Some(Instant::now() + STARTUP_LIMIT);
+        let started = Chromium::ready(step, program, &profile, limit).and_then(|chromium| chromium.connect(limit).map(|_| chromium));
+        let chromium = started.map_err(|error| {
             // It has ended by now, and with it what it had to say. A program
             // that got away from it could still hold the pipe.
             let since = Instant::now();
@@ -107,28 +109,27 @@ impl ClosedBrowser {
                  Allow unprivileged user namespaces, or set NANOODLE_CHROME_NO_SANDBOX=1 if this already runs in a container of its own."
             ))
         })?;
-        Ok(ClosedBrowser { step, chromium, _folder: folder })
+        Ok(ClosedBrowser { chromium, _folder: folder })
     }
 
-    /// Open a page in a window of 1100 × 700. Any thread can.
+    /// Open a page of 1100 × 700. Any thread can.
     pub fn open(&self, given: &Given, limit: Instant) -> std::result::Result<ClosedPage, PageFault> {
-        let opened = || {
-            let mut cdp = self.chromium.connect(Some(limit))?;
-            let mut made = |method: &str, params: Value, id: &str| -> Result<String> {
-                let made = cdp.send(method, params, None)?;
-                made[id].as_str().map(str::to_owned).ok_or_else(|| failed(self.step, format!("{method}: no {id}")))
-            };
-            // It ends with this connection, also while its page hangs.
-            let context = made("Target.createBrowserContext", json!({"disposeOnDetach": true}), "browserContextId")?;
-            let window = json!({"url": "about:blank", "browserContextId": context, "width": 1100, "height": 700});
-            let target = made("Target.createTarget", window, "targetId")?;
-            let session = made("Target.attachToTarget", json!({"targetId": target, "flatten": true}), "sessionId")?;
-            cdp.given = Some(given.clone());
-            cdp.send("Fetch.enable", json!({}), Some(&session))?;
-            cdp.send("Page.navigate", json!({"url": given.address}), Some(&session))?;
-            Ok(ClosedPage { cdp, session, own: given.own })
+        let mut cdp = self.chromium.connect(Some(limit)).map_err(|error| PageFault::of(error, limit))?;
+        cdp.given = Some(given.clone());
+        let mut ask = |method, params, session: &Value| {
+            cdp.ask(method, params, session.as_str()).map_err(|error| PageFault::of(error, limit))?.map_err(PageFault::Threw)
         };
-        opened().map_err(|error| PageFault::of(error, limit))
+        // It ends with this connection, also while its page hangs.
+        let context = ask("Target.createBrowserContext", json!({"disposeOnDetach": true}), &Value::Null)?;
+        let target = json!({"url": "about:blank", "browserContextId": context["browserContextId"]});
+        let target = ask("Target.createTarget", target, &Value::Null)?;
+        let session = ask("Target.attachToTarget", json!({"targetId": target["targetId"], "flatten": true}), &Value::Null)?["sessionId"].take();
+        // The window of a full Chrome has bars, which take their part of its height.
+        let size = json!({"width": 1100, "height": 700, "deviceScaleFactor": 1, "mobile": false});
+        ask("Emulation.setDeviceMetricsOverride", size, &session)?;
+        ask("Fetch.enable", json!({}), &session)?;
+        ask("Page.navigate", json!({"url": given.address}), &session)?;
+        Ok(ClosedPage { cdp, session: value_text(&session), own: given.own })
     }
 }
 

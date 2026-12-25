@@ -232,12 +232,12 @@
   },
   {
     "name": "the-saved-model",
-    "note": "for the model saved in the step an effort that it does not list becomes a listed one: medium, else the first",
+    "note": "for the model saved in the step an effort that it does not list becomes a listed one, and a wired model gets none",
     "catalog": {
       "chat": [
         {"id": "thinks", "capabilities": {"reasoning": true, "structured_output": true, "vision": true}},
         {"id": "plain", "capabilities": {"reasoning": false, "structured_output": false, "vision": false}},
-        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["none", "high"]},
+        {"id": "two-efforts", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": ["low", "high"]},
         {"id": "no-list", "capabilities": {"reasoning": true, "structured_output": true}, "reasoning_efforts": []},
         {"id": "silent"}
       ]
@@ -273,7 +273,7 @@
             "temperature": 0.5,
             "max_tokens": 99,
             "response_format": {"type": "json_object"},
-            "reasoning_effort": "none"
+            "reasoning_effort": "low"
           }
         }
       ]

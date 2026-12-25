@@ -10,7 +10,7 @@ export const EXT = {
   "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "image/avif": "avif",
   "audio/wav": "wav", "audio/mpeg": "mp3", "audio/flac": "flac", "audio/ogg": "ogg", "audio/opus": "opus", "audio/aac": "aac", "audio/mp4": "m4a",
   "video/mp4": "mp4", "video/webm": "webm",
-  "model/gltf-binary": "glb", "application/json": "json", "text/plain": "txt",
+  "model/gltf-binary": "glb", "application/json": "json", "text/plain": "txt", "text/html": "html",
 };
 
 /** Run a program and collect its output. Rejects when it is missing or exits non-zero. */

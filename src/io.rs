@@ -255,8 +255,9 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
     }
 }
 
+/// The lines to choose from. A list or an object holds none.
 pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
-    lines(&field.map(value_text).unwrap_or_default())
+    lines(&field.filter(|field| !field.is_array() && !field.is_object()).map(value_text).unwrap_or_default())
 }
 
 pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {

@@ -24,7 +24,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | Step | Inputs |
 | --- | --- |
 | `text`, `lettering`, `vlettering`, `qr` | `text` |
-| `choice` | `selected`: one of the lines in `options` |
+| `choice` | `selected`: one of the lines in `options`. When a wire brings the lines, they are not known yet: the input is optional, lists none and shows the saved choice. |
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `llm` | `prompt`, and `system`, which is optional |
 | `image`, `tvideo`, `music`, `remix`, `tts`, `draw2d`, `build3d` | `prompt` |

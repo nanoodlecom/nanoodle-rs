@@ -247,13 +247,15 @@ pub(crate) fn chat_settings(node: &Node, row: Option<&Value>) -> Settings {
     if !effort.is_empty() && effort != "default" && reasons(row) {
         let listed = row.and_then(|row| row["reasoning_efforts"].as_array()).filter(|listed| !listed.is_empty());
         let efforts: Vec<String> = listed.map_or_else(|| vec![effort.clone()], |listed| listed.iter().map(value_text).collect());
-        let default = efforts.iter().find(|effort| *effort == "medium").or(efforts.first()).map(String::as_str);
-        let effort = Value::from(effort);
-        let used = from_list(&effort, &efforts, default);
-        if used != effort {
-            out.replaced("reasoningEffort", &effort, used.as_str());
+        let own = row.and_then(|row| row["reasoning"]["default_effort"].as_str());
+        let default = [own, Some("medium")].into_iter().flatten().find(|default| efforts.iter().any(|effort| effort == default));
+        // A first "none" would switch the thinking off.
+        let default = default.or(efforts.first().map(String::as_str).filter(|first| *first != "none"));
+        let used = efforts.iter().find(|listed| is_same(&effort, listed)).map(String::as_str).or(default);
+        if used != Some(&effort) {
+            out.replaced("reasoningEffort", &effort.as_str().into(), used);
         }
-        out.put("reasoning_effort", used);
+        used.into_iter().for_each(|used| out.put("reasoning_effort", used));
     }
     out
 }

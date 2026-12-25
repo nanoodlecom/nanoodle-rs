@@ -893,8 +893,13 @@ pub(crate) fn read_error(error: &ureq::Error) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::Network, format!("response read failed: {error}"))
 }
 
+/// An answer without the byte-order mark that may come before it.
+pub(crate) fn without_mark(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(bytes)
+}
+
 pub(crate) fn parse_json(bytes: &[u8]) -> Result<Value> {
-    json_text::parse(&String::from_utf8_lossy(bytes)).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
+    json_text::parse(&String::from_utf8_lossy(without_mark(bytes))).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
 }
 
 /// What the headers of an answer say it cost.

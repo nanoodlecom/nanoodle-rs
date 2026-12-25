@@ -29,9 +29,9 @@ pub(crate) enum Output {
 }
 
 impl Output {
-    /// The choice in the step's field. Blank is the text.
+    /// The choice in the step's field. Blank and an empty list are the text.
     pub fn of(field: Option<&Value>) -> Result<Self> {
-        let text = field.map(value_text).unwrap_or_default();
+        let text = field.filter(|field| **field != json!([])).map(value_text).unwrap_or_default();
         Ok(match js_trim(&text) {
             "" | "text" => Output::Text,
             "times" => Output::Times,

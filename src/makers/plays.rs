@@ -84,7 +84,8 @@ impl Plays {
         played.map_err(|fault| match fault {
             PageFault::Threw(why) => NanoodleError::new(why),
             PageFault::Silent => NanoodleError::new("the page stopped answering (an endless loop?)"),
-            PageFault::Broken(_) => NanoodleError::new(format!("{}: Chromium disconnected", self.step)),
+            // The code tells the loop page that no repair can be seen any more.
+            PageFault::Broken(_) => NanoodleError::with_code(ErrorCode::MediaFailed, format!("{}: Chromium disconnected", self.step)),
         })
     }
 }

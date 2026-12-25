@@ -23,7 +23,7 @@ Use the same rules for both:
 - Every request is refused, except the one for the page itself. Give the page its text by answering that request (`Fetch.fulfillRequest`, or a Playwright route), at `http://makers.invalid/` and `http://game.invalid/`, with the type `text/html; charset=utf-8`. Use exactly these addresses: the errors of a played page name its own, and the chat model reads them.
 - These flags stop what does not come as a request: `--host-resolver-rules=MAP * ~NOTFOUND`, `--webrtc-ip-handling-policy=disable_non_proxied_udp` and `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`. Popups and WebSockets do not pass through request interception, and the first flag stops those. The others stop WebRTC: full Chrome knows one name, the headless shell the other. nanoodle-js also passes `--headless=new --no-first-run --disable-background-networking --mute-audio`.
 - Leave names with a key, token or password out of the environment that Chromium gets. The page gets no key, no address and no path. Its settings are in `start`, and nothing else is told to it.
-- Do not put either page on a server that other programs can reach. Do not pass `--remote-allow-origins`, with which a page could give orders to its own browser.
+- Do not put either page on a server that other programs can reach. When a page is too large for your driver to pass on in a message, the driver may fetch it from a random address on `127.0.0.1` that is gone right after. The page still runs at its own address, never from there. Do not pass `--remote-allow-origins`, with which a page could give orders to its own browser.
 - When the step ends in any way, close both browsers and delete their profiles. On Ctrl-C, SIGTERM, a step limit or a run limit, do that at once. Do not wait for an answer of a page. Chrome also leaves a folder `org.chromium.Chromium.*` in `TMPDIR`: point `TMPDIR` of Chromium at the profile, if the path of the socket in it stays under 108 characters.
 
 ## Talking to the loop page
@@ -33,7 +33,7 @@ Everything goes through `Runtime.evaluate`, with `awaitPromise: true`, `returnBy
 | Call | Answer |
 | --- | --- |
 | `start(job)` | Nothing. The step begins. |
-| `next(wait = true)` | The new messages, as the text of a JSON list. Waits for the first one. With `false` it answers at once, perhaps with `[]`. |
+| `next(wait = true)` | The new messages, as the text of a JSON list. Waits for the first one. With `false` it answers at once, perhaps with `[]`. Without it, `[]` is a fault of the page. |
 | `take(number, from)` | A piece of a long text, from this character on. At most 4 MB. |
 | `answer(id, part, last)` | Nothing. `part` is a piece of the JSON text of the answer to question `id`. `last` is `true` with the last piece. |
 | `hear(id, text, reasoning)` | Nothing. How far a streamed chat answer has come. |
@@ -44,7 +44,7 @@ Everything goes through `Runtime.evaluate`, with `awaitPromise: true`, `returnBy
 
 Several questions can be open at once. An executor may answer them one after the other or side by side. The result is the same.
 
-**Sizes.** Chromium drops a connection that gets more than 100 MB in one message. Cut the JSON text of an answer into pieces of at most 16 million characters. Pieces of 1 million were the fastest with Playwright. The other way, the pictures of a chat request come in one message, so allow your DevTools client messages of 100 MB. A long text of the page has the form `{ "text": 7, "length": 83886080 }`. Call `take(7, 0)`, then `take(7, n)` with the `n` characters that you have, until you have `length`. It is always ASCII. `TEXT` in the tables below stands for this form.
+**Sizes.** Chromium drops a connection that gets more than 100 MB in one message. Cut the JSON text of an answer into pieces of at most 16 million characters. Pieces of 1 million were the fastest with Playwright. Playwright also takes long over a large page: on a busy computer a second for 10 MB and up to a minute for 70 MB, and all other calls wait behind it. Send such pages one by one, and do not count that time as time that the loop page takes. The other way, the pictures of a chat request come in one message, so allow your DevTools client messages of 100 MB. A long text of the page has the form `{ "text": 7, "length": 83886080 }`. Call `take(7, 0)`, then `take(7, n)` with the `n` characters that you have, until you have `length`. It is always ASCII. `TEXT` in the tables below stands for this form.
 
 **Text.** Write JSON with everything outside ASCII as `\u` escapes when you can, because the text of a model may hold half of a surrogate pair.
 
@@ -81,7 +81,7 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 | `{ "type": "play", "page": TEXT, "method": "view", "args": ["map"] }` | Play a page | The result, as JSON **text**, or `null` when there is none |
 | `{ "type": "chat", "model": "step", "effort": "low", "stream": true, "messages": […] }` | One chat request | The text of the answer |
 
-**Play.** `page.text` is a number for the page in base64. The same number is the same page: keep the two newest, so that a game travels once. Open the page as described above, wait until `window.__kit` is there, and evaluate `Promise.resolve(__kit[method](...args)).then(JSON.stringify)`, here without `allowUnsafeEvalBlockedByCSP`, as nanoodle-js does. Pass the text on as it is, and do not trust it. After 120 seconds the play has failed: close its context and answer `{ "error": { "code": null, "message": "the page stopped answering (an endless loop?)" } }`. This is the only question whose error has a `message`, because the chat model is told of it. When the played page throws, the message is `exceptionDetails.exception.description`, or `exceptionDetails.text` without one. It must not hold an address or a path of yours. The window is 1100 × 700.
+**Play.** `page.text` is a number for the page in base64. The same number is the same page: keep the two newest, so that a game travels once. Open the page as described above, wait until `window.__kit` is there, and evaluate `Promise.resolve(__kit[method](...args)).then(JSON.stringify)`, here without `allowUnsafeEvalBlockedByCSP`, as nanoodle-js does. Pass the text on as it is, and do not trust it. After 120 seconds the play has failed: close its context and answer `{ "error": { "code": null, "message": "the page stopped answering (an endless loop?)" } }`. This is the only question whose error has a `message`, because the chat model is told of it. A `code` says that the fault is not in the page, and the loop then asks for no more repairs: send `media-failed` when the browser itself has ended, also for each later play, and `null` for all that a page can do wrong. When the played page throws, the message is `exceptionDetails.exception.description`, or `exceptionDetails.text` without one. It must not hold an address or a path of yours. The page is 1100 × 700, without the bars of a full Chrome (`Emulation.setDeviceMetricsOverride`).
 
 **Chat.** `model` is `step` for the model of the step, and `repair` for `tencent/hy4-flash`. The bodies are in `docs/SPEC-engine.md`, "The chat requests of Game, Draw 2D and Build 3D". `effort` is what to send as `reasoning_effort`, `null` for none: the page has read the setting. For `repair` it does not count. With `stream`, ask for a streamed answer if you can, and call `hear` with all of the text and all of the model's thinking so far, at most five times a second. Call `next(false)` after it when you do one thing at a time: it brings the live reports. Without streaming, only give the answer.
 
@@ -109,9 +109,9 @@ The page is our code. It also reads what models wrote, so do not trust it either
 
 | Rule | |
 | --- | --- |
-| Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step |
+| Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step, and each piece of a long text counts as one |
 | Files | Only ports from `ports`, each one once. `picture` only for `image`, `image2`… Never an address or a path |
-| `open` | Once, and before any play or chat |
+| `open` | Once, and before any play or chat. None of them follows one that failed |
 | Methods | `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`. `build3d`: `sculpture`, `survey` |
 | Chats | One at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here |
 | Chat body | Only `messages` and `effort` come from the page. `effort` is the setting of the step as it stands, or one word of at most 20 letters, digits, `-` and `_`. A message has `role` (`system`, `user` or `assistant`) and `content`: text, or a list of `{ "type": "text", "text" }` and `{ "type": "image_url", "image_url": { "url" } }`. The `url` is a `data:` URL, so that nobody is sent to an address |

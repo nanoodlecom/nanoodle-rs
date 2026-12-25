@@ -36,7 +36,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | Required text or media that is neither wired, saved nor supplied | `missing-input` |
 | A song model that needs [lyrics](#sound), and there are none | `missing-input` |
 | A [`url`](SPEC-format.md#public-links) of an Image, Audio or Video input that is no full `https` link, or that only your own computer or network can open | `invalid-input` |
-| A picture, sound, video or 3D file saved as a data URL without any content | `invalid-input` |
+| A picture, sound, video or 3D file saved as a data URL without any content, or a saved `game` that is neither a page nor a link | `invalid-input` |
 | A picture that is [known](#pictures-that-are-known-before-the-run) to have no see-through parts for a `mask` that goes by transparency, or to be too small for a [`qr`](#qr-codes) | `media-failed` |
 | Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes), or a text that is too long for a [`qr`](#qr-codes) | `invalid-input` |
 | Words for `vlettering` that all [start after the film ends](#video-lettering) | `invalid-input` |
@@ -457,7 +457,7 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 - Where the table names a default, a value in the list goes out in the spelling of the list. Spaces around it do not count. The default is not sent, and any other value is left out.
 - A list of formats or languages that is empty, or holds something other than text, counts as not there.
 
-**Text** (`llm`). A row whose `capabilities` do not have `reasoning` leaves `reasoningEffort` out. Where the row has `reasoning_efforts`, a list that is not empty, the effort is one of them, and `medium` is the default, or the first one in a list without it. `default` always means that no effort is sent. Without such a row the effort goes out as it was saved.
+**Text** (`llm`). A row whose `capabilities` do not have `reasoning` leaves `reasoningEffort` out. Where the row has `reasoning_efforts`, a list that is not empty, and the effort is not in it, the first of these that the list has goes out instead: the row's `reasoning.default_effort`, `medium`, the first entry. A first entry `none` is not used, because it would switch the thinking off: then no effort goes out, and the model's default applies. `default` always means that no effort is sent. Without such a row the effort goes out as it was saved.
 
 **Number of samples** (`tvideo`, `ivideo`, `vedit`, `lipsync` and `music`). Every sample is billed.
 
@@ -599,7 +599,8 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 - Pictures are named `image`, `image2`… in the order of the port numbers, without gaps, whatever the numbers are. 3D models are `model`, `model2`… and videos `video`, `video2`… in the same way, and the sound is `audio`. In a game or drawing that is changed, a new file takes the next name that is free. Only `audio` replaces the old one.
 - Each wired picture is made smaller by itself, [as if it were the only one](#size). The page of the game holds the picture that was sent.
 - Before the first request, all of these are checked: the files can be read and are what they should be, they are not too large, Chromium starts with its sandbox, the videos can be read, and the 3D models can be shown. What fails there costs nothing.
-- What a failed repair said is in `report`, on the last line, after `stopped early: `. A change that fails has no finished file of its own, so the step fails with the error of that request.
+- When Chromium itself ends while the step runs, no repair is asked for any more, because none could be checked. What is there so far is the result. A change that is not made yet fails.
+- What a failed repair said, or that Chromium ended, is in `report`, on the last line, after `stopped early: `. A change that fails has no finished file of its own, so the step fails with the error of that request.
 
 ### Decide
 
@@ -870,7 +871,7 @@ Left out without a warning:
 
 Different from the saved model:
 
-- An effort of `llm` that is not in `reasoning_efforts`, a list that is not empty, is left to the model, with the warning `setting-dropped`. For the saved model it becomes a listed one.
+- An effort of `llm` that is not in `reasoning_efforts`, a list that is not empty, is left to the model, with the warning `setting-dropped`. The saved model follows [the rule for a saved effort](#settings-that-only-some-models-take).
 - A picture step without an `aspect` counts with the `aspect_ratio` in its saved `modelOpts`. The rules of the table then decide: a listed one stays, any other becomes the first.
 - `edit` and `inpaint` with an automatic shape: when the setting for the shape holds `auto`, `match_input_image` or `adaptive` for the saved model, the wired model gets the shape of the picture as with `matchSource: true`. When a wire brings the setting that holds the shape for the wired model, its value counts instead. Not when `matchSource` is `false`.
 
@@ -954,6 +955,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
 - Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`. When a `qr` lacks it, the message also names the `look` that does without: `plain`.
+- Chromium that does not start is `missing-tool`. One that ends in the middle of a step is `media-failed`.
 - The H.264 encoder is `libx264` when ffmpeg has it, then OpenH264, then an encoder of the graphics card or system. Each is tried on a test picture first.
 
 ### Files in 3D

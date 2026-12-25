@@ -107,5 +107,6 @@
     "command": "inspect",
     "graph": {"nodes": [{"id": "a", "type": "llm", "fields": {"model": "some/model", "prompt": "p"}}], "links": []},
     "expect": {"warnings": 0, "report": {"settings": {"$contains": {"key": "a.model", "def": "some/model"}}}}
-  }
+  },
+  {"name": "only-spaces", "note": "a file field with nothing but spaces is a note too", "command": "inspect", "graph": {"nodes": [{"id": "u", "type": "upload", "fields": {"image": "  "}}], "links": []}, "expect": {"report": {"inputs": [{"nodeId": "u", "def": {"$none": true}}]}, "warnings": ["media-placeholder"]}}
 ]

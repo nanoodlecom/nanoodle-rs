@@ -249,7 +249,7 @@
   },
   {
     "name": "reasoning-effort-by-the-row",
-    "note": "an effort that the row does not list becomes medium, or the first one without medium, with a warning. A model that does not reason gets none",
+    "note": "an effort that the row does not list becomes the row's own default, medium or the first one, with a warning. A first 'none' would switch the thinking off, so then no effort goes out. A model that does not reason gets none",
     "graph": {
       "nodes": [
         {"id": "a", "type": "llm", "fields": {"model": "levels", "prompt": "a", "system": " ", "reasoningEffort": "max"}},
@@ -257,7 +257,10 @@
         {"id": "c", "type": "llm", "fields": {"model": "two-levels", "prompt": "c", "system": " ", "reasoningEffort": "medium"}},
         {"id": "d", "type": "llm", "fields": {"model": "no-levels", "prompt": "d", "system": " ", "reasoningEffort": "max"}},
         {"id": "e", "type": "llm", "fields": {"model": "no-reasoning", "prompt": "e", "system": " ", "reasoningEffort": "high"}},
-        {"id": "f", "type": "llm", "fields": {"model": "levels", "prompt": "f", "system": " ", "reasoningEffort": "default"}}
+        {"id": "f", "type": "llm", "fields": {"model": "levels", "prompt": "f", "system": " ", "reasoningEffort": "default"}},
+        {"id": "g", "type": "llm", "fields": {"model": "own-default", "prompt": "g", "system": " ", "reasoningEffort": "medium"}},
+        {"id": "h", "type": "llm", "fields": {"model": "from-low", "prompt": "h", "system": " ", "reasoningEffort": "medium"}},
+        {"id": "i", "type": "llm", "fields": {"model": "two-levels", "prompt": "i", "system": " ", "reasoningEffort": "none"}}
       ],
       "links": []
     },
@@ -267,20 +270,30 @@
         {"id": "levels", "capabilities": {"reasoning": true}, "reasoning_efforts": ["low", "medium", "high"]},
         {"id": "two-levels", "capabilities": {"reasoning": true}, "reasoning_efforts": ["none", "high"]},
         {"id": "no-levels", "capabilities": {"reasoning": true}},
-        {"id": "no-reasoning", "capabilities": {"reasoning": false}, "reasoning_efforts": ["low", "high"]}
+        {"id": "no-reasoning", "capabilities": {"reasoning": false}, "reasoning_efforts": ["low", "high"]},
+        {"id": "own-default", "capabilities": {"reasoning": true}, "reasoning_efforts": ["none", "low", "high"], "reasoning": {"default_effort": "high"}},
+        {"id": "from-low", "capabilities": {"reasoning": true}, "reasoning_efforts": ["low", "high", "max"]}
       ]
     },
     "expect": {
-      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done", "e": "done", "f": "done"},
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done", "e": "done", "f": "done", "g": "done", "h": "done", "i": "done"},
       "requests": [
         {"path": "/api/v1/chat/completions", "bodyExact": {"model": "levels", "messages": [{"role": "user", "content": "a"}], "temperature": 0.8, "reasoning_effort": "medium"}},
         {"path": "/api/v1/chat/completions", "bodyExact": {"model": "levels", "messages": [{"role": "user", "content": "b"}], "temperature": 0.8, "reasoning_effort": "low"}},
-        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "two-levels", "messages": [{"role": "user", "content": "c"}], "temperature": 0.8, "reasoning_effort": "none"}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "two-levels", "messages": [{"role": "user", "content": "c"}], "temperature": 0.8}},
         {"path": "/api/v1/chat/completions", "bodyExact": {"model": "no-levels", "messages": [{"role": "user", "content": "d"}], "temperature": 0.8, "reasoning_effort": "max"}},
         {"path": "/api/v1/chat/completions", "bodyExact": {"model": "no-reasoning", "messages": [{"role": "user", "content": "e"}], "temperature": 0.8}},
-        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "levels", "messages": [{"role": "user", "content": "f"}], "temperature": 0.8}}
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "levels", "messages": [{"role": "user", "content": "f"}], "temperature": 0.8}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "own-default", "messages": [{"role": "user", "content": "g"}], "temperature": 0.8, "reasoning_effort": "high"}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "from-low", "messages": [{"role": "user", "content": "h"}], "temperature": 0.8, "reasoning_effort": "low"}},
+        {"path": "/api/v1/chat/completions", "bodyExact": {"model": "two-levels", "messages": [{"role": "user", "content": "i"}], "temperature": 0.8, "reasoning_effort": "none"}}
       ],
-      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "reasoningEffort.*max.*levels.*medium"}}, {"nodeId": "c", "code": "setting-dropped", "message": {"$re": "reasoningEffort"}}]}}
+      "report": {"warnings": {"$unordered": [
+        {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "reasoningEffort.*max.*levels.*medium"}},
+        {"nodeId": "c", "code": "setting-dropped", "message": {"$re": "reasoningEffort.*medium.*two-levels.*its default is used"}},
+        {"nodeId": "g", "code": "setting-dropped", "message": {"$re": "medium.*own-default.*high"}},
+        {"nodeId": "h", "code": "setting-dropped", "message": {"$re": "medium.*from-low.*low"}}
+      ]}}
     }
   },
   {

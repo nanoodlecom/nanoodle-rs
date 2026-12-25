@@ -8,6 +8,7 @@ mod common;
 use common::{chromium, cli, node, Provider, Reply};
 use nanoodle::{Ctx, ErrorCode, Event, Live, RunOptions, Workflow};
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -16,6 +17,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const GAME: &str = include_str!("../conformance/fixtures/small-game.html");
+
+/// It never comes back from its first frame.
+fn hanging_game() -> String {
+    let hangs = GAME.replace("function frame(now) {", "function frame(now) { while (scene === \"play\") {}");
+    assert_ne!(hangs, GAME);
+    hangs
+}
 
 fn piece(delta: Value) -> String {
     format!("data: {}\n\n", json!({ "choices": [{ "delta": delta }] }))
@@ -35,11 +43,14 @@ impl Folder {
         std::fs::read_dir(&self.0).unwrap().map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect()
     }
 
-    /// The programs that name this folder in their command line.
-    fn programs(&self) -> Vec<String> {
+    /// The programs that name this folder in their command line, by number.
+    fn programs(&self) -> BTreeMap<libc::pid_t, String> {
         let name = self.0.to_str().unwrap();
-        let lines = std::fs::read_dir("/proc").unwrap().filter_map(|entry| std::fs::read(entry.ok()?.path().join("cmdline")).ok());
-        lines.map(|line| String::from_utf8_lossy(&line).into_owned()).filter(|line| line.contains(name)).collect()
+        std::fs::read_dir("/proc").unwrap().filter_map(|entry| {
+            let folder = entry.ok()?.path();
+            let line = String::from_utf8_lossy(&std::fs::read(folder.join("cmdline")).ok()?).into_owned();
+            line.contains(name).then_some((folder.file_name()?.to_str()?.parse().ok()?, line))
+        }).collect()
     }
 }
 
@@ -77,9 +88,7 @@ fn slow_model(pieces: Vec<String>, ends: bool) -> String {
 #[test]
 fn a_stop_ends_both_browsers_at_once_and_leaves_nothing_behind() {
     if chromium().is_none() { return; }
-    let hangs = GAME.replace("function frame(now) {", "function frame(now) { while (scene === \"play\") {}");
-    assert_ne!(hangs, GAME);
-    let hangs = Provider::start(move |_| common::chat(&format!("```html\n{hangs}\n```"), 0.01));
+    let hangs = Provider::start(|_| common::chat(&format!("```html\n{}\n```", hanging_game()), 0.01));
     let endless = slow_model(vec![piece(json!({ "content": "Here is" }))], false);
     let graph = |fields: Value| json!({ "nodes": [node("g", "game", fields)], "links": [] }).to_string();
     let plain = json!({ "model": "m", "prompt": "walk" });
@@ -114,9 +123,38 @@ fn a_stop_ends_both_browsers_at_once_and_leaves_nothing_behind() {
         let report: Value = serde_json::from_slice(&out.stdout).unwrap();
         assert_eq!(report["nodes"]["g"]["code"].as_str().or(report["runError"]["code"].as_str()), Some(code), "{name}: {report}");
         assert_eq!(folder.files(), Vec::<String>::new(), "{name}");
-        assert_eq!(folder.programs(), Vec::<String>::new(), "{name}");
+        assert_eq!(folder.programs(), BTreeMap::new(), "{name}");
         std::fs::remove_file(file).unwrap();
     }
+}
+
+#[test]
+fn no_repair_is_asked_for_once_the_browser_of_a_game_is_killed() {
+    if chromium().is_none() { return; }
+    let provider = Provider::start(|_| common::chat(&format!("```html\n{}\n```", hanging_game()), 0.01));
+    let (folder, home) = (Folder::new("killed"), Folder::new("killed-home"));
+    std::fs::write(home.0.join("g.json"), json!({ "nodes": [node("g", "game", json!({ "model": "m", "prompt": "walk" }))], "links": [] }).to_string()).unwrap();
+    let child = cli().args(["run", "g.json", "--json", "--key", "test-key", "--base-url", &provider.url])
+        .current_dir(&home.0).env("TMPDIR", &folder.0).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let began = Instant::now();
+    while provider.requests().is_empty() {
+        assert!(began.elapsed() < Duration::from_secs(60), "nothing was asked");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    std::thread::sleep(Duration::from_secs(3)); // the game hangs
+    let browsers: Vec<_> = folder.programs().into_iter().filter(|(_, line)| line.contains("--headless") && !line.contains("--type=")).collect();
+    assert_eq!(browsers.len(), 2, "{browsers:?}");
+    // The first one has our own page.
+    // SAFETY: a plain system call on a program of this test.
+    unsafe { libc::kill(browsers[1].0, libc::SIGKILL) };
+    let since = Instant::now();
+    let out = child.wait_with_output().unwrap();
+    assert!(since.elapsed() < Duration::from_secs(5), "{:?}", since.elapsed());
+    let report: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!((provider.requests().len(), &report["costUsd"], &report["costExact"]), (1, &json!(0.01), &json!(true)), "{report}");
+    let said = report["extraOutputs"]["g"]["report"].as_str().unwrap();
+    assert!(said.ends_with("\nstopped early: game: Chromium disconnected"), "{said}");
+    assert_eq!((folder.files(), folder.programs()), (vec![], BTreeMap::new()));
 }
 
 #[test]

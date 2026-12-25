@@ -532,6 +532,9 @@ This is the only list. Anything else that differs is a bug.
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
 | Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart | its own. A few levels apart |
+| The sound of `soundtrack` with `keepSound` | — | a sample may differ by one step before it is encoded, and the encoder makes more of it | the same |
+| The last digits of the sizes in the `layout` of Slice 3D, for a model that moves | — | may differ | may differ |
+| A local step with a good link on one port and a bad value on another | it may download the link before it fails | it may fail at once | it may fail at once |
 | A picture without see-through pixels that is made smaller to fit into a request | a JPEG. A PNG stays one when the optional package `sharp` is missing | a JPEG | a JPEG |
 | A video wired where a picture belongs, in a local step other than `lettering`, `vlettering` and a `qr` that Chromium draws | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
@@ -543,4 +546,3 @@ This is the only list. Anything else that differs is a bug.
 | Extra commands | `init` writes a starter workflow | none | `load` counts steps and lists problems |
 | Names in the library | `costUsd` | `cost_usd` | `cost_usd` |
 | Runs in a browser | yes, `nanoodle/browser` | no | no |
-| The steps `game`, `draw2d` and `build3d` | yes | no | no |

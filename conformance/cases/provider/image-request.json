@@ -596,5 +596,6 @@
         {"path": "/v1/images/generations", "body": {"prompt": "cow", "n": 2}}
       ]
     }
-  }
+  },
+  {"name": "size-with-spaces", "note": "without a catalog a size goes out as it was written", "assets": {"pic": {"png": [8, 6, "#ff0000"]}}, "graph": {"nodes": [{"id": "n", "type": "image", "fields": {"model": "m", "prompt": "cat", "size": " 5 "}}], "links": []}, "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}], "expect": {"statuses": {"n": "done"}, "requests": [{"path": "/v1/images/generations", "body": {"size": " 5 "}}]}}
 ]

@@ -811,5 +811,6 @@
       "links": []
     },
     "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
-  }
+  },
+  {"name": "empty-output", "note": "an output without a value is the text", "assets": {"clip": {"wav": {"seconds": 0.1}}}, "graph": {"nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}}, {"id": "t", "type": "transcribe", "name": "Words", "fields": {"model": "m1", "output": []}}], "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "t", "port": "audio"}}]}, "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hello there.", "cost": 0.01}}], "expect": {"outputs": {"Words": "Hello there."}, "costUsd": 0.01}}
 ]

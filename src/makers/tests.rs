@@ -13,7 +13,7 @@ use crate::stop::{self, CancelToken, Stop};
 use crate::values::{ascii_json, compact_json};
 use crate::{Ctx, ErrorCode, Event, Live, NanoodleError, Node, Progress, Result};
 use serde_json::{json, Map, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, UdpSocket};
@@ -21,15 +21,19 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const PNG: &str = "data:image/png;base64,iVBORw0KGgo=";
+/// A whole file of one pixel.
+const PIXEL: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const REFUSED: &str = "the loop page asked for what it may not have: ";
 const COMPUTE: Duration = Duration::from_secs(10);
 
 type Chat = Box<dyn Fn(Option<Hear>) -> Result<String>>;
+type Played = Box<dyn Fn(&Play) -> Result<Value>>;
 
 /// A step whose files, plays and model are made up. It notes what it is
 /// asked for.
 struct Fake {
     chat: Chat,
+    play: Played,
     chats: RefCell<Vec<(Value, bool, String)>>,
     files: RefCell<Vec<String>>,
     live: RefCell<Vec<Live>>,
@@ -38,14 +42,18 @@ struct Fake {
 
 impl Fake {
     fn new(chat: impl Fn(Option<Hear>) -> Result<String> + 'static) -> Self {
-        Fake { chat: Box::new(chat), chats: RefCell::default(), files: RefCell::default(), live: RefCell::default(), remarks: RefCell::default() }
+        let play = |play: &Play| Ok(format!("[\"{}\",{}]", play.method, play.args).into());
+        Fake {
+            chat: Box::new(chat), play: Box::new(play),
+            chats: RefCell::default(), files: RefCell::default(), live: RefCell::default(), remarks: RefCell::default(),
+        }
     }
 }
 
 impl Host for Fake {
     fn files(&self, port: &str) -> Result<Value> {
         self.files.borrow_mut().push(port.into());
-        Ok(json!([PNG]))
+        Ok(json!([if port == "game" { "<canvas></canvas>" } else { PNG }]))
     }
 
     fn pictures(&self, port: &str) -> Result<Value> {
@@ -56,12 +64,12 @@ impl Host for Fake {
         Ok(json!({ "length": video.len() }))
     }
 
-    fn open(&self, _solid: bool, _size: u64) -> Result<()> {
-        Ok(())
+    fn open(&self, _solid: bool, size: u64) -> Result<()> {
+        if size > 0 { Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, "too large")) } else { Ok(()) }
     }
 
     fn play(&self, plays: &[Play], tell: Tell) -> Result<()> {
-        plays.iter().enumerate().try_for_each(|(at, play)| tell(at, Ok(format!("[\"{}\",{}]", play.method, play.args).into())))
+        plays.iter().enumerate().try_for_each(|(at, play)| tell(at, (self.play)(play)))
     }
 
     fn chat(&self, messages: Value, repair: bool, effort: &str, hear: Option<Hear>) -> Result<String> {
@@ -143,14 +151,21 @@ fn a_loop_page_gets_an_answer_to_what_it_may_ask_and_nothing_else_about_the_run(
     let live = json!({ "type": "live", "info": {
         "stage": "write", "type": "node-done", "nodeId": "other", "lines": "x", "round": 2, "usual": [60, 120], "code": "a", "picture": "https://example.com/a.png",
     }});
-    let page = asking(&[open(), chat(json!({})), json!({ "type": "picture", "port": "image", "id": 3 }), json!([live, { "type": "progress", "message": "on it" }])]);
+    let odd = |usual: Value| json!({ "type": "live", "info": { "stage": "look", "usual": usual } });
+    let page = asking(&[
+        open(), chat(json!({})), json!({ "type": "picture", "port": "image", "id": 3 }),
+        json!([live, odd(json!({ "secret": "s" })), odd(json!([1, 2, 3])), { "type": "progress", "message": "on it" }]),
+    ]);
     let job = job(Maker::Game, json!({ "rounds": "2", "modelOpts": { "secret": "s" }, "reasoningEffort": "high" }), json!({ "image": "https://example.com/private.png?sig=1" }));
     let heard = told(loop_page::run(&job, &host, &page, COMPUTE));
     assert_eq!(heard, [
         json!({ "type": "game", "model": "some/model", "prompt": "walk", "rounds": 2, "effort": "high", "sees": true, "ports": ["image"] }),
         json!({ "value": null }), json!({ "error": { "code": "network" } }), json!({ "value": [PNG] }),
     ]);
-    assert_eq!(*host.live.borrow(), [Live { stage: "write".into(), usual: Some((60.0, 120.0)), round: Some(2), code: Some("a".into()), ..Live::default() }]);
+    let bare = Live { stage: "look".into(), ..Live::default() };
+    assert_eq!(*host.live.borrow(), [
+        Live { stage: "write".into(), usual: Some((60.0, 120.0)), round: Some(2), code: Some("a".into()), ..Live::default() }, bare.clone(), bare,
+    ]);
     assert_eq!(*host.remarks.borrow(), ["on it"]);
 }
 
@@ -206,6 +221,7 @@ fn what_a_loop_page_may_not_ask_for_ends_the_step_without_another_request() {
         ("an effort of many words", vec![open(), chat(json!({ "effort": "high, and more" }))], 0, "an effort that is no word"),
         ("an effort that is no text", vec![open(), chat(json!({ "effort": 3 }))], 0, "an effort that is no word"),
         ("a chat before a browser", vec![chat(json!({}))], 0, "a chat before a browser"),
+        ("a chat after a browser that did not start", vec![changed(open(), json!({ "size": 90_000_000 })), chat(json!({}))], 0, "a chat before a browser"),
         ("two chats at once", vec![open(), json!([chat(json!({})), chat(json!({ "id": 3 }))])], 0, "two chats at once"),
         ("more chats than its rounds allow", many, 7, "more than 7 chats"),
         ("a port that is not wired", vec![file("file", "vid1", 1)], 0, "the port \"vid1\""),
@@ -276,6 +292,42 @@ fn the_effort_of_the_step_goes_out_as_it_stands() {
     }
 }
 
+/// Nobody could see whether a repair is one.
+#[test]
+fn no_repair_is_paid_for_once_the_browser_has_ended() {
+    if chromium::missing().is_some() { return; }
+    const SMALL: &str = "```js\nconst size = 1;\nwindow.drawing = { size };\n```";
+    const DIFF: &str = "```diff\n--- a/art.js\n+++ b/art.js\n@@ @@\n-const size = 1;\n+const size = 2;\n```";
+    let gone = || Err(NanoodleError::with_code(ErrorCode::MediaFailed, "game: Chromium disconnected"));
+    let make = |maker, inputs: Value, answers: &'static [&str], seen: usize| {
+        let (chats, plays) = (Cell::new(0), Cell::new(0));
+        let host = Fake {
+            play: Box::new(move |_| if plays.replace(plays.get() + 1) < seen {
+                let no = json!({ "ok": false });
+                Ok(json!({
+                    "image": PIXEL, "sheet": PIXEL, "look": "data:image/jpeg;base64,AAAA", "layout": { "cell": [1, 1], "clips": {} }, "errors": ["too small"],
+                    "found": { "painted": no, "steady": no, "inside": no, "moves": no, "loops": no },
+                }).to_string().into())
+            } else {
+                gone()
+            }),
+            ..Fake::new(move |_| Ok(answers[chats.replace(chats.get() + 1)].into()))
+        };
+        let made = loop_page::run(&job(maker, json!({}), inputs), &host, PAGE, COMPUTE);
+        let said = match &made {
+            Ok(out) => out["report"].as_str().unwrap().split_once("stopped early: ").unwrap().1.to_owned(),
+            Err(error) => format!("{}: {}", error.code.unwrap(), error.message),
+        };
+        let asked = host.chats.borrow().len();
+        (said, asked, made.is_ok())
+    };
+    let told = |said: &str, asked, made| (format!("{said}game: Chromium disconnected"), asked, made);
+    assert_eq!(make(Maker::Draw2d, json!({}), &[SMALL], 0), told("empty-result: the drawing does not run: ", 1, false));
+    assert_eq!(make(Maker::Draw2d, json!({}), &[SMALL, DIFF], 1), told("", 2, true));
+    assert_eq!(make(Maker::Game, json!({ "game": "x" }), &[], 0), told("empty-result: the change could not be made: ", 0, false));
+    assert_eq!(make(Maker::Game, json!({}), &["```html\n<canvas></canvas>\n```"], 0), told("", 1, true));
+}
+
 /// The text of a model can end in the middle of an emoji. It has to come out
 /// as it came in, in the page and in the next request.
 #[test]
@@ -286,7 +338,7 @@ fn half_an_emoji_and_long_texts_pass_through_whole() {
     let long = "é\"\\".repeat(2_500_000);
     let answers = [words.clone(), long.clone()];
     let host = {
-        let next = std::cell::Cell::new(0);
+        let next = Cell::new(0);
         Fake::new(move |_| Ok(answers[next.replace(next.get() + 1)].clone()))
     };
     let messages = json!([{ "role": "user", "content": words }]);

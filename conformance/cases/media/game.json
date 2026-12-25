@@ -739,7 +739,7 @@
    "ordered": true,
    "outputs": {
     "Faster": {
-     "$re": "\\.html$"
+     "$media": "text/html"
     }
    },
    "requests": [
@@ -1068,7 +1068,7 @@
    },
    "outputs": {
     "Walk": {
-     "$re": "\\.html$"
+     "$media": "text/html"
     }
    },
    "costUsd": 0.02,
@@ -2083,5 +2083,6 @@
    ],
    "outside": []
   }
- }
+ },
+ {"name": "saved-game-that-is-no-page", "note": "a saved game holds a page or a link to one. Anything else is refused before the run", "graph": {"nodes": [{"id": "g", "type": "game", "fields": {"model": "m", "prompt": "faster", "game": "no page at all"}}], "links": []}, "expect": {"exit": 1, "runError": "invalid-input", "refused": "g", "requests": []}}
 ]

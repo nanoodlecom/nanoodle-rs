@@ -1175,5 +1175,6 @@
       "costUsd": 0,
       "requests": [{"method": "POST", "path": "/api/generate-video", "times": 2}]
     }
-  }
+  },
+  {"name": "only-the-video", "note": "the other files of the job are no output of this step", "graph": {"nodes": [{"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}}, {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}}, {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1"}}], "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}, {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}, "processing_assets": [{"label": "matte", "url": "{{other}}/matte.mp4"}, {"label": "cutout", "url": "{{other}}/cutout.mov"}]}}}}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "outputs": {"Clip": {"$media": "video/mp4"}}, "outside": []}}
 ]

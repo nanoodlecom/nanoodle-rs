@@ -1,6 +1,6 @@
 //! Chat answers that arrive in pieces (server-sent events).
 
-use crate::client::cost_of;
+use crate::client::{cost_of, without_mark};
 use crate::values::{start_of, value_text};
 use crate::{json_text, ErrorCode, NanoodleError};
 use serde_json::{json, Map, Value};
@@ -19,6 +19,7 @@ pub(crate) struct ChatStream {
     pub text: String,
     pub reasoning: String,
     finish: Value,
+    begun: bool,
     ended: bool,
 }
 
@@ -36,6 +37,7 @@ impl ChatStream {
     }
 
     fn line(&mut self, line: &[u8]) {
+        let line = if std::mem::replace(&mut self.begun, true) { line } else { without_mark(line) };
         // A comment only keeps the line open.
         let Some(data) = line.strip_prefix(b"data:") else { return };
         let data = String::from_utf8_lossy(data);
@@ -116,6 +118,16 @@ mod tests {
         // Both halves of the emoji are there, as they came.
         let sent = crate::values::compact_json(&choice["message"]["content"]);
         assert_eq!(serde_json::from_str::<Value>(&sent).unwrap(), "\u{1F355}!");
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_cost_the_first_piece() {
+        let piece = "data: {\"cost\":0.01,\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}";
+        let mut stream = ChatStream::default();
+        format!("\u{feff}{piece}\n").as_bytes().iter().for_each(|byte| { stream.push(&[*byte]); });
+        assert_eq!((stream.price(), &*stream.text), (Some(0.01), "Hi"));
+        // It is one at the start only.
+        assert_eq!(read(&["\n\u{feff}", piece]).0["choices"][0]["message"]["content"], "");
     }
 
     #[test]

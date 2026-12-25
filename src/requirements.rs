@@ -118,6 +118,15 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             }
         }
     }
+    if ty == "game" && check.known("game") && !check.is_empty("game") {
+        let kept = node.field_str("game").unwrap_or_default();
+        let start = js_trim(&kept);
+        if !start.starts_with('<') && !["data:", "http:", "https:"].iter().any(|prefix| has_prefix(start, prefix)) {
+            return Err(NanoodleError::with_code(
+                ErrorCode::InvalidInput, "the saved game is neither a page nor a link to one — choose the .html file again",
+            ));
+        }
+    }
     if check.known("model") && check.has("image") {
         let refused = match ty {
             "lipsync" if refuses_portrait(given.catalog, &check.model()) => Some("takes no portrait — remove the image wire, or pick a model that animates one"),

@@ -270,7 +270,12 @@ pub(crate) fn check_json_settings(settings: &Map<String, Value>, plan: &Plan, ca
 
 /// Does a step that opens a 3D file here take this one's model? They read GLB.
 fn feeds_glb_step(leads_to: &[(&Link, &Node)]) -> bool {
-    leads_to.iter().any(|(link, node)| link.from_port == "model" && link.to_port == "model" && matches!(node.ty.as_str(), "render3d" | "slice-3d"))
+    leads_to.iter().any(|(link, node)| link.from_port == "model" && match node.ty.as_str() {
+        "render3d" | "slice-3d" => link.to_port == "model",
+        "game" => port_number(&link.to_port, "mesh").is_some(),
+        "build3d" => link.to_port == "mesh",
+        _ => false,
+    })
 }
 
 /// The setting to change so that the model is exported as GLB: its name, the
