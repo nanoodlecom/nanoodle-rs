@@ -4,6 +4,7 @@
 //! and shared unchanged by the three executors, so there is no Rust copy of
 //! it to keep in step. It is read once, on first use.
 
+use crate::values::{is_word, Reading};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -140,6 +141,19 @@ pub(crate) struct FieldSpec {
     pub max: Option<f64>,
 }
 
+impl FieldSpec {
+    fn reading(&self) -> Option<Reading<'_>> {
+        match self.kind {
+            Kind::Text | Kind::Textarea | Kind::Model | Kind::Choice => Some(Reading::Text),
+            Kind::Number => Some(Reading::Number),
+            Kind::Color => Some(Reading::Color),
+            Kind::Boolean => Some(Reading::YesNo),
+            Kind::Select if !self.options.is_empty() && !self.open => Some(Reading::OneOf(&self.options)),
+            Kind::Select | Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d => None,
+        }
+    }
+}
+
 pub(crate) struct NodeSpec {
     pub title: &'static str,
     pub runs: Runs,
@@ -182,7 +196,8 @@ impl NodeSpec {
             has_default_model: node["defaultModel"].is_string(),
             unlisted_text: match ty {
                 "choice" => &["options", "selected"],
-                "inpaint" => &["prompt"],
+                "edit" => &["negativePrompt"],
+                "inpaint" => &["prompt", "negativePrompt"],
                 "endpoint" => &["system"],
                 _ => &[],
             },
@@ -231,19 +246,22 @@ impl NodeSpec {
         self.port_aliases.iter().find(|(old, _)| *old == port).map_or(port, |(_, new)| new)
     }
 
-    /// The fields whose stored value has one reading: a number, a color or, for
-    /// the other kinds, text. Fields that have none, such as flags and media,
-    /// are left out.
-    pub fn scalar_fields(&self) -> impl Iterator<Item = (&'static str, Kind)> + '_ {
-        let listed = self.inputs.iter().chain(&self.settings).filter(|spec| {
-            matches!(spec.kind, Kind::Number | Kind::Color | Kind::Text | Kind::Textarea | Kind::Model | Kind::Choice)
-        });
-        self.unlisted_text.iter().map(|&field| (field, Kind::Text)).chain(listed.map(|spec| (spec.field, spec.kind)))
+    /// The fields whose stored value has one reading, and that reading. Files
+    /// and lists that only suggest have none.
+    pub fn readable_fields(&self) -> impl Iterator<Item = (&'static str, Reading<'_>)> {
+        // A gate stops everything below it, so only true and "true" switch it on.
+        let listed = self.inputs.iter().chain(&self.settings).filter(|spec| spec.field != "gate");
+        self.unlisted_text.iter().map(|&field| (field, Reading::Text)).chain(listed.filter_map(|spec| Some((spec.field, spec.reading()?))))
+    }
+
+    pub fn reading(&self, field: &str) -> Option<Reading<'_>> {
+        self.readable_fields().find(|(name, _)| *name == field).map(|(_, reading)| reading)
     }
 
     /// A setting's default, which the chosen preset can change.
     pub fn default_for(&self, spec: &FieldSpec, preset: Option<&str>) -> Option<Value> {
-        let preset = self.presets.and_then(|presets| presets.get(preset?)?.get(spec.field));
+        let presets = self.presets.and_then(Value::as_object).into_iter().flatten();
+        let preset = presets.filter(|(name, _)| preset.is_some_and(|preset| is_word(preset, name))).find_map(|(_, values)| values.get(spec.field));
         match preset {
             Some(value) if spec.kind == Kind::Number => Some(Value::from(crate::value_text(value))),
             Some(value) => Some(value.clone()),

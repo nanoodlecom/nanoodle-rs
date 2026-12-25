@@ -5,9 +5,9 @@ use crate::inputs::Inputs;
 use crate::lora::lora_params;
 use crate::local_media;
 use crate::model_rules::MESH_MODE_MODELS;
+use crate::model_settings::video_settings;
 use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, job_id, Step};
-use crate::unset::is_unset;
 use crate::values::{is_hosted, json_number, number, value_text};
 use crate::{cat_item, Ctx, ErrorCode, Event, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -18,65 +18,6 @@ fn model_opts(node: &Node) -> Map<String, Value> {
         Some(Value::Object(m)) => m.clone(),
         _ => Map::new(),
     }
-}
-
-/// JS videoDims, catalog included: with a catalog, the model's declared
-/// param names win (aspect → aspect_ratio | orientation | resolution_ratio,
-/// duration → duration | seconds) and blank fields backfill from the catalog
-/// default. Resolution forwards only when the model declares it. Without a
-/// catalog (or a catalog miss) the param table is empty: resolution is
-/// omitted, aspect takes the most-common spelling, and tvideo/ivideo
-/// soft-send aspect+duration while vedit/lipsync forward only declared dims.
-pub(crate) fn video_dims(ctx: &Ctx, node: &Node) -> Map<String, Value> {
-    let mut out = Map::new();
-    let empty = Map::new();
-    let p = ctx
-        .catalog
-        .as_ref()
-        .and_then(|c| cat_item(c, "video", &node.field_str("model").unwrap_or_default()))
-        .and_then(|m| m.pointer("/supported_parameters/parameters"))
-        .and_then(|v| v.as_object())
-        .unwrap_or(&empty);
-    let (a_param, a_wire) = if p.contains_key("aspect_ratio") {
-        (p.get("aspect_ratio"), "aspect_ratio")
-    } else if p.contains_key("orientation") {
-        (p.get("orientation"), "orientation")
-    } else if p.contains_key("resolution_ratio") {
-        (p.get("resolution_ratio"), "resolution_ratio")
-    } else {
-        (None, "aspect_ratio")
-    };
-    let (d_param, d_wire) = if p.contains_key("duration") {
-        (p.get("duration"), "duration")
-    } else if p.contains_key("seconds") {
-        (p.get("seconds"), "seconds")
-    } else {
-        (None, "duration")
-    };
-    let soft = node.ty != "vedit" && node.ty != "lipsync";
-    // An empty, false or zero dim (is_unset: 0, "0", " ", a list, …) is no
-    // setting: it backfills the catalog default like a blank one, and never
-    // goes out. Only a default that is itself set fills it.
-    let set = |v: Option<&Value>| v.filter(|v| !is_unset(Some(v))).cloned();
-    let default_of = |param: Option<&Value>| set(param.and_then(|x| x.get("default")));
-    let asp = set(node.fields.get("aspect")).or_else(|| default_of(a_param));
-    let dur = set(node.fields.get("duration")).or_else(|| default_of(d_param));
-    if p.contains_key("resolution") {
-        if let Some(r) = set(node.fields.get("resolution")) {
-            out.insert("resolution".into(), r);
-        }
-    }
-    if a_param.is_some() || soft {
-        if let Some(a) = asp {
-            out.insert(a_wire.into(), a);
-        }
-    }
-    if d_param.is_some() || soft {
-        if let Some(d) = dur {
-            out.insert(d_wire.into(), d);
-        }
-    }
-    out
 }
 
 /// How a model takes reference pictures: the parameter, and how many.
@@ -153,11 +94,11 @@ fn references<'a>(step: &Step, model: &str, inputs: &'a Inputs) -> Option<(&'sta
 // ---------------------------------------------------------------- submit + poll
 
 /// The parts of a video request that differ between steps.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct VideoJob<'a> {
     model: String,
     prompt: String,
-    dims: Map<String, Value>,
+    settings: Map<String, Value>,
     lora: Map<String, Value>,
     extra: Map<String, Value>,
     image: Option<Cow<'a, str>>,
@@ -375,18 +316,19 @@ fn gen_video(step: &Step, job: VideoJob) -> Result<(String, Map<String, Value>)>
     if !(job.is3d && job.prompt.is_empty()) {
         body.insert("prompt".into(), json!(job.prompt));
     }
-    for (key, url) in [("imageDataUrl", job.image), ("last_image", job.last_image)] {
-        if let Some(url) = url {
-            body.insert(key.into(), json!(url));
-        }
+    if let Some(url) = job.image {
+        body.insert("imageDataUrl".into(), json!(url));
     }
     if let Some((key, url)) = job.source {
         body.insert(key.into(), json!(url));
     }
     body.extend(job.lora);
     body.extend(job.extra);
-    // The step's own size and length win over stale copies in modelOpts.
-    body.extend(job.dims);
+    // The step's own settings and wires win over stale copies in modelOpts.
+    body.extend(job.settings);
+    if let Some(url) = job.last_image {
+        body.insert("last_image".into(), json!(url));
+    }
     if let Some((key, refs)) = job.refs {
         body.insert(key.into(), json!(refs));
     }
@@ -420,9 +362,8 @@ fn run_job(port: &str, step: &Step, job: VideoJob) -> Result<NodeOutcome> {
 fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
     let model = model_of(node);
     Ok(VideoJob {
-        dims: video_dims(step, node),
-        // An avatar model takes none. A saved one is left from another step.
-        lora: if node.ty == "lipsync" { Map::new() } else { lora_params(node)? },
+        settings: video_settings(node, step.cat_item("video", &model)).send(step),
+        lora: lora_params(node, step.catalog.as_ref())?,
         extra: model_opts(node),
         prompt: prompt_of(node),
         model,
@@ -433,14 +374,15 @@ fn video_job<'a>(node: &Node, step: &Step) -> Result<VideoJob<'a>> {
 // ---------------------------------------------------------------- runners
 
 pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    run_job("video", step, VideoJob { refs: references(step, &model_of(node), inputs), ..video_job(node, step)? })
+    let job = video_job(node, step)?;
+    run_job("video", step, VideoJob { refs: references(step, &job.model, inputs), ..job })
 }
 
 pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let job = video_job(node, step)?;
     let last_image = inputs.text("endframe").map(|url| fit_image(step, url, "end frame")).transpose()?;
     let image = inputs.text("image").map(|url| fit_image(step, url, "source image")).transpose()?;
-    let job = VideoJob { image, last_image, ..video_job(node, step)? };
-    run_job("video", step, job)
+    run_job("video", step, VideoJob { image, last_image, ..job })
 }
 
 /// Does this edit model take keyframes? A wire to one that is not in the
@@ -475,14 +417,13 @@ fn keyframe_time(node: &Node) -> Value {
 
 pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let ctx: &Ctx = step;
-    let model = model_of(node);
+    let mut job = video_job(node, step)?;
     let video = inputs.text("video").unwrap_or_default();
     // Some models require a keyframe. Its wire wins over a stored list, and a
     // model known to take none gets neither.
-    let mut extra = model_opts(node);
     let mut keyframes = None;
-    if !takes_keyframes(ctx, &model) {
-        extra.shift_remove("keyframes");
+    if !takes_keyframes(ctx, &job.model) {
+        job.extra.shift_remove("keyframes");
         if inputs.text("keyframe").is_some() {
             step.dropped("keyframe image ignored — this model doesn't take keyframes");
         }
@@ -490,21 +431,21 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
         keyframes = Some(json!([{ "time": keyframe_time(node), "image_url": fit_image(step, url, "keyframe image")? }]));
     }
     let mut character = inputs.text("image");
-    if character.is_some() && !takes_character(ctx, &model) {
+    if character.is_some() && !takes_character(ctx, &job.model) {
         step.dropped("character image ignored — this model would make a new video from it instead of editing the clip");
         character = None;
     }
     // A wired background takes precedence over saved model options. A known
     // model that lacks this input must receive neither value after a switch.
-    let accepts_background = ctx.cat_item("video", &model)
+    let accepts_background = ctx.cat_item("video", &job.model)
         .is_none_or(|item| parameters(item).get("background_image").is_some_and(|v| !v.is_null() && v != false));
     if !accepts_background {
-        extra.shift_remove("background_image");
+        job.extra.shift_remove("background_image");
         if inputs.text("background").is_some_and(|url| !url.is_empty()) {
             step.dropped("background image ignored — this model doesn't take one");
         }
     } else if let Some(url) = inputs.text("background") {
-        if !matches!(extra.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
+        if !matches!(job.extra.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose MP4 to use a background image."));
         }
         if !url.split_once("://").is_some_and(|(scheme, rest)| {
@@ -514,15 +455,14 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
                 ErrorCode::InvalidInput, "Use the sample background or connect an image with a public HTTPS URL.",
             ));
         }
-        extra.insert("background_image".into(), json!(url));
+        job.extra.insert("background_image".into(), json!(url));
     }
     run_job("video", step, VideoJob {
         image: character.map(|url| fit_image(step, url, "character image")).transpose()?,
         source: Some((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, video)),
-        refs: references(step, &model, inputs),
+        refs: references(step, &job.model, inputs),
         keyframes,
-        extra,
-        ..video_job(node, step)?
+        ..job
     })
 }
 
@@ -641,10 +581,10 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     }
     let image = inputs.text("image").filter(|_| portrait).map(|url| fit_image(step, url, "portrait image")).transpose()?;
     let audio = inputs.text("audio").unwrap_or_default();
+    let job = VideoJob { image, ..video_job(node, step)? };
     let submit = |audio: &str| -> Result<NodeOutcome> {
         let source = Some((if is_hosted(audio) { "audioUrl" } else { "audioDataUrl" }, audio));
-        let job = VideoJob { image: image.clone(), source, ..video_job(node, step)? };
-        let (url, _) = gen_video(step, job)?;
+        let (url, _) = gen_video(step, VideoJob { source, ..job.clone() })?;
         Ok(NodeOutcome::Done(crate::values::object("video", url)))
     };
     let refusal = match submit(audio) {

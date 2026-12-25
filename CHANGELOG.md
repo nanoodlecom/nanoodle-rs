@@ -7,13 +7,16 @@
 - **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
 - **An SVG works in `resize`, `inpaint`, `composite`, `depthshift` and `decide`.** It is drawn at the size the editor gives it, which needs Chromium. Scripts in it do not run, and nothing is fetched for it.
 - **A video can be wired into an LLM step.** An `https` link goes out as it is, any other clip inline, up to about 4 MB. With `--catalog`, a model that cannot watch video is refused before anything is paid.
-- **A setting that the model does not get as chosen is reported** with the new warning `setting-not-sent` (`ErrorCode::SettingNotSent`). It names the setting and the model.
 - `--catalog` takes a sixth list, `decision`. A Decide step reads its picture limits there first, then under `chat`. A text-only model in that list is refused before anything is paid.
+- **The settings that only some models take reach the model, as in the editor.** Pictures send `aspect`, `negativePrompt`, `steps`, `guidance` and `promptExpansion`, video sends `fps` and `num_samples`, Music sends `num_samples` and Speech sends `language`. Most need `--catalog`. `inspect` lists them, and `--set` and wires can change them. On `edit` and `inpaint` that holds for `aspect` only, and the others go out as saved.
+- **A setting that the model does not get as chosen is reported** with the new warning `setting-not-sent` (`ErrorCode::SettingNotSent`). It names the setting and the model.
 - Settings have a new kind, `color` (`Kind::Color`): six hexadecimal digits, with or without `#`.
 
 ### Changed
 - **Everything that a step returned is saved, not only its main output.** A run used to pay for four variations and keep one. The other pictures, the matte, cutout and maps that come with a video or 3D model, the layout and preview of `slice-3d`, the picture and scores of `decide` and the layer notes of `edit` are now in `extraOutputs`, also without `--json`, and with `--save-step` in `stepFiles`. One that cannot be saved fails the run with `output-save-failed` and its link.
-- **With a catalog, a `reasoningEffort` goes only to a model that reasons**, as in the editor. One that the model does not offer becomes `medium`, or the first one offered. It used to go out as it was.
+- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was. A blank `resolution` of a video goes out as the default too. The size of a picture becomes the first one that the model offers, and a `reasoningEffort` becomes `medium`, or the first one offered.
+- **With a catalog, a LoRA goes only to a video model that lists one**, and a `reasoningEffort` only to a model that reasons, as in the editor.
+- **A song model that needs lyrics and has none stops the run before it starts**: Mureka Generate Song and Yue2, in Music and Remix. The provider used to refuse the request, after the steps before it were paid.
 - A missing Chromium is reported in the same words for every step that needs it.
 - `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
 
@@ -36,6 +39,10 @@
 - An AVIF file given as an input goes out as `image/avif`. It was called a video.
 - A `render3d` video with a `transparent` background has soft edges on black. They were jagged.
 - `slice-3d` reports animation settings that a Gaussian PLY cannot have with the code `invalid-setting`. It was `media-failed`.
+- **Mirelo SFX makes the number of samples that is saved in the step.** Music and video steps used to make, and bill, two. The file type goes out under the name the model knows, and sound effect models no longer get lyrics or `instrumental`.
+- `yes`, `on`, `no` and `off`, and a choice in another case such as `END`, now work in every step when they are saved or arrive by wire. Only `--set` read them. A blank one is the default.
+- `modelOpts` and `loras` take a wire: the text is read as JSON. It used to be ignored. Text that does not fit ends the step before its request.
+- A wired end frame wins over a `last_image` left in `modelOpts`.
 - On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.
 - `render3d` with full Chrome no longer connects to Google. Chrome did so by itself when it started.
 - A `NANOODLE_CHROME` that names a folder, or a file that is not a program, is reported before the run with `missing-tool`. The run used to start, and could pay for other steps first.

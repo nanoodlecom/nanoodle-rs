@@ -8,7 +8,7 @@
 use super::ffmpeg::{ffmpeg, ffprobe, is_final, read_output, Args, TempDir};
 use super::png::{decode_png, encode_png_fast, encode_png_rgba, png_size, PngImage};
 use super::sprite_codecs::decode_image;
-use super::{bad_setting, media_failed, sprite_avif, sprite_orientation, MAX_IMAGE_DIM};
+use super::{bad_setting, media_failed, sprite_orientation, MAX_IMAGE_DIM};
 use crate::media::{bytes_to_data_url, data_url_bytes, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
 use crate::page_drawing::draw_svg;
 use crate::stop::{self, Stop};
@@ -68,7 +68,7 @@ fn own_pixels(bytes: &[u8], size: Option<(u32, u32)>) -> Result<Option<PngImage>
             decode_png(&data_url_bytes(&png)?.0).map(Some)
         }
         // ffmpeg reads larger ones.
-        kind => Ok((kind == "image/webp" || sprite_avif::is_avif(bytes)).then(|| decode_image(bytes).ok()).flatten()),
+        kind => Ok(matches!(kind, "image/webp" | "image/avif").then(|| decode_image(bytes).ok()).flatten()),
     }
 }
 

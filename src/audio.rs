@@ -5,85 +5,20 @@
 //! becomes a data: URL. Transcription is a multipart POST whose audio must
 //! be in the field "file".
 
+use crate::audio_params::audio_params;
 use crate::client::Request;
 use crate::inputs::Inputs;
 use crate::media::{bytes_to_data_url, data_url_bytes, download, is_page, MEDIA_INLINE_MAX};
-use crate::model_rules::{orders_songs, takes_audio_prompt, takes_audio_style, AUDIO_URL_MODELS};
+use crate::model_rules::{takes_audio_prompt, takes_audio_style, AUDIO_URL_MODELS};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::step::{answer_text, empty_result, job_id, Content, Expect, Step};
-use crate::unset::{is_unset, js_trim};
-use crate::values::{has_prefix, is_blank, is_hosted, is_true, json_number, number, object, value_text};
+use crate::unset::js_trim;
+use crate::values::{has_prefix, is_blank, is_hosted, object, value_text};
 use crate::video::url_encode;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
-
-/// A length, seed or speed in JavaScript syntax.
-fn number_field(node: &Node, key: &str) -> Option<Value> {
-    node.fields.get(key).and_then(number).map(json_number)
-}
-
-/// The settings of a Music, Speech or Remix step as request keys: only what
-/// is filled in, defaults left out, `extraJson` last. A setting is also left
-/// out when the catalog has the model and does not list it. Without a row,
-/// everything goes out.
-fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
-    let item = step.cat_item("audio", &model_of(node));
-    let supported = item.and_then(|item| item.get("supported_parameters")).filter(|supported| supported.is_object());
-    let lists = |key: &str| supported.is_none_or(|supported| supported.get(key).is_some_and(|value| !value.is_null()));
-    let has_range = lists("min_duration") && lists("max_duration");
-    let priced_by_second = supported.is_none()
-        || item.and_then(|item| item.pointer("/pricing/per_second")).and_then(number).is_some_and(|price| price > 0.0);
-    let has_voices = supported.is_none_or(|supported| supported["voices"].as_array().is_some_and(|voices| !voices.is_empty()));
-    let formats = supported.and_then(|supported| supported.pointer("/output_format/values")?.as_array());
-    let default_format = supported.and_then(|supported| supported.pointer("/output_format/default")?.as_str()).unwrap_or("mp3");
-
-    let mut body = Map::new();
-    let mut put = |key: &str, value: Option<Value>| {
-        if let Some(value) = value {
-            body.insert(key.into(), value);
-        }
-    };
-    let text = |key: &str| node.fields.get(key).filter(|value| !is_blank(Some(value))).cloned();
-    // A zero, false or listed length (is_unset) is no length.
-    let duration = Some("duration").filter(|key| !is_unset(node.fields.get(*key))).and_then(|key| number_field(node, key));
-    // Models that list formats take them as output_format, and ignore the
-    // OpenAI key: a chosen wav came back as mp3.
-    let format = text("response_format").map(|format| value_text(&format)).and_then(|format| match formats {
-        None => Some("response_format").filter(|_| format != "mp3"),
-        Some(listed) => Some("output_format").filter(|_| listed.iter().any(|value| *value == *format) && format != default_format),
-    }.map(|key| (key, format)));
-    match node.ty.as_str() {
-        "music" => {
-            put("lyrics", text("lyrics"));
-            put("instrumental", is_true(node.fields.get("instrumental")).then(|| json!(true)));
-            put("duration", duration.filter(|_| has_range));
-            put("negative_prompt", text("negative_prompt"));
-            put("seed", number_field(node, "seed"));
-        }
-        "tts" => {
-            put("voice", text("voice").filter(|_| has_voices));
-            put("speed", number_field(node, "speed").filter(|speed| *speed != json!(1)));
-            put("instructions", text("instructions"));
-        }
-        _ => {
-            put("lyrics", text("lyrics"));
-            put("duration", duration.filter(|_| has_range && priced_by_second));
-        }
-    }
-    // A cover model whose row lists no formats must not get a leftover one.
-    let takes_format = node.ty != "remix" || supported.is_none() || formats.is_some_and(|formats| !formats.is_empty());
-    if let Some((key, format)) = format.filter(|_| takes_format) {
-        put(key, Some(json!(format)));
-    }
-    body.extend(extra_json(node)?);
-    if node.ty != "tts" {
-        // After extraJson, which could order, and pay for, several songs.
-        body.retain(|key, _| !orders_songs(key));
-    }
-    Ok(body)
-}
 
 fn audio_mime_for(fmt: Option<&str>) -> &'static str {
     match fmt {
@@ -139,7 +74,8 @@ fn gen_audio(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -
         body.shift_remove("input");
         body.shift_remove("prompt");
     }
-    let format = body.get("output_format").or_else(|| body.get("response_format")).map(value_text);
+    let format = ["upload_audio_format", "output_format", "response_format"].iter().find_map(|key| body.get(*key)?.as_str().filter(|format| !format.is_empty()));
+    let format = format.map(str::to_owned);
     let answer = step.post(SPEECH_PATH, &Value::Object(body), Expect::Either)?;
     match answer.content {
         Content::Json(submitted) => {
@@ -196,20 +132,6 @@ pub(crate) fn takes_audio_url(model: &str) -> bool {
 
 pub(crate) fn source_too_large() -> NanoodleError {
     NanoodleError::with_code(ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip")
-}
-
-/// The request fields an author wrote by hand.
-pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
-    let refused = |why| NanoodleError::with_code(ErrorCode::InvalidSetting, format!("advanced params: {why}"));
-    let parsed = match node.fields.get("extraJson") {
-        field if is_blank(field) => return Ok(Map::new()),
-        Some(Value::String(text)) => crate::json_text::parse(text).map_err(|_| refused("invalid JSON in extraJson"))?,
-        field => field.cloned().unwrap_or_default(),
-    };
-    match parsed {
-        Value::Object(extra) => Ok(extra),
-        _ => Err(refused("extraJson must be a JSON object")),
-    }
 }
 
 // ------------------------------------------------------------- transcribe

@@ -51,6 +51,7 @@
 
 mod air;
 mod audio;
+mod audio_params;
 mod branches;
 mod chromium;
 mod client;

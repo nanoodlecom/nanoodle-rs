@@ -19,7 +19,7 @@ use std::borrow::Cow;
 struct ChatOptions {
     temperature: Option<f64>,
     json: bool,
-    reasoning_effort: Option<String>,
+    reasoning_effort: Option<Value>,
     show_thinking: bool,
     /// Sent only when the graph sets it.
     max_tokens: Option<f64>,
@@ -39,7 +39,7 @@ fn chat(step: &Step, model: &str, messages: Vec<Value>, options: ChatOptions) ->
         body["response_format"] = json!({ "type": "json_object" });
     }
     if let Some(effort) = options.reasoning_effort.filter(|_| tunable) {
-        body["reasoning_effort"] = json!(effort);
+        body["reasoning_effort"] = effort;
     }
     let answer = step.post_json("/api/v1/chat/completions", &body)?;
     let message = &answer["choices"][0]["message"];
@@ -101,14 +101,11 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     messages.push(json!({ "role": "user", "content": content }));
     let field = |name: &str| node.fields.get(name);
     let model = model_of(node);
-    let (reasoning_effort, not_sent) = chat_settings(node, &model, step.catalog.as_ref());
-    if let Some(not_sent) = not_sent {
-        step.setting_not_sent(not_sent.message(&model));
-    }
+    let mut own = chat_settings(node, step.cat_item("chat", &model)).send(step);
     let options = ChatOptions {
         temperature: field("temperature").and_then(number),
         json: node.field_str("format").as_deref() == Some("JSON"),
-        reasoning_effort,
+        reasoning_effort: own.remove("reasoning_effort"),
         show_thinking: is_true(field("showThinking")),
         max_tokens: field("maxTokens").filter(|tokens| !is_unset(Some(tokens))).and_then(number).map(f64::trunc),
     };
