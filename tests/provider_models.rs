@@ -6,6 +6,7 @@ mod common;
 use common::{chat, graph, node, Provider, Reply};
 use nanoodle::{ErrorCode, RunFailure, RunOptions, RunResult, Workflow};
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::Duration;
 
@@ -36,6 +37,32 @@ fn run(provider: &Provider, catalog: Value, step: Value, wires: &[(&str, &str)])
     let mut ctx = provider.ctx();
     ctx.catalog = Some(catalog);
     Workflow::from_json(&graph(&nodes, &links).to_string()).unwrap().with_ctx(ctx).run(RunOptions::new())
+}
+
+fn data_url(mime: &str, bytes: &[u8]) -> String {
+    use base64::Engine;
+    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+/// A PNG of noise, which does not compress.
+fn noise(width: u32, height: u32, alpha: u8) -> String {
+    let mut seed = 1_u32;
+    let mut rows = Vec::new();
+    for at in 0..height * (width * 4 + 1) {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        rows.push(match at % (width * 4 + 1) { 0 => 0, at if at % 4 == 0 => alpha, _ => (seed >> 24) as u8 });
+    }
+    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    std::io::Write::write_all(&mut packed, &rows).unwrap();
+    let header = [&width.to_be_bytes()[..], &height.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    for (kind, data) in [(b"IHDR", header), (b"IDAT", packed.finish().unwrap()), (b"IEND", Vec::new())] {
+        let mut crc = flate2::Crc::new();
+        crc.update(kind);
+        crc.update(&data);
+        png.extend([&(data.len() as u32).to_be_bytes()[..], kind, &data, &crc.sum().to_be_bytes()].concat());
+    }
+    data_url("image/png", &png)
 }
 
 fn step(ty: &str, fields: Value) -> Value {
@@ -124,11 +151,93 @@ fn a_model_chosen_by_its_air_is_sent_with_its_negative_prompt() {
 }
 
 #[test]
-fn only_fibo_takes_its_shape_as_an_aspect_ratio() {
+fn without_a_catalog_only_fibo_takes_its_shape_as_an_aspect_ratio() {
     let model = "bria/fibo-generate-1.5/text-to-image";
-    for (fields, ratio) in [(json!({ "model": model, "aspect": "16:9" }), json!("16:9")), (json!({ "model": model, "aspect": " " }), json!("1:1")), (json!({ "aspect": "16:9" }), json!(null))] {
+    for (fields, ratio) in [
+        (json!({ "model": model, "aspect": "16:9" }), json!("16:9")),
+        (json!({ "model": model, "aspect": " " }), json!("1:1")),
+        (json!({ "model": model, "aspect": "16:9", "modelOpts": { "aspect_ratio": "4:5" } }), json!("4:5")),
+        (json!({ "aspect": "16:9" }), json!(null)),
+    ] {
         assert_eq!(sent(json!({}), step("image", fields), &[])["aspect_ratio"], ratio);
     }
+}
+
+#[test]
+fn a_shape_goes_to_models_that_list_ratios_beside_their_sizes() {
+    let catalog = |listed: Value| json!({ "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k", "4:3", "3:4"], "aspect_ratio": listed } }] });
+    let wide = json!({ "size": "2k", "aspect": "16:9" });
+    let ratios = json!(["", "1:1", "16:9"]);
+    for (ty, wires) in [("image", &[][..]), ("edit", &[("image", PIC)]), ("inpaint", &[("image", PIC), ("mask", PIC)])] {
+        let body = sent(catalog(ratios.clone()), step(ty, wide.clone()), wires);
+        assert_eq!((&body["size"], &body["aspect_ratio"]), (&json!("2k"), &json!("16:9")), "{ty}");
+    }
+    for (listed, fields, ratio) in [
+        (&ratios, json!({ "aspect": "0" }), json!(null)),
+        (&ratios, json!({ "aspect": "16:9", "modelOpts": { "aspect_ratio": "9:16" } }), json!("9:16")),
+        (&ratios, json!({ "aspect": "16:9", "modelOpts": { "aspect_ratio": " " } }), json!("16:9")),
+        (&json!(["", "16:9"]), wide.clone(), json!(null)),
+        (&json!(["4:3", "3:4"]), wide.clone(), json!(null)),
+        (&json!({ "min": 0.1, "max": 8 }), wide.clone(), json!(null)),
+    ] {
+        assert_eq!(sent(catalog(listed.clone()), step("image", fields.clone()), &[]).get("aspect_ratio").unwrap_or(&Value::Null), &ratio, "{listed} {fields}");
+    }
+}
+
+#[test]
+fn a_language_goes_out_unless_the_editor_may_have_filled_it_in() {
+    let row = |language: Value| json!({ "audio": [{ "id": "m", "supported_parameters": { "language": language } }] });
+    let hey = json!({ "values": ["ar", "en", "Auto"] });
+    let detects = json!({ "values": ["ar", "en"], "default": "en", "autodetect_when_omitted": true });
+    let plain = json!({ "values": ["en", "de"], "default": "de" });
+    for (listed, language, goes_out, warned) in [
+        (&hey, " en ", true, false), (&hey, "ar", false, true), (&hey, "EN", false, true), (&hey, "auto", false, false), (&hey, " ", false, false),
+        (&detects, "ar", false, true), (&detects, "en", false, false),
+        (&plain, "en", true, false), (&plain, "de", false, false),
+        (&json!({ "values": [] }), "en", false, false), (&json!({ "default": "" }), "en", false, false),
+    ] {
+        let provider = provider();
+        let result = run(&provider, row(listed.clone()), step("tts", json!({ "language": language })), &[]).unwrap();
+        let expected = if goes_out { json!(language.trim()) } else { Value::Null };
+        assert_eq!(provider.requests()[0].body["language"], expected, "{listed} {language}");
+        let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
+        assert_eq!(codes, vec![ErrorCode::SettingDropped; usize::from(warned)], "{listed} {language}");
+    }
+    // Somebody picked it: the editor's mark or a wire says so.
+    let marked = |mark: Value| json!({ "language": "ar", "languagePicked": mark });
+    for (listed, fields, wired, language, warned) in [
+        (&hey, marked(json!("ar")), None, json!("ar"), false),
+        (&hey, marked(json!(" ar ")), None, json!("ar"), false),
+        (&detects, marked(json!("ar")), None, json!("ar"), false),
+        (&hey, json!({ "language": "en" }), Some("ar"), json!("ar"), false),
+        (&hey, json!({ "language": "ar" }), Some(" ar "), json!("ar"), false),
+        // A mark for another language, or none, is no choice of this one.
+        (&hey, marked(json!("en")), None, Value::Null, true),
+        (&hey, marked(json!("")), None, Value::Null, true),
+        (&hey, marked(Value::Null), None, Value::Null, true),
+        // What was picked must still be on the list, and Auto stays Auto.
+        (&json!({ "values": ["en", "de"] }), marked(json!("ar")), None, Value::Null, true),
+        (&hey, marked(json!("ar")), Some("xx"), Value::Null, true),
+        (&hey, marked(json!("ar")), Some("auto"), Value::Null, false),
+    ] {
+        let provider = provider();
+        let shown = format!("{listed} {fields} {wired:?}");
+        let mut nodes = vec![step("tts", fields)];
+        nodes.extend(wired.map(|text| node("t", "text", json!({ "text": text }))));
+        let links: &[&str] = if wired.is_some() { &["t.text > n.language"] } else { &[] };
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(row(listed.clone()));
+        let workflow = Workflow::from_json(&graph(&nodes, links).to_string()).unwrap().with_ctx(ctx);
+        let result = workflow.run(RunOptions::new()).unwrap();
+        assert_eq!(provider.requests()[0].body["language"], language, "{shown}");
+        assert_eq!(result.warnings.len(), usize::from(warned), "{shown}");
+    }
+    // By hand it always goes out, and nobody is warned.
+    let provider = provider();
+    let by_hand = json!({ "language": "ar", "extraJson": r#"{"language":"ar"}"# });
+    let result = run(&provider, row(hey), step("tts", by_hand), &[]).unwrap();
+    assert_eq!((&provider.requests()[0].body["language"], result.warnings.len()), (&json!("ar"), 0));
+    assert_eq!(sent(json!({}), step("tts", json!({ "language": "en" })), &[])["language"], Value::Null, "no catalog");
 }
 
 #[test]
@@ -272,7 +381,7 @@ fn a_picture_over_the_send_limit_is_made_smaller() {
     assert!(made.success());
     let photo = String::from(serde_json::Value::from(nanoodle::media_from_file(&picture).unwrap()).as_str().unwrap());
     std::fs::remove_dir_all(&dir).unwrap();
-    assert!(photo.len() > 4_610_334);
+    assert!(photo.len() > 4_613_734);
     for (ty, port, place) in [
         ("llm", "img1", "/messages/1/content/1/image_url/url"),
         ("vision", "image", "/messages/0/content/1/image_url/url"),
@@ -280,14 +389,31 @@ fn a_picture_over_the_send_limit_is_made_smaller() {
     ] {
         let body = sent(json!({}), step(ty, json!({})), &[(port, &photo)]);
         let url = body.pointer(place).unwrap().as_str().unwrap();
-        assert!(url.starts_with("data:image/") && url.len() < 4_610_334, "{ty}");
+        assert!(url.starts_with("data:image/") && url.len() < 4_613_734, "{ty}");
     }
 }
 
 #[test]
-fn pictures_that_do_not_fit_together_are_refused() {
-    let half = format!("data:image/png;base64,{}", "A".repeat(2_400_000));
-    assert_eq!(refused(json!({}), step("edit", json!({})), &[("image", &half), ("image2", &half)]), ErrorCode::BodyTooLarge);
+fn pictures_that_fit_one_by_one_share_the_room() {
+    // Every pixel is a little see-through, so the pictures stay PNGs.
+    let photo = noise(800, 700, 254);
+    assert!((2_500_000..4_400_000).contains(&photo.len()));
+    let provider = provider();
+    let result = run(&provider, json!({}), step("edit", json!({})), &[("image", &photo), ("image2", PIC), ("image3", &photo)]).unwrap();
+    let body = &provider.requests()[0].body;
+    let urls: Vec<&str> = body["imageDataUrl"].as_array().unwrap().iter().map(|url| url.as_str().unwrap()).collect();
+    assert!(urls[1] == PIC, "a small one stays as it is");
+    let long = urls[0].len();
+    assert!(urls[0].starts_with("data:image/png") && urls[2].len() == long && 2 * long < 4_482_662, "{long}");
+    let warnings: Vec<_> = result.warnings.iter().map(|warning| (warning.code.unwrap(), warning.message.as_str())).collect();
+    let resized = (ErrorCode::ImageResized, "source image made smaller to fit the ~4 MB send limit: 724×634 instead of 800×700");
+    assert_eq!(warnings, [resized; 2]);
+}
+
+#[test]
+fn pictures_that_cannot_be_made_to_fit_are_refused() {
+    let unreadable = format!("data:image/png;base64,{}", "A".repeat(2_400_000));
+    assert_eq!(refused(json!({}), step("edit", json!({})), &[("image", &unreadable), ("image2", &unreadable)]), ErrorCode::BodyTooLarge);
 }
 
 #[test]
@@ -368,32 +494,93 @@ fn a_hosted_clip_is_asked_for_again_while_its_host_is_busy() {
     }
 }
 
-#[test]
-fn an_avatar_recording_over_the_send_limit_is_cut_before_anything_is_paid() {
-    // 60 seconds of silence at 48 kHz: over 5 MB.
-    let samples = 60 * 48_000 * 2_u32;
+/// Silence as a WAV with 16 bits per sample.
+fn silence(seconds: u32, rate: u32) -> String {
+    let samples = seconds * rate * 2;
     let mut wav = Vec::from(*b"RIFF");
     wav.extend((36 + samples).to_le_bytes());
     wav.extend(*b"WAVEfmt \x10\0\0\0\x01\0\x01\0");
-    wav.extend(48_000_u32.to_le_bytes());
-    wav.extend(96_000_u32.to_le_bytes());
+    wav.extend(rate.to_le_bytes());
+    wav.extend((rate * 2).to_le_bytes());
     wav.extend(*b"\x02\0\x10\0data");
     wav.extend(samples.to_le_bytes());
     wav.resize(wav.len() + samples as usize, 0);
-    let dir = std::env::temp_dir().join(format!("nanoodle-silence-{}", std::process::id()));
-    std::fs::write(&dir, wav).unwrap();
-    let clip = serde_json::Value::from(nanoodle::media_from_file(&dir).unwrap()).as_str().unwrap().to_owned();
-    std::fs::remove_file(&dir).unwrap();
-    assert!(clip.len() > 4_610_334 && clip.starts_with("data:audio"), "{} {}", clip.len(), &clip[..30]);
-    let provider = Provider::start(|request| match request.method.as_str() {
-        "POST" => json!({ "runId": "run-1", "cost": 0.5 }),
+    data_url("audio/wav", &wav)
+}
+
+/// Answers a submit like this, then finishes any job.
+fn avatar_provider(submit: impl Fn(usize) -> Reply + Send + Sync + 'static) -> Provider {
+    let submits = AtomicUsize::new(0);
+    Provider::start(move |request| match request.method.as_str() {
+        "POST" => submit(submits.fetch_add(1, Ordering::SeqCst)),
         // An empty output does not hide the one beside it.
-        _ => json!({ "data": { "output": "" }, "status": "COMPLETED", "output": { "url": "https://files.example.test/v.mp4" } }),
-    });
-    let result = run(&provider, json!({}), step("lipsync", json!({})), &[("image", PIC), ("audio", &clip)]).unwrap();
-    assert_eq!((result.cost_usd, result.cost_exact), (0.5, true));
-    let requests = provider.requests();
-    assert_eq!(provider.routes().iter().filter(|route| route.starts_with("POST")).count(), 1);
-    // 15 seconds at 24 kHz.
-    assert!((900_000..1_000_000).contains(&requests[0].body["audioDataUrl"].as_str().unwrap().len()));
+        _ => json!({ "data": { "output": "" }, "status": "COMPLETED", "output": { "url": "https://files.example.test/v.mp4" } }).into(),
+    })
+}
+
+/// The bodies of the submits: the picture and the sound, inline or as links.
+fn submitted(provider: &Provider) -> Vec<(String, String)> {
+    provider.requests().iter().filter(|request| request.method == "POST").map(|request| {
+        let text = |keys: [&str; 2]| keys.iter().find_map(|key| request.body[*key].as_str()).unwrap_or_default().to_owned();
+        (text(["imageDataUrl", "imageUrl"]), text(["audioDataUrl", "audioUrl"]))
+    }).collect()
+}
+
+#[test]
+fn an_avatar_recording_that_no_request_can_carry_is_refused_with_the_seconds_that_fit() {
+    let clip = silence(60, 48_000);
+    assert!(clip.len() > 4_613_734);
+    let photo = noise(900, 600, 255);
+    for (picture, seconds) in [(PIC, 105), ("https://files.example.test/i.png", 105), (&*photo, 92)] {
+        let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+        let failure = run(&provider, json!({}), step("lipsync", json!({})), &[("image", picture), ("audio", &clip)]).unwrap_err();
+        assert_eq!((failure.code, failure.node_id.as_deref()), (Some(ErrorCode::BodyTooLarge), Some("n")));
+        assert!(failure.message.contains(&format!("About {seconds} seconds fit")), "{failure}");
+        assert!(failure.result.is_none() && provider.requests().is_empty(), "before anything is sent");
+    }
+    // What the message asks for does go out: a Trim step makes 16 kHz.
+    for (picture, seconds) in [(PIC, 105), (&*photo, 92)] {
+        let clip = silence(seconds, 16_000);
+        let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+        run(&provider, json!({}), step("lipsync", json!({})), &[("image", picture), ("audio", &clip)]).unwrap();
+        let sent = submitted(&provider);
+        assert!(sent.len() == 1 && sent[0].1 == clip, "the sound is whole");
+    }
+}
+
+#[test]
+fn a_portrait_gives_way_to_the_sound() {
+    let (photo, clip) = (noise(900, 600, 255), silence(70, 16_000));
+    assert!(photo.len() + clip.len() > 4_613_734);
+    let provider = avatar_provider(|_| json!({ "runId": "run-1", "cost": 0.5 }).into());
+    let result = run(&provider, json!({}), step("lipsync", json!({})), &[("image", &photo), ("audio", &clip)]).unwrap();
+    let sent = submitted(&provider);
+    assert!(sent.len() == 1 && sent[0].1 == clip && sent[0].0.starts_with("data:image/jpeg"));
+    assert!(result.warnings.is_empty() && result.cost_exact, "it lost no pixels: {:?}", result.warnings);
+}
+
+#[test]
+fn a_sound_is_cut_only_to_a_length_the_provider_names() {
+    let refusal = |cap: u32| Reply { status: 400, ..json!({ "error": format!("INVALID_AUDIO_DURATION: audio may be up to {cap} seconds") }).into() };
+    let clip = silence(100, 16_000);
+    for (cap, seconds, said) in [
+        (30, 29.9, "only the first 29.9 s of the audio were used: the provider takes at most 30 s for this model"),
+        (80, 60.0, "only the first 60 s of the audio were used: the provider takes at most 80 s for this model, and about 60 s fit into a request"),
+    ] {
+        let provider = avatar_provider(move |submit| if submit == 0 { refusal(cap) } else { json!({ "runId": "run-1", "cost": 0.5 }).into() });
+        let result = run(&provider, json!({}), step("lipsync", json!({})), &[("image", PIC), ("audio", &clip)]).unwrap();
+        let sent = submitted(&provider);
+        assert!(sent.len() == 2 && sent[0].1 == clip && sent[1].0 == PIC);
+        // 16 bits at 24 kHz are 64,000 characters a second.
+        assert_eq!(sent[1].1.len() / 6400, (seconds * 10.0) as usize);
+        let [warning] = &result.warnings[..] else { panic!("one warning: {:?}", result.warnings) };
+        assert_eq!((warning.code, warning.message.as_str()), (Some(ErrorCode::AudioTrimmed), said));
+    }
+    // A second refusal is final, and so is one that names no length.
+    let provider = avatar_provider(move |_| refusal(30));
+    let failure = run(&provider, json!({}), step("lipsync", json!({})), &[("image", PIC), ("audio", &clip)]).unwrap_err();
+    assert_eq!((failure.code, submitted(&provider).len()), (Some(ErrorCode::Http), 2));
+    let provider = avatar_provider(|_| Reply { status: 413, ..json!({ "error": "audio too large" }).into() });
+    let failure = run(&provider, json!({}), step("lipsync", json!({})), &[("image", PIC), ("audio", &clip)]).unwrap_err();
+    assert_eq!((failure.code, submitted(&provider).len()), (Some(ErrorCode::Http), 1));
 }

@@ -119,6 +119,14 @@ error_codes! {
     MediaPlaceholder = "media-placeholder",
     /// A warning: the chosen model takes no such input, so it was left out.
     InputDropped = "input-dropped",
+    /// A warning: a setting was left out. The message says why.
+    SettingDropped = "setting-dropped",
+    /// A warning: a picture went out with fewer pixels, because it was too
+    /// large to send.
+    ImageResized = "image-resized",
+    /// A warning: only the first part of a sound went out, because the model
+    /// takes no longer one.
+    AudioTrimmed = "audio-trimmed",
 }
 
 impl fmt::Display for ErrorCode {

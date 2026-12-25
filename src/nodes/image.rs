@@ -5,10 +5,11 @@ use crate::inputs::Inputs;
 use crate::lora::lora_params;
 use crate::media::b64_image_mime;
 use crate::model_rules::{lookup, ASPECT_RATIO_MODELS};
-use crate::nodes::{check_total_size, fit_image, model_of, prompt_of, NodeOutcome};
+use crate::nodes::pictures::{send_pictures, Named};
+use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::step::{empty_result, Step};
-use crate::unset::{is_unset, js_trim};
-use crate::values::{json_number, number, value_text, whole_number};
+use crate::unset::is_unset;
+use crate::values::{is_blank, json_number, number, value_text, whole_number};
 use crate::{local_media, Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -26,9 +27,21 @@ pub(crate) fn image_option(key: &str) -> bool {
         "tojson" | "proto" | "prototype" | "constructor")
 }
 
+/// Does the catalog say that this model takes a shape as aspect_ratio beside
+/// its size? Its row then lists two or more ratios, and they are not just its
+/// sizes over again: there `size` carries the shape already (FIBO Edit 1.5). A
+/// blank entry stands for "not set".
+fn lists_aspect_ratio(node: &Node, step: &Step) -> bool {
+    let supported = step.cat_item("image", &model_of(node)).and_then(|item| item.get("supported_parameters"));
+    let list = |key: &str| supported.and_then(|supported| supported.get(key)?.as_array());
+    let ratios: Vec<&Value> = list("aspect_ratio").into_iter().flatten().filter(|ratio| ratio.as_str().is_some_and(|ratio| !ratio.is_empty())).collect();
+    ratios.len() > 1 && !list("resolutions").is_some_and(|sizes| ratios.iter().all(|ratio| sizes.contains(ratio)))
+}
+
 /// The model's own controls, LoRAs, the seed when it is a number, and what
-/// models named by an AIR or shaped by a ratio take.
-fn img_extra(node: &Node) -> Result<Map<String, Value>> {
+/// models named by an AIR or shaped by a ratio take. A ratio in the controls
+/// wins over the step's.
+fn img_extra(node: &Node, step: &Step) -> Result<Map<String, Value>> {
     let stored = node.fields.get("modelOpts").and_then(Value::as_object);
     let mut extra: Map<String, Value> = stored.into_iter().flatten().filter(|(key, _)| image_option(key))
         .map(|(key, value)| (key.clone(), value.clone())).collect();
@@ -37,9 +50,12 @@ fn img_extra(node: &Node) -> Result<Map<String, Value>> {
         extra.insert("seed".into(), json_number(seed));
     }
     extra.extend(air_params(node)?);
-    if let Some(shape) = lookup(ASPECT_RATIO_MODELS, &model_of(node)) {
-        let chosen = node.field_str("aspect").filter(|aspect| !js_trim(aspect).is_empty());
-        extra.insert("aspect_ratio".into(), chosen.unwrap_or_else(|| shape.into()).into());
+    let standard = lookup(ASPECT_RATIO_MODELS, &model_of(node));
+    if is_blank(extra.get("aspect_ratio")) && (standard.is_some() || lists_aspect_ratio(node, step)) {
+        let chosen = node.fields.get("aspect").filter(|aspect| !is_unset(Some(aspect))).map(value_text);
+        if let Some(shape) = chosen.or_else(|| standard.map(str::to_owned)) {
+            extra.insert("aspect_ratio".into(), shape.into());
+        }
     }
     Ok(extra)
 }
@@ -91,7 +107,7 @@ pub(crate) fn generate(node: &Node, step: &Step, picture: Picture, selected: i64
     put("prompt", Some(picture.prompt).filter(|prompt| !prompt.is_empty()).map(Value::from));
     put("imageDataUrl", picture.source);
     put("maskDataUrl", picture.mask.map(Value::from));
-    for (key, value) in img_extra(node)? {
+    for (key, value) in img_extra(node, step)? {
         put(&key, Some(value));
     }
     let answer = step.post_json("/v1/images/generations", &body)?;
@@ -134,10 +150,11 @@ pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         step.dropped(format!("dropped {} image(s) over this model's limit of {limit}", images.len() - limit));
         images.truncate(limit);
     }
-    let images = images.into_iter().map(|url| fit_image(step, url, "source image")).collect::<Result<Vec<_>>>()?;
-    check_total_size(&images)?;
-    let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
-    generate(node, step, Picture { prompt: prompt_of(node), source: Some(source), count: 1, ..Picture::default() }, 0)
+    let pictures: Vec<Named> = images.into_iter().map(|url| (Some(url), "source image")).collect();
+    send_pictures(step, &pictures, 0, |images| {
+        let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
+        generate(node, step, Picture { prompt: prompt_of(node), source: Some(source), count: 1, ..Picture::default() }, 0)
+    }, |_| None)
 }
 
 pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {

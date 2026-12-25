@@ -6,11 +6,12 @@ use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
 use crate::media::MEDIA_INLINE_MAX;
-use crate::requirements::{check_requirements, held_media, normal_field, Given};
+use crate::requirements::{check_requirements, held_media, normal_field, sound_too_long, Given, Portrait};
+use crate::nodes::pictures::inline_length;
 use crate::spec::{port_number, Kind, Runs};
 use crate::values::{is_blank, number};
 use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
-use crate::{local_media, Ctx, ErrorCode, Graph, NanoodleError, Node, Result};
+use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -41,6 +42,16 @@ pub(crate) struct Plan<'g> {
 
 /// New values for some fields of a node. None removes the field.
 pub(crate) type Changes = HashMap<String, Option<Value>>;
+
+/// A field that a wire or a setting gives. A language that comes this way was
+/// picked by somebody, which `speech_language` has to know. (The settings of
+/// Speech do not list the language so far, so today that is a wire.)
+pub(crate) fn choose(changes: &mut Changes, field: &str, value: Option<Value>) {
+    if field == "language" {
+        changes.insert("languagePicked".into(), value.clone());
+    }
+    changes.insert(field.into(), value);
+}
 
 /// The node with those fields. Fields that change are not copied first.
 pub(crate) fn with_changes<'n>(node: &'n Node, changes: Changes) -> Cow<'n, Node> {
@@ -92,7 +103,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     let branches = BranchPlan::new(graph, &wiring, &order)?;
     let mut changes: Vec<Changes> = vec![Changes::new(); graph.nodes.len()];
     for (node, field, value) in settings {
-        changes[node].insert(field, value);
+        choose(&mut changes[node], &field, value);
     }
     let conditional = {
         let field = |node: usize, field: &str| field_of(graph, &changes, node, field);
@@ -104,15 +115,17 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
 
     let has_network = graph.nodes.iter().any(|node| node.spec().is_some_and(|spec| spec.runs == Runs::Network));
     let mut explicit = HashSet::new();
+    let mut supplied_nodes = HashSet::new();
     for (index, value) in inputs {
         let entry = &entries[index];
         let node = &graph.nodes[entry.node].id;
         let value = input_value(entry, value).map_err(|e| e.at_node(node))?;
-        if has_network && !is_trimmed_audio(graph, &wiring, entry) {
+        if has_network && !is_checked_later(graph, &wiring, entry) {
             check_inline_size(entry, &value).map_err(|e| e.at_node(node))?;
         }
         changes[entry.node].insert(entry.field.to_owned(), Some(value));
         explicit.insert(index);
+        supplied_nodes.insert(entry.node);
     }
 
     let pending: Vec<Vec<&str>> = graph.nodes.iter().zip(&wiring.inbound).map(|(node, inbound)| {
@@ -141,7 +154,15 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
             step_limit(node)?;
         }
     }
-    check_certain_steps(graph, &wiring, &nodes, &pending, &conditional, catalog)?;
+    // A step that is sure to run and whose failure is sure to fail the run
+    // often fails only after earlier steps have billed. Find it first. A step
+    // that a Decide can switch off, or that skips its own failure, is checked
+    // when it runs.
+    let certain: Vec<bool> = nodes.iter().zip(&conditional).map(|(node, conditional)| !conditional && !skips_failure(node)).collect();
+    let known = Known { graph, wiring: &wiring, nodes: &nodes, pending: &pending, certain: &certain };
+    known.check_requirements(catalog)?;
+    known.check_avatar_sounds(&supplied_nodes)?;
+    known.check_tools()?;
     if has_network {
         ctx.check()?;
     }
@@ -268,13 +289,13 @@ fn fill_inputs(
     Ok(())
 }
 
-/// Does this clip only feed Trim steps? Then just the trimmed sound can
-/// reach a request.
-fn is_trimmed_audio(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
+/// Does this clip only feed Trim steps, whose sound is what reaches a request,
+/// or avatars, for which [`Known::check_avatar_sounds`] looks?
+fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
     let uses = &wiring.outbound[entry.node];
     graph.nodes[entry.node].ty == "aupload" && !uses.is_empty() && uses.iter().all(|&link| {
         let link = &graph.links[link];
-        link.to_port == "audio" && graph.nodes[wiring.target(link)].ty == "trim"
+        link.to_port == "audio" && matches!(graph.nodes[wiring.target(link)].ty.as_str(), "trim" | "lipsync")
     })
 }
 
@@ -290,43 +311,79 @@ fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
     Ok(())
 }
 
-/// A step that is sure to run and whose failure is sure to fail the run
-/// often fails only after earlier steps have billed. Find it first. A step
-/// that a Decide can switch off, or that skips its own failure, is checked
-/// when it runs.
-fn check_certain_steps(
-    graph: &Graph,
-    wiring: &Wiring,
-    nodes: &[Cow<Node>],
-    pending: &[Vec<&str>],
-    conditional: &[bool],
-    catalog: Option<&Value>,
-) -> Result<()> {
-    let certain = || nodes.iter().enumerate().filter(|(index, node)| !conditional[*index] && !skips_failure(node));
-    for (index, node) in certain() {
-        // Data ports count as filled: only the run can tell what they carry.
-        // But an input step hands on what the graph holds. One port with
-        // several suppliers counts once.
-        let ports: HashMap<&str, Option<&str>> = wiring.inbound[index].iter().map(|&link| &graph.links[link])
-            .filter(|link| !is_field_wire(node, link)).map(|link| {
-                let source = wiring.source(link);
-                let held = held_media(&nodes[source].ty).filter(|(field, _)| !pending[source].contains(field));
-                (link.to_port.as_str(), held.map(|(field, _)| nodes[source].fields.get(field).and_then(Value::as_str).unwrap_or_default()))
-            }).collect();
-        let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
-        let ports: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
-        check_requirements(node, &Given { ports: &ports, media: &media, pending: &pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
+/// What is known about the steps before any of them runs.
+struct Known<'a, 'g> {
+    graph: &'a Graph,
+    wiring: &'a Wiring<'g>,
+    nodes: &'a [Cow<'g, Node>],
+    /// The fields of each node that a wire decides later.
+    pending: &'a [Vec<&'a str>],
+    /// Is the node sure to run, and its failure sure to fail the run?
+    certain: &'a [bool],
+}
+
+impl Known<'_, '_> {
+    fn certain_nodes(&self) -> impl Iterator<Item = (usize, &Node)> {
+        self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index])
     }
-    let mut found = HashSet::new();
-    for (index, node) in certain() {
-        let has_picture = wiring.inbound[index].iter().any(|&link| port_number(&graph.links[link].to_port, "img").is_some());
-        for tool in local_media::needed_tools(node, |field| !pending[index].contains(&field), has_picture) {
-            if found.insert(*tool) {
-                local_media::missing_tool(*tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
+
+    fn wires(&self, node: usize) -> impl Iterator<Item = &Link> {
+        self.wiring.inbound[node].iter().map(|&link| &self.graph.links[link])
+    }
+
+    /// What a wire will deliver, when that is known now: the file that an
+    /// input step holds, or nothing.
+    fn held(&self, link: &Link) -> Option<&str> {
+        let source = self.wiring.source(link);
+        let (field, _) = held_media(&self.nodes[source].ty).filter(|(field, _)| !self.pending[source].contains(field))?;
+        Some(self.nodes[source].fields.get(field).and_then(Value::as_str).unwrap_or_default())
+    }
+
+    fn check_requirements(&self, catalog: Option<&Value>) -> Result<()> {
+        for (index, node) in self.certain_nodes() {
+            // Data ports count as filled: only the run can tell what they carry.
+            // But an input step hands on what the graph holds. One port with
+            // several suppliers counts once.
+            let ports: HashMap<&str, Option<&str>> =
+                self.wires(index).filter(|link| !is_field_wire(node, link)).map(|link| (link.to_port.as_str(), self.held(link))).collect();
+            let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
+            let ports: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
+            check_requirements(node, &Given { ports: &ports, media: &media, pending: &self.pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
+        }
+        Ok(())
+    }
+
+    /// Refuse an avatar whose sound is over the limit of a request by itself.
+    /// A sound that was given for this run counts even for a step that may not
+    /// run or whose failure would be skipped.
+    fn check_avatar_sounds(&self, supplied: &HashSet<usize>) -> Result<()> {
+        let too_long = |link: &&Link| self.held(link).is_some_and(|url| inline_length(url) > MEDIA_INLINE_MAX);
+        for (index, node) in self.nodes.iter().enumerate().filter(|(_, node)| node.ty == "lipsync") {
+            let sounds: Vec<&Link> = self.wires(index).filter(|link| link.to_port == "audio").collect();
+            let sure = self.certain[index] && !sounds.is_empty() && sounds.iter().all(too_long);
+            if sure || sounds.iter().any(|link| supplied.contains(&self.wiring.source(link)) && too_long(link)) {
+                let portrait = match self.wires(index).find(|link| link.to_port == "image") {
+                    Some(link) => self.held(link).map_or(Portrait::Pending, Portrait::Known),
+                    None => Portrait::None,
+                };
+                return Err(sound_too_long(portrait, None).at_node(&node.id));
             }
         }
+        Ok(())
     }
-    Ok(())
+
+    fn check_tools(&self) -> Result<()> {
+        let mut found = HashSet::new();
+        for (index, node) in self.certain_nodes() {
+            let has_picture = self.wires(index).any(|link| port_number(&link.to_port, "img").is_some());
+            for tool in local_media::needed_tools(node, |field| !self.pending[index].contains(&field), has_picture) {
+                if found.insert(*tool) {
+                    local_media::missing_tool(*tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
+                }
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The author chose to go on without this step when it fails.

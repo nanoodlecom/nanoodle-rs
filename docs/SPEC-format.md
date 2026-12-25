@@ -178,14 +178,14 @@ These call NanoGPT and can cost money. Except for `model3d` and `cleanvoice`, ea
 | `image` | Image | — | image, images | model, prompt, size, variations, seed, sel, aspect, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | prompt |
 | `edit` | Edit | image, image2… | image, images, layers | model, prompt, size, seed, aspect, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, and a prompt for most models |
 | `inpaint` | Inpaint | image, mask | image, images, layers | model, prompt, image, mask, size, seed, aspect, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts | image, mask, prompt |
-| `tvideo` | Text→Video | ref1… | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, loraUrl, loraStrength, loras, modelOpts | prompt |
-| `ivideo` | Image→Video | image, endframe | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, loraUrl, loraStrength, loras, modelOpts | image |
-| `vedit` | Video edit | video, image, keyframe, background, ref1… | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, keyframeTime, loraUrl, loraStrength, loras, modelOpts | video |
-| `lipsync` | Avatar / lipsync | image, audio | video | model, prompt, duration, aspect, resolution, modelOpts | audio, and image unless the catalog says otherwise |
+| `tvideo` | Text→Video | ref1… | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, fps, loraUrl, loraStrength, loras, modelOpts | prompt |
+| `ivideo` | Image→Video | image, endframe | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, fps, loraUrl, loraStrength, loras, modelOpts | image |
+| `vedit` | Video edit | video, image, keyframe, background, ref1… | video, matte, cutout, assets | model, prompt, duration, aspect, resolution, fps, keyframeTime, loraUrl, loraStrength, loras, modelOpts | video |
+| `lipsync` | Avatar / lipsync | image, audio | video | model, prompt, duration, aspect, resolution, fps, modelOpts | audio, and image unless the catalog says otherwise |
 | `model3d` | 3D model | image, image2…, model | model, model2…, depth, normals, mask, points, assets | model, prompt, image, modelOpts | what the model takes: image, prompt or model |
 | `music` | Music | — | audio | model, prompt, lyrics, instrumental, duration, negative_prompt, seed, response_format, extraJson | prompt |
 | `remix` | Remix audio | audio | audio | model, prompt, lyrics, duration, response_format, extraJson | audio, prompt |
-| `tts` | Speech | — | audio | model, prompt, voice, speed, instructions, response_format, extraJson | prompt |
+| `tts` | Speech | — | audio | model, prompt, voice, language, speed, instructions, response_format, extraJson | prompt |
 | `transcribe` | Transcribe | audio | text | model, language | audio |
 | `cleanvoice` | Clean voice | audio, video | audio | model, url | audio, video or url |
 

@@ -49,11 +49,12 @@ function noise(n) {
   return out;
 }
 
-/** An 8-bit RGBA PNG in one color, or in noise ("noise") when it has to be large. */
+/** An 8-bit RGBA PNG in one color, or in noise ("noise", also in the alpha channel, or "opaque-noise") when it has to be large. */
 export function makePng(width, height, color = "#ff0000") {
   const row = width * 4;
   const raw = Buffer.alloc((row + 1) * height);
-  const pixels = color === "noise" ? noise(row * height) : null;
+  const pixels = color === "noise" || color === "opaque-noise" ? noise(row * height) : null;
+  if (color === "opaque-noise") for (let i = 3; i < pixels.length; i += 4) pixels[i] = 255;
   const px = pixels ? null : rgba(color);
   for (let y = 0; y < height; y++) {
     const at = y * (row + 1) + 1;
@@ -188,13 +189,16 @@ async function peakLevel(bytes, kind) {
   return 20 * Math.log10(Math.max(top, 1) / 32768);
 }
 
+// What ffprobe calls the color types of an 8-bit PNG. "rgba" and "ya8" have an alpha channel.
+const PNG_COLORS = { 0: "gray", 2: "rgb24", 3: "pal8", 4: "ya8", 6: "rgba" };
+
 /** Size, length and tracks. ffprobe is used only for what cannot be read here, ffmpeg only for the peak level. */
 export async function mediaInfo(bytes, mime, level = false) {
   const kind = sniff(bytes) || mime;
   if (level) return { ...await mediaInfo(bytes, mime), peak: await peakLevel(bytes, kind) };
   if (kind === "audio/wav") return wavInfo(bytes);
   const size = /^image\//.test(kind) ? imageSize(bytes, kind) : null;
-  if (size) return { width: size[0], height: size[1] };
+  if (size) return { width: size[0], height: size[1], ...(kind === "image/png" ? { pixfmt: PNG_COLORS[bytes[25]] } : {}) };
   const probe = JSON.parse(await withFile(bytes, EXT[kind] || "bin", (file) => exec("ffprobe",
     ["-v", "error", "-count_frames", "-show_streams", "-show_format", "-of", "json", file])));
   const v = probe.streams.find((s) => s.codec_type === "video"), a = probe.streams.find((s) => s.codec_type === "audio");

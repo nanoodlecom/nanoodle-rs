@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.4.1 (2026-12-25)
+
+### Fixed
+- **Settings that were saved in a workflow but never sent now go out**, to the models that list them in the `--catalog`:
+  - the language of Speech. Auto, an empty one and the model's own default are left out as before. So is the first language of a model that names no default (`ar` for HeyGen), because the editor used to fill that in by itself. A warning says so. It does go out when somebody picked it: the editor now marks that, and a language that comes from a wire counts too. `extraJson` always sends it.
+  - the frame rate of all video steps, as `fps` or `frames_per_second`. Some models cost more at 60.
+  - the shape of a picture for models that take a size like `2k` and an `aspect_ratio`, in Image, Edit and Inpaint. An `aspect_ratio` in `modelOpts` wins.
+- **Avatar no longer cuts the sound to 15 seconds** when it does not fit into the request together with the portrait. The portrait is made smaller instead. If that is not enough, the step fails before anything is sent, and says how many seconds fit. A sound given for the run that no request can carry is still refused before any step is paid for.
+- When the provider refuses a sound as too long and names the longest length, the sound is still cut to that and sent once more. The report now has the warning `audio-trimmed`. A refusal that only says "too large" is not answered with another request.
+- **A picture that is too large to send keeps its size if it can.** Without see-through pixels it becomes a JPEG at full resolution first, and loses pixels only when that is still too large. A see-through picture stays a PNG. When pixels are lost, the report has the warning `image-resized` with both sizes. JPEG, WebP, AVIF, GIF and BMP pictures no longer need ffmpeg for this.
+- **Several pictures that do not fit into one request together share the room**, instead of being refused. So does a picture beside a clip, a sound or a long text. This holds for Edit, LLM, Vision, Image to video with an end frame, Video edit and the views of a 3D model.
+- The size limit of a request is the one of the other executors, 4,613,734 bytes. It was 3,400 bytes less.
+
+### Changes for Rust code that uses the library
+- `ErrorCode` has the codes of the new warnings: `SettingDropped`, `ImageResized` and `AudioTrimmed`.
+
 ## 0.4.0 (2026-12-22)
 
 This lists what changed since 0.3.0 on crates.io, including work that was on `main` under the same number.

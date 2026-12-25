@@ -174,10 +174,10 @@ Source, by task:
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
-| `nodes/` | Text, choice, join, chat, pictures and Decide |
+| `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `video`, `endpoint`, `endpoint/` | Sound; video, lipsync and 3D jobs; custom endpoints |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
-| `media`, `local_media`, `local_media/` | Files, and the local steps for pictures, sound, video and sprites |
+| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture small enough for a request |
 | `render3d`, `render3d/`, `render3d-assets/` | Render 3D, which drives Chromium |
 | `provider_tests` | Tests that need private parts |
 

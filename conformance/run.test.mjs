@@ -349,10 +349,13 @@ test("matchers", async () => {
 });
 
 test("test media", async () => {
-  assert.deepEqual(await mediaInfo(makePng(5, 7)), { width: 5, height: 7 });
+  assert.deepEqual(await mediaInfo(makePng(5, 7)), { width: 5, height: 7, pixfmt: "rgba" });
   assert.deepEqual((await pixelReader(makePng(2, 2, "#01020304")))(1, 1), [1, 2, 3, 4]);
   assert.deepEqual(await mediaInfo(makeWav({ seconds: 0.5, rate: 16000 })), { rate: 16000, channels: 1, seconds: 0.5 });
   assert.ok(makePng(200, 200, "noise").length > 150_000);
+  assert.ok(makePng(200, 200, "opaque-noise").length > 110_000);
+  const solid = await pixelReader(makePng(200, 200, "opaque-noise"));
+  assert.ok([0, 57, 199].every((x) => solid(x, x)[3] === 255));
   for (const [bytes, mime] of [["fLaC", "audio/flac"], ["OggS", "audio/ogg"], ["\xff\xf1P", "audio/aac"], ["\0\0\0 ftypM4A ", "audio/mp4"], ["\0\0\0 ftypisom", "video/mp4"], ["\xff\xfb\x90", "audio/mpeg"]]) {
     assert.equal(sniff(Buffer.from(bytes, "latin1")), mime);
     assert.ok(EXT[mime]);
