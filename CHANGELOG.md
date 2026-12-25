@@ -4,7 +4,7 @@
 
 ### Fixed
 - **Settings that were saved in a workflow but never sent now go out**, to the models that list them in the `--catalog`:
-  - the language of Speech. Auto, an empty one and the model's own default are left out as before. So is the first language of a model that names no default (`ar` for HeyGen), because the editor used to fill that in by itself. A warning says so. `extraJson` sends it all the same.
+  - the language of Speech. Auto, an empty one and the model's own default are left out as before. So is the first language of a model that names no default (`ar` for HeyGen), because the editor used to fill that in by itself. A warning says so. It does go out when somebody picked it: the editor now marks that, and a language that comes from a wire counts too. `extraJson` always sends it.
   - the frame rate of all video steps, as `fps` or `frames_per_second`. Some models cost more at 60.
   - the shape of a picture for models that take a size like `2k` and an `aspect_ratio`, in Image, Edit and Inpaint. An `aspect_ratio` in `modelOpts` wins.
 - **Avatar no longer cuts the sound to 15 seconds** when it does not fit into the request together with the portrait. The portrait is made smaller instead. If that is not enough, the step fails before anything is sent, and says how many seconds fit. A sound given for the run that no request can carry is still refused before any step is paid for.

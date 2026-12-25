@@ -203,6 +203,35 @@ fn a_language_goes_out_unless_the_editor_may_have_filled_it_in() {
         let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
         assert_eq!(codes, vec![ErrorCode::SettingDropped; usize::from(warned)], "{listed} {language}");
     }
+    // Somebody picked it: the editor's mark or a wire says so.
+    let marked = |mark: Value| json!({ "language": "ar", "languagePicked": mark });
+    for (listed, fields, wired, language, warned) in [
+        (&hey, marked(json!("ar")), None, json!("ar"), false),
+        (&hey, marked(json!(" ar ")), None, json!("ar"), false),
+        (&detects, marked(json!("ar")), None, json!("ar"), false),
+        (&hey, json!({ "language": "en" }), Some("ar"), json!("ar"), false),
+        (&hey, json!({ "language": "ar" }), Some(" ar "), json!("ar"), false),
+        // A mark for another language, or none, is no choice of this one.
+        (&hey, marked(json!("en")), None, Value::Null, true),
+        (&hey, marked(json!("")), None, Value::Null, true),
+        (&hey, marked(Value::Null), None, Value::Null, true),
+        // What was picked must still be on the list, and Auto stays Auto.
+        (&json!({ "values": ["en", "de"] }), marked(json!("ar")), None, Value::Null, true),
+        (&hey, marked(json!("ar")), Some("xx"), Value::Null, true),
+        (&hey, marked(json!("ar")), Some("auto"), Value::Null, false),
+    ] {
+        let provider = provider();
+        let shown = format!("{listed} {fields} {wired:?}");
+        let mut nodes = vec![step("tts", fields)];
+        nodes.extend(wired.map(|text| node("t", "text", json!({ "text": text }))));
+        let links: &[&str] = if wired.is_some() { &["t.text > n.language"] } else { &[] };
+        let mut ctx = provider.ctx();
+        ctx.catalog = Some(row(listed.clone()));
+        let workflow = Workflow::from_json(&graph(&nodes, links).to_string()).unwrap().with_ctx(ctx);
+        let result = workflow.run(RunOptions::new()).unwrap();
+        assert_eq!(provider.requests()[0].body["language"], language, "{shown}");
+        assert_eq!(result.warnings.len(), usize::from(warned), "{shown}");
+    }
     // By hand it always goes out, and nobody is warned.
     let provider = provider();
     let by_hand = json!({ "language": "ar", "extraJson": r#"{"language":"ar"}"# });

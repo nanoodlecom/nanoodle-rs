@@ -43,6 +43,16 @@ pub(crate) struct Plan<'g> {
 /// New values for some fields of a node. None removes the field.
 pub(crate) type Changes = HashMap<String, Option<Value>>;
 
+/// A field that a wire or a setting gives. A language that comes this way was
+/// picked by somebody, which `speech_language` has to know. (The settings of
+/// Speech do not list the language so far, so today that is a wire.)
+pub(crate) fn choose(changes: &mut Changes, field: &str, value: Option<Value>) {
+    if field == "language" {
+        changes.insert("languagePicked".into(), value.clone());
+    }
+    changes.insert(field.into(), value);
+}
+
 /// The node with those fields. Fields that change are not copied first.
 pub(crate) fn with_changes<'n>(node: &'n Node, changes: Changes) -> Cow<'n, Node> {
     if changes.is_empty() {
@@ -93,7 +103,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     let branches = BranchPlan::new(graph, &wiring, &order)?;
     let mut changes: Vec<Changes> = vec![Changes::new(); graph.nodes.len()];
     for (node, field, value) in settings {
-        changes[node].insert(field, value);
+        choose(&mut changes[node], &field, value);
     }
     let conditional = {
         let field = |node: usize, field: &str| field_of(graph, &changes, node, field);

@@ -282,6 +282,36 @@
     }
   },
   {
+    "name": "language-first-that-was-picked",
+    "note": "the editor marks a language that somebody picked, and then the first one goes out as well",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en", "fr"], "autodetect_when_omitted": true } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "ar", "languagePicked": "ar" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "ar" } }]
+    }
+  },
+  {
+    "name": "language-first-from-a-wire",
+    "note": "a wired language is a choice",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en", "fr"], "autodetect_when_omitted": true } } }] },
+    "graph": { "nodes": [{ "id": "t", "type": "text", "fields": { "text": "ar" } }, { "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "en" } }], "links": [{ "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "language" } }] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "t": "done", "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "ar" } }]
+    }
+  },
+  {
     "name": "language-first-without-a-default",
     "note": "the same when the catalog says nothing about detection",
     "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en"] } } }] },

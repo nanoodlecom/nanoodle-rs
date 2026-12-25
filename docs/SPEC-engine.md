@@ -334,9 +334,9 @@ Without a catalog, `resolution` and `fps` are never sent, and neither is the `as
 | It is empty, `auto` in any letter case, or the default that the catalog entry names | none |
 | There is no catalog, the model is not in it, or its entry has no list of languages | none |
 | The list does not have it. Letter case counts. | `setting-dropped` |
-| It is the first one in the list, and the entry names no default or says `autodetect_when_omitted: true` | `setting-dropped` |
+| It is the first one in the list, the entry names no default or says `autodetect_when_omitted: true`, and nobody picked it | `setting-dropped` |
 
-The last case is for saved graphs. For such models the editor used to fill in the first language by itself, which is `ar` for HeyGen. Nobody can tell that from a choice, and an English text must not be asked for in Arabic. The model then detects the language. To ask for that language all the same, put `{"language": "ar"}` into `extraJson`. A `language` there always goes out, and no warning is given.
+The last case is for saved graphs. For such models the editor used to fill in the first language by itself, which is `ar` for HeyGen. An English text must not be asked for in Arabic, so the model then detects the language. A language counts as picked when the field `languagePicked` has the same value, which is what the editor now saves beside a language that somebody chose, or when it comes from a wire or from `--set`. In an older graph, put `{"language": "ar"}` into `extraJson` to ask for that language all the same. A `language` there always goes out, and no warning is given.
 
 ### Long prompts
 

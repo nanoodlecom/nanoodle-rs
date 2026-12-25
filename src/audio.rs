@@ -38,7 +38,9 @@ enum Language {
 /// Until December 2026 the editor filled in the first language of the list
 /// where the row names no default, or says that the model detects the language
 /// by itself: "ar" for HeyGen. Nobody chose that one, and an English text must
-/// not be read as Arabic. So there the first one never goes out.
+/// not be read as Arabic. So there the first one goes out only when it was
+/// picked: the editor saves a picked language as `languagePicked` too, and a
+/// wire counts (`preflight::choose`).
 fn speech_language(node: &Node, step: &Step) -> Language {
     let listed = step.cat_item("audio", &model_of(node)).and_then(|item| item.pointer("/supported_parameters/language")).unwrap_or(&Value::Null);
     let language = node.fields.get("language").and_then(Value::as_str).map(js_trim).unwrap_or_default();
@@ -50,7 +52,8 @@ fn speech_language(node: &Node, step: &Step) -> Language {
     if !values.iter().any(|value| value == language) {
         return Language::Ignored(format!("the language \"{language}\" was not sent, because this model does not list it. {by_hand}"));
     }
-    if values[0] == language && (default.is_null() || listed["autodetect_when_omitted"] == true) {
+    let picked = node.fields.get("languagePicked").map(value_text).unwrap_or_default();
+    if values[0] == language && js_trim(&picked) != language && (default.is_null() || listed["autodetect_when_omitted"] == true) {
         return Language::Ignored(format!(
             "the language \"{language}\" was not sent, because the editor used to fill it in by itself. The model detects the language. {by_hand}"
         ));
