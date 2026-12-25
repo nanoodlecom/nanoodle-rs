@@ -52,7 +52,7 @@ cargo run --locked -- run examples/greeting.json --json
 | `src/workflow.rs`, `src/preflight.rs`, `src/engine.rs` | Prepare a run, refuse what must fail, schedule steps |
 | `src/spec.rs` | Step types: ports, fields, defaults. Reads `conformance/nodes.json` at compile time |
 | `src/requirements.rs` | What a step must have before anything is paid for |
-| `src/nodes/`, `src/audio.rs`, `src/video.rs`, `src/endpoint.rs` | What each step sends |
+| `src/nodes/`, `src/audio.rs`, `src/transcribe.rs`, `src/video.rs`, `src/model3d.rs`, `src/endpoint.rs` | What each step sends |
 | `src/local_media/`, `src/render3d.rs`, `src/page_drawing.rs` | Steps that work on this computer |
 | `src/step.rs`, `src/client.rs` | Billed requests, polling, prices, redirects |
 | `src/cli/` | The command line. `src/cli/plain.rs` is the older report without `--json` |
