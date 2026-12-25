@@ -1,0 +1,289 @@
+[
+  {
+    "name": "shrinking-counts-every-pixel",
+    "note": "16 pixels become 2, so each is the average of 8. Reading only the nearest pixels would lose a thin line",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {"lines": {"base64": "iVBORw0KGgoAAAANSUhEUgAAABAAAAABCAIAAABYG7kIAAAAEUlEQVR4nGP4//8/A3EAohIAm5UF+wPPvqMAAAAASUVORK5CYII="}},
+    "graph": {
+      "nodes": [{"id": "u", "type": "upload", "fields": {"image": "{{data:lines}}"}}, {"id": "out", "type": "resize", "name": "Out", "fields": {"width": 2}}],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "out", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 2, "height": 1, "pixels": [[0, 0, "#202020ff"], [1, 0, "#202020ff"]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "shrinking-by-a-fraction",
+    "note": "11 pixels become 4: 2.75 each. Pairs are averaged first (20 100 180 220 50, and the last pixel alone: 250), then blended at 0.1875, 1.5625, 2.9375 and 4.3125. The same downwards",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "row": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAsAAAABCAIAAACHVcMXAAAAHElEQVR4nGNkYGDQwAA3btyYM2fOnDlzfv36BQB2NAvwvUT+ugAAAABJRU5ErkJggg=="},
+      "column": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAALCAIAAAAx7HC4AAAAJ0lEQVR4nGNgYGBg0NDQYELDDB8+fGC6ceMGQ0pKCgMDAwPDr1+/AK8wC9U5zdIoAAAAAElFTkSuQmCC"}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:row}}"}},
+        {"id": "v", "type": "upload", "fields": {"image": "{{data:column}}"}},
+        {"id": "across", "type": "resize", "name": "Across", "fields": {"mode": "exact", "width": 4, "height": 1}},
+        {"id": "down", "type": "resize", "name": "Down", "fields": {"mode": "exact", "width": 1, "height": 4}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "across", "port": "image"}},
+        {"id": "2", "from": {"node": "v", "port": "image"}, "to": {"node": "down", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Across": {"$media": "image/png", "width": 4, "height": 1, "pixels": [[0, 0, "#232323ff"], [1, 0, "#919191ff"], [2, 0, "#dadadaff"], [3, 0, "#717171ff"]]},
+        "Down": {"$media": "image/png", "width": 1, "height": 4, "pixels": [[0, 0, "#232323ff"], [0, 1, "#919191ff"], [0, 2, "#dadadaff"], [0, 3, "#717171ff"]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "clear-pixels-have-no-color",
+    "note": "a white cut-out stays white at its edge, larger or smaller, whatever color its clear pixels have",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {"cut": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAFElEQVR4nGP4////fwYo+P///38AQ80H+VK4qxoAAAAASUVORK5CYII="}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:cut}}"}},
+        {"id": "larger", "type": "resize", "name": "Larger", "fields": {"mode": "exact", "width": 8, "height": 1}},
+        {"id": "smaller", "type": "resize", "name": "Smaller", "fields": {"mode": "exact", "width": 2, "height": 1}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "larger", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "smaller", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Larger": {"$media": "image/png", "width": 8, "height": 1, "pixels": [[0, 0, "#ffffffff"], [1, 0, "#ffffffbf"], [2, 0, "#ffffff40"], [5, 0, "#ffffff40"]]},
+        "Smaller": {"$media": "image/png", "width": 2, "height": 1, "pixels": [[0, 0, "#ffffff80"], [1, 0, "#ffffff80"]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "cut-out-in-a-composite",
+    "note": "a cut-out that is made larger beside another picture gets no dark line",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {"cut": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAFElEQVR4nGP4////fwYo+P///38AQ80H+VK4qxoAAAAASUVORK5CYII="}, "paper": {"png": [16, 4, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:paper}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:cut}}"}},
+        {"id": "out", "type": "composite", "name": "Out", "fields": {"background": "light"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "out", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "out", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 16, "height": 8, "pixels": [[0, 5, "#ffffffff"], [3, 5, "#fafbfbff"], [4, 5, "#f7f8f9ff"], [8, 5, "#f2f3f5ff"]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "cut-out-as-a-mask",
+    "note": "white at half opacity is half gray on black, whatever format the source has. The smaller mask is drawn at the size of its source",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "cut": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAFElEQVR4nGP4////fwYo+P///38AQ80H+VK4qxoAAAAASUVORK5CYII="},
+      "png": {"png": [8, 2, "#00ff00"]},
+      "jpg": {"ffmpeg": ["-f", "lavfi", "-i", "color=c=green:s=8x2:d=1", "-frames:v", "1"], "ext": "jpg"}
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:png}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:jpg}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:cut}}"}},
+        {"id": "one", "type": "inpaint", "name": "One", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "two", "type": "inpaint", "name": "Two", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "one", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "one", "port": "mask"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "two", "port": "image"}},
+        {"id": "4", "from": {"node": "k", "port": "image"}, "to": {"node": "two", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "one",
+            "maskDataUrl": {"$media": "image/png", "width": 8, "height": 2, "pixels": [[0, 0, "#ffffffff"], [1, 0, "#bfbfbfff"], [2, 1, "#404040ff"], [3, 0, "#000000ff"]]}
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "two",
+            "maskDataUrl": {"$media": "image/png", "width": 8, "height": 2, "pixels": [[0, 0, "#ffffffff"], [1, 0, "#bfbfbfff"], [2, 1, "#404040ff"], [3, 0, "#000000ff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "see-through-becomes-black",
+    "note": "a JPEG has no opacity: what was clear is black, as in the editor, and not the color stored under it, which is white here",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "webp": {"base64": "UklGRigAAABXRUJQVlA4TBsAAAAvH8ADEA8w//M///sfWhAIJPlLD7BARP+DegEA"},
+      "gif": {
+        "base64": "R0lGODlhIAAQAIEAAP8AAP///wAAAAAAACH5BAEAAAEALAAAAAAgABAAQAhIAAEIHEiwIIAACBMqXBjAoMOBDCMmfPhQokSKDi1GxGhQI0OOBT0uBElQpEKSEE0iRClQ5UqWLhvCdMnyIM2ZKmvG1HkTZcyAADs="
+      },
+      "avif": {
+        "base64": "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUIAAAGGbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAOcGl0bQAAAAAAAQAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHIAAAAQgACAAAAAQAAAa4AAAAaAAAAQmlpbmYAAAAAAAIAAAAaaW5mZQIAAAAAAQAAYXYwMUNvbG9yAAAAABppbmZlAgAAAAACAABhdjAxQWxwaGEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADDaXBycAAAAJ1pcGNvAAAAFGlzcGUAAAAAAAAAIAAAABAAAAAQcGl4aQAAAAADCAgIAAAADGF2MUOBAAwAAAAAE2NvbHJuY2x4AAEADQAGgAAAAA5waXhpAAAAAAEIAAAADGF2MUOBABwAAAAAOGF1eEMAAAAAdXJuOm1wZWc6bXBlZ0I6Y2ljcDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAeaXBtYQAAAAAAAAACAAEEAQKDBAACBAEFhgcAAABkbWRhdBIACgUYEP/sKjIPE0AIIQC1TrpqCcOLUUvgEgAKCRgQ/+0QENBoQDIzE8eHhmUBhhh+EAAAAO6cPH0cBrOM5IV09KJUtK47Vu2sA3BQr57BnFGnkn5KL6yO8gR4"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:webp}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:gif}}"}},
+        {"id": "c", "type": "upload", "fields": {"image": "{{data:avif}}"}},
+        {"id": "webp", "type": "resize", "name": "Webp", "fields": {"width": 16}},
+        {"id": "gif", "type": "resize", "name": "Gif", "fields": {"width": 16}},
+        {"id": "avif", "type": "resize", "name": "Avif", "fields": {"width": 16}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "webp", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "gif", "port": "image"}},
+        {"id": "3", "from": {"node": "c", "port": "image"}, "to": {"node": "avif", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Webp": {"$media": "image/jpeg", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#000000ff", 20]]},
+        "Gif": {"$media": "image/jpeg", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#000000ff", 20]]},
+        "Avif": {"$media": "image/jpeg", "width": 16, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [13, 4, "#000000ff", 20]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "animated-webp",
+    "note": "the first picture of an animation counts. Here it is red and the second one blue",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "anim": {
+        "base64": "UklGRoQAAABXRUJQVlA4WAoAAAACAAAAFwAADwAAQU5JTQYAAAAAAAAAAABBTk1GKAAAAAAAAAAAABcAAA8AAGQAAAJWUDhMDwAAAC8XwAMABxD9j/4HIqL/AQBBTk1GKAAAAAAAAAAAABcAAA8AAGQAAABWUDhMDwAAAC8XwAMABxDR//4HIqL/AQA=",
+        "ext": "webp"
+      }
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:anim}}"}},
+        {"id": "small", "type": "resize", "name": "Small", "fields": {"width": 12}},
+        {"id": "pair", "type": "composite", "name": "Pair", "fields": {}},
+        {"id": "paint", "type": "inpaint", "name": "Paint", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "small", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "pair", "port": "image"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "pair", "port": "image2"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "paint", "port": "image"}},
+        {"id": "5", "from": {"node": "u", "port": "image"}, "to": {"node": "paint", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Small": {"$media": "image/jpeg", "width": 12, "height": 8, "pixels": [[6, 4, "#ff0000ff", 20]]},
+        "Pair": {"$media": "image/png", "width": 24, "height": 32, "pixels": [[12, 8, "#ff0000ff", 6], [12, 24, "#ff0000ff", 6]]}
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {"prompt": "hat", "imageDataUrl": "{{data:anim}}", "maskDataUrl": {"$media": "image/png", "width": 24, "height": 16, "pixels": [[12, 8, "#ff0000ff", 6]]}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "webp-is-not-turned",
+    "note": "browsers do not turn a WebP that has a camera's rotation tag, so its mask must fit the picture as it is stored",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "photo": {"base64": "UklGRloAAABXRUJQVlA4WAoAAAAIAAAAFwAADwAAVlA4TBoAAAAvF8ADAA8Q87//8x8OhASEB/6v1S2I6H8kM0VYSUYaAAAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAA="}
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "small", "type": "resize", "name": "Small", "fields": {"width": 12}},
+        {"id": "pair", "type": "composite", "name": "Pair", "fields": {}},
+        {"id": "paint", "type": "inpaint", "name": "Paint", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "small", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "pair", "port": "image"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "pair", "port": "image2"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "paint", "port": "image"}},
+        {"id": "5", "from": {"node": "u", "port": "image"}, "to": {"node": "paint", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Small": {"$media": "image/jpeg", "width": 12, "height": 8, "pixels": [[2, 4, "#ff0000ff", 20], [9, 4, "#0000ffff", 20]]},
+        "Pair": {"$media": "image/png", "width": 24, "height": 32, "pixels": [[4, 8, "#ff0000ff", 6], [20, 24, "#0000ffff", 6]]}
+      },
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {"prompt": "hat", "maskDataUrl": {"$media": "image/png", "width": 24, "height": 16, "pixels": [[4, 8, "#ff0000ff", 6], [20, 8, "#0000ffff", 6]]}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "sixteen-bit-gray-mask",
+    "note": "gray 20000 of 65535 is 78 of 255, so the area is repainted in part",
+    "hide": ["ffmpeg"],
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [6, 4, "#00ff00"]},
+      "gray": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAYAAAAEEAAAAADY/83cAAAAD0lEQVR4nGPwU0BABuI4AA6LClE/irflAAAAAElFTkSuQmCC"}
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:gray}}"}},
+        {"id": "paint", "type": "inpaint", "name": "Paint", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "paint", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "paint", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {"prompt": "hat", "maskDataUrl": {"$media": "image/png", "width": 6, "height": 4, "pixels": [[3, 2, "#4e4e4eff"]]}}
+        }
+      ]
+    }
+  }
+]

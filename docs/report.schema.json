@@ -11,9 +11,9 @@
       "properties": {
         "contract": { "const": 1, "description": "Version of this format." },
         "outputs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" }, "description": "By output key. null: this output was not made." },
-        "extraOutputs": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" } }, "description": "More files of an output step, by step id and port." },
+        "extraOutputs": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" } }, "description": "What an output step returned beside its main output, by step id and port: files, and JSON as text." },
         "frameFiles": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": ["string", "null"] } }, "description": "All pictures of a final vframes step, by output key, in order." },
-        "stepFiles": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "null"] } }, "description": "Files of --save-step, by step id and port." },
+        "stepFiles": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "null"] } }, "description": "All results of the --save-step steps as files, by step id and port. An upload that was left out has empty text." },
         "costUsd": { "type": "number", "minimum": 0, "description": "Sum of the prices that the provider reported, in USD." },
         "costExact": { "type": "boolean", "description": "false: a request that can bill was sent and no price came back, so costUsd is a minimum." },
         "remainingBalance": { "type": ["number", "null"] },

@@ -4,7 +4,7 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 
 | Path | What it is |
 | --- | --- |
-| `page.html` | Written for the executors. Starts one drawing and hands back a picture or an error text |
+| `page.html` | Written for the executors. Starts one drawing and hands back a picture or an error text. Also [turns an SVG into pixels](#an-svg-as-pixels) |
 | `lettering/`, `righteous/` | Lettering and its fonts |
 | `texture/` | The Texture maker, its recipes and its small network |
 
@@ -13,6 +13,21 @@ commit `de170133`. Do not edit the copies. In nanoodle-js, `node scripts/page-as
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
 
-Licences: the code and the network are nanoodle's, under the MIT licence. The network was trained on CC0 1.0 images. The fonts
+## An SVG as pixels
+
+`window.__nanoodle.run(job, input)` has two jobs for this. Both answer with `{ value }` or `{ error }`, as the others do.
+
+| Job | Input | Value |
+| --- | --- | --- |
+| `svgSize` | `svg` | `[width, height]`, the size a browser gives it |
+| `svgPicture` | `svg`, `type`, `canvas`: `[width, height]`, `place`: `[left, top, width, height]` | a `data:` URL: an empty canvas on which the SVG was drawn at that place |
+
+- `svg` is a `data:image/svg+xml;base64,` URL. With HTML inside, an SVG from a blob or from a server makes the canvas unreadable.
+- `type` is `image/png`, or `image/jpeg` for quality 0.92 on black.
+- An image element shows it, so no script in it runs and nothing is loaded for it.
+
+## Licences
+
+The code and the network are nanoodle's, under the MIT licence. The network was trained on CC0 1.0 images. The fonts
 are under the SIL Open Font License, in `lettering/fonts/OFL.txt`. Its list of authors leaves out Righteous: Copyright (c) 2011 by
 Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous".

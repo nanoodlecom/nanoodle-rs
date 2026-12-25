@@ -1,0 +1,110 @@
+[
+  {
+    "name": "missing-after-a-paid-step",
+    "note": "a model that needs lyrics has none. The step that writes its style costs money, so the run is refused before it",
+    "graph": {
+      "nodes": [
+        { "id": "l", "type": "llm", "fields": { "model": "c", "prompt": "write a style" } },
+        { "id": "n", "type": "music", "fields": { "model": "mureka-ai/mureka-v9.5/generate-song" } }
+      ],
+      "links": [
+        { "from": { "node": "l", "port": "text" }, "to": { "node": "n", "port": "prompt" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "jazz" } }], "usage": { "cost": 0.01 } } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "blank-for-a-remix",
+    "note": "Yue2 needs lyrics too, also in a remix, and spaces are none",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "n", "type": "remix", "fields": { "model": "wavespeed-ai/yue2-3b/music-to-music", "prompt": "slow", "lyrics": "  " } }
+      ],
+      "links": [
+        { "from": { "node": "u", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "in-the-advanced-parameters",
+    "note": "lyrics in the advanced parameters count",
+    "graph": {
+      "nodes": [
+        { "id": "n", "type": "music", "fields": { "model": "mureka-ai/mureka-v9.5/generate-song", "prompt": "pop", "extraJson": "{\"lyrics\":\"la\"}" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mureka-ai/mureka-v9.5/generate-song", "prompt": "pop", "lyrics": "la" } }
+      ]
+    }
+  },
+  {
+    "name": "blanked-by-the-advanced-parameters",
+    "note": "the advanced parameters win, so blank lyrics there leave none",
+    "graph": {
+      "nodes": [
+        { "id": "n", "type": "music", "fields": { "model": "mureka-ai/mureka-v9.5/generate-song", "prompt": "pop", "lyrics": "la", "extraJson": "{\"lyrics\":\"\"}" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "wired-and-blank",
+    "note": "wired lyrics are judged when they arrive. Blank ones end the step before its request",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": " " } },
+        { "id": "n", "type": "music", "fields": { "model": "mureka-ai/mureka-v9.5/generate-song", "prompt": "pop", "lyrics": "saved" } }
+      ],
+      "links": [
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "lyrics" } }
+      ]
+    },
+    "inputs": { "t": " " },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "n": "error" },
+      "errors": [{ "nodeId": "n", "code": "missing-input" }],
+      "runError": "missing-input",
+      "requests": []
+    }
+  }
+]

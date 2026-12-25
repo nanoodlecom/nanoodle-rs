@@ -1,0 +1,395 @@
+[
+  {
+    "name": "pictures",
+    "note": "variations that were not chosen are results too: they follow the main picture as image2, image3 in the order they came",
+    "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 3, "sel": 1}}], "links": []},
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}, "c": {"png": [8, 6, "#0000ff"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}, {"b64_json": "{{b64:c}}"}], "cost": 0.06}}
+    ],
+    "expect": {
+      "costUsd": 0.06,
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:b}}", "filename": {"$re": "/Out\\.png$"}}},
+      "outputKeys": ["Out"],
+      "report": {
+        "extraOutputs": {
+          "$exact": {
+            "i": {
+              "image2": {"$media": "image/png", "same": "{{data:a}}", "filename": {"$re": "/Out_image2\\.png$"}},
+              "image3": {"$media": "image/png", "same": "{{data:c}}", "filename": {"$re": "/Out_image3\\.png$"}}
+            }
+          }
+        }
+      },
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}, {"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "saved-step",
+    "note": "--save-step saves every picture of an inner step, not only the chosen one",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "p", "variations": 2, "sel": 1}},
+        {"id": "v", "type": "vision", "name": "Out", "fields": {"model": "m1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "saveSteps": ["i"],
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}},
+    "routes": [
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.04}},
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "outputs": {"Out": "ok"},
+      "report": {
+        "extraOutputs": {"$absent": true},
+        "stepFiles": {
+          "$exact": {
+            "i": {
+              "image": {"$media": "image/png", "same": "{{data:b}}", "filename": {"$re": "/step-i\\.png$"}},
+              "image2": {"$media": "image/png", "same": "{{data:a}}", "filename": {"$re": "/step-i_image2\\.png$"}}
+            }
+          }
+        }
+      },
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "final-and-saved",
+    "note": "a final step that is also asked for with --save-step is listed twice, but fetched and saved once",
+    "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 2}}], "links": []},
+    "saveSteps": ["i"],
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"url": "{{other}}/a.png"}, {"url": "{{other}}/b.png"}], "cost": 0.04}},
+      {"origin": "other", "path": "^/a\\.png$", "asset": "a"},
+      {"origin": "other", "path": "^/b\\.png$", "asset": "b"}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:a}}"}},
+      "report": {
+        "extraOutputs": {"$exact": {"i": {"image2": {"$media": "image/png", "same": "{{data:b}}"}}}},
+        "stepFiles": {"$exact": {"i": {"image": {"$media": "image/png", "same": "{{data:a}}"}, "image2": {"$media": "image/png", "same": "{{data:b}}"}}}}
+      },
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}],
+      "requests": [
+        {"method": "POST", "path": "/v1/images/generations"},
+        {"origin": "other", "path": "/a.png", "auth": false},
+        {"origin": "other", "path": "/b.png", "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "picture-layers",
+    "note": "the notes about the layers of an edit stand beside its pictures, in the same order; --save-step writes them as a .json file",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "e", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "saveSteps": ["e"],
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}},
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:a}}", "layer": {"name": "sky"}}, {"b64_json": "{{b64:b}}", "layer": {"name": "sea"}}], "cost": 0.04}
+      }
+    ],
+    "expect": {
+      "report": {
+        "extraOutputs": {
+          "$exact": {"e": {"image2": {"$media": "image/png", "same": "{{data:b}}"}, "layers": {"$json": [{"name": "sky"}, {"name": "sea"}]}}}
+        },
+        "stepFiles": {"$exact": {"e": {"image": {"$media": "image/png"}, "image2": {"$media": "image/png"}, "layers": {"$re": "/step-e_layers\\.json$"}}}}
+      },
+      "files": [
+        {"$media": "image/png"},
+        {"$media": "image/png"},
+        {"$media": "application/json", "same": "data:application/json,%5B%7B%22name%22%3A%22sky%22%7D%2C%7B%22name%22%3A%22sea%22%7D%5D"}
+      ]
+    }
+  },
+  {
+    "name": "video-companions",
+    "note": "the matte and the cutout of a video are saved beside it; the list of all its files, with their links, is text",
+    "graph": {"nodes": [{"id": "v", "type": "tvideo", "name": "Out", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {
+      "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"},
+      "matte": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACWZyZWU=", "mime": "video/mp4"},
+      "cutout": {"base64": "AAAAFGZ0eXBxdCAgAAAAAHF0ICAAAAAIbWRhdA==", "mime": "video/quicktime"}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "video": {"url": "{{other}}/v.mp4"},
+              "processing_assets": [
+                {"label": "Alpha matte", "url": "{{other}}/matte.mp4", "contentType": "video/mp4"},
+                {"label": "ProRes cutout", "url": "{{other}}/cutout.mov"}
+              ]
+            }
+          }
+        }
+      },
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"origin": "other", "path": "^/matte\\.mp4$", "asset": "matte", "record": false},
+      {"origin": "other", "path": "^/cutout\\.mov$", "asset": "cutout", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "same": "{{data:clip}}"}},
+      "report": {
+        "extraOutputs": {
+          "$exact": {
+            "v": {
+              "matte": {"$media": "video/mp4", "same": "{{data:matte}}", "filename": {"$re": "/Out_matte\\.mp4$"}},
+              "cutout": {"$media": "*", "same": "{{data:cutout}}", "filename": {"$re": "/Out_cutout\\.mov$"}},
+              "assets": {"$re": "/matte\\.mp4.*/cutout\\.mov"}
+            }
+          }
+        }
+      },
+      "files": [{"$media": "video/mp4"}, {"$media": "video/mp4"}, {"$media": "*"}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "model-companions",
+    "note": "a second model and the maps that come with a 3D model are saved under their own type; a file without a port is only in the list",
+    "graph": {"nodes": [{"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {
+      "main": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"},
+      "rig": {"text": "Kaydara FBX Binary  \u0000\u001a\u0000", "mime": "application/octet-stream"},
+      "depth": {"png": [4, 4, "#808080"]}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": "{{other}}/m.glb",
+              "model3d_assets": [
+                {"label": "Depth map", "url": "{{other}}/d.png", "contentType": "image/png"},
+                {"label": "Rigged", "url": "{{other}}/m2.fbx"},
+                {"label": "log", "url": "{{other}}/log.txt"}
+              ]
+            }
+          }
+        }
+      },
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "main", "record": false},
+      {"origin": "other", "path": "^/m2\\.fbx$", "asset": "rig", "record": false},
+      {"origin": "other", "path": "^/d\\.png$", "asset": "depth", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "model/gltf-binary"}},
+      "report": {
+        "extraOutputs": {
+          "$exact": {
+            "v": {
+              "depth": {"$media": "image/png", "same": "{{data:depth}}"},
+              "model2": {"$media": "*", "same": "{{data:rig}}", "filename": {"$re": "/Out_model2\\.fbx$"}},
+              "assets": {"$re": "/log\\.txt"}
+            }
+          }
+        }
+      },
+      "files": [{"$media": "model/gltf-binary"}, {"$media": "image/png"}, {"$media": "*"}]
+    }
+  },
+  {
+    "name": "slice-layout",
+    "note": "the layout of a sheet is text in the report; --save-step writes it as a .json file, and the preview picture beside the sheet",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "c", "type": "slice-3d", "name": "Out", "fields": {"resolution": 16, "slices": 8, "palette": 0, "outline": false}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "c", "port": "model"}}]
+    },
+    "saveSteps": ["c"],
+    "assets": {"m": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 128, "height": 16}},
+      "report": {
+        "extraOutputs": {
+          "$exact": {"c": {"layout": {"$json": {"$type": "object"}}, "image": {"$media": "image/png", "filename": {"$re": "/Out_image\\.png$"}}}}
+        },
+        "stepFiles": {
+          "$exact": {"c": {"sheet": {"$media": "image/png"}, "layout": {"$re": "/step-c_layout\\.json$"}, "image": {"$media": "image/png"}}}
+        }
+      },
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}, {"$media": "application/json"}]
+    }
+  },
+  {
+    "name": "picked-picture",
+    "note": "Decide that picks a picture returns that picture and its scores beside its answer; yes and no only repeat the answer",
+    "requires": ["ffmpeg"],
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}, "tall": {"png": [40, 60, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "brief"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}},
+        {"id": "2", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "n", "port": "img2"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {
+          "answers": {"answer": {"type": "choice", "choice": "image_1", "confidence": 0.7, "probabilities": {"image_1": 0.7, "image_2": 0.3}}},
+          "usage": {"cost": 0.001}
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {"Out": "image 1"},
+      "report": {
+        "extraOutputs": {"$exact": {"n": {"image": {"$media": "image/png", "same": "{{data:wide}}"}, "decision": {"$json": {"$type": "object"}}}}}
+      },
+      "files": [{"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "answer-only",
+    "note": "the picture that a yes or no question looked at is not a result of the step",
+    "requires": ["ffmpeg"],
+    "assets": {"pic": {"png": [60, 40, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno", "question": "Red?"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/decisions$",
+        "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}
+      }
+    ],
+    "expect": {
+      "outputs": {"Out": "yes"},
+      "report": {
+        "extraOutputs": {"n": {"decision": {"$json": {"yes": 0.9}}, "image": {"$absent": true}, "yes": {"$absent": true}, "no": {"$absent": true}}}
+      },
+      "files": []
+    }
+  },
+  {
+    "name": "endpoint-pictures",
+    "note": "a custom endpoint that answers with several pictures",
+    "graph": {"nodes": [{"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "image"}}], "links": []},
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}},
+    "routes": [{"origin": "other", "method": "POST", "path": "^/x$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}]}}],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:a}}"}},
+      "report": {"extraOutputs": {"$exact": {"e": {"image2": {"$media": "image/png", "same": "{{data:b}}"}}}}},
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "lost",
+    "note": "a result beside the main one that cannot be saved is null and fails the run with its link, like any other result; the rest is kept",
+    "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 3}}], "links": []},
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "c": {"png": [8, 6, "#0000ff"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"url": "{{other}}/gone.png?sig=s3cret"}, {"b64_json": "{{b64:c}}"}], "cost": 0.06}},
+      {"origin": "other", "path": "^/gone\\.png", "status": 404, "json": {"error": "no"}, "record": false}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"i": "done"},
+      "costUsd": 0.06,
+      "runError": "output-save-failed",
+      "errors": [{"nodeId": "i", "name": "Out", "code": "output-save-failed", "message": {"$not": {"$re": "s3cret"}}, "url": "{{other}}/gone.png?sig=s3cret"}],
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:a}}"}},
+      "report": {"extraOutputs": {"$exact": {"i": {"image2": null, "image3": {"$media": "image/png", "same": "{{data:c}}", "filename": {"$re": "/Out_image3\\.png$"}}}}}},
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "failed-run",
+    "note": "when another step fails, all results of the steps that finished are still saved",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Good", "fields": {"model": "m", "prompt": "p", "variations": 2}},
+        {"id": "b", "type": "llm", "name": "Bad", "fields": {"model": "m1", "prompt": "x"}}
+      ],
+      "links": []
+    },
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}},
+    "routes": [
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.04}},
+      {"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "boom"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "http",
+      "outputs": {"Good": {"$media": "image/png", "same": "{{data:a}}"}, "Bad": null},
+      "report": {"extraOutputs": {"$exact": {"i": {"image2": {"$media": "image/png", "same": "{{data:b}}"}}}}},
+      "files": [{"$media": "image/png"}, {"$media": "image/png"}]
+    }
+  },
+  {
+    "name": "taken-name",
+    "note": "the main results get their names first, so a result beside one of them cannot take the name of another output",
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 2}},
+        {"id": "u", "type": "image", "name": "Out image2", "fields": {"model": "other", "prompt": "p"}}
+      ],
+      "links": []
+    },
+    "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}, "c": {"png": [8, 6, "#0000ff"]}},
+    "routes": [
+      {"path": "/images/generations$", "match": "\"other\"", "json": {"data": [{"b64_json": "{{b64:c}}"}], "cost": 0.02}},
+      {"path": "/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.04}}
+    ],
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "image/png", "same": "{{data:a}}", "filename": {"$re": "/Out\\.png$"}},
+        "Out image2": {"$media": "image/png", "same": "{{data:c}}", "filename": {"$re": "/Out_image2\\.png$"}}
+      },
+      "report": {"extraOutputs": {"i": {"image2": {"$media": "image/png", "same": "{{data:b}}", "filename": {"$re": "/Out_image2_2\\.png$"}}}}}
+    }
+  },
+  {
+    "name": "empty-upload",
+    "note": "an optional upload that was left out has nothing to save, so --save-step reports it as empty text",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"optional": true}},
+        {"id": "l", "type": "llm", "name": "Out", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "l", "port": "audio"}}]
+    },
+    "saveSteps": ["u"],
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"outputs": {"Out": "ok"}, "report": {"stepFiles": {"$exact": {"u": {"audio": ""}}}}, "files": []}
+  }
+]

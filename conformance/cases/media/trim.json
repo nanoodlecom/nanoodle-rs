@@ -303,5 +303,21 @@
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "trim", "name": "Out", "fields": {}}], "links": []},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  },
+  {
+    "name": "long-wav",
+    "note": "a WAV of 18 minutes needs no other program either. The sound starts at 1000 s",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "name": "Talk", "fields": {}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": 1000, "length": 0.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "inputs": {"Talk": "@{{file:a}}"},
+    "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:r=48000:d=1080,volume=enable='lt(t\\,1000)':volume=0", "-c:a", "pcm_u8"], "ext": "wav"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "seconds": 0.5, "rate": 16000, "channels": 1, "peak": -18}}, "costUsd": 0, "requests": []}
   }
 ]

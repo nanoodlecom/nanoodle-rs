@@ -488,5 +488,118 @@
       ],
       "noCredentialsAtOther": true
     }
+  },
+  {
+    "name": "chat-audio-format",
+    "note": "in chat mode the format of a sound is its own: a stored MP3, a hosted one by its content type, and wav for one that nothing explains",
+    "assets": {"snd": {"base64": "T2dnUwACAAAAAAAA", "mime": "audio/ogg"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:audio/mpeg;base64,AAAA"}},
+        {"id": "b", "type": "aupload", "fields": {"audio": "{{base}}/files/b"}},
+        {"id": "c", "type": "aupload", "fields": {"audio": "data:application/octet-stream;base64,AAAA"}},
+        {"id": "e", "type": "endpoint", "name": "One", "fields": {"url": "{{other}}/1", "prompt": "p"}},
+        {"id": "f", "type": "endpoint", "name": "Two", "fields": {"url": "{{other}}/2", "prompt": "p"}},
+        {"id": "g", "type": "endpoint", "name": "Three", "fields": {"url": "{{other}}/3", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "a", "port": "audio"}, "to": {"node": "e", "port": "audio"}},
+        {"id": "l2", "from": {"node": "b", "port": "audio"}, "to": {"node": "f", "port": "audio"}},
+        {"id": "l3", "from": {"node": "c", "port": "audio"}, "to": {"node": "g", "port": "audio"}}
+      ]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/[123]$", "json": {"choices": [{"message": {"content": "hi"}}]}},
+      {"path": "^/files/b$", "asset": "snd", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {"origin": "other", "path": "/1", "body": {"messages": [{"content": [{"type": "text"}, {"input_audio": {"data": "AAAA", "format": "mp3"}}]}]}},
+        {"origin": "other", "path": "/2", "body": {"messages": [{"content": [{"type": "text"}, {"input_audio": {"data": "{{b64:snd}}", "format": "ogg"}}]}]}},
+        {"origin": "other", "path": "/3", "body": {"messages": [{"content": [{"type": "text"}, {"input_audio": {"data": "AAAA", "format": "wav"}}]}]}}
+      ]
+    }
+  },
+  {
+    "name": "chat-large-audio",
+    "note": "the send limit is NanoGPT's. A custom endpoint gets a large sound as it is",
+    "assets": {"snd": {"bytes": 3800000, "mime": "audio/wav"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:snd}}"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "a", "port": "audio"}, "to": {"node": "e", "port": "audio"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "hi"}}]}}],
+    "expect": {
+      "outputs": {"Reply": "hi"},
+      "requests": [{"origin": "other", "body": {"messages": [{"content": [{"type": "text"}, {"input_audio": {"data": {"$len": {"min": 5000000}}}}]}]}}]
+    }
+  },
+  {
+    "name": "media-without-prompt",
+    "note": "a wired picture, sound or clip is enough in every mode, without a prompt. Chat and video then send an empty text, image and json leave it out",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "https://cdn.example/a.mp3"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "chat", "type": "endpoint", "fields": {"url": "{{other}}/chat", "mode": "chat"}},
+        {"id": "image", "type": "endpoint", "fields": {"url": "{{other}}/image", "mode": "image", "prompt": ""}},
+        {"id": "video", "type": "endpoint", "fields": {"url": "{{other}}/video", "mode": "video"}},
+        {"id": "audio", "type": "endpoint", "fields": {"url": "{{other}}/audio", "mode": "audio"}},
+        {"id": "json", "type": "endpoint", "fields": {"url": "{{other}}/json", "mode": "json"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "image"}, "to": {"node": "chat", "port": "image"}},
+        {"id": "l2", "from": {"node": "i", "port": "image"}, "to": {"node": "image", "port": "image"}},
+        {"id": "l3", "from": {"node": "v", "port": "video"}, "to": {"node": "video", "port": "video"}},
+        {"id": "l4", "from": {"node": "a", "port": "audio"}, "to": {"node": "audio", "port": "audio"}},
+        {"id": "l5", "from": {"node": "i", "port": "image"}, "to": {"node": "json", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [2, 2, "#ff0000"]}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "json": {"choices": [{"message": {"content": "hi"}}]}},
+      {"origin": "other", "path": "^/image$", "json": {"data": [{"b64_json": "{{b64:pic}}"}]}},
+      {"origin": "other", "path": "^/(?:video|audio)$", "json": {"url": "{{data:clip}}"}},
+      {"origin": "other", "path": "^/json$", "json": {"text": "hi"}}
+    ],
+    "expect": {
+      "requests": [
+        {
+          "origin": "other",
+          "path": "/chat",
+          "bodyExact": {
+            "model": "local",
+            "messages": [
+              {"role": "user", "content": [{"type": "text", "text": ""}, {"type": "image_url", "image_url": {"url": "https://cdn.example/i.png"}}]}
+            ],
+            "temperature": 0.8
+          }
+        },
+        {
+          "origin": "other",
+          "path": "/image",
+          "bodyExact": {"model": "local", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": "https://cdn.example/i.png"}
+        },
+        {"origin": "other", "path": "/video", "bodyExact": {"model": "local", "prompt": "", "videoUrl": "https://cdn.example/v.mp4"}},
+        {"origin": "other", "path": "/audio", "bodyExact": {"model": "local", "input": "", "audioUrl": "https://cdn.example/a.mp3"}},
+        {"origin": "other", "path": "/json", "bodyExact": {"image": "https://cdn.example/i.png"}}
+      ]
+    }
+  },
+  {
+    "name": "nothing-to-send",
+    "note": "without a prompt and without a wire into text, image, audio or video there is nothing to send, also in json mode",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "text", "fields": {"text": "/y"}},
+        {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/x", "mode": "json"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "u", "port": "text"}, "to": {"node": "e", "port": "url"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "e"}
   }
 ]

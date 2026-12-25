@@ -888,5 +888,57 @@
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "render3d", "name": "Out", "fields": {}}], "links": []},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  },
+  {
+    "name": "transparent-video",
+    "note": "a video has no transparency: a transparent background is black, and glass and soft edges are blended onto it instead of getting their full colour",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {
+          "id": "x",
+          "type": "render3d",
+          "fields": {"width": 160, "height": 120, "azimuth": 0, "elevation": 0, "background": "transparent", "mode": "video", "fps": 2, "duration": 1, "turntable": 0}
+        },
+        {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "model"}, "to": {"node": "x", "port": "model"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "m": {
+        "json": {
+          "asset": {"version": "2.0"},
+          "extensionsUsed": ["KHR_materials_unlit"],
+          "scene": 0,
+          "scenes": [{"nodes": [0]}],
+          "nodes": [{"mesh": 0}],
+          "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+          "materials": [
+            {
+              "doubleSided": true,
+              "alphaMode": "BLEND",
+              "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 0.5]},
+              "extensions": {"KHR_materials_unlit": {}}
+            }
+          ],
+          "accessors": [{"bufferView": 0, "componentType": 5126, "count": 6, "type": "VEC3", "min": [-1, -1, 0], "max": [1, 1, 0]}],
+          "bufferViews": [{"buffer": 0, "byteLength": 72}],
+          "buffers": [{"byteLength": 72, "uri": "data:application/octet-stream;base64,AACAvwAAgL8AAAAAAACAPwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgL8AAAAAAACAPwAAgD8AAAAAAACAvwAAgD8AAAAA"}]
+        },
+        "mime": "model/gltf+json"
+      }
+    },
+    "expect": {
+      "outputs": {"At1": {"$media": "image/jpeg", "width": 160, "height": 120, "pixels": [[2, 2, "#000000ff", 8], [80, 60, "#800000ff", 40]]}},
+      "costUsd": 0,
+      "requests": []
+    }
   }
 ]

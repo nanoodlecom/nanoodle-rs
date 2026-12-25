@@ -1,16 +1,30 @@
 <!doctype html>
-<!-- Runs the editor's own Lettering and Texture maker modules for the executors, in a headless Chromium. Nothing here
-     draws: lettering/ and texture/ are byte-identical copies of nanoodle's vendor/ folders. -->
+<!-- Runs the editor's own Lettering and Texture maker modules for the executors, in a headless Chromium: lettering/ and
+     texture/ are byte-identical copies of nanoodle's vendor/ folders. It also turns an SVG into a PNG or JPEG. -->
 <meta charset="utf-8"><title>nanoodle page steps</title>
 <input type="file" id="material"><input type="file" id="background">
 <script type="module">
   const picked = name => { const f = document.getElementById(name).files[0]; return f && URL.createObjectURL(f); };
+  // An image element runs no script of an SVG and fetches nothing for it. The SVG comes as a data: URL, as in the editor:
+  // a canvas cannot be read once it has drawn an SVG with HTML inside from any other address.
+  const loaded = src => new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => image.naturalWidth && image.naturalHeight ? resolve(image) : image.onerror();
+    image.onerror = () => reject(new Error("couldn't read that image"));
+    image.src = src;
+  });
   const jobs = {
     async lettering(fields) {
       const { letter } = await import("./lettering/lettering.mjs");
       return letter({ ...fields, material: picked("material") || fields.material, background: picked("background") || fields.background });
     },
     async texture(recipe) { return (await import("./texture/recipe.mjs")).recipePicture(recipe); },
+    async svgSize({ svg }) { const image = await loaded(svg); return [image.naturalWidth, image.naturalHeight]; },
+    async svgPicture({ svg, type, canvas: [width, height], place }) {
+      const image = await loaded(svg), canvas = Object.assign(document.createElement("canvas"), { width, height });
+      canvas.getContext("2d").drawImage(image, ...place);
+      return canvas.toDataURL(type, 0.92);
+    },
   };
   // Resolves to { value } or { error }, so that a failure crosses to the executor as plain text.
   window.__nanoodle = { ready: true, run: (job, input) => jobs[job](input).then(value => ({ value }), error => ({ error: String(error?.message || error) })) };

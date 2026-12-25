@@ -641,5 +641,97 @@
       ],
       "noCredentialsAtOther": true
     }
+  },
+  {
+    "name": "low-poly-from-words-or-a-picture",
+    "note": "hyper3d/lowpoly also builds from a prompt or a picture; only its mesh mode needs a mesh",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "model3d", "name": "A", "fields": {"model": "hyper3d/lowpoly", "prompt": "a chair"}},
+        {"id": "b", "type": "model3d", "name": "B", "fields": {"model": "hyper3d/lowpoly", "image": "https://cdn.example/i.png", "modelOpts": {"input_mode": "generate"}}}
+      ],
+      "links": []
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.2}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/m.glb"}}}},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "warnings": 0,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "hyper3d/lowpoly", "prompt": "a chair"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "hyper3d/lowpoly", "imageDataUrl": "https://cdn.example/i.png", "input_mode": "generate"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "low-poly-from-a-mesh",
+    "note": "a wired mesh switches hyper3d/lowpoly to its mesh mode, also when another mode is saved",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "https://cdn.example/hero.glb"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/lowpoly", "modelOpts": {"input_mode": "generate", "face_count": 4000}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.2}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/m.glb"}}}},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "hyper3d/lowpoly", "face_count": 4000, "model_url": "https://cdn.example/hero.glb", "input_mode": "mesh"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "low-poly-without-its-mesh",
+    "note": "in its saved mesh mode hyper3d/lowpoly needs a mesh, even with a prompt",
+    "graph": {
+      "nodes": [{"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/lowpoly", "prompt": "a chair", "modelOpts": {"input_mode": "mesh"}}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "mesh-for-an-unknown-model",
+    "note": "nobody knows what this model takes, so its wired mesh goes out and nothing else is asked for",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "https://cdn.example/hero.glb"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "acme/remesh"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.2}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/m.glb"}}}},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "warnings": 0,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "acme/remesh", "model_url": "https://cdn.example/hero.glb"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
   }
 ]

@@ -1,0 +1,218 @@
+[
+  {
+    "name": "stated-types",
+    "note": "every name that hosts and browsers use for a type gives the usual file ending",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "n1", "type": "aupload", "name": "x-wav", "fields": {"audio": "data:audio/x-wav;base64,AAAA"}},
+        {"id": "n2", "type": "aupload", "name": "wave", "fields": {"audio": "data:audio/wave;base64,AAAA"}},
+        {"id": "n3", "type": "aupload", "name": "vnd-wave", "fields": {"audio": "data:audio/vnd.wave;base64,AAAA"}},
+        {"id": "n4", "type": "aupload", "name": "mp3", "fields": {"audio": "data:audio/mp3;base64,AAAA"}},
+        {"id": "n5", "type": "aupload", "name": "m4a", "fields": {"audio": "data:audio/m4a;base64,AAAA"}},
+        {"id": "n6", "type": "aupload", "name": "x-m4a", "fields": {"audio": "data:audio/x-m4a;base64,AAAA"}},
+        {"id": "n7", "type": "aupload", "name": "x-flac", "fields": {"audio": "data:audio/x-flac;base64,AAAA"}},
+        {"id": "n8", "type": "aupload", "name": "opus", "fields": {"audio": "data:audio/opus;base64,AAAA"}},
+        {"id": "n9", "type": "aupload", "name": "webm", "fields": {"audio": "data:audio/webm;codecs=opus;base64,AAAA"}},
+        {"id": "n10", "type": "aupload", "name": "aiff", "fields": {"audio": "data:audio/aiff;base64,AAAA"}},
+        {"id": "n11", "type": "aupload", "name": "x-aiff", "fields": {"audio": "data:audio/x-aiff;base64,AAAA"}},
+        {"id": "n12", "type": "upload", "name": "jpg", "fields": {"image": "data:image/jpg;base64,AAAA"}},
+        {"id": "n13", "type": "upload", "name": "avif", "fields": {"image": "data:image/avif;base64,AAAA"}},
+        {"id": "n14", "type": "upload", "name": "bmp", "fields": {"image": "data:image/bmp;base64,AAAA"}},
+        {"id": "n21", "type": "upload", "name": "apng", "fields": {"image": "data:image/apng;base64,AAAA"}},
+        {"id": "n22", "type": "upload", "name": "ico", "fields": {"image": "data:image/vnd.microsoft.icon;base64,AAAA"}},
+        {"id": "n23", "type": "upload", "name": "x-icon", "fields": {"image": "data:image/x-icon;base64,AAAA"}},
+        {"id": "n24", "type": "upload", "name": "cur", "fields": {"image": "data:image/x-win-bitmap;base64,AAAA"}},
+        {"id": "n15", "type": "vupload", "name": "matroska", "fields": {"video": "data:video/x-matroska;base64,AAAA"}},
+        {"id": "n16", "type": "mupload", "name": "fbx", "fields": {"model": "data:model/fbx;base64,AAAA"}},
+        {"id": "n17", "type": "mupload", "name": "obj", "fields": {"model": "data:model/obj;base64,AAAA"}},
+        {"id": "n18", "type": "mupload", "name": "stl", "fields": {"model": "data:model/stl;base64,AAAA"}},
+        {"id": "n19", "type": "mupload", "name": "usdz", "fields": {"model": "data:model/vnd.usdz+zip;base64,AAAA"}},
+        {"id": "n20", "type": "mupload", "name": "3mf", "fields": {"model": "data:model/3mf;base64,AAAA"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "x-wav": {"$media": "*", "bytes": 3, "filename": {"$re": "/x-wav\\.wav$"}},
+        "wave": {"$media": "*", "bytes": 3, "filename": {"$re": "/wave\\.wav$"}},
+        "vnd-wave": {"$media": "*", "bytes": 3, "filename": {"$re": "/vnd-wave\\.wav$"}},
+        "mp3": {"$media": "*", "bytes": 3, "filename": {"$re": "/mp3\\.mp3$"}},
+        "m4a": {"$media": "*", "bytes": 3, "filename": {"$re": "/m4a\\.m4a$"}},
+        "x-m4a": {"$media": "*", "bytes": 3, "filename": {"$re": "/x-m4a\\.m4a$"}},
+        "x-flac": {"$media": "*", "bytes": 3, "filename": {"$re": "/x-flac\\.flac$"}},
+        "opus": {"$media": "*", "bytes": 3, "filename": {"$re": "/opus\\.ogg$"}},
+        "webm": {"$media": "*", "bytes": 3, "filename": {"$re": "/webm\\.webm$"}},
+        "aiff": {"$media": "*", "bytes": 3, "filename": {"$re": "/aiff\\.aiff$"}},
+        "x-aiff": {"$media": "*", "bytes": 3, "filename": {"$re": "/x-aiff\\.aiff$"}},
+        "jpg": {"$media": "*", "bytes": 3, "filename": {"$re": "/jpg\\.jpg$"}},
+        "avif": {"$media": "*", "bytes": 3, "filename": {"$re": "/avif\\.avif$"}},
+        "bmp": {"$media": "*", "bytes": 3, "filename": {"$re": "/bmp\\.bmp$"}},
+        "apng": {"$media": "*", "bytes": 3, "filename": {"$re": "/apng\\.apng$"}},
+        "ico": {"$media": "*", "bytes": 3, "filename": {"$re": "/ico\\.ico$"}},
+        "x-icon": {"$media": "*", "bytes": 3, "filename": {"$re": "/x-icon\\.ico$"}},
+        "cur": {"$media": "*", "bytes": 3, "filename": {"$re": "/cur\\.cur$"}},
+        "matroska": {"$media": "*", "bytes": 3, "filename": {"$re": "/matroska\\.mkv$"}},
+        "fbx": {"$media": "*", "bytes": 3, "filename": {"$re": "/fbx\\.fbx$"}},
+        "obj": {"$media": "*", "bytes": 3, "filename": {"$re": "/obj\\.obj$"}},
+        "stl": {"$media": "*", "bytes": 3, "filename": {"$re": "/stl\\.stl$"}},
+        "usdz": {"$media": "*", "bytes": 3, "filename": {"$re": "/usdz\\.usdz$"}},
+        "3mf": {"$media": "*", "bytes": 3, "filename": {"$re": "/3mf\\.3mf$"}}
+      }
+    }
+  },
+  {
+    "name": "first-bytes",
+    "note": "a type that only says binary is no type: the first bytes tell what the file is, whatever its link ends in",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "n1", "type": "upload", "name": "png", "fields": {"image": "{{other}}/png.dat"}},
+        {"id": "n2", "type": "upload", "name": "avif", "fields": {"image": "{{other}}/avif"}},
+        {"id": "n3", "type": "upload", "name": "bmp", "fields": {"image": "{{other}}/bmp"}},
+        {"id": "n4", "type": "aupload", "name": "wav", "fields": {"audio": "{{other}}/wav"}},
+        {"id": "n5", "type": "aupload", "name": "m4a", "fields": {"audio": "{{other}}/m4a"}},
+        {"id": "n6", "type": "aupload", "name": "aiff", "fields": {"audio": "{{other}}/aiff"}},
+        {"id": "n7", "type": "vupload", "name": "mp4", "fields": {"video": "{{other}}/mp4"}},
+        {"id": "n8", "type": "vupload", "name": "mov", "fields": {"video": "{{other}}/mov"}},
+        {"id": "n9", "type": "mupload", "name": "splat", "fields": {"model": "{{other}}/splat.glb"}},
+        {"id": "n10", "type": "mupload", "name": "rig", "fields": {"model": "{{other}}/rig.glb"}},
+        {"id": "n11", "type": "aupload", "name": "inline", "fields": {"audio": "data:application/octet-stream;base64,SUQzBAAAAAAAAA=="}}
+      ],
+      "links": []
+    },
+    "assets": {
+      "png": {"png": [4, 4, "#ff0000"], "mime": "application/octet-stream"},
+      "avif": {"base64": "AAAAIGZ0eXBtaWYxAAAAAG1pZjFhdmlmbWlhZk1BMUI=", "mime": "binary/octet-stream"},
+      "bmp": {"base64": "Qk06AAAAAAAAADYAAAAoAAAAAQAAAAEAAAABABgAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAD/AA==", "mime": "application/octet-stream"},
+      "wav": {"wav": {"seconds": 0.1}, "mime": "application/octet-stream"},
+      "m4a": {"base64": "AAAAGGZ0eXBNNEEgAAAAAE00QSBtcDQyAAAACG1kYXQ=", "mime": "application/octet-stream"},
+      "aiff": {"base64": "Rk9STQAAABJBSUZGQ09NTQAAAAA=", "mime": "application/octet-stream"},
+      "mp4": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "application/octet-stream"},
+      "mov": {"base64": "AAAAFGZ0eXBxdCAgAAAAAHF0ICAAAAAIbWRhdA==", "mime": "application/octet-stream"},
+      "splat": {"fixture": "../media/fixtures/splat.ply", "mime": "application/octet-stream"},
+      "rig": {"text": "Kaydara FBX Binary  \u0000\u001a\u0000", "mime": "application/octet-stream"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/png", "asset": "png", "record": false},
+      {"origin": "other", "path": "^/avif", "asset": "avif", "record": false},
+      {"origin": "other", "path": "^/bmp", "asset": "bmp", "record": false},
+      {"origin": "other", "path": "^/wav", "asset": "wav", "record": false},
+      {"origin": "other", "path": "^/m4a", "asset": "m4a", "record": false},
+      {"origin": "other", "path": "^/aiff", "asset": "aiff", "record": false},
+      {"origin": "other", "path": "^/mp4", "asset": "mp4", "record": false},
+      {"origin": "other", "path": "^/mov", "asset": "mov", "record": false},
+      {"origin": "other", "path": "^/splat", "asset": "splat", "record": false},
+      {"origin": "other", "path": "^/rig", "asset": "rig", "record": false}
+    ],
+    "expect": {
+      "outputs": {
+        "png": {"$media": "*", "filename": {"$re": "/png\\.png$"}},
+        "avif": {"$media": "*", "filename": {"$re": "/avif\\.avif$"}},
+        "bmp": {"$media": "*", "filename": {"$re": "/bmp\\.bmp$"}},
+        "wav": {"$media": "*", "filename": {"$re": "/wav\\.wav$"}},
+        "m4a": {"$media": "*", "filename": {"$re": "/m4a\\.m4a$"}},
+        "aiff": {"$media": "*", "filename": {"$re": "/aiff\\.aiff$"}},
+        "mp4": {"$media": "*", "filename": {"$re": "/mp4\\.mp4$"}},
+        "mov": {"$media": "*", "filename": {"$re": "/mov\\.mov$"}},
+        "splat": {"$media": "*", "filename": {"$re": "/splat\\.ply$"}},
+        "rig": {"$media": "*", "filename": {"$re": "/rig\\.fbx$"}},
+        "inline": {"$media": "*", "filename": {"$re": "/inline\\.mp3$"}}
+      }
+    }
+  },
+  {
+    "name": "link-ending",
+    "note": "when neither the type nor the first bytes tell, the ending of the link does, without its query; a web page keeps being no file of any known type",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "n1", "type": "mupload", "name": "a", "fields": {"model": "{{other}}/a.obj?sig=1.glb"}},
+        {"id": "n2", "type": "mupload", "name": "b", "fields": {"model": "{{other}}/b.STL"}},
+        {"id": "n3", "type": "mupload", "name": "c", "fields": {"model": "{{other}}/c.usdz"}},
+        {"id": "n4", "type": "mupload", "name": "d", "fields": {"model": "{{other}}/d.fbx"}},
+        {"id": "n5", "type": "mupload", "name": "e", "fields": {"model": "{{other}}/e"}},
+        {"id": "n6", "type": "mupload", "name": "f", "fields": {"model": "{{other}}/f.glb"}}
+      ],
+      "links": []
+    },
+    "assets": {
+      "obj": {"text": "v 0 0 0\n", "mime": "text/plain"},
+      "stl": {"text": "solid x\nendsolid x\n", "mime": "application/octet-stream"},
+      "zip": {"base64": "UEsDBAAAAAAAAA==", "mime": "application/zip"},
+      "fbx": {"text": "; FBX 7.3.0 project file\n", "mime": "text/plain; charset=utf-8"},
+      "nothing": {"base64": "AQIDBAUGBwg=", "mime": "application/octet-stream"},
+      "page": {"text": "<html>gone</html>", "mime": "text/html"}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/a\\.obj", "asset": "obj", "record": false},
+      {"origin": "other", "path": "^/b\\.STL$", "asset": "stl", "record": false},
+      {"origin": "other", "path": "^/c\\.usdz$", "asset": "zip", "record": false},
+      {"origin": "other", "path": "^/d\\.fbx$", "asset": "fbx", "record": false},
+      {"origin": "other", "path": "^/e$", "asset": "nothing", "record": false},
+      {"origin": "other", "path": "^/f\\.glb$", "asset": "page", "record": false}
+    ],
+    "expect": {
+      "outputs": {
+        "a": {"$media": "*", "filename": {"$re": "/a\\.obj$"}},
+        "b": {"$media": "*", "filename": {"$re": "/b\\.stl$"}},
+        "c": {"$media": "*", "filename": {"$re": "/c\\.usdz$"}},
+        "d": {"$media": "*", "filename": {"$re": "/d\\.fbx$"}},
+        "e": {"$media": "*", "filename": {"$re": "/e\\.bin$"}},
+        "f": {"$media": "*", "filename": {"$re": "/f\\.bin$"}}
+      }
+    }
+  },
+  {
+    "name": "3d-job",
+    "note": "the result of a 3D job is not always a .glb file: its own type counts",
+    "graph": {"nodes": [{"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
+    "assets": {"splat": {"fixture": "../media/fixtures/splat.ply", "mime": "model/ply"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/result"}}}},
+      {"origin": "other", "path": "^/result$", "asset": "splat", "record": false}
+    ],
+    "expect": {"outputs": {"Mesh": {"$media": "*", "same": "{{data:splat}}", "filename": {"$re": "/Mesh\\.ply$"}}}}
+  },
+  {
+    "name": "inline-picture",
+    "note": "a picture that comes as bare base64 is named after its first bytes",
+    "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p"}}], "links": []},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "AAAAIGZ0eXBtaWYxAAAAAG1pZjFhdmlmbWlhZk1BMUI="}], "cost": 0.02}}
+    ],
+    "expect": {"outputs": {"Out": {"$media": "*", "bytes": 32, "filename": {"$re": "/Out\\.avif$"}}}}
+  },
+  {
+    "name": "given-picture",
+    "note": "a picture file given to a run goes out under its own type",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {}},
+        {"id": "w", "type": "upload", "fields": {}},
+        {"id": "e", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "w", "port": "image"}, "to": {"node": "e", "port": "image2"}}
+      ]
+    },
+    "assets": {
+      "named": {"base64": "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI=", "mime": "image/avif", "ext": "avif"},
+      "unnamed": {"base64": "AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI=", "mime": "image/avif", "ext": "part"},
+      "pic": {"png": [8, 6, "#ff0000"]}
+    },
+    "inputs": {"u.image": "@{{file:named}}", "w.image": "@{{file:unnamed}}"},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {"imageDataUrl": ["data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI=", "data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAGF2aWZtaWYxbWlhZk1BMUI="]}
+        }
+      ]
+    }
+  }
+]

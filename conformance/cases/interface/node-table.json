@@ -550,6 +550,7 @@
             "open": true,
             "def": "1024x1024"
           },
+          { "key": "x-edit.aspect", "field": "aspect", "label": "Aspect ratio", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           { "key": "x-edit.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
           { "key": "x-endpoint.url", "field": "url", "label": "URL", "kind": "text", "def": "http://127.0.0.1:8787/v1/chat/completions" },
           {
@@ -579,8 +580,13 @@
             "open": true,
             "def": "1024x1024"
           },
+          { "key": "x-image.aspect", "field": "aspect", "label": "Aspect ratio", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           { "key": "x-image.variations", "field": "variations", "label": "Variations", "kind": "number", "def": "1" },
           { "key": "x-image.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
+          { "key": "x-image.negativePrompt", "field": "negativePrompt", "label": "Negative prompt", "kind": "textarea", "def": {"$none": true} },
+          { "key": "x-image.steps", "field": "steps", "label": "Steps", "kind": "number", "def": {"$none": true} },
+          { "key": "x-image.guidance", "field": "guidance", "label": "Guidance", "kind": "number", "def": {"$none": true} },
+          { "key": "x-image.promptExpansion", "field": "promptExpansion", "label": "Prompt expansion", "kind": "boolean", "def": {"$none": true} },
           { "key": "x-inpaint.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           {
             "key": "x-inpaint.size",
@@ -591,6 +597,7 @@
             "open": true,
             "def": "1024x1024"
           },
+          { "key": "x-inpaint.aspect", "field": "aspect", "label": "Aspect ratio", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
           { "key": "x-inpaint.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
           { "key": "x-ivideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-ivideo.prompt", "field": "prompt", "label": "Motion prompt", "kind": "textarea", "def": {"$none": true} },
@@ -619,6 +626,8 @@
             "open": true,
             "def": "5"
           },
+          { "key": "x-ivideo.fps", "field": "fps", "label": "Frames per second", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
+          { "key": "x-ivideo.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           { "key": "x-lipsync.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-lipsync.prompt", "field": "prompt", "label": "Guidance prompt", "kind": "textarea", "def": {"$none": true} },
           {
@@ -628,6 +637,8 @@
             "kind": "select",
             "def": { "$oneOf": ["", {"$none": true}] }
           },
+          { "key": "x-lipsync.fps", "field": "fps", "label": "Frames per second", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
+          { "key": "x-lipsync.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           { "key": "x-llm.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-llm.temperature", "field": "temperature", "label": "Temperature", "kind": "number", "def": "0.8" },
           { "key": "x-llm.maxTokens", "field": "maxTokens", "label": "Max tokens", "kind": "number", "def": {"$none": true} },
@@ -654,6 +665,7 @@
           { "key": "x-music.lyrics", "field": "lyrics", "label": "Lyrics", "kind": "textarea", "def": {"$none": true} },
           { "key": "x-music.instrumental", "field": "instrumental", "label": "Instrumental", "kind": "boolean", "def": {"$none": true} },
           { "key": "x-music.duration", "field": "duration", "label": "Duration (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-music.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           {
             "key": "x-music.negative_prompt",
             "field": "negative_prompt",
@@ -669,6 +681,7 @@
           { "key": "x-transcribe.language", "field": "language", "label": "Language", "kind": "text", "def": "auto" },
           { "key": "x-tts.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-tts.voice", "field": "voice", "label": "Voice", "kind": "text", "def": {"$none": true} },
+          { "key": "x-tts.language", "field": "language", "label": "Language", "kind": "text", "def": {"$none": true} },
           { "key": "x-tts.speed", "field": "speed", "label": "Speed", "kind": "number", "def": "1" },
           {
             "key": "x-tts.instructions",
@@ -703,6 +716,8 @@
             "open": true,
             "def": "5"
           },
+          { "key": "x-tvideo.fps", "field": "fps", "label": "Frames per second", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
+          { "key": "x-tvideo.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           { "key": "x-vedit.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-vedit.prompt", "field": "prompt", "label": "Edit instruction", "kind": "textarea", "def": {"$none": true} },
           {
@@ -712,6 +727,8 @@
             "kind": "select",
             "def": { "$oneOf": ["", {"$none": true}] }
           },
+          { "key": "x-vedit.fps", "field": "fps", "label": "Frames per second", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
+          { "key": "x-vedit.num_samples", "field": "num_samples", "label": "Samples", "kind": "number", "def": {"$none": true} },
           { "key": "x-vision.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-vision.q", "field": "q", "label": "Question", "kind": "textarea", "def": "Describe this image." }
         ]

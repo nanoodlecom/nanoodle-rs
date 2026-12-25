@@ -100,9 +100,9 @@ These keys appear only when there is something in them:
 
 | Key | Meaning |
 | --- | --- |
-| `extraOutputs` | More files of an output step, by step id and port. Example: `extraOutputs.render.video`. |
+| `extraOutputs` | What an output step returned beside its main output, by step id and port. [Which ports](#all-results-of-a-step). Example: `extraOutputs.render.video`. |
 | `frameFiles` | All pictures of a final `vframes` step, by output key, in order. `outputs` has the first. |
-| `stepFiles` | Files from `--save-step`, by step id and port. Example: `stepFiles.n2.text`. |
+| `stepFiles` | All results of the `--save-step` steps as files, by step id and port. Example: `stepFiles.n2.text`. |
 
 Other keys may be added. Ignore the ones you do not know.
 
@@ -119,15 +119,59 @@ Other keys may be added. Ignore the ones you do not know.
 | `gatedBy` | Only behind a closed gate: the id of the gate. |
 | `gate` | Only on a closed gate: `yes` and `message`. |
 
+### All results of a step
+
+A step can return more than its main output, and all of it was paid for. So every port that was filled is reported, and saved when it is a file. The main output of an output step is in `outputs`, the rest in `extraOutputs`. For a `--save-step` step, all of them are in `stepFiles`, the main one too. A step that is both has the same paths in both places: nothing is downloaded or saved twice.
+
+| Step | Ports beside the main output |
+| --- | --- |
+| `image`, `edit`, `inpaint`, `endpoint` | With several pictures: `image2`, `image3`, … are those that are not the main one, in the order they came. `edit` and `inpaint` also have `layers` when the model sent notes about its layers: the first note belongs to `image`, the second to `image2`, and so on. |
+| `tvideo`, `ivideo`, `vedit` | `matte`, `cutout`, `assets` |
+| `model3d` | `depth`, `normals`, `mask`, `points`, `model2`, `model3`, …, `assets` |
+| `slice-3d` | `image`, `layout` |
+| `sprite-stack-render` | `video`, when something moves |
+| `decide` | `decision`, and in the mode `pick` the picture it picked as `image` |
+| `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |
+
+- The main output is the first port of the step. For `endpoint` and `render3d` it is the port that was filled.
+- A port that only repeats something is left out: `images`, whose pictures are listed one by one, the `yes` and `no` of `decide`, and the `image` of `decide` in the other modes, which is a picture it was asked about.
+- `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files.
+- `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.
+- An empty port is not listed. The main output of an optional upload that was left out is empty text, and there is no file.
+- A result beside the main one counts like any other. When it cannot be saved it is `null`, its link is in `errors`, and the run ends with `output-save-failed`.
+- In a failed or stopped run this holds for every step that finished.
+
 ### Files
 
 - Pictures, sound, video and 3D files are saved under `--out`. The report has the path as given, such as `renders/Poster.png`. Text outputs are in the report itself.
-- The name is the output key with every run of characters outside `A-Z a-z 0-9 _ . -` replaced by one `_`. Files from `--save-step` are called `step-ID`.
-- A name is cut to 100 characters and 180 bytes, never within a character. A name that Windows keeps for a device, such as `CON` or `nul.txt`, gets a leading `_` on every system and counts it. What tells files apart, such as `_2` or `_frame2`, is added after that.
+- The name is the output key with every run of characters outside `A-Z a-z 0-9 _ . -` replaced by one `_`. Files from `--save-step` are called `step-ID`. A result beside the main one adds `_` and its port: `Poster_image2.png`, `step-n2_layout.json`.
+- The main results of all output steps are saved first, then the results beside them, then the steps from `--save-step`. So the name of an output is never taken by something else in the run.
+- A name is cut to 100 characters and 180 bytes, never within a character. A name that Windows keeps for a device, such as `CON` or `nul.txt`, gets a leading `_` on every system and counts it. What tells files apart, such as `_2` or `_image2`, is added after that.
 - A file is never replaced. If `Poster.png` exists, the new one is `Poster_2.png`. Use the path in the report.
 - The folder is made when there is something to save. One that cannot be written is reported before anything is paid for.
 - A result that cannot be saved is `null`, with an `output-save-failed` entry in `errors`. That entry has the result itself as `url` or `text`. Such a link can be signed, so keep it private. The step stays `done` and its cost counts.
 - Files of a failed or stopped run are saved too.
+
+### File endings
+
+The ending of a file follows from its type. A result of a 3D step is not always a `.glb` file.
+
+| Kind | Endings and their types |
+| --- | --- |
+| Pictures | `png`, `gif`, `webp`, `avif`, `bmp`, `apng` for `image/` and the same word. `jpg`: `image/jpeg`, `image/jpg`. `svg`: `image/svg+xml`. `ico`: `image/vnd.microsoft.icon`, `image/x-icon`. `cur`: `image/x-win-bitmap` |
+| Sound | `mp3`: `audio/mpeg`, `audio/mp3`. `wav`: `audio/wav`, `audio/x-wav`, `audio/wave`, `audio/vnd.wave`. `ogg`: `audio/ogg`, `audio/opus`. `flac`: `audio/flac`, `audio/x-flac`. `m4a`: `audio/mp4`, `audio/m4a`, `audio/x-m4a`. `aac`: `audio/aac`. `aiff`: `audio/aiff`, `audio/x-aiff`. `webm`: `audio/webm` |
+| Video | `mp4`: `video/mp4`. `webm`: `video/webm`. `mov`: `video/quicktime`. `mkv`: `video/x-matroska` |
+| 3D | `glb`: `model/gltf-binary`. `gltf`: `model/gltf+json`. `ply`: `model/ply`, `application/ply`, `application/x-ply`. `fbx`, `obj`, `stl`, `3mf` for `model/` and the same word. `usdz`: `model/vnd.usdz+zip` |
+| Text | `txt`: `text/plain`. `json`: `application/json` |
+
+The type is the first of these:
+
+1. the one that the server or the `data:` URL states, when it is in the table and is not `text/plain`. A web page or a JSON answer always keeps its type.
+2. when it states none, `application/octet-stream`, `binary/octet-stream` or `text/plain`: what the first bytes show. Known are PNG, JPEG, GIF, WebP, AVIF (`avif` or `avis` among the brands of the file), BMP, WAV, MP3, Ogg, FLAC, M4A (brand `M4A `), AIFF, MP4, MOV (brand `qt  `), WebM, GLB, binary FBX, PLY and [SVG](SPEC-engine.md#svg).
+3. the ending of the link's path, without the query, when it names a picture, sound, video or 3D type. Besides those in the table these are `jpeg`, `opus` and `aif`.
+4. the stated type. Without an ending in the table the file is a `.bin`.
+
+A picture that comes as bare base64 is typed by its first bytes, and is a PNG when they show nothing.
 
 ### Which code the run has
 
@@ -378,7 +422,7 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `missing-wire-node` | A wire names a step that does not exist. | Fix the wire. |
 | `invalid-source-port` | A wire leaves a port that the step does not have. | Fix the wire. |
 | `invalid-target-port` | A wire enters a port that the step does not have. | Fix the wire. |
-| `unsupported-target-port` | A wire enters a port or field that the executors cannot take from a wire. | Remove the wire. |
+| `unsupported-target-port` | A wire enters `onError` or `branch`, which decide how the run is planned. | Remove the wire. |
 | `competing-input-wires` | Two wires supply one input. | Remove one. |
 | `unknown-input` | No input has that name. | Use a name from the message. |
 | `unknown-setting` | No setting has that name. | Use a name from the message. |
@@ -440,6 +484,7 @@ A warning does not stop `inspect`. The codes in the first row refuse a run.
 | `media-placeholder` | A file field held something that is not a file. It counts as empty. |
 | `share-link-recovered` | The link was damaged. The steps and wires could be read. Copy it again to be sure. |
 | `input-dropped` | A wired file was left out because the model does not take it. |
+| `setting-not-sent` | A chosen setting did not go out as it is: it was left out because nothing says that the model takes it, or gave way to a value that the model offers. The message names the setting and the model. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). |
 | `download` | A file beside the main result, or one of several pictures, could not be collected. Its link is in `url`. The step still counts as done. |
 | `graph` | Another remark about the graph. |
 
@@ -477,7 +522,7 @@ This is the only list. Anything else that differs is a bug.
 | Pay per run without an account (x402, `--pay`) | yes, with a QR code | yes | no |
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
-| Pixels after a picture was decoded or resized | ffmpeg's | Pillow's. A few levels apart | its own. A few levels apart |
+| Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart | its own. A few levels apart |
 | A video wired where a picture belongs, in a local step other than `lettering` | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
