@@ -86,8 +86,8 @@ impl Sizes {
     pub fn too_large(&self) -> NanoodleError {
         let kinds = [
             (self.text, "request body is too large (~4 MB max) — shorten the text"),
-            (self.video, "this video is too large to send (~4 MB limit of one request) — use a shorter or smaller clip, or a public link to it"),
-            (self.audio, "this audio is too large to send (~4 MB limit of one request) — shorten it with a Trim audio step, or use a public link to it"),
+            (self.video, "this video is too large to send (~4 MB limit of one request) — make it smaller with a Trim video step, or use a public link to it"),
+            (self.audio, "this audio is too large to send (~4 MB limit of one request) — cut it with a Trim audio step, or use a public link to it"),
             (self.image, "these pictures are too large to send (~4 MB limit of one request) — use fewer or smaller pictures"),
             (self.file, "this file is too large to send (~4 MB limit of one request) — use a smaller one"),
         ];
@@ -276,7 +276,7 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("glb", "model/gltf-binary"), ("gltf", "model/gltf+json"),
     ("ply", "model/ply"), ("ply", "application/ply"), ("ply", "application/x-ply"),
     ("fbx", "model/fbx"), ("obj", "model/obj"), ("stl", "model/stl"), ("usdz", "model/vnd.usdz+zip"), ("3mf", "model/3mf"),
-    ("txt", "text/plain"), ("json", "application/json"),
+    ("txt", "text/plain"), ("json", "application/json"), ("html", "text/html"),
 ];
 
 /// The ending for a type, without a dot. `bin` when unknown.
@@ -284,11 +284,11 @@ pub(crate) fn extension_for(mime: &str) -> &'static str {
     EXTENSIONS.iter().find(|(_, listed)| listed.eq_ignore_ascii_case(mime)).map_or("bin", |(extension, _)| extension)
 }
 
-/// The type a file's ending stands for. Text and JSON are no media, whatever
-/// they are called.
+/// The type a file's ending stands for. Text, JSON and pages are no media,
+/// whatever they are called.
 fn media_type_for(extension: &str) -> Option<&'static str> {
     EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime)
-        .filter(|mime| !matches!(*mime, "text/plain" | "application/json"))
+        .filter(|mime| !matches!(*mime, "text/plain" | "application/json" | "text/html"))
 }
 
 pub(crate) fn is_generic(mime: &str) -> bool {
@@ -352,6 +352,11 @@ pub(crate) fn sound_format(url: &str) -> String {
     }.to_owned()
 }
 
+/// What to do about a clip, `audio` or `video`, that no request can carry.
+pub(crate) fn make_smaller(what: &str) -> &'static str {
+    if what == "audio" { "cut it with a Trim audio step" } else { "make it smaller with a Trim video step" }
+}
+
 /// Refuse a clip, `audio` or `video`, that no chat request can carry.
 pub(crate) fn check_inline_clip(url: &str, what: &str) -> Result<()> {
     if !has_prefix(url, "data:") || !url.contains(',') {
@@ -359,7 +364,7 @@ pub(crate) fn check_inline_clip(url: &str, what: &str) -> Result<()> {
     }
     if url.len() > MEDIA_INLINE_MAX {
         return Err(NanoodleError::with_code(
-            ErrorCode::BodyTooLarge, format!("{what} clip is too large to inline (~4 MB send limit) — use a shorter clip"),
+            ErrorCode::BodyTooLarge, format!("{what} clip is too large to inline (~4 MB send limit) — {}", make_smaller(what)),
         ));
     }
     if clip_type(url).is_none() {
@@ -432,13 +437,39 @@ pub(crate) fn url_bytes(url: &str) -> Result<Vec<u8>> {
     }
 }
 
-/// [`url_bytes`] of a file for Chromium: at most 64 MiB, and here in `time`.
+/// [`url_bytes`] of a picture, sound or video.
+pub(crate) fn media_bytes(url: &str) -> Result<Vec<u8>> {
+    if is_hosted(url) { a_file(url, download(url)?) } else { url_bytes(url) }
+}
+
+/// A link to a file that brings a page or nothing is a failed download. Some
+/// servers give every file one type, so the first bytes of a file count too.
+fn a_file(url: &str, (bytes, mime): (Vec<u8>, String)) -> Result<Vec<u8>> {
+    if !bytes.is_empty() && !(is_page(&mime) && is_generic(sniff_mime(&bytes))) {
+        return Ok(bytes);
+    }
+    let what = if bytes.is_empty() { "nothing" } else { "a page or message" };
+    Err(not_fetched(url, format!("the link answered with {what} instead of a file")))
+}
+
+/// [`url_bytes`] of a 3D file for Chromium: at most 64 MiB, and here in
+/// `time`.
 pub(crate) fn url_bytes_within(url: &str, what: &str, time: Duration) -> Result<Vec<u8>> {
+    small_file(url, what, time, |(bytes, _)| Ok(bytes))
+}
+
+/// The same of a picture.
+pub(crate) fn media_bytes_within(url: &str, what: &str, time: Duration) -> Result<Vec<u8>> {
+    small_file(url, what, time, |answer| a_file(url, answer))
+}
+
+fn small_file(url: &str, what: &str, time: Duration, read: impl FnOnce((Vec<u8>, String)) -> Result<Vec<u8>>) -> Result<Vec<u8>> {
     const LIMIT: usize = 64 << 20;
     let too_large = || NanoodleError::with_code(ErrorCode::MediaFailed, format!("{what} exceeds 64 MiB"));
     if is_hosted(url) {
-        let request = Request { timeout: Some(time), max_bytes: LIMIT as u64, ..Request::get(url) };
-        return fetch(request)?.body.map_err(|_| too_large());
+        let response = fetch(Request { timeout: Some(time), max_bytes: LIMIT as u64, ..Request::get(url) })?;
+        let mime = response.mime();
+        return read((response.body.map_err(|_| too_large())?, mime));
     }
     // Text in a data: URL takes up to three characters for a byte.
     if url.len() > LIMIT * 3 + 256 {

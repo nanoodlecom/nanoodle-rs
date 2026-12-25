@@ -322,5 +322,28 @@
     "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "hang": true}],
     "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "timeout"}], "costExact": false},
     "killAfterMs": 20000
+  },
+  {
+    "name": "opening-a-file-counts",
+    "note": "the time to open a wired file on this computer or its network counts too, and nothing is paid for afterwards",
+    "graph": {
+      "nodes": [
+        {"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "image"}},
+        {"id": "v", "type": "vision", "fields": {"model": "m", "q": "what?", "timeoutMs": 2000}}
+      ],
+      "links": [{"id": "1", "from": {"node": "e", "port": "image"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"data": [{"url": "{{other}}/i.png"}]}},
+      {"origin": "other", "path": "^/i\\.png$", "hang": true}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"e": "done", "v": "error"},
+      "errors": [{"nodeId": "v", "code": "timeout"}],
+      "costUsd": 0,
+      "requests": [{"origin": "other", "path": "/x"}, {"origin": "other", "path": "/i.png"}]
+    },
+    "killAfterMs": 20000
   }
 ]

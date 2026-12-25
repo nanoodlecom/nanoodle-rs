@@ -3,6 +3,8 @@
 
 mod common;
 
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
 use common::{chat, graph, node, Provider, Reply};
 use serde_json::{json, Value};
 use std::ffi::OsString;
@@ -406,4 +408,40 @@ fn equal_recipes_of_a_run_are_drawn_once() {
     assert!(picture("a").starts_with("data:image/jpeg;base64,"));
     assert!(picture("a") == picture("same") && picture("a") != picture("other"));
     assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 2);
+}
+
+/// A paid step after this one finds a job it already paid for by exactly what
+/// it sent.
+#[test]
+fn separate_runs_trim_a_video_to_the_same_file_without_a_date_or_a_program_in_it() {
+    let (Some(ffmpeg), Some(_)) = (on_path("ffmpeg"), on_path("ffprobe")) else { return };
+    let bench = Bench::new("same-bytes");
+    // PCM sound in a MOV, so that both the pictures and the sound are encoded.
+    let clip = bench.0.join("clip.mov");
+    let made = Command::new(ffmpeg).args("-v error -f lavfi -i testsrc2=s=640x360:r=30:d=2,noise=alls=12:allf=t -f lavfi -i sine=440:d=2 \
+        -c:v mpeg4 -q:v 4 -c:a pcm_s16le".split_whitespace()).arg(&clip).status().unwrap();
+    assert!(made.success());
+    let clip = Value::from(nanoodle::media_from_file(&clip).unwrap());
+    for size in ["send", "320"] {
+        let steps = graph(&[
+            node("v", "vupload", json!({ "video": clip })), node("trim", "trimvideo", json!({ "start": 0.5, "size": size })),
+        ], &["v.video > trim.video"]);
+        let run = || {
+            let output = bench.command(&Provider::echo(), &steps, std::env::var_os("PATH").unwrap()).output().unwrap();
+            let report = report(&output);
+            let url = report["outputs"]["trim"].as_str().unwrap_or_else(|| panic!("{}", report["runError"]));
+            STANDARD.decode(url.strip_prefix("data:video/mp4;base64,").unwrap()).unwrap()
+        };
+        let file = run();
+        assert!(run() == file && run() == file, "size {size}");
+        let places = |name: &[u8]| file.windows(name.len()).enumerate().filter(|(_, bytes)| bytes.eq_ignore_ascii_case(name)).map(|(at, _)| at).collect::<Vec<_>>();
+        for name in ["x264", "openh264", "Lavc", "Lavf"] {
+            assert_eq!(places(name.as_bytes()), [0; 0], "{name}");
+        }
+        for name in ["mvhd", "tkhd", "mdhd"] {
+            for at in places(name.as_bytes()) {
+                assert_eq!(file[at + 8..at + 16], [0; 8], "{name} has no date");
+            }
+        }
+    }
 }

@@ -743,5 +743,28 @@
       "costUsd": 0.5,
       "warnings": ["output-missing"]
     }
+  },
+  {
+    "name": "page-in-place-of-a-report",
+    "note": "a web page behind the link to a report is no report. It is named as a lost file, and no later step is paid to read it",
+    "catalog": {"model3d": [{"id": "check", "description": "Print analysis.", "architecture": {"input_modalities": ["image", "text"], "output_modalities": ["json"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "model3d", "fields": {"model": "check", "prompt": "p"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "v", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status\\?requestId=run-1$", "json": {"data": {"status": "COMPLETED", "output": {"kind": "json", "model3d_assets": [{"label": "Findings", "url": "{{other}}/notes", "contentType": "application/json"}]}}}},
+      {"origin": "other", "path": "^/notes$", "text": "<html><body>Sign in</body></html>", "headers": {"content-type": "text/html"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"v": "error", "n": "error"},
+      "errors": [{"nodeId": "v", "code": "download"}, {"nodeId": "n", "code": "upstream-failed"}],
+      "costUsd": 0.5
+    }
   }
 ]

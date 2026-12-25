@@ -418,5 +418,26 @@
       "costExact": true,
       "requestCount": 1
     }
+  },
+  {
+    "name": "balance-told-during-a-longer-job",
+    "note": "the balance that a short step tells while a video is still being made counts, although the video ends last",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "v1", "prompt": "p"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "hi"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "prompt"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5, "remainingBalance": 9}},
+      {"path": "/chat/completions$", "match": "\"m1\"", "holdFor": 2, "delayMs": 500, "json": {"choices": [{"message": {"content": "x"}}], "cost": 0.01, "remainingBalance": 8}},
+      {"path": "/chat/completions$", "match": "\"m2\"", "json": {"choices": [{"message": {"content": "y"}}], "cost": 0.01}},
+      {"path": "^/api/video/status", "holdFor": 4, "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"report": {"remainingBalance": 8}, "costUsd": 0.52}
   }
 ]

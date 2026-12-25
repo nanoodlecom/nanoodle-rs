@@ -1,13 +1,14 @@
 //! What `page-assets/page.html` makes in Chromium. With the website's own
-//! drawing modules: the words of a Lettering step cut from cloth, and the
-//! picture of a Texture maker recipe. By itself: an SVG as pixels. The films of
-//! Video lettering are in [`crate::local_media::vlettering`].
+//! drawing modules: the words of a Lettering step cut from cloth, a QR code
+//! grown from two materials, and the picture of a Texture maker recipe. By
+//! itself: an SVG as pixels. The films of Video lettering are in
+//! [`crate::local_media::vlettering`].
 
 use crate::chromium::{assets, with_chromium, Answer, File, Page, Session, Site};
 use crate::inputs::Inputs;
 use crate::lettering::{NO_WORDS, TOO_MANY_LETTERS};
 use crate::local_media::TempDir;
-use crate::media::{bytes_to_data_url, sniff_mime, url_bytes_within};
+use crate::media::{bytes_to_data_url, media_bytes_within, sniff_mime};
 use crate::nodes::NodeOutcome;
 use crate::once::Once;
 use crate::unset::js_trim;
@@ -18,7 +19,7 @@ use serde_json::{json, Map, Value};
 static PAGE: Site = Site {
     assets: assets!("page-assets":
         "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs",
-        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json",
+        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "qr/qr.mjs",
         "lettering/film/aurora.json", "lettering/film/candycane.json", "lettering/film/chrome.json", "lettering/film/cloud.json",
         "lettering/film/fire.json", "lettering/film/fireflies.json", "lettering/film/fireworks.json", "lettering/film/glitch.json",
         "lettering/film/gold.json", "lettering/film/koi.json", "lettering/film/lightpen.json", "lettering/film/marquee.json",
@@ -86,22 +87,24 @@ pub(crate) fn draw_svg(bytes: &[u8], mime: Option<&str>, plan: impl FnOnce((u32,
     })
 }
 
-/// Put the pictures on these ports among the `files` of the page, and where
-/// they are into its `input`.
-pub(crate) fn pictures_for(session: &Session, inputs: &Inputs, ports: &[&str], files: &mut Vec<File>, input: &mut Map<String, Value>) -> Result<()> {
-    for port in ports {
-        let Some(url) = inputs.text(port) else { continue };
-        let bytes = url_bytes_within(url, &format!("the {port} picture"), session.time_left())?;
+/// Put these pictures among the `files` of the page, and where they are into
+/// its `input`.
+pub(crate) fn pictures_for<'u>(
+    session: &Session, pictures: impl IntoIterator<Item = (&'static str, Option<&'u str>)>, files: &mut Vec<File>, input: &mut Map<String, Value>,
+) -> Result<()> {
+    for (name, url) in pictures {
+        let Some(url) = url else { continue };
+        let bytes = media_bytes_within(url, &format!("the {name} picture"), session.time_left())?;
         // Chromium looks at the bytes of every picture but an SVG. From an
         // address, an SVG with HTML inside makes the drawing unreadable.
         let at = match sniff_mime(&bytes) {
             svg @ "image/svg+xml" => bytes_to_data_url(&bytes, Some(svg)),
             mime => {
-                files.push((format!("/{port}"), mime, bytes));
-                format!("/{port}")
+                files.push((format!("/{name}"), mime, bytes));
+                format!("/{name}")
             }
         };
-        input.insert((*port).into(), at.into());
+        input.insert(name.into(), at.into());
     }
     Ok(())
 }
@@ -112,15 +115,40 @@ pub(crate) fn run_lettering(node: &Node, inputs: &Inputs) -> Result<NodeOutcome>
     let mut input = Map::new();
     for field in ["text", "font", "finish", "color", "backgroundColor"] {
         let Some(value) = node.fields.get(field) else { continue };
-        let value = if matches!(field, "font" | "finish") { js_trim(&value_text(value)).to_lowercase().into() } else { value.clone() };
-        input.insert(field.into(), value);
+        input.insert(field.into(), if matches!(field, "font" | "finish") { word(Some(value)).into() } else { value.clone() });
     }
-    let picture = with_chromium("lettering", |session| {
-        let mut files = Vec::new();
-        pictures_for(session, inputs, &["material", "background"], &mut files, &mut input)?;
-        Drawer::open(session, files, None)?.draw("lettering", input)
-    })?;
+    let pictures = ["material", "background"].map(|port| (port, inputs.text(port)));
+    let picture = draw_with("lettering", "lettering", input, pictures)?;
     Ok(NodeOutcome::Done(object("image", picture)))
+}
+
+/// The QR code for the step's text in a look that is grown from materials, on
+/// the picture when there is one.
+pub(crate) fn draw_qr(node: &Node, picture: Option<&str>) -> Result<String> {
+    let mut input = Map::new();
+    for field in ["text", "seed"] {
+        input.extend(node.fields.get(field).map(|value| (field.to_owned(), value.clone())));
+    }
+    for field in ["look", "place"] {
+        input.insert(field.into(), word(node.fields.get(field)).into());
+    }
+    draw_with("qr", "QR code", input, [("picture", picture)])
+}
+
+/// An option as the drawing modules spell it.
+pub(crate) fn word(value: Option<&Value>) -> String {
+    js_trim(&value.map(value_text).unwrap_or_default()).to_lowercase()
+}
+
+/// Run a job of the page whose `pictures` it loads by name.
+fn draw_with<'u>(
+    job: &str, step: &'static str, mut input: Map<String, Value>, pictures: impl IntoIterator<Item = (&'static str, Option<&'u str>)>,
+) -> Result<String> {
+    with_chromium(step, |session| {
+        let mut files = Vec::new();
+        pictures_for(session, pictures, &mut files, &mut input)?;
+        Drawer::open(session, files, None)?.draw(job, input)
+    })
 }
 
 /// The pictures of recipes, so that the steps of a run draw equal ones once.
@@ -140,6 +168,7 @@ impl Drawings {
 mod tests {
     use super::*;
     use crate::chromium;
+    use crate::qr_code::{contents, squares};
     use crate::stop::{self, CancelToken, Stop};
     use crate::texture_recipe::texture_recipe;
 
@@ -160,7 +189,9 @@ mod tests {
             }
         }
         let name = |file: &std::path::PathBuf| format!("/{}", file.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/"));
-        let mut names: Vec<_> = files.iter().map(name).filter(|name| !name.ends_with(".md") && !name.ends_with(".txt")).collect();
+        // Game, Draw 2D and Build 3D use another page.
+        let is_ours = |name: &String| !name.ends_with(".md") && !name.ends_with(".txt") && !name.starts_with("/makers/");
+        let mut names: Vec<_> = files.iter().map(name).filter(is_ours).collect();
         names.sort();
         let mut packed: Vec<_> = PAGE.assets.iter().map(|(name, _)| *name).collect();
         packed.sort();
@@ -206,6 +237,53 @@ mod tests {
         }
         let good = read.iter().filter(|recipe| **recipe != "null").count();
         assert!(good > 50 && good < read.len() / 2, "{good} of {} recipes are good", read.len());
+    }
+
+    #[test]
+    fn qr_codes_are_those_of_the_packaged_module() {
+        if chromium::missing().is_some() { return; }
+        let half = crate::json_text::stand_in(0xD800).to_string();
+        let parts = [
+            "a", "Z", "9", "-", ".", ".com", ".Io", ".museum", "www.", "/", "?", "#", ":", ":80", " ", "\n", "\u{feff}", "é", "end.Then", "@", "https://",
+            "HTTP://", &half, "\u{212a}", "ſ",
+        ];
+        let mut seed = 3_u64;
+        let mut next = |most: usize| {
+            seed = seed * 16807 % 2_147_483_647;
+            seed as usize % most
+        };
+        let mut texts: Vec<String> = (0..20_000).map(|_| (0..1 + next(6)).map(|_| parts[next(parts.len())]).collect()).collect();
+        // Every size that a code can have, and what is too long.
+        texts.extend((0..670).step_by(7).chain([665, 666, 667]).map(|length| "nanoodle é ".chars().cycle().take(length).collect()));
+        let answers = with_chromium("test", |session| {
+            let folder = TempDir::new()?;
+            session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
+                "import('./qr/qr.mjs').then(({{ contents, qr, squaresFor }}) => {}.map((text, at) => {{
+                    try {{
+                        const holds = contents(text);
+                        return [holds.toWellFormed(), at % 100 && at < 20000 ? '' : squaresFor(qr(holds)).join('')];
+                    }} catch (error) {{ return [error.message]; }}
+                }}))", compact_json(&texts.clone().into())
+            ))
+        }).unwrap();
+        let (mut links, mut codes) = (0, 0);
+        for (text, answer) in texts.iter().zip(answers.as_array().unwrap()) {
+            let holds = match contents(text) {
+                Ok(holds) => holds,
+                Err(error) => {
+                    assert_eq!(answer, &json!([error.message]), "{text:?}");
+                    continue;
+                }
+            };
+            assert_eq!(answer[0], holds, "{text:?}");
+            links += usize::from(holds.len() > text.len());
+            if answer[1] != "" {
+                let dark: String = squares(&holds).1.iter().map(|dark| if *dark { '1' } else { '0' }).collect();
+                assert!(answer[1] == dark, "{text:?}");
+                codes += 1;
+            }
+        }
+        assert!(links > 50 && codes > 200, "{links} bare links, {codes} codes");
     }
 
     #[test]

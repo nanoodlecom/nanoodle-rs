@@ -372,6 +372,37 @@
     }
   },
   {
+    "name": "shapes-with-pixels",
+    "note": "names with a ratio count as shapes too, and between equal shapes the closest in pixels goes out",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "ratios", "prompt": "a", "aspect": "portrait_16_9"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "sizes", "prompt": "b", "resolution": "1920x1080"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {"id": "ratios", "supported_parameters": {"parameters": {"aspect_ratio": {"options": [{"value": "16:9"}, {"value": "9:16"}]}}}},
+        {"id": "sizes", "supported_parameters": {"parameters": {"resolution": {"options": [{"value": "4096x2304"}, {"value": "2048x1152"}, {"value": "1152x2048"}]}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/api/generate-video", "bodyExact": {"model": "ratios", "prompt": "a", "aspect_ratio": "9:16"}},
+        {"path": "/api/generate-video", "bodyExact": {"model": "sizes", "prompt": "b", "resolution": "2048x1152"}}
+      ],
+      "warnings": ["setting-dropped", "setting-dropped"]
+    }
+  },
+  {
     "name": "lora-by-the-row",
     "note": "a row without a lora_url parameter means that the model takes no LoRA, as in the editor, so a link that nobody could open is no error there",
     "graph": {

@@ -5,17 +5,19 @@
 use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
+use crate::known_picture::{picture_head, KnownPicture};
 use crate::local_media::Tool;
 use crate::media::{is_svg_url, Sizes, MEDIA_INLINE_MAX};
 use crate::missing_outputs::check_still_render;
 use crate::model_rules::SVG_MODELS;
 use crate::nodes::basic::chosen_option;
 use crate::nodes::pictures::inline_length;
-use crate::requirements::{check_requirements, held_media, normal_field, mesh_source, planned_pictures, sound_too_long, wired_field, Given, Portrait};
+use crate::qr_code::or_plain;
 use crate::render3d::makes_video;
+use crate::requirements::{check_requirements, held_media, mesh_source, normal_field, planned_pictures, sound_too_long, wired_field, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
-use crate::texture_recipe::saved_picture;
-use crate::values::{is_blank, number};
+use crate::texture_recipe::{saved_file, texture_recipe};
+use crate::values::{has_prefix, is_blank, number};
 use crate::video_reference::JSON_PORTS;
 use crate::wires::{conditional_nodes, foreign_writers, static_competing_wires};
 use crate::{lettering, local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
@@ -107,8 +109,8 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
 
     let order = wiring.order(graph)?;
     let branches = BranchPlan::new(graph, &wiring, &order)?;
-    let recipe = |node| saved_picture(node).map(|recipe| ("image".to_owned(), Some(recipe)));
-    let mut changes: Vec<Changes> = graph.nodes.iter().map(|node| recipe(node).into_iter().collect()).collect();
+    let saved = |node| saved_file(node).map(|(field, value)| (field.to_owned(), Some(value)));
+    let mut changes: Vec<Changes> = graph.nodes.iter().map(|node| saved(node).into_iter().collect()).collect();
     for (node, field, value) in settings {
         choose(&mut changes[node], &field, value);
     }
@@ -313,19 +315,24 @@ fn fill_inputs(
     Ok(())
 }
 
-/// Does this clip only feed Trim steps, whose sound is what reaches a request,
-/// or avatars, for which [`Known::check_avatar_sounds`] looks?
+/// Does this clip only feed steps whose output is what reaches a request, or
+/// avatars, for which [`Known::check_avatar_sounds`] looks?
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
+    let (port, steps): (_, &[&str]) = match graph.nodes[entry.node].ty.as_str() {
+        "aupload" => ("audio", &["trim", "mixaudio", "lipsync"]),
+        "vupload" => ("video", &["trimvideo", "extractaudio", "vframes"]),
+        _ => return false,
+    };
     let uses = &wiring.outbound[entry.node];
-    graph.nodes[entry.node].ty == "aupload" && !uses.is_empty() && uses.iter().all(|&link| {
+    !uses.is_empty() && uses.iter().all(|&link| {
         let link = &graph.links[link];
-        link.to_port == "audio" && matches!(graph.nodes[wiring.target(link)].ty.as_str(), "trim" | "lipsync")
+        port_number(&link.to_port, port).is_some() && steps.contains(&graph.nodes[wiring.target(link)].ty.as_str())
     })
 }
 
 /// Pictures may shrink before they are sent, and a 3D file can stay local.
 fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
-    let inline = value.as_str().filter(|url| crate::values::has_prefix(url, "data:"));
+    let inline = value.as_str().filter(|url| has_prefix(url, "data:"));
     match inline.filter(|url| matches!(entry.kind, Kind::Audio | Kind::Video) && url.len() > MEDIA_INLINE_MAX) {
         Some(url) => {
             let mut sizes = Sizes::default();
@@ -382,6 +389,28 @@ impl Known<'_, '_> {
         let value = self.nodes[source].fields.get(field);
         // Nobody has seen the picture of a recipe yet.
         (!value.is_some_and(Value::is_object)).then(|| value.and_then(Value::as_str).unwrap_or_default())
+    }
+
+    /// What is known of the picture that reaches the port `image`. Of several,
+    /// one comes, because the others may fail.
+    fn picture(&self, node: usize) -> KnownPicture {
+        let mut wires = self.wires(node).filter(|link| link.to_port == "image");
+        let (Some(link), None) = (wires.next(), wires.next()) else { return KnownPicture::default() };
+        let source = self.wiring.source(link);
+        let node = &self.nodes[source];
+        let drawn = |short| KnownPicture { solid: true, short };
+        match node.ty.as_str() {
+            "upload" => match node.fields.get("image").and_then(texture_recipe) {
+                Some(recipe) => drawn(Some(if recipe["size"] == 1024 { 1024 } else { 512 })),
+                None => self.held(link).map(picture_head).unwrap_or_default(),
+            },
+            "lettering" => drawn(Some(1024)),
+            "qr" if self.wires(source).any(|link| link.to_port == "image") => drawn(self.picture(source).short),
+            "qr" => drawn(Some(1024)),
+            "mask" => drawn(self.picture(source).short),
+            "resize" => KnownPicture { short: None, ..self.picture(source) },
+            _ => KnownPicture::default(),
+        }
     }
 
     /// Does this step draw the SVG that the wire is sure to bring? The steps
@@ -452,7 +481,8 @@ impl Known<'_, '_> {
                 }
             }
             let check = |node: &Node, pending: &[&str]| {
-                check_requirements(node, &Given { ports: &filled, lists: &lists, media: &media, pending, catalog }).map_err(|e| e.at_node(&node.id))
+                let given = Given { ports: &filled, lists: &lists, media: &media, picture: &|| self.picture(index), pending, catalog };
+                check_requirements(node, &given).map_err(|e| e.at_node(&node.id))
             };
             if node.ty == "vlettering" {
                 // The editor looks this far ahead for a film, which may stand
@@ -530,7 +560,9 @@ fn check_tools(tools: Tools) -> Result<()> {
     let mut found = HashSet::new();
     for (tool, node) in tools {
         if found.insert(tool) {
-            local_media::missing_tool(tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
+            if let Some(e) = local_media::missing_tool(tool)? {
+                return Err(if node.ty == "qr" { or_plain(e) } else { e }.at_node(&node.id));
+            }
         }
     }
     Ok(())

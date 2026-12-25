@@ -7,11 +7,9 @@
 mod reply;
 mod target;
 
-pub(crate) use target::is_local_link;
-
 use crate::client::{Redirects, Request};
 use crate::inputs::Inputs;
-use crate::local_links::strangers_link;
+use crate::local_links::{is_local_link, strangers_link};
 use crate::media::sound_format;
 use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;

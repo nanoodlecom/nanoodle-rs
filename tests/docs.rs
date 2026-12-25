@@ -363,9 +363,9 @@ fn the_readme_keeps_what_the_website_reads() {
     let section = between(&readme, "\n## Supported nodes\n", "\n## ");
     let table = between(section, "| runs | node types |\n", "\n\n");
     assert_eq!(table.lines().count(), 1 + 5);
-    // Every type is there, and "tts" is not found in another word.
+    // Every type that runs is there, and "tts" is not found in another word.
     let words: BTreeSet<_> = section.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').collect();
-    for name in node_type_names().into_iter().filter(|name| !["aupload", "vupload"].contains(name)) {
+    for name in node_type_names().into_iter().filter(|name| !["aupload", "vupload", "game", "draw2d", "build3d"].contains(name)) {
         assert!(words.contains(name), "README.md: {name}");
     }
 }

@@ -6,7 +6,6 @@
 //! when the user put it into an input step. Any other stops a paid step
 //! before it is paid for.
 
-use crate::endpoint::is_local_link;
 use crate::media::{bytes_to_data_url, download, is_generic, is_no_file, sniff_mime};
 use crate::once::Once;
 use crate::spec::{node_spec, Runs};
@@ -15,6 +14,33 @@ use crate::{client::redacted, stop, Ctx, ErrorCode, NanoodleError, Node, Result}
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::HashSet;
+use std::net::Ipv4Addr;
+use url::{Host, Url};
+
+/// Endings of names that no public address has.
+const LOCAL_ENDINGS: [&str; 7] = [".localhost", ".local", ".lan", ".internal", ".home", ".corp", ".home.arpa"];
+
+fn is_local_ipv4(ip: Ipv4Addr) -> bool {
+    matches!(ip.octets(), [0 | 10 | 127, ..] | [100, 64..=127, ..] | [169, 254, ..] | [172, 16..=31, ..] | [192, 168, ..])
+}
+
+/// Does the link lead to this computer or its own network? Nobody outside can
+/// open it. Only the address is read: a public name that points there looks
+/// like any other.
+pub(crate) fn is_local_link(link: &str) -> bool {
+    let Some(url) = Url::parse(js_trim(link)).ok().filter(|url| matches!(url.scheme(), "http" | "https")) else { return false };
+    // Dots at the end do not count, and without them "0x7f.1.." is a number
+    // that has to be read again.
+    let host = url.host_str().unwrap_or_default().trim_end_matches('.');
+    match Url::parse(&format!("http://{host}")).as_ref().ok().and_then(Url::host) {
+        Some(Host::Ipv4(ip)) => is_local_ipv4(ip),
+        Some(Host::Ipv6(ip)) => ip.to_ipv4_mapped().map_or_else(
+            || host.starts_with("[::") || matches!(ip.segments()[0], 0xfc00..=0xfdff | 0xfe80..=0xfeff), is_local_ipv4,
+        ),
+        Some(Host::Domain(name)) => !name.contains('.') || LOCAL_ENDINGS.iter().any(|end| name.ends_with(end)),
+        None => false,
+    }
+}
 
 /// The links that a run may open, and the files behind them, each read once
 /// for all steps.

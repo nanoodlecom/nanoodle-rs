@@ -1,7 +1,6 @@
 //! The values a step's wires delivered.
 
-use crate::endpoint::is_local_link;
-use crate::local_links::{holds, strangers_link};
+use crate::local_links::{holds, is_local_link, strangers_link};
 use crate::spec::port_number;
 use crate::values::{has_prefix, is_blank, is_hosted, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
@@ -39,9 +38,9 @@ pub(crate) struct Inputs {
 pub(crate) fn is_media_port(port: &str) -> bool {
     matches!(
         port,
-        "video" | "audio" | "audio2" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-            | "reference" | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
-    ) || ["img", "image", "vid", "clip", "ref", "refvideo", "refaudio", "frame"].iter().any(|family| port_number(port, family).is_some())
+        "video" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
+            | "reference" | "game" | "drawing" | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
+    ) || ["img", "image", "audio", "vid", "clip", "ref", "refvideo", "refaudio", "frame", "mesh"].iter().any(|family| port_number(port, family).is_some())
 }
 
 /// Do these ports of a step take a list of pictures on one wire? The others

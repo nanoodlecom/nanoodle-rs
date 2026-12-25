@@ -5,7 +5,7 @@ use super::clip::{Clip, Pictures, SLACK, SQUARE};
 use super::ffmpeg::{ffmpeg, ffprobe, fraction, is_final, read_output, Args, TempDir};
 use super::media_failed;
 use super::picture::js_round;
-use crate::media::{bytes_to_data_url, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes};
 use crate::spec::MAX_FRAMES;
 use crate::values::{is_blank, number, number_text, whole_number};
 use crate::{Node, Result};
@@ -186,7 +186,7 @@ fn take(file: &Path, dir: &TempDir, numbers: &[usize]) -> Result<Vec<String>> {
 /// The pictures a step asks for, as JPEG, in port order.
 pub(super) fn extract(url: &str, want: &Request) -> Result<Vec<String>> {
     let dir = TempDir::new()?;
-    let file = dir.write("video", &url_bytes(url)?, url)?;
+    let file = dir.write("video", &media_bytes(url)?, url)?;
     if let Some(range) = want.range {
         let clip = Timestamps::read(&file)?;
         return take(&file, &dir, &want.in_range(&clip, range)?);

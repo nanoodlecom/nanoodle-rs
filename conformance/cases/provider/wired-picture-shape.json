@@ -185,5 +185,83 @@
     },
     "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
     "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "9:16", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "size-from-a-wire",
+    "note": "a size that came by wire was chosen for the next model, so the picture has no say",
+    "assets": {"tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "resolutions": ["auto", "1:1"]}},
+        {"id": "new", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "720x1280", "1280x720"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "s", "type": "text", "fields": {"text": "1280x720"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "auto", "aspect": "auto"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}},
+        {"id": "3", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1280x720", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "aspect-from-a-wire",
+    "note": "the same for a shape beside the size",
+    "assets": {"tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "resolutions": ["auto", "1:1"]}},
+        {"id": "new", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "s", "type": "text", "fields": {"text": "16:9"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "auto"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}},
+        {"id": "3", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "aspect"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "1k", "aspect_ratio": "16:9"}}]}
+  },
+  {
+    "name": "auto-from-a-wire",
+    "note": "a wire can bring the wish too, also when the saved model holds its shape in another setting",
+    "assets": {"tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k"], "aspect_ratio": ["1:1", "16:9"]}},
+        {"id": "new", "supported_parameters": {"max_input_images": 4, "resolutions": ["1024x1024", "720x1280", "1280x720"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "s", "type": "text", "fields": {"text": "auto"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "aspect": "16:9"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}},
+        {"id": "3", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "size"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"size": "720x1280", "aspect_ratio": {"$absent": true}}}]}
   }
 ]

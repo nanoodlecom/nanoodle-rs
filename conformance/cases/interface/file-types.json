@@ -123,7 +123,7 @@
   },
   {
     "name": "link-ending",
-    "note": "when neither the type nor the first bytes tell, the ending of the link does, without its query; a web page keeps being no file of any known type",
+    "note": "when neither the type nor the first bytes tell, the ending of the link does, without its query; a web page is saved as one, whatever its link says",
     "apiKey": null,
     "graph": {
       "nodes": [
@@ -159,7 +159,7 @@
         "c": {"$media": "*", "filename": {"$re": "/c\\.usdz$"}},
         "d": {"$media": "*", "filename": {"$re": "/d\\.fbx$"}},
         "e": {"$media": "*", "filename": {"$re": "/e\\.bin$"}},
-        "f": {"$media": "*", "filename": {"$re": "/f\\.bin$"}}
+        "f": {"$media": "*", "filename": {"$re": "/f\\.html$"}}
       }
     }
   },

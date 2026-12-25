@@ -80,7 +80,7 @@ fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links
 fn too_long() -> NanoodleError {
     NanoodleError::with_code(
         ErrorCode::BodyTooLarge,
-        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; use a shorter clip or a public https link",
+        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; cut it with a Trim audio step, or use a public https link",
     )
 }
 

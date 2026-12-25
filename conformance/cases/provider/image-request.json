@@ -574,5 +574,27 @@
         }
       ]
     }
+  },
+  {
+    "name": "fixed-number",
+    "note": "some models make, and bill, the same number of pictures whatever they are asked for, so that number is asked for",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "four", "supported_parameters": {"fixed_image_count": 4}}, {"id": "one", "supported_parameters": {"fixed_image_count": 1, "max_output_images": 3}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "four", "prompt": "cat"}},
+        {"id": "b", "type": "image", "fields": {"model": "four", "prompt": "dog", "variations": 2}},
+        {"id": "c", "type": "image", "fields": {"model": "one", "prompt": "cow", "variations": 2}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "cat", "n": 4}},
+        {"path": "/v1/images/generations", "body": {"prompt": "dog", "n": 4}},
+        {"path": "/v1/images/generations", "body": {"prompt": "cow", "n": 2}}
+      ]
+    }
   }
 ]

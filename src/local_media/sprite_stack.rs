@@ -6,7 +6,7 @@ use super::png::encode_png_rgba;
 use super::{bad_setting, err, PngImage};
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
-use crate::media::{bytes_to_data_url, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes, url_bytes};
 use crate::mesh_file::open_mesh;
 use crate::values::{compact_json, is_blank};
 use crate::{Node, Result};
@@ -238,7 +238,7 @@ pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
         let settings = SliceSettings::new(fields)?;
         let palette = if settings.colors != 0 {
             inputs.text("paletteImage")
-                .map(|url| decode_image(&url_bytes(url)?))
+                .map(|url| decode_image(&media_bytes(url)?))
                 .transpose()?
         } else {
             None
@@ -256,7 +256,7 @@ pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
             json!(bytes_to_data_url(&bytes, Some("image/png"))),
         );
     } else {
-        let source = url_bytes(url)?;
+        let source = media_bytes(url)?;
         let sequence = read_sequence(&source)?;
         let sheet = match &sequence {
             Some(sequence) => sequence.frame(0)?,

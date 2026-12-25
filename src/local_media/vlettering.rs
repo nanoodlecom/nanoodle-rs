@@ -4,12 +4,12 @@
 //! `page-assets/README.md` describes what the page sends.
 
 use super::combine::{Part, AAC, MP4};
-use super::ffmpeg::{ffmpeg, ffprobe, h264_args, is_final, read_output, Args, Encode, TempDir, Work};
+use super::ffmpeg::{ffmpeg, ffprobe, h264_args, is_final, read_output, Args, Bits, Encode, TempDir, Work};
 use super::media_failed;
 use super::soundtrack::picture_seconds;
 use crate::chromium::{with_chromium, Answer, Sent, Session};
 use crate::inputs::Inputs;
-use crate::media::{bytes_to_data_url, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes};
 use crate::nodes::NodeOutcome;
 use crate::page_drawing::{pictures_for, Drawer};
 use crate::step::Step;
@@ -75,7 +75,7 @@ struct Clip {
 
 impl Clip {
     fn open(dir: &TempDir, url: &str) -> Result<Clip> {
-        let file = dir.write("clip", &url_bytes(url)?, url)?;
+        let file = dir.write("clip", &media_bytes(url)?, url)?;
         Clip::read(file).map_err(|e| unreadable("video", e))
     }
 
@@ -94,7 +94,7 @@ impl Clip {
         let format = picture["pix_fmt"].as_str().unwrap_or_default();
         let seconds = match clip.duration {
             Some(seconds) => seconds,
-            None => picture_seconds(&file)?,
+            None => picture_seconds(&file, false)?,
         };
         Ok(Clip {
             size: clip.size,
@@ -126,7 +126,7 @@ impl Clip {
 /// A wired song as the page can read it: WAV, and only a little more than the
 /// longest film needs.
 fn open_song(dir: &TempDir, url: &str) -> Result<Vec<u8>> {
-    let file = dir.write("song", &url_bytes(url)?, url)?;
+    let file = dir.write("song", &media_bytes(url)?, url)?;
     let out = dir.path("song-out.wav");
     let args = Args::new("-i").arg(file).opts("-map 0:a:0 -t").arg((LONGEST_SECONDS + 1).to_string())
         .opts("-af aformat=channel_layouts=mono|stereo -ar 48000 -c:a pcm_f32le -f wav").arg(&out);
@@ -228,7 +228,7 @@ impl Programs<'_> {
             Wish::Encoder { size, fps, give } => {
                 let args = Args::new("-f rawvideo -pix_fmt rgba -video_size").arg(format!("{}x{}", size.0, size.1))
                     .opts("-framerate").arg(fps.to_string()).opts("-i pipe:0 -vf scale=out_color_matrix=bt709:out_range=tv,format=yuv420p")
-                    .args(h264_args(&Encode { crf: 18, preset: None, size, fps: fps.into() })?)
+                    .args(h264_args(&Encode { crf: 18, preset: None, size, fps: fps.into(), bits: Bits::Free })?)
                     .opts("-colorspace bt709 -color_primaries bt709 -color_trc bt709 -movflags +faststart").arg(self.out);
                 let mut encoder = Work::ffmpeg(args, Stdio::piped(), Stdio::null())?;
                 let _ = give.send(encoder.program.child.stdin.take().expect("piped"));
@@ -278,7 +278,7 @@ fn with_sound(dir: &TempDir, silent: PathBuf, seconds: f64, clip: Option<&Clip>,
 fn draw(session: &Session, fields: &Map<String, Value>, inputs: &Inputs, step: &Step) -> Result<String> {
     let dir = TempDir::new()?;
     // Said before anything is drawn.
-    h264_args(&Encode { crf: 18, preset: None, size: (1280, 720), fps: 30.0 })?;
+    h264_args(&Encode { crf: 18, preset: None, size: (1280, 720), fps: 30.0, bits: Bits::Free })?;
     let clip = inputs.text("video").map(|url| Clip::open(&dir, url)).transpose()?;
     let mut input = object("fields", fields.clone());
     let mut files = Vec::new();
@@ -293,8 +293,8 @@ fn draw(session: &Session, fields: &Map<String, Value>, inputs: &Inputs, step: &
         }
         None => None,
     };
-    let ports = if clip.is_some() { &["material"][..] } else { &["background", "material"] };
-    pictures_for(session, inputs, ports, &mut files, &mut input)?;
+    let background = inputs.text("background").filter(|_| clip.is_none());
+    pictures_for(session, [("background", background), ("material", inputs.text("material"))], &mut files, &mut input)?;
 
     let reel = Arc::new(Mutex::new(Reel::default()));
     let (wishes, wished) = channel();

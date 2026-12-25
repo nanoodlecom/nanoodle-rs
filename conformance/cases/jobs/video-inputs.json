@@ -170,6 +170,46 @@
     }
   },
   {
+    "name": "what-was-left-out-is-told-in-order",
+    "note": "a video edit tells of the background before the keyframe",
+    "graph": {
+      "nodes": [
+        {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-background", "type": "text", "fields": {"text": "https://cdn.example/background.png"}},
+        {"id": "s-keyframe", "type": "text", "fields": {"text": "https://cdn.example/keyframe.png"}},
+        {"id": "e", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "e", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-background", "port": "text"}, "to": {"node": "e", "port": "background"}},
+        {"id": "l3", "from": {"node": "s-keyframe", "port": "text"}, "to": {"node": "e", "port": "keyframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "m1", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"e": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4"}}
+      ],
+      "report": {
+        "warnings": [
+          {"nodeId": "e", "code": "input-dropped", "message": {"$re": "background"}},
+          {"nodeId": "e", "code": "input-dropped", "message": {"$re": "keyframe"}}
+        ]
+      }
+    }
+  },
+  {
     "name": "empty-input-is-no-wire",
     "note": "an optional picture that was left empty is no reference, so it does not change the job either. It does not rule out the end frame",
     "graph": {
@@ -711,6 +751,63 @@
         }
       ],
       "warnings": ["input-dropped", "input-dropped", "input-dropped", "input-dropped", "input-dropped", "input-dropped"]
+    }
+  },
+  {
+    "name": "reference-limits-that-make-no-sense",
+    "note": "a limit of zero counts as none stated, a fraction is cut off, and a start and an end frame that take more places than there are leave none",
+    "graph": {
+      "nodes": [
+        {"id": "s-ref", "type": "text", "fields": {"text": "https://cdn.example/ref.png"}},
+        {"id": "s-ref2", "type": "text", "fields": {"text": "https://cdn.example/ref2.png"}},
+        {"id": "s-ref3", "type": "text", "fields": {"text": "https://cdn.example/ref3.png"}},
+        {"id": "s-ref4", "type": "text", "fields": {"text": "https://cdn.example/ref4.png"}},
+        {"id": "s-ref5", "type": "text", "fields": {"text": "https://cdn.example/ref5.png"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "s-endframe", "type": "text", "fields": {"text": "https://cdn.example/endframe.png"}},
+        {"id": "zero", "type": "tvideo", "fields": {"model": "zero", "prompt": "p"}},
+        {"id": "half", "type": "tvideo", "fields": {"model": "half", "prompt": "p"}},
+        {"id": "none-left", "type": "ivideo", "fields": {"model": "none-left", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "zero", "port": "ref"}},
+        {"id": "l2", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "zero", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "s-ref3", "port": "text"}, "to": {"node": "zero", "port": "ref3"}},
+        {"id": "l4", "from": {"node": "s-ref4", "port": "text"}, "to": {"node": "zero", "port": "ref4"}},
+        {"id": "l5", "from": {"node": "s-ref5", "port": "text"}, "to": {"node": "zero", "port": "ref5"}},
+        {"id": "l6", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "half", "port": "ref"}},
+        {"id": "l7", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "half", "port": "ref2"}},
+        {"id": "l8", "from": {"node": "s-image", "port": "text"}, "to": {"node": "none-left", "port": "image"}},
+        {"id": "l9", "from": {"node": "s-endframe", "port": "text"}, "to": {"node": "none-left", "port": "endframe"}},
+        {"id": "l10", "from": {"node": "s-ref", "port": "text"}, "to": {"node": "none-left", "port": "ref"}},
+        {"id": "l11", "from": {"node": "s-ref2", "port": "text"}, "to": {"node": "none-left", "port": "ref2"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "zero", "supported_parameters": {"parameters": {"reference_images": {"description": "Up to 0 images."}}}},
+        {"id": "half", "supported_parameters": {"parameters": {"reference_images": {"maxItems": 1.5}}}},
+        {"id": "none-left", "supported_parameters": {"parameters": {"end_image": {"description": "Can be combined with reference images."}, "reference_images": {"maxItems": 1, "description": "Reference images and start or end keyframes share a maximum of 1."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"zero": "done", "half": "done", "none-left": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "zero", "prompt": "p", "reference_images": ["https://cdn.example/ref.png", "https://cdn.example/ref2.png", "https://cdn.example/ref3.png", "https://cdn.example/ref4.png"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "half", "prompt": "p", "reference_images": ["https://cdn.example/ref.png"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "none-left", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "end_image": "https://cdn.example/endframe.png"}}
+      ],
+      "warnings": [
+        {"nodeId": "zero", "code": "input-dropped", "message": {"$re": "dropped 1 .*limit of 4$"}},
+        {"nodeId": "half", "code": "input-dropped", "message": {"$re": "dropped 1 .*limit of 1$"}},
+        {"nodeId": "none-left", "code": "input-dropped", "message": {"$re": "dropped 2 .*limit of 0$"}}
+      ]
     }
   },
   {

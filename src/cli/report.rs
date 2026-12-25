@@ -156,6 +156,9 @@ fn setting_entry(setting: Setting) -> Value {
             entry[key] = number(limit);
         }
     }
+    if let Some((field, value)) = setting.when {
+        entry["when"] = json!([field, value]);
+    }
     entry["title"] = json!(setting.title);
     if setting.locked {
         entry["locked"] = json!(true);

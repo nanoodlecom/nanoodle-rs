@@ -2,10 +2,11 @@
 //! settled, so each reads only finished results, and the outcome does not
 //! depend on which of them was faster.
 
-use crate::endpoint::{check_target, is_local_link};
+use crate::endpoint::check_target;
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
-use crate::local_links::LocalFiles;
+use crate::known_picture::KnownPicture;
+use crate::local_links::{is_local_link, LocalFiles};
 use crate::missing_outputs::{check_missing_files, check_still_render};
 use crate::model3d::move_views;
 use crate::nodes::{run_node, NodeOutcome};
@@ -353,7 +354,10 @@ impl<'g> Run<'_, 'g> {
                 step.warn(ErrorCode::SettingDropped, note.clone());
             }
             stop.check()?;
-            check_requirements(node, &Given { ports: &inputs.ports(), lists: &inputs.lists(), media: &[], pending: &[], catalog: self.ctx.catalog.as_ref() })?;
+            let given = Given {
+                ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: self.ctx.catalog.as_ref(),
+            };
+            check_requirements(node, &given)?;
             let outcome = guarded(|| run_node(node, inputs, &step))?;
             // Local work can overrun its limit unnoticed. A result that was
             // paid for is kept even when it came late.

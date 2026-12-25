@@ -1,5 +1,6 @@
 //! MP4 reader and writer: matching clips are joined by copying compressed
-//! samples, and the sprite encoder writes its video with the same boxes.
+//! samples, `trim_video` takes sound over the same way, and the sprite
+//! encoder writes its video with the same boxes.
 //!
 //! The edit list says where a track starts: a picture track with B-frames
 //! and an AAC track both begin a little late.
@@ -105,35 +106,40 @@ pub(super) struct Sample {
     pub(super) offset: usize,
     pub(super) size: usize,
     pub(super) dur: u32,
-    cts: i32,
+    pub(super) cts: i32,
     pub(super) sync: bool,
 }
 
 /// The part of a track that plays, in its own ticks.
-struct Edit {
-    start: f64,
-    end: f64,
+pub(super) struct Edit {
+    pub(super) start: f64,
+    pub(super) end: f64,
 }
 
 pub(super) struct Track {
     /// "video", "audio" or "other".
     pub(super) kind: &'static str,
     pub(super) timescale: u32,
-    stsd_raw: Vec<u8>,
+    pub(super) stsd_raw: Vec<u8>,
     /// The decoder's settings, without what differs from clip to clip.
-    codec_cfg: Option<Vec<u8>>,
+    pub(super) codec_cfg: Option<Vec<u8>>,
     pub(super) samples: Vec<Sample>,
     pub(super) width: u32,
     pub(super) height: u32,
+    /// The writer emits an identity display matrix. Let ffmpeg turn phone
+    /// videos upright before they are joined.
+    transformed: bool,
     channels: u16,
     pub(super) sample_rate: u16,
-    edit: Option<Edit>,
+    /// An error for edits that this writer does not carry over (a pause
+    /// before the track, cuts, another speed).
+    pub(super) edit: Parsed<Option<Edit>>,
 }
 
 impl Track {
     /// Where the track starts playing, for a join that keeps every frame.
     fn start(&self) -> Parsed<f64> {
-        let Some(edit) = &self.edit else { return Ok(0.0) };
+        let Some(edit) = self.edit.as_ref().map_err(Clone::clone)? else { return Ok(0.0) };
         if self.kind == "video" {
             let mut at = 0.0;
             for sample in &self.samples {
@@ -148,8 +154,6 @@ impl Track {
     }
 }
 
-/// Edits this writer does not carry over (a pause before the track, cuts,
-/// another speed) are an error.
 fn read_edit(b: &[u8], trak: &[Found], moov: &[Found], timescale: u32) -> Parsed<Option<Edit>> {
     let Ok(edts) = find(trak, b"edts") else { return Ok(None) };
     let inside = walk(b, edts.body, edts.end);
@@ -199,14 +203,10 @@ fn parse_track(b: &[u8], trak: &[Found], moov: &[Found]) -> Parsed<Track> {
     let stsd_raw = b[stsd.start..stsd.end].to_vec();
     let codec_cfg = [if kind == "video" { b"avcC" } else { b"esds" }, b"hvcC", b"vpcC", b"av1C"].into_iter().find_map(|ty| scan(&stsd_raw, ty));
 
-    let (mut width, mut height) = (0, 0);
+    let (mut width, mut height, mut transformed) = (0, 0, false);
     if kind == "video" {
         let tkhd = find(trak, b"tkhd")?;
-        // The writer emits an identity display matrix. Let ffmpeg turn
-        // phone videos upright before they are joined.
-        if tkhd.end - tkhd.body < 44 || (0..9).any(|i| be_u32(b, tkhd.end - 44 + i * 4) != Ok(IDENTITY[i])) {
-            return Err("video needs its display transform".into());
-        }
+        transformed = tkhd.end - tkhd.body < 44 || (0..9).any(|i| be_u32(b, tkhd.end - 44 + i * 4) != Ok(IDENTITY[i]));
         width = be_u16(b, tkhd.end - 8)?.into();
         height = be_u16(b, tkhd.end - 4)?.into();
     }
@@ -266,8 +266,13 @@ fn parse_track(b: &[u8], trak: &[Found], moov: &[Found]) -> Parsed<Track> {
     if samples.len() != count {
         return Err(format!("sample count mismatch {}/{count}", samples.len()));
     }
-    let edit = read_edit(b, trak, moov, timescale)?;
-    Ok(Track { kind, timescale, stsd_raw, codec_cfg, samples, width, height, channels, sample_rate, edit })
+    let edit = read_edit(b, trak, moov, timescale);
+    Ok(Track { kind, timescale, stsd_raw, codec_cfg, samples, width, height, transformed, channels, sample_rate, edit })
+}
+
+/// The first sound of an MP4 that this reader knows.
+pub(super) fn sound_track(b: &[u8]) -> Option<Track> {
+    parse_mp4(b).ok().filter(|_| is_mp4(b))?.into_iter().find(|track| track.kind == "audio")
 }
 
 pub(super) fn is_mp4(b: &[u8]) -> bool {
@@ -283,7 +288,7 @@ fn joinable(tracks: &[Track]) -> Option<(&Track, Option<&Track>)> {
     if of("video").count() != 1 || of("audio").count() > 1 {
         return None;
     }
-    Some((of("video").next()?, of("audio").next()))
+    Some((of("video").next().filter(|video| !video.transformed)?, of("audio").next()))
 }
 
 /// Every clip must have the same tracks and decoder settings. A wrong yes
@@ -298,6 +303,7 @@ fn same_shape(clips: &[Vec<Track>]) -> bool {
 }
 
 /// A sample in a file being written.
+#[derive(Clone)]
 pub(super) struct OutSample {
     pub(super) offset: usize,
     pub(super) size: usize,
@@ -306,6 +312,7 @@ pub(super) struct OutSample {
     pub(super) sync: bool,
 }
 
+#[derive(Clone)]
 pub(super) struct OutTrack {
     pub(super) is_video: bool,
     pub(super) timescale: u32,
@@ -418,6 +425,25 @@ pub(super) fn join_mp4(clips: &[Vec<u8>]) -> Option<Vec<u8>> {
 }
 
 // ---------------------------------------------------------------- writing
+
+/// A file that begins with its index, from tracks whose samples lie in files
+/// of their own.
+pub(super) fn write_mp4(tracks: Vec<(OutTrack, &[u8])>) -> Parsed<Vec<u8>> {
+    let (mut tracks, files): (Vec<_>, Vec<_>) = tracks.into_iter().unzip();
+    let ftyp = file_type();
+    // The offsets are fixed-width, so the index is as long with the right ones.
+    let start = ftyp.len() + movie_box(&tracks).len() + 8;
+    let mut media = Vec::new();
+    for (track, file) in tracks.iter_mut().zip(files) {
+        for sample in &mut track.samples {
+            let data = &file[sample.offset..sample.offset + sample.size];
+            sample.offset = start + media.len();
+            media.extend_from_slice(data);
+        }
+    }
+    u32::try_from(start + media.len()).map_err(|_| "offsets here have 32 bits")?;
+    Ok([ftyp, movie_box(&tracks), words([media.len() as u32 + 8]), b"mdat".to_vec(), media].concat())
+}
 
 pub(super) fn bx_box(ty: &[u8; 4], parts: &[&[u8]]) -> Vec<u8> {
     let size = 8 + parts.iter().map(|part| part.len()).sum::<usize>();

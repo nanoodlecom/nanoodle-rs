@@ -5,7 +5,7 @@
 use super::Mode;
 use crate::inputs::Inputs;
 use crate::unset::js_trim;
-use crate::values::{is_blank, is_hosted, value_text};
+use crate::values::{is_blank, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 use url::{Host, Url};
@@ -22,13 +22,6 @@ fn is_nearby(host: &Host<&str>) -> bool {
         Host::Ipv4(ip) => ip.octets() == [127, 0, 0, 1] || ip.is_private() || ip.is_link_local(),
         Host::Ipv6(ip) => ip.is_loopback(),
     }
-}
-
-/// Does the link lead to this computer or its own network? Nobody outside can
-/// open it.
-pub(crate) fn is_local_link(link: &str) -> bool {
-    let link = js_trim(link);
-    is_hosted(link) && Url::parse(link).is_ok_and(|url| url.host().is_some_and(|host| is_nearby(&host)))
 }
 
 /// The address, when a request may go there.

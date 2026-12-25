@@ -1,6 +1,6 @@
 <!doctype html>
-<!-- Runs the editor's own Lettering, Video lettering and Texture maker modules for the executors, in a headless Chromium:
-     lettering/ and texture/ are byte-identical copies of nanoodle's vendor/ folders. It also turns an SVG into a PNG or JPEG. -->
+<!-- Runs the editor's own Lettering, Video lettering, QR code and Texture maker modules for the executors, in a headless Chromium:
+     lettering/, qr/ and texture/ are byte-identical copies of nanoodle's vendor/ folders. It also turns an SVG into a PNG or JPEG. -->
 <meta charset="utf-8"><title>nanoodle page steps</title>
 <input type="file" id="material"><input type="file" id="background">
 <script type="module">
@@ -20,11 +20,21 @@
     }
     return false;
   };
+  const dataUrl = async src => {
+    const file = await (await fetch(src)).blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  };
   const jobs = {
     async lettering(fields) {
       const { letter } = await import("./lettering/lettering.mjs");
       return letter({ ...fields, material: picked("material") || fields.material, background: picked("background") || fields.background });
     },
+    async qr(fields) { return (await import("./qr/qr.mjs")).code({ ...fields, toData: dataUrl }); },
     async texture(recipe) { return (await import("./texture/recipe.mjs")).recipePicture(recipe); },
     async vlettering(input) { return (await import("./vlettering.mjs")).makeFilm(input); },
     async vletteringCheck(input) { return (await import("./vlettering.mjs")).checkCard(input); },

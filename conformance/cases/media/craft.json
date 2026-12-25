@@ -1,0 +1,1285 @@
+[
+ {
+  "name": "draw2d",
+  "note": "one request builds the drawing. No setting: low effort, and one look at the result, which the model leaves as it is",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "name": "Ball",
+     "fields": {
+      "model": "m",
+      "prompt": "a bouncing ball"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "DONE"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done"
+   },
+   "outputs": {
+    "Ball": {
+     "$media": "image/png",
+     "width": 64,
+     "height": 64
+    }
+   },
+   "costUsd": 0.02,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "d": {
+      "layout": {
+       "$json": {
+        "cell": [
+         64,
+         64
+        ],
+        "clips": {
+         "bounce": {
+          "row": 0,
+          "frames": 4,
+          "seconds": 0.5
+         }
+        }
+       }
+      },
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "auth": true,
+     "body": {
+      "model": "m",
+      "reasoning_effort": "low",
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "a bouncing ball"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "reasoning_effort": "low"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draw2d-effort",
+  "note": "an effort that was picked is sent. `default` sends none",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "draw2d",
+     "name": "A",
+     "fields": {
+      "model": "m",
+      "prompt": "a ball",
+      "rounds": "0",
+      "reasoningEffort": "high"
+     }
+    },
+    {
+     "id": "b",
+     "type": "draw2d",
+     "name": "B",
+     "fields": {
+      "model": "m",
+      "prompt": "a ball",
+      "rounds": "0",
+      "reasoningEffort": "default"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "a": "done",
+    "b": "done"
+   },
+   "costUsd": 0.02,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "reasoning_effort": "high"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "reasoning_effort": {
+       "$absent": true
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draw2d-change",
+  "note": "the picture carries its script: wired into `drawing`, the prompt is a change, made with one diff and no new build, also with rounds 0",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "name": "Ball",
+     "fields": {
+      "model": "m",
+      "prompt": "a bouncing ball",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "e",
+     "type": "draw2d",
+     "name": "Blue",
+     "fields": {
+      "model": "m",
+      "prompt": "make it blue",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "d",
+      "port": "image"
+     },
+     "to": {
+      "node": "e",
+      "port": "drawing"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/art.js\n+++ b/art.js\n@@ @@\n-    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n+    ctx.fillStyle = \"#2040ff\"; ctx.fillRect(24, 26, 16, 16);\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done",
+    "e": "done"
+   },
+   "outputs": {
+    "Blue": {
+     "$media": "image/png",
+     "width": 64,
+     "height": 64,
+     "pixels": [
+      [
+       32,
+       34,
+       "#2040ffff",
+       4
+      ]
+     ]
+    }
+   },
+   "costUsd": 0.02,
+   "requestCount": 2
+  }
+ },
+ {
+  "name": "draw2d-other-picture",
+  "note": "a picture without a script on `drawing` is refused before anything is paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "pic": {
+    "png": [
+     8,
+     6,
+     "#ff0000"
+    ]
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:pic}}"
+     }
+    },
+    {
+     "id": "d",
+     "type": "draw2d",
+     "name": "Ball",
+     "fields": {
+      "model": "m",
+      "prompt": "make it blue"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "u",
+      "port": "image"
+     },
+     "to": {
+      "node": "d",
+      "port": "drawing"
+     }
+    }
+   ]
+  },
+  "routes": [],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "d": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "d",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requests": []
+  }
+ },
+ {
+  "name": "draw2d-no-code",
+  "note": "an answer without a script is empty-result, and was paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "name": "Ball",
+     "fields": {
+      "model": "m",
+      "prompt": "a ball"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "I would rather not."
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "errors": [
+    {
+     "nodeId": "d",
+     "code": "empty-result"
+    }
+   ],
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1
+  }
+ },
+ {
+  "name": "draw2d-look-fails",
+  "note": "a refused improvement keeps the drawing. Its price is unknown",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "name": "Ball",
+     "fields": {
+      "model": "m",
+      "prompt": "a bouncing ball"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32 - 14 * Math.sin(t * Math.PI * 2), 12, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "status": 500,
+    "json": {
+     "error": {
+      "message": "down"
+     }
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done"
+   },
+   "outputs": {
+    "Ball": {
+     "$media": "image/png",
+     "width": 64,
+     "height": 64
+    }
+   },
+   "costUsd": 0.01,
+   "costExact": false,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "d": {
+      "report": {
+       "$contains": "stopped early"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "build3d",
+  "note": "the model is a GLB file. It goes into another step that adds to it",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "c",
+     "type": "build3d",
+     "name": "Hat",
+     "fields": {
+      "model": "m",
+      "prompt": "make it blue"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "c",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```js\nconst look = { color: \"#cc4422\" };\nconst leg = (name, x) => ({ name, at: [x, 1, 0] });\nwindow.sculpture = {\n  build({ group, ball, tube }) {\n    return group({ name: \"walker\" }, ball(0.4, look, { name: \"body\", at: [0, 1.3, 0] }),\n      group(leg(\"legL\", -0.2), tube(0.1, 0.1, 1, look, { at: [0, -0.5, 0] })),\n      group(leg(\"legR\", 0.2), tube(0.1, 0.1, 1, look, { at: [0, -0.5, 0] })));\n  },\n  clips: { walk: { seconds: 1, move: { legL: { turn: [[0, [20, 0, 0]], [0.5, [-20, 0, 0]], [1, [20, 0, 0]]] } } } }\n};\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/art.js\n+++ b/art.js\n@@ @@\n-const look = { color: \"#cc4422\" };\n+const look = { color: \"#2244cc\" };\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "DONE"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "c": "done"
+   },
+   "outputs": {
+    "Hat": {
+     "$media": "model/gltf-binary"
+    }
+   },
+   "costUsd": 0.02,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "c": {
+      "report": {
+       "$contains": "walk"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "build3d-not-glb",
+  "note": "a wired file that is no GLB is refused before anything is paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "m": {
+    "base64": "bm90IGEgbW9kZWw=",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "mupload",
+     "fields": {
+      "model": "{{data:m}}"
+     }
+    },
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Out",
+     "fields": {
+      "model": "m",
+      "prompt": "add a hat"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "0",
+     "from": {
+      "node": "u",
+      "port": "model"
+     },
+     "to": {
+      "node": "b",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "routes": [],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "b": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "b",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0,
+   "requests": []
+  }
+ },
+ {
+  "name": "game",
+  "note": "the game is built, played to its win, and not repaired",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```html\n<!doctype html>\n<html><body style=\"margin:0\"><canvas id=\"game\" width=\"960\" height=\"540\" style=\"display:block;max-width:100vw;max-height:100vh\"></canvas>\n<script>\nconst c = document.getElementById(\"game\"), x = c.getContext(\"2d\"), held = {}, art = {};\nlet scene = \"title\", p = { x: 80, y: 270 }, left = 30, t = 0, last;\nconst GOAL = 800, SPEED = 200;\nfor (const [name, src] of Object.entries(window.art || {})) if (name !== \"audio\") { art[name] = new Image(); art[name].src = src; }\naddEventListener(\"keydown\", e => { held[e.code] = true; if (e.code === \"Enter\" && scene !== \"play\") { scene = \"play\"; p = { x: 80, y: 270 }; left = 30; } });\naddEventListener(\"keyup\", e => { held[e.code] = false; });\nfunction hero(px, py, step) { x.fillStyle = \"#fa3\"; x.fillRect(px - 12, py - 30, 24, 30); x.fillStyle = \"#333\"; x.fillRect(px - 10 + Math.sin(step) * 6, py, 8, 12); x.fillRect(px + 2 - Math.sin(step) * 6, py, 8, 12); }\nfunction world() { for (let i = 0; i < 24; i++) { x.fillStyle = `hsl(${i * 15 + Math.sin(t * 3 + i) * 25} 55% 45%)`; x.fillRect(i * 40, 0, 40, 540); } x.fillStyle = \"#fff\"; x.fillRect(GOAL, 200, 12, 140); }\nfunction draw() { world(); if (art.image) x.drawImage(art.image, 400, 40, 80, 80); hero(p.x, p.y, t * 12); x.fillStyle = \"#fff\"; x.font = \"24px sans-serif\"; x.fillText(scene + \" \" + left.toFixed(0), 20, 40); }\nfunction frame(now) {\n  const dt = Math.min(0.05, (now - (last ?? now)) / 1000); last = now; t += dt;\n  if (scene === \"play\") {\n    if (held.ArrowRight || held.KeyD) p.x += SPEED * dt;\n    if (held.ArrowLeft || held.KeyA) p.x = Math.max(20, p.x - SPEED * dt);\n    left -= dt;\n    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n  }\n  draw(); requestAnimationFrame(frame);\n}\nwindow.game = {\n  state: () => ({ scene, player: { ...p }, left }),\n  show(name) { t = 1; if (name === \"map\") world(); else { x.fillStyle = \"#246\"; x.fillRect(0, 0, 960, 540); for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${i * 60} 60% 50%)`; x.fillRect(80 + i * 140, 120, 90, 90); hero(120 + i * 140, 320, i); } } },\n  plays: [\n    { name: \"walks right\", steps: [[\"tap\", \"Enter\"], [\"ArrowRight\", 1000]], check: (a, b) => b.player.x > 200 || \"x is \" + b.player.x },\n    { name: \"the edge stops you\", steps: [[\"tap\", \"Enter\"], [\"ArrowLeft\", 2000]], check: (a, b) => b.player.x === 20 || \"x is \" + b.player.x },\n    { name: \"time runs out\", steps: [[\"tap\", \"Enter\"], [\"wait\", 40000]], check: (a, b) => b.scene === \"lost\" || \"still \" + b.scene },\n    { name: \"win\", seconds: 20, steps: s => s.scene === \"title\" ? [\"Enter\"] : s.scene === \"won\" ? null : [\"ArrowRight\"], check: (a, b) => b.scene === \"won\" || \"stuck at \" + b.player.x },\n  ],\n};\nrequestAnimationFrame(frame);\n</script></body></html>\n\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "outputs": {
+    "Walk": {
+     "$any": true
+    }
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "auth": true,
+     "body": {
+      "model": "m",
+      "reasoning_effort": {
+       "$absent": true
+      },
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": {
+         "$contains": "walk to the flag"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "game-video",
+  "note": "a wired video is in the page, the page's player shows it, and the model gets a picture of it",
+  "requires": [
+   "chrome",
+   "ffmpeg"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "vupload",
+     "fields": {
+      "video": "{{data:clip}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "v",
+      "port": "video"
+     },
+     "to": {
+      "node": "g",
+      "port": "vid1"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```html\n<!doctype html>\n<html><body style=\"margin:0\"><canvas id=\"game\" width=\"960\" height=\"540\" style=\"display:block;max-width:100vw;max-height:100vh\"></canvas>\n<script>\nconst c = document.getElementById(\"game\"), x = c.getContext(\"2d\"), held = {}, art = {};\nconst clip = kitVideo(window.art.video).play({ loop: true, sound: false }); let scene = \"title\", p = { x: 80, y: 270 }, left = 30, t = 0, last;\nconst GOAL = 800, SPEED = 200;\nfor (const [name, src] of Object.entries(window.art || {})) if (!/^(audio|video)/.test(name)) { art[name] = new Image(); art[name].src = src; }\naddEventListener(\"keydown\", e => { held[e.code] = true; if (e.code === \"Enter\" && scene !== \"play\") { scene = \"play\"; p = { x: 80, y: 270 }; left = 30; } });\naddEventListener(\"keyup\", e => { held[e.code] = false; });\nfunction hero(px, py, step) { x.fillStyle = \"#fa3\"; x.fillRect(px - 12, py - 30, 24, 30); x.fillStyle = \"#333\"; x.fillRect(px - 10 + Math.sin(step) * 6, py, 8, 12); x.fillRect(px + 2 - Math.sin(step) * 6, py, 8, 12); }\nfunction world() { for (let i = 0; i < 24; i++) { x.fillStyle = `hsl(${i * 15 + Math.sin(t * 3 + i) * 25} 55% 45%)`; x.fillRect(i * 40, 0, 40, 540); } x.fillStyle = \"#fff\"; x.fillRect(GOAL, 200, 12, 140); }\nfunction draw() { world(); x.drawImage(clip.picture, 400, 40, 160, 90); hero(p.x, p.y, t * 12); x.fillStyle = \"#fff\"; x.font = \"24px sans-serif\"; x.fillText(scene + \" \" + left.toFixed(0), 20, 40); }\nfunction frame(now) {\n  const dt = Math.min(0.05, (now - (last ?? now)) / 1000); last = now; t += dt;\n  if (scene === \"play\") {\n    if (held.ArrowRight || held.KeyD) p.x += SPEED * dt;\n    if (held.ArrowLeft || held.KeyA) p.x = Math.max(20, p.x - SPEED * dt);\n    left -= dt;\n    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n  }\n  draw(); requestAnimationFrame(frame);\n}\nwindow.game = {\n  state: () => ({ scene, player: { ...p }, left }),\n  show(name) { t = 1; if (name === \"map\") world(); else { x.fillStyle = \"#246\"; x.fillRect(0, 0, 960, 540); for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${i * 60} 60% 50%)`; x.fillRect(80 + i * 140, 120, 90, 90); hero(120 + i * 140, 320, i); } } },\n  plays: [\n    { name: \"walks right\", steps: [[\"tap\", \"Enter\"], [\"ArrowRight\", 1000]], check: (a, b) => b.player.x > 200 || \"x is \" + b.player.x },\n    { name: \"the edge stops you\", steps: [[\"tap\", \"Enter\"], [\"ArrowLeft\", 2000]], check: (a, b) => b.player.x === 20 || \"x is \" + b.player.x },\n    { name: \"time runs out\", steps: [[\"tap\", \"Enter\"], [\"wait\", 40000]], check: (a, b) => b.scene === \"lost\" || \"still \" + b.scene },\n    { name: \"win\", seconds: 20, steps: s => s.scene === \"title\" ? [\"Enter\"] : s.scene === \"won\" ? null : [\"ArrowRight\"], check: (a, b) => b.scene === \"won\" || \"stuck at \" + b.player.x },\n  ],\n};\nrequestAnimationFrame(frame);\n</script></body></html>\n\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "outputs": {
+    "Walk": {
+     "$any": true
+    }
+   },
+   "costUsd": 0.01,
+   "costExact": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "auth": true,
+     "body": {
+      "model": "m",
+      "reasoning_effort": {
+       "$absent": true
+      },
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "walk to the flag[\\s\\S]*art\\.video: "
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  },
+  "assets": {
+   "clip": {
+    "fixture": "fixtures/ramp-sound.mp4"
+   }
+  }
+ },
+ {
+  "name": "game-repair",
+  "note": "a game that cannot be won gets the report and is repaired with a diff",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```html\n<!doctype html>\n<html><body style=\"margin:0\"><canvas id=\"game\" width=\"960\" height=\"540\" style=\"display:block;max-width:100vw;max-height:100vh\"></canvas>\n<script>\nconst c = document.getElementById(\"game\"), x = c.getContext(\"2d\"), held = {}, art = {};\nlet scene = \"title\", p = { x: 80, y: 270 }, left = 30, t = 0, last;\nconst GOAL = 800, SPEED = 200;\nfor (const [name, src] of Object.entries(window.art || {})) if (name !== \"audio\") { art[name] = new Image(); art[name].src = src; }\naddEventListener(\"keydown\", e => { held[e.code] = true; if (e.code === \"Enter\" && scene !== \"play\") { scene = \"play\"; p = { x: 80, y: 270 }; left = 30; } });\naddEventListener(\"keyup\", e => { held[e.code] = false; });\nfunction hero(px, py, step) { x.fillStyle = \"#fa3\"; x.fillRect(px - 12, py - 30, 24, 30); x.fillStyle = \"#333\"; x.fillRect(px - 10 + Math.sin(step) * 6, py, 8, 12); x.fillRect(px + 2 - Math.sin(step) * 6, py, 8, 12); }\nfunction world() { for (let i = 0; i < 24; i++) { x.fillStyle = `hsl(${i * 15 + Math.sin(t * 3 + i) * 25} 55% 45%)`; x.fillRect(i * 40, 0, 40, 540); } x.fillStyle = \"#fff\"; x.fillRect(GOAL, 200, 12, 140); }\nfunction draw() { world(); if (art.image) x.drawImage(art.image, 400, 40, 80, 80); hero(p.x, p.y, t * 12); x.fillStyle = \"#fff\"; x.font = \"24px sans-serif\"; x.fillText(scene + \" \" + left.toFixed(0), 20, 40); }\nfunction frame(now) {\n  const dt = Math.min(0.05, (now - (last ?? now)) / 1000); last = now; t += dt;\n  if (scene === \"play\") {\n    if (held.ArrowRight || held.KeyD) p.x += SPEED * dt;\n    if (held.ArrowLeft || held.KeyA) p.x = Math.max(20, p.x - SPEED * dt);\n    left -= dt;\n    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n  }\n  draw(); requestAnimationFrame(frame);\n}\nwindow.game = {\n  state: () => ({ scene, player: { ...p }, left }),\n  show(name) { t = 1; if (name === \"map\") world(); else { x.fillStyle = \"#246\"; x.fillRect(0, 0, 960, 540); for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${i * 60} 60% 50%)`; x.fillRect(80 + i * 140, 120, 90, 90); hero(120 + i * 140, 320, i); } } },\n  plays: [\n    { name: \"walks right\", steps: [[\"tap\", \"Enter\"], [\"ArrowRight\", 1000]], check: (a, b) => b.player.x > 200 || \"x is \" + b.player.x },\n    { name: \"the edge stops you\", steps: [[\"tap\", \"Enter\"], [\"ArrowLeft\", 2000]], check: (a, b) => b.player.x === 20 || \"x is \" + b.player.x },\n    { name: \"time runs out\", steps: [[\"tap\", \"Enter\"], [\"wait\", 40000]], check: (a, b) => b.scene === \"lost\" || \"still \" + b.scene },\n    { name: \"win\", seconds: 20, steps: s => s.scene === \"title\" ? [\"Enter\"] : s.scene === \"won\" ? null : [\"ArrowRight\"], check: (a, b) => b.scene === \"won\" || \"stuck at \" + b.player.x },\n  ],\n};\nrequestAnimationFrame(frame);\n</script></body></html>\n\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "FAIL",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n+    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.02,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "game-repair-fails",
+  "note": "a failed repair request ends the step with the game so far. Its price is unknown",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "times": 1,
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```html\n<!doctype html>\n<html><body style=\"margin:0\"><canvas id=\"game\" width=\"960\" height=\"540\" style=\"display:block;max-width:100vw;max-height:100vh\"></canvas>\n<script>\nconst c = document.getElementById(\"game\"), x = c.getContext(\"2d\"), held = {}, art = {};\nlet scene = \"title\", p = { x: 80, y: 270 }, left = 30, t = 0, last;\nconst GOAL = 800, SPEED = 200;\nfor (const [name, src] of Object.entries(window.art || {})) if (name !== \"audio\") { art[name] = new Image(); art[name].src = src; }\naddEventListener(\"keydown\", e => { held[e.code] = true; if (e.code === \"Enter\" && scene !== \"play\") { scene = \"play\"; p = { x: 80, y: 270 }; left = 30; } });\naddEventListener(\"keyup\", e => { held[e.code] = false; });\nfunction hero(px, py, step) { x.fillStyle = \"#fa3\"; x.fillRect(px - 12, py - 30, 24, 30); x.fillStyle = \"#333\"; x.fillRect(px - 10 + Math.sin(step) * 6, py, 8, 12); x.fillRect(px + 2 - Math.sin(step) * 6, py, 8, 12); }\nfunction world() { for (let i = 0; i < 24; i++) { x.fillStyle = `hsl(${i * 15 + Math.sin(t * 3 + i) * 25} 55% 45%)`; x.fillRect(i * 40, 0, 40, 540); } x.fillStyle = \"#fff\"; x.fillRect(GOAL, 200, 12, 140); }\nfunction draw() { world(); if (art.image) x.drawImage(art.image, 400, 40, 80, 80); hero(p.x, p.y, t * 12); x.fillStyle = \"#fff\"; x.font = \"24px sans-serif\"; x.fillText(scene + \" \" + left.toFixed(0), 20, 40); }\nfunction frame(now) {\n  const dt = Math.min(0.05, (now - (last ?? now)) / 1000); last = now; t += dt;\n  if (scene === \"play\") {\n    if (held.ArrowRight || held.KeyD) p.x += SPEED * dt;\n    if (held.ArrowLeft || held.KeyA) p.x = Math.max(20, p.x - SPEED * dt);\n    left -= dt;\n    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n  }\n  draw(); requestAnimationFrame(frame);\n}\nwindow.game = {\n  state: () => ({ scene, player: { ...p }, left }),\n  show(name) { t = 1; if (name === \"map\") world(); else { x.fillStyle = \"#246\"; x.fillRect(0, 0, 960, 540); for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${i * 60} 60% 50%)`; x.fillRect(80 + i * 140, 120, 90, 90); hero(120 + i * 140, 320, i); } } },\n  plays: [\n    { name: \"walks right\", steps: [[\"tap\", \"Enter\"], [\"ArrowRight\", 1000]], check: (a, b) => b.player.x > 200 || \"x is \" + b.player.x },\n    { name: \"the edge stops you\", steps: [[\"tap\", \"Enter\"], [\"ArrowLeft\", 2000]], check: (a, b) => b.player.x === 20 || \"x is \" + b.player.x },\n    { name: \"time runs out\", steps: [[\"tap\", \"Enter\"], [\"wait\", 40000]], check: (a, b) => b.scene === \"lost\" || \"still \" + b.scene },\n    { name: \"win\", seconds: 20, steps: s => s.scene === \"title\" ? [\"Enter\"] : s.scene === \"won\" ? null : [\"ArrowRight\"], check: (a, b) => b.scene === \"won\" || \"stuck at \" + b.player.x },\n  ],\n};\nrequestAnimationFrame(frame);\n</script></body></html>\n\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "status": 500,
+    "json": {
+     "error": {
+      "message": "down"
+     }
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "outputs": {
+    "Walk": {
+     "$any": true
+    }
+   },
+   "costUsd": 0.01,
+   "costExact": false,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^not finished"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "game-no-repairs",
+  "note": "rounds 0 builds and plays, and asks for nothing else",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "json": {
+     "choices": [
+      {
+       "message": {
+        "content": "```html\n<!doctype html>\n<html><body style=\"margin:0\"><canvas id=\"game\" width=\"960\" height=\"540\" style=\"display:block;max-width:100vw;max-height:100vh\"></canvas>\n<script>\nconst c = document.getElementById(\"game\"), x = c.getContext(\"2d\"), held = {}, art = {};\nlet scene = \"title\", p = { x: 80, y: 270 }, left = 30, t = 0, last;\nconst GOAL = 800, SPEED = 200;\nfor (const [name, src] of Object.entries(window.art || {})) if (name !== \"audio\") { art[name] = new Image(); art[name].src = src; }\naddEventListener(\"keydown\", e => { held[e.code] = true; if (e.code === \"Enter\" && scene !== \"play\") { scene = \"play\"; p = { x: 80, y: 270 }; left = 30; } });\naddEventListener(\"keyup\", e => { held[e.code] = false; });\nfunction hero(px, py, step) { x.fillStyle = \"#fa3\"; x.fillRect(px - 12, py - 30, 24, 30); x.fillStyle = \"#333\"; x.fillRect(px - 10 + Math.sin(step) * 6, py, 8, 12); x.fillRect(px + 2 - Math.sin(step) * 6, py, 8, 12); }\nfunction world() { for (let i = 0; i < 24; i++) { x.fillStyle = `hsl(${i * 15 + Math.sin(t * 3 + i) * 25} 55% 45%)`; x.fillRect(i * 40, 0, 40, 540); } x.fillStyle = \"#fff\"; x.fillRect(GOAL, 200, 12, 140); }\nfunction draw() { world(); if (art.image) x.drawImage(art.image, 400, 40, 80, 80); hero(p.x, p.y, t * 12); x.fillStyle = \"#fff\"; x.font = \"24px sans-serif\"; x.fillText(scene + \" \" + left.toFixed(0), 20, 40); }\nfunction frame(now) {\n  const dt = Math.min(0.05, (now - (last ?? now)) / 1000); last = now; t += dt;\n  if (scene === \"play\") {\n    if (held.ArrowRight || held.KeyD) p.x += SPEED * dt;\n    if (held.ArrowLeft || held.KeyA) p.x = Math.max(20, p.x - SPEED * dt);\n    left -= dt;\n    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n  }\n  draw(); requestAnimationFrame(frame);\n}\nwindow.game = {\n  state: () => ({ scene, player: { ...p }, left }),\n  show(name) { t = 1; if (name === \"map\") world(); else { x.fillStyle = \"#246\"; x.fillRect(0, 0, 960, 540); for (let i = 0; i < 6; i++) { x.fillStyle = `hsl(${i * 60} 60% 50%)`; x.fillRect(80 + i * 140, 120, 90, 90); hero(120 + i * 140, 320, i); } } },\n  plays: [\n    { name: \"walks right\", steps: [[\"tap\", \"Enter\"], [\"ArrowRight\", 1000]], check: (a, b) => b.player.x > 200 || \"x is \" + b.player.x },\n    { name: \"the edge stops you\", steps: [[\"tap\", \"Enter\"], [\"ArrowLeft\", 2000]], check: (a, b) => b.player.x === 20 || \"x is \" + b.player.x },\n    { name: \"time runs out\", steps: [[\"tap\", \"Enter\"], [\"wait\", 40000]], check: (a, b) => b.scene === \"lost\" || \"still \" + b.scene },\n    { name: \"win\", seconds: 20, steps: s => s.scene === \"title\" ? [\"Enter\"] : s.scene === \"won\" ? null : [\"ArrowRight\"], check: (a, b) => b.scene === \"won\" || \"stuck at \" + b.player.x },\n  ],\n};\nrequestAnimationFrame(frame);\n</script></body></html>\n\n```"
+       }
+      }
+     ],
+     "cost": 0.01
+    }
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requestCount": 1,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^not finished"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "game-without-chrome",
+  "note": "without Chromium, the paid step above game never starts",
+  "hide": [
+   "chrome"
+  ],
+  "env": {
+   "NANOODLE_CHROME": "{{files}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "p",
+     "type": "llm",
+     "fields": {
+      "model": "m",
+      "prompt": "an idea"
+     }
+    },
+    {
+     "id": "x",
+     "type": "game",
+     "name": "Out",
+     "fields": {
+      "model": "m"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "p",
+      "port": "text"
+     },
+     "to": {
+      "node": "x",
+      "port": "prompt"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "missing-tool",
+    "message": {
+     "$re": "hromium"
+    }
+   },
+   "refused": "x"
+  }
+ },
+ {
+  "name": "draw2d-without-chrome",
+  "note": "without Chromium, the paid step above draw2d never starts",
+  "hide": [
+   "chrome"
+  ],
+  "env": {
+   "NANOODLE_CHROME": "{{files}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "p",
+     "type": "llm",
+     "fields": {
+      "model": "m",
+      "prompt": "an idea"
+     }
+    },
+    {
+     "id": "x",
+     "type": "draw2d",
+     "name": "Out",
+     "fields": {
+      "model": "m"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "p",
+      "port": "text"
+     },
+     "to": {
+      "node": "x",
+      "port": "prompt"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "missing-tool",
+    "message": {
+     "$re": "hromium"
+    }
+   },
+   "refused": "x"
+  }
+ },
+ {
+  "name": "build3d-without-chrome",
+  "note": "without Chromium, the paid step above build3d never starts",
+  "hide": [
+   "chrome"
+  ],
+  "env": {
+   "NANOODLE_CHROME": "{{files}}"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "p",
+     "type": "llm",
+     "fields": {
+      "model": "m",
+      "prompt": "an idea"
+     }
+    },
+    {
+     "id": "x",
+     "type": "build3d",
+     "name": "Out",
+     "fields": {
+      "model": "m"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "p",
+      "port": "text"
+     },
+     "to": {
+      "node": "x",
+      "port": "prompt"
+     }
+    }
+   ]
+  },
+  "expect": {
+   "exit": 1,
+   "runError": {
+    "code": "missing-tool",
+    "message": {
+     "$re": "hromium"
+    }
+   },
+   "refused": "x"
+  }
+ }
+]

@@ -40,6 +40,50 @@
     }
   },
   {
+    "name": "into-a-mix",
+    "note": "and one that goes into a mix, also when it is too long to go out inside a request",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": { "a": { "wav": { "seconds": 21, "rate": 44100, "level": [8000, -4000] } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 20 } },
+        { "id": "m", "type": "mixaudio", "name": "Out", "fields": {} }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "m", "port": "audio" } }
+      ]
+    },
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 20, "tol": 0.01, "samples": [[1, 0, 8000], [19.9, 1, -4000]] } },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "into-a-film",
+    "note": "and one that becomes the music of a film with moving letters",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "assets": { "a": { "wav": { "seconds": 21, "rate": 44100, "level": [8000, -4000] } } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "fields": { "length": 20 } },
+        { "id": "v", "type": "vlettering", "name": "Out", "fields": { "text": "I", "duration": "2", "aspect": "1:1", "start": "there", "ending": "stay" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "expect": { "outputs": { "Out": { "$media": "video/mp4", "seconds": 2, "samples": [[0.5, 0, 8000, 2500], [0.5, 1, -4000, 2500]] } }, "costUsd": 0, "requests": [] }
+  },
+  {
     "name": "own-sound-of-a-video",
     "note": "the sound of a video keeps them too",
     "apiKey": null,

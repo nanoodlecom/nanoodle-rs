@@ -10,7 +10,7 @@
 
 use crate::chromium::{assets, with_chromium, Page, Session, Site};
 use crate::inputs::Inputs;
-use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Encode};
+use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Bits, Encode};
 use crate::local_media::TempDir;
 use crate::media::{b64_decode, bytes_to_data_url, url_bytes_within};
 use crate::mesh_file::open_mesh;
@@ -192,7 +192,7 @@ fn render(plan: &Plan, session: &Session, model: Vec<u8>) -> Result<(&'static st
         std::fs::write(dir.path(&format!("frame-{index:03}.png")), png).map_err(|e| err(format!("render3d: {e}")))?;
     }
     drop(page);
-    let encoder = h264_args(&Encode { crf: 20, preset: None, size: plan.size, fps: video.fps.into() })?;
+    let encoder = h264_args(&Encode { crf: 20, preset: None, size: plan.size, fps: video.fps.into(), bits: Bits::Free })?;
     let out = dir.path("out.mp4");
     let args = Args::new("-framerate").arg(video.fps.to_string()).opts("-i").arg(dir.path("frame-%03d.png"))
         .args(encoder).opts("-pix_fmt yuv420p").arg(&out);

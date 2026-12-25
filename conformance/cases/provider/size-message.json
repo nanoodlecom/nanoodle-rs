@@ -16,7 +16,7 @@
     },
     "expect": {
       "exit": 1,
-      "runError": { "code": "body-too-large", "message": { "$re": "^(?!.*Trim).*this video is too large to send" } },
+      "runError": { "code": "body-too-large", "message": { "$re": "^(?!.*Trim audio).*this video is too large to send.*Trim video step" } },
       "costUsd": 0,
       "costExact": true,
       "requests": []
@@ -65,5 +65,18 @@
       "costExact": true,
       "requests": []
     }
+  },
+  {
+    "name": "text-in-the-graph",
+    "note": "a small picture is not to blame when the text fills the request",
+    "assets": {"pic": {"png": [2, 2, "#ff0000"]}, "book": {"bytes": 3600000}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "{{b64:book}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "body-too-large", "message": {"$re": "text"}}], "costUsd": 0, "requests": []}
   }
 ]

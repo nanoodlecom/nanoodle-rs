@@ -5,12 +5,12 @@
 use super::ffmpeg::{ffmpeg, ffprobe, is_final, missing, positive, read_output, Args, TempDir};
 use super::{media_failed, INLINE_IMAGE_BUDGET};
 use super::picture::js_round;
-use crate::media::{bytes_to_data_url, sniff_mime, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes, sniff_mime};
 use crate::values::number_text;
 use crate::{stop, ErrorCode, Result};
 
 const MIN_SECONDS: f64 = 0.05;
-const WAV: &str = "audio/wav";
+pub(super) const WAV: &str = "audio/wav";
 /// The bytes that a WAV header of ffmpeg can take before the sound.
 const WAV_HEADER_ROOM: usize = 128;
 /// What models that listen to speech take: mono at this rate, which is small
@@ -35,7 +35,7 @@ impl Quality {
     pub fn for_steps(types: &[&str]) -> Self {
         if types.iter().any(|ty| matches!(*ty, "transcribe" | "llm" | "lipsync")) {
             Quality::Mono(SPEECH_RATE)
-        } else if types.iter().any(|ty| !matches!(*ty, "trim" | "soundtrack")) {
+        } else if types.iter().any(|ty| !matches!(*ty, "trim" | "mixaudio" | "soundtrack" | "vlettering")) {
             Quality::Fit
         } else {
             Quality::Full
@@ -84,7 +84,7 @@ impl Wav<'_> {
     }
 }
 
-fn word(bytes: &[u8], at: usize) -> u16 {
+pub(super) fn word(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes(bytes[at..at + 2].try_into().expect("two bytes"))
 }
 
@@ -108,13 +108,23 @@ fn sample_reader(format: u16, bits: u16) -> Option<(usize, fn(&[u8]) -> f64)> {
     }
 }
 
+/// The parts of a WAV: the name of each, where its contents start, and how
+/// long the file says they are.
+pub(super) fn wav_chunks(bytes: &[u8]) -> impl Iterator<Item = (&[u8], usize, usize)> {
+    let mut at = 12;
+    std::iter::from_fn(move || {
+        let head = bytes.get(at..)?.get(..8)?;
+        let (size, body) = (dword(head, 4) as usize, at + 8);
+        at = body.saturating_add(size).saturating_add(size & 1);
+        Some((&head[..4], body, size))
+    })
+}
+
 /// The sound of a WAV, or None when ffmpeg must read it.
 pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
     let mut layout = None;
-    let mut at = 12;
-    while at + 8 <= bytes.len() {
-        let (size, body) = (dword(bytes, at + 4) as usize, at + 8);
-        match &bytes[at..at + 4] {
+    for (name, body, size) in wav_chunks(bytes) {
+        match name {
             b"fmt " => {
                 if size < 16 || body + 16 > bytes.len() {
                     return None;
@@ -131,35 +141,41 @@ pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
             }
             _ => {}
         }
-        at = body.saturating_add(size).saturating_add(size & 1);
     }
     None
 }
 
-/// Samples as a 16-bit WAV. Those of several channels take turns.
-pub(super) fn encode_wav(samples: impl ExactSizeIterator<Item = f32>, sample_rate: u32, channels: usize) -> Result<Vec<u8>> {
-    let length = samples.len() * 2;
-    let frame = 2 * channels as u16;
+/// A 16-bit WAV up to its first sample, with room for `frames` of them on
+/// each channel.
+pub(super) fn wav_head(frames: usize, channels: u16, sample_rate: u32) -> Vec<u8> {
+    let width = channels * 2;
+    let length = frames * usize::from(width);
     let mut out = Vec::with_capacity(44 + length);
     out.extend(b"RIFF");
     out.extend((36 + length as u32).to_le_bytes());
     out.extend(b"WAVEfmt ");
     out.extend(16u32.to_le_bytes());
-    out.extend([1, 0]); // PCM
-    out.extend((channels as u16).to_le_bytes());
+    out.extend(1u16.to_le_bytes()); // PCM
+    out.extend(channels.to_le_bytes());
     out.extend(sample_rate.to_le_bytes());
-    out.extend((sample_rate * u32::from(frame)).to_le_bytes());
-    out.extend(frame.to_le_bytes());
-    out.extend([16, 0]); // bits per sample
+    out.extend((sample_rate * u32::from(width)).to_le_bytes());
+    out.extend(width.to_le_bytes());
+    out.extend(16u16.to_le_bytes());
     out.extend(b"data");
     out.extend((length as u32).to_le_bytes());
+    out
+}
+
+/// Samples as a 16-bit WAV. Those of several channels take turns. A sample
+/// that was read from such a file comes out the same.
+pub(super) fn encode_wav(samples: impl ExactSizeIterator<Item = f32>, sample_rate: u32, channels: usize) -> Result<Vec<u8>> {
+    let mut out = wav_head(samples.len() / channels, channels as u16, sample_rate);
     let stop = stop::current();
     for (index, sample) in samples.enumerate() {
         if index % 65536 == 0 {
             stop.check()?;
         }
-        let sample = f64::from(sample).clamp(-1.0, 1.0);
-        out.extend(((sample * if sample < 0.0 { 32768.0 } else { 32767.0 }) as i16).to_le_bytes());
+        out.extend((js_round(f64::from(sample) * 32768.0).clamp(-32768.0, 32767.0) as i16).to_le_bytes());
     }
     Ok(out)
 }
@@ -261,7 +277,7 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
 /// Cut a piece out of the sound of a clip as WAV. No length means up to the
 /// end.
 pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, quality: Quality) -> Result<String> {
-    let bytes = url_bytes(url)?;
+    let bytes = media_bytes(url)?;
     stop::current().check()?;
     // ffmpeg knows how to mix more channels down to two. Without it they
     // become one.

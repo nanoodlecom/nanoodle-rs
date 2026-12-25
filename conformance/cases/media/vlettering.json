@@ -22,6 +22,22 @@
     }
   },
   {
+    "name": "words-beside-an-empty-optional-text",
+    "note": "an optional Text step that was left empty leaves the typed words alone, also in the check before the run",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "duration": "0.2", "aspect": "1:1", "start": "there", "ending": "stay"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "video/mp4", "frames": 6, "pixels": [[540, 540, "#efe6d2ff", 40, 0]]}}, "costUsd": 0}
+  },
+  {
     "name": "words-that-arrive-and-leave",
     "note": "the first and the last picture have no letter, the middle has. The words come from a Text step",
     "requires": ["chrome", "ffmpeg", "h264"],
@@ -304,6 +320,21 @@
       "requests": [],
       "clean": true
     }
+  },
+  {
+    "name": "run-limit-from-the-start",
+    "note": "the time limit of the run also covers what comes before the first step: Chromium checks when the words start",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "args": ["--timeout-ms", "400"],
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "vlettering", "fields": { "text": "[0:01] a", "duration": "9" } }
+      ],
+      "links": []
+    },
+    "expect": { "exit": 1, "runError": "timeout", "clean": true }
   },
   {
     "name": "step-timeout",

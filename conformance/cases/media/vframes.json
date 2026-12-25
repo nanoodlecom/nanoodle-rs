@@ -508,6 +508,18 @@
     "expect": {"exit": 1, "runError": {"code": "media-failed", "message": {"$not": {"$re": "nanoodle-media"}}}, "costUsd": 0, "requests": []}
   },
   {
+    "name": "playlist",
+    "note": "a playlist that names another address is refused, and ffmpeg never opens it",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}}, {"id": "x", "type": "vframes", "name": "Out", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"clip": {"text": "<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT2S\" minBufferTime=\"PT1S\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011\"><Period><AdaptationSet mimeType=\"video/mp4\"><Representation id=\"1\" bandwidth=\"1\" width=\"64\" height=\"48\"><BaseURL>{{other}}/clip.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>", "mime": "video/mp4"}},
+    "expect": {"exit": 1, "runError": {"code": "media-failed"}, "costUsd": 0, "requests": []}
+  },
+  {
     "name": "no-ffmpeg",
     "note": "without ffmpeg the error names what is missing",
     "hide": ["ffmpeg"],

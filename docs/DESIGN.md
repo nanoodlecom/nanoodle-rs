@@ -176,18 +176,20 @@ Source, by task:
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
-| `requirements`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `audio`, `audio_params`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
 | `transcript`, `model3d_result`, `result_files`, `missing_outputs` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
 | `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
-| `local_links`, `local_links/` | Which links to this computer or its network are opened, and for whom |
+| `local_links`, `local_links/` | Which links lead to this computer or its network, and which of them are opened, and for whom |
+| `public_link` | The public link of an Image, Audio or Video input |
 | `once` | What several steps need and one of them makes |
 | `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video, Video lettering and sprites, and making a picture fit for a model and small enough for a request |
 | `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends |
-| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
+| `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
+| `qr_code`, `qr_code/` | What the code of a QR step holds, and its squares |
 | `provider_tests` | Tests that need private parts |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.

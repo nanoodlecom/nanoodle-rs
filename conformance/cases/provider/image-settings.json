@@ -452,6 +452,38 @@
     }
   },
   {
+    "name": "unlisted-aspect-and-model-options",
+    "note": "an aspect that the model does not offer gives way to a listed copy in modelOpts, where older graphs keep their shape",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "ratios", "prompt": "a", "aspect": "7:3", "modelOpts": {"aspect_ratio": "16:9"}}},
+        {"id": "b", "type": "image", "fields": {"model": "ratios", "prompt": "b", "aspect": "7:3", "modelOpts": {"aspect_ratio": "9:2"}}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "3:4", "16:9"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "aspect_ratio": "16:9"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "aspect_ratio": "1:1"}}
+      ],
+      "report": {"warnings": [
+        {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "7:3.*16:9"}},
+        {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "7:3.*1:1"}},
+        {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "9:2.*modelOpts.*1:1"}}
+      ]}
+    }
+  },
+  {
     "name": "fibo-in-the-catalog",
     "note": "for FIBO 1.5 too the row decides when there is one",
     "graph": {

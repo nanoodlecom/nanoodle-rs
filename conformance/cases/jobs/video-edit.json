@@ -96,7 +96,7 @@
     },
     "inputs": {"Source": "@{{file:big}}"},
     "assets": {"big": {"bytes": 4700000, "mime": "video/mp4"}},
-    "expect": {"exit": 1, "costUsd": 0, "costExact": true, "runError": {"code": "body-too-large", "message": {"$re": "this video is too large to send [^\\n]*use a shorter or smaller clip"}}, "requests": []}
+    "expect": {"exit": 1, "costUsd": 0, "costExact": true, "runError": {"code": "body-too-large", "message": {"$re": "this video is too large to send [^\\n]*Trim video step"}}, "requests": []}
   },
   {
     "name": "listed-dimensions",

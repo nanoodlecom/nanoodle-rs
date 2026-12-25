@@ -2,7 +2,7 @@
 //! where its link does not tell what is behind it: the provider's own links
 //! have no ending, and a reply may name no type.
 
-use crate::endpoint::is_local_link;
+use crate::local_links::is_local_link;
 use crate::job_status::asset_kind;
 use crate::media::{data_url_bytes, download_start, is_no_file, sniff_mime, url_bytes};
 use crate::mesh_file::mesh_format;

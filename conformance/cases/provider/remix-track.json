@@ -530,5 +530,39 @@
       ]
     },
     "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "n" }
+  },
+  {
+    "name": "mixed-track-for-a-link",
+    "note": "a mix is a file as well",
+    "assets": { "clip": { "wav": { "seconds": 0.1 } } },
+    "catalog": {
+      "audio": [
+        {
+          "id": "m1",
+          "supported_parameters": {
+            "music_mode": ["text", "cover", "repaint", "extend"],
+            "audio_url": { "type": "string" },
+            "strength": { "min": 0, "max": 1, "step": 0.01 },
+            "repainting_start": { "min": -300, "max": 300 },
+            "repainting_end": { "min": -1, "max": 600 }
+          }
+        },
+        { "id": "m2", "supported_parameters": { "min_duration": 6, "max_duration": 360 } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "llm", "fields": { "model": "c1", "prompt": "a style" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:clip}}" } },
+        { "id": "t", "type": "mixaudio", "fields": { "length": 1 } },
+        { "id": "n", "type": "remix", "name": "Out", "fields": { "model": "m1" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "t", "port": "audio" }, "to": { "node": "n", "port": "audio" } },
+        { "id": "3", "from": { "node": "p", "port": "text" }, "to": { "node": "n", "port": "prompt" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "n" }
   }
 ]

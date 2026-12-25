@@ -13,10 +13,13 @@ pub(crate) mod ffmpeg;
 mod fit;
 mod frames;
 mod jpeg;
+mod mask;
+mod mix;
 mod mp4;
 mod picture;
 mod picture_size;
 mod png;
+mod qr;
 mod sound;
 mod soundtrack;
 mod sprite_avif;
@@ -29,14 +32,18 @@ mod sprite_stack;
 mod sprite_webp;
 #[cfg(test)]
 mod tests;
+mod trim_video;
 pub(crate) mod vlettering;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
 pub(crate) use fit::{fit_image_inline, model_image, picture_size, smallest_inline, Fitted, INLINE_IMAGE_BUDGET};
+pub(crate) use mask::check_source as check_mask_source;
+pub(crate) use mix::check_mix;
 pub(crate) use picture::{fit_image_jpeg, mask_to_source};
 pub(crate) use picture_size::PictureLimit;
 #[cfg(test)]
 pub(crate) use png::decode_png;
+pub(crate) use qr::plain_qr;
 pub(crate) use sound::{cut_sound, Quality};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
@@ -47,7 +54,7 @@ use crate::spec::port_number;
 use crate::step::Step;
 use crate::values::{is_blank, number, object, value_text};
 use crate::texture_recipe::texture_recipe;
-use crate::{chromium, lettering, render3d, ErrorCode, NanoodleError, Node, Result};
+use crate::{chromium, lettering, qr_code, render3d, ErrorCode, NanoodleError, Node, Result};
 use media_failed as err; // the short name in the sprite modules
 use png::PngImage;
 use serde_json::Value;
@@ -77,6 +84,7 @@ fn settings_check(ty: &str) -> Option<SettingsCheck> {
         "depthshift" => (&["shiftX", "shiftY"], |node| depthshift::Plan::from_node(node).map(drop)),
         "render3d" => (&["mode", "width", "height", "clipAxis", "fps", "duration"], |node| render3d::Plan::from_node(node).map(drop)),
         "lettering" => (&["text"], |node| lettering::check_words(&text(node, "text"))),
+        "qr" => (&["text"], |node| qr_code::contents(&text(node, "text")).map(drop)),
         "slice-3d" => (&["preset", "resolution", "slices", "palette", "frames"], sprite_stack::check_settings),
         "sprite-stack-render" => (
             &["yaw", "pitch", "scale", "spacing", "turntable", "fps", "duration", "yawStart", "yawEnd"], sprite_stack::check_settings,
@@ -101,8 +109,9 @@ pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Resul
 pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl Fn(&str) -> bool) -> &'static [Tool] {
     use Tool::{Chromium, Ffmpeg, Ffprobe, H264};
     match node.ty.as_str() {
-        "extractaudio" | "soundtrack" => &[Ffmpeg],
+        "extractaudio" | "soundtrack" | "mixaudio" => &[Ffmpeg],
         "vframes" => &[Ffmpeg, Ffprobe],
+        "trimvideo" => &[Ffmpeg, Ffprobe, H264],
         "depthshift" => &[Ffmpeg, H264],
         // Matching clips are joined without ffmpeg when every picture stays.
         "combine" if known("dedup") && drops_seams(node) => &[Ffmpeg, Ffprobe, H264],
@@ -110,6 +119,7 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl 
         "render3d" | "lettering" => &[Chromium],
         "vlettering" if has("video") => &[Chromium, Ffmpeg, H264, Ffprobe],
         "vlettering" => &[Chromium, Ffmpeg, H264],
+        "qr" if known("look") && !qr_code::is_plain(node) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
@@ -121,7 +131,7 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl 
 /// Chromium. None for a step that draws no pictures.
 pub(crate) fn draws(ty: &str, port: &str) -> Option<bool> {
     Some(match ty {
-        "resize" => port == "image",
+        "resize" | "mask" | "qr" => port == "image",
         "inpaint" => matches!(port, "image" | "mask"),
         "composite" => port_number(port, "image").is_some(),
         "depthshift" => matches!(port, "image" | "depth"),
@@ -173,16 +183,29 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
             ("image", picture::resize(media(inputs, "image"), &mode, picture::resize_target(node)?)?)
         }
         "composite" => {
-            let gap = field_number(node, "gap").unwrap_or(0.0);
-            ("image", picture::composite(&inputs.numbered("image"), &text(node, "layout"), gap, &text(node, "background"))?)
+            let (pictures, layout, background) = (inputs.numbered("image"), text(node, "layout"), text(node, "background"));
+            let picture = if layout == "layer" {
+                let place = ["scale", "x", "y"].map(|field| field_number(node, field).unwrap_or(50.0));
+                picture::layer(&pictures, place, &background)
+            } else {
+                picture::composite(&pictures, &layout, field_number(node, "gap").unwrap_or(0.0), &background)
+            };
+            ("image", picture?)
         }
+        "mask" => ("image", mask::mask(media(inputs, "image"), &mask::Request::from_node(node))?),
         "vframes" => {
             let pictures = frames::extract(media(inputs, "video"), &frames::Request::from_node(node)?)?;
             let ports = (1..).zip(pictures).map(|(number, picture)| (format!("frame{number}"), picture.into()));
             return Ok(NodeOutcome::Done(ports.collect()));
         }
         "combine" => ("video", combine::join(&clips(inputs), drops_seams(node))?),
-        "soundtrack" => ("video", soundtrack::replace(media(inputs, "video"), media(inputs, "audio"), is_on(node.fields.get("loop")))?),
+        "soundtrack" => {
+            let volume = |field: &str| mix::loudness(node.fields.get(field));
+            let volumes = is_on(node.fields.get("keepSound")).then(|| mix::Volumes { own: volume("videoVolume"), added: volume("audioVolume") });
+            ("video", soundtrack::replace(media(inputs, "video"), media(inputs, "audio"), is_on(node.fields.get("loop")), volumes)?)
+        }
+        "mixaudio" => ("audio", mix::mix(node, inputs)?),
+        "trimvideo" => ("video", trim_video::trim(media(inputs, "video"), &trim_video::Request::from_node(node))?),
         "depthshift" => ("video", depthshift::render(media(inputs, "image"), media(inputs, "depth"), &depthshift::Plan::from_node(node)?)?),
         "trim" | "extractaudio" => {
             let length = field_number(node, "length").filter(|length| *length > 0.0);

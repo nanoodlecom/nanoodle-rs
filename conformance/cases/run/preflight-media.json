@@ -377,6 +377,19 @@
     "expect": {"statuses": {"i": "done"}, "costUsd": 0.02}
   },
   {
+    "name": "saved-file-that-was-cut-off",
+    "note": "a saved sound without any content is no file, so nothing is paid for it",
+    "graph": {
+      "nodes": [
+        {"id": "broken", "type": "aupload", "name": "Broken", "fields": {"audio": "data:audio/wav;base64"}},
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "broken", "port": "audio"}, "to": {"node": "paid", "port": "audio"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "broken"}
+  },
+  {
     "name": "lettering-without-words",
     "note": "blank lines and control characters are no words",
     "graph": {

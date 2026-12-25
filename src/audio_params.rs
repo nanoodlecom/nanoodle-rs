@@ -83,7 +83,7 @@ pub(crate) fn remix_track(node: &Node, source: &str, row: Option<&Value>) -> Res
     }
     if !is_hosted(source) && source.len() > MEDIA_INLINE_MAX {
         return Err(NanoodleError::with_code(
-            ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — use a shorter clip",
+            ErrorCode::BodyTooLarge, "source audio is too large to inline (~4 MB send limit) — cut it with a Trim audio step",
         ));
     }
     Ok(("audio", source.into()))

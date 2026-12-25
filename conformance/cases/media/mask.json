@@ -1,0 +1,1830 @@
+[
+  {
+    "name": "cut-off",
+    "note": "half solid is white. The cut-off is a percentage of 255 and is moved into 1 to 100. 20 % is 51. The step knows no steps in between, and the result is opaque",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAABCAYAAAAMwoR9AAAAIklEQVR4nGPk5ORkYGBgYGJgYGBkYGDQh9I+ULqOgYGBEQAOlgEcjciOLQAAAABJRU5ErkJggg=="
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "half", "type": "mask", "name": "Half", "fields": {}},
+        {"id": "fifth", "type": "mask", "name": "Fifth", "fields": {"level": 20}},
+        {"id": "all", "type": "mask", "name": "All", "fields": {"level": "100"}},
+        {"id": "above", "type": "mask", "name": "Above", "fields": {"level": 500}},
+        {"id": "least", "type": "mask", "name": "Least", "fields": {"level": 1}},
+        {"id": "below", "type": "mask", "name": "Below", "fields": {"level": -3}},
+        {"id": "swapped", "type": "mask", "name": "Swapped", "fields": {"invert": true, "level": 20}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "half", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "fifth", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "all", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "above", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "least", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "below", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "swapped", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Half": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "Fifth": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "All": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "Above": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "Least": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "Below": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "Swapped": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#ffffffff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0],
+            [8, 0, "#000000ff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "brightness",
+    "note": "red counts 29.9 %, green 58.7 % and blue 11.4 %, a see-through pixel as much less as it is clear. Pure white is bright enough for 100 %. A solid picture is fine here",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAABCAYAAADjAO9DAAAAHklEQVR4nC3EsQEAMAzDIHx6LleXMrAqm8VPdQj3AM3xCv+kLZJdAAAAAElFTkSuQmCC"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "half", "type": "mask", "name": "Half", "fields": {"from": "brightness"}},
+        {"id": "green in", "type": "mask", "name": "Green in", "fields": {"from": "Brightness", "level": 58.7}},
+        {"id": "green out", "type": "mask", "name": "Green out", "fields": {"from": "brightness", "level": "58.8"}},
+        {"id": "red", "type": "mask", "name": "Red", "fields": {"from": "brightness", "level": 29.8}},
+        {"id": "blue", "type": "mask", "name": "Blue", "fields": {"from": "brightness", "level": 11.3}},
+        {"id": "full", "type": "mask", "name": "Full", "fields": {"from": "brightness", "level": 100}},
+        {"id": "dark", "type": "mask", "name": "Dark", "fields": {"from": "brightness", "level": 11.5, "invert": "true"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "half", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "green in", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "green out", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "red", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "blue", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "full", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "dark", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Half": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0]
+          ]
+        },
+        "Green in": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0]
+          ]
+        },
+        "Green out": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0]
+          ]
+        },
+        "Red": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#ffffffff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#000000ff", 0]
+          ]
+        },
+        "Blue": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#ffffffff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#000000ff", 0]
+          ]
+        },
+        "Full": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0]
+          ]
+        },
+        "Dark": {
+          "$media": "image/png",
+          "width": 8,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "exact-greys",
+    "note": "a grey that is as bright as the cut-off is white: 51 is 20 %, 102 is 40 % and 204 is 80 %, although the sum of its three parts comes out a hair lower",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAYAAAABCAAAAADYooAsAAAAD0lEQVR42mMwMk5NO30GAAdaAsgh+NpvAAAAAElFTkSuQmCC",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "p20", "type": "mask", "name": "At 20", "fields": {"from": "brightness", "level": 20}},
+        {"id": "p40", "type": "mask", "name": "At 40", "fields": {"from": "brightness", "level": 40}},
+        {"id": "p80", "type": "mask", "name": "At 80", "fields": {"from": "brightness", "level": 80}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "p20", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "p40", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "p80", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "At 20": {
+          "$media": "image/png",
+          "width": 6,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#ffffffff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0]
+          ]
+        },
+        "At 40": {
+          "$media": "image/png",
+          "width": 6,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0]
+          ]
+        },
+        "At 80": {
+          "$media": "image/png",
+          "width": 6,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "bright-and-solid",
+    "note": "a picture without clear parts can go by brightness",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGM4ceKEiIgIAAw3ApWgxGcFAAAAAElFTkSuQmCC"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "out", "type": "mask", "name": "Out", "fields": {"from": "brightness"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "out", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 2, "height": 1, "pixels": [[0, 0, "#ffffffff", 0], [1, 0, "#000000ff", 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "grow",
+    "note": "every pixel within the distance becomes white: 3 across and 4 down is 5 away. Halves are rounded up, and the distance is a whole number after that",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAsAAAALCAYAAACprHcmAAAAEklEQVR4nGNgGKHg/0A7YEAAAPb5AQAWGB1cAAAAAElFTkSuQmCC"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "one", "type": "mask", "name": "One", "fields": {"grow": 1}},
+        {"id": "two", "type": "mask", "name": "Two", "fields": {"grow": "1.5"}},
+        {"id": "five", "type": "mask", "name": "Five", "fields": {"grow": 5}},
+        {"id": "not yet", "type": "mask", "name": "Not yet", "fields": {"grow": 0.4}},
+        {"id": "swapped first", "type": "mask", "name": "Swapped first", "fields": {"invert": true, "grow": 5}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "one", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "two", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "five", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "not yet", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "swapped first", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "One": {
+          "$media": "image/png",
+          "width": 11,
+          "height": 11,
+          "pixels": [
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#000000ff", 0],
+            [8, 5, "#000000ff", 0],
+            [9, 5, "#000000ff", 0],
+            [10, 5, "#000000ff", 0],
+            [5, 6, "#ffffffff", 0],
+            [6, 6, "#000000ff", 0],
+            [7, 6, "#000000ff", 0],
+            [8, 6, "#000000ff", 0],
+            [9, 6, "#000000ff", 0],
+            [10, 6, "#000000ff", 0],
+            [5, 7, "#000000ff", 0],
+            [6, 7, "#000000ff", 0],
+            [7, 7, "#000000ff", 0],
+            [8, 7, "#000000ff", 0],
+            [9, 7, "#000000ff", 0],
+            [10, 7, "#000000ff", 0],
+            [5, 8, "#000000ff", 0],
+            [6, 8, "#000000ff", 0],
+            [7, 8, "#000000ff", 0],
+            [8, 8, "#000000ff", 0],
+            [9, 8, "#000000ff", 0],
+            [10, 8, "#000000ff", 0],
+            [5, 9, "#000000ff", 0],
+            [6, 9, "#000000ff", 0],
+            [7, 9, "#000000ff", 0],
+            [8, 9, "#000000ff", 0],
+            [9, 9, "#000000ff", 0],
+            [10, 9, "#000000ff", 0],
+            [5, 10, "#000000ff", 0],
+            [6, 10, "#000000ff", 0],
+            [7, 10, "#000000ff", 0],
+            [8, 10, "#000000ff", 0],
+            [9, 10, "#000000ff", 0],
+            [10, 10, "#000000ff", 0]
+          ]
+        },
+        "Two": {
+          "$media": "image/png",
+          "width": 11,
+          "height": 11,
+          "pixels": [
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#ffffffff", 0],
+            [8, 5, "#000000ff", 0],
+            [9, 5, "#000000ff", 0],
+            [10, 5, "#000000ff", 0],
+            [5, 6, "#ffffffff", 0],
+            [6, 6, "#ffffffff", 0],
+            [7, 6, "#000000ff", 0],
+            [8, 6, "#000000ff", 0],
+            [9, 6, "#000000ff", 0],
+            [10, 6, "#000000ff", 0],
+            [5, 7, "#ffffffff", 0],
+            [6, 7, "#000000ff", 0],
+            [7, 7, "#000000ff", 0],
+            [8, 7, "#000000ff", 0],
+            [9, 7, "#000000ff", 0],
+            [10, 7, "#000000ff", 0],
+            [5, 8, "#000000ff", 0],
+            [6, 8, "#000000ff", 0],
+            [7, 8, "#000000ff", 0],
+            [8, 8, "#000000ff", 0],
+            [9, 8, "#000000ff", 0],
+            [10, 8, "#000000ff", 0],
+            [5, 9, "#000000ff", 0],
+            [6, 9, "#000000ff", 0],
+            [7, 9, "#000000ff", 0],
+            [8, 9, "#000000ff", 0],
+            [9, 9, "#000000ff", 0],
+            [10, 9, "#000000ff", 0],
+            [5, 10, "#000000ff", 0],
+            [6, 10, "#000000ff", 0],
+            [7, 10, "#000000ff", 0],
+            [8, 10, "#000000ff", 0],
+            [9, 10, "#000000ff", 0],
+            [10, 10, "#000000ff", 0]
+          ]
+        },
+        "Five": {
+          "$media": "image/png",
+          "width": 11,
+          "height": 11,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0],
+            [8, 0, "#000000ff", 0],
+            [9, 0, "#000000ff", 0],
+            [10, 0, "#000000ff", 0],
+            [0, 1, "#000000ff", 0],
+            [1, 1, "#000000ff", 0],
+            [2, 1, "#ffffffff", 0],
+            [3, 1, "#ffffffff", 0],
+            [4, 1, "#ffffffff", 0],
+            [5, 1, "#ffffffff", 0],
+            [6, 1, "#ffffffff", 0],
+            [7, 1, "#ffffffff", 0],
+            [8, 1, "#ffffffff", 0],
+            [9, 1, "#000000ff", 0],
+            [10, 1, "#000000ff", 0],
+            [0, 2, "#000000ff", 0],
+            [1, 2, "#ffffffff", 0],
+            [2, 2, "#ffffffff", 0],
+            [3, 2, "#ffffffff", 0],
+            [4, 2, "#ffffffff", 0],
+            [5, 2, "#ffffffff", 0],
+            [6, 2, "#ffffffff", 0],
+            [7, 2, "#ffffffff", 0],
+            [8, 2, "#ffffffff", 0],
+            [9, 2, "#ffffffff", 0],
+            [10, 2, "#000000ff", 0],
+            [0, 3, "#000000ff", 0],
+            [1, 3, "#ffffffff", 0],
+            [2, 3, "#ffffffff", 0],
+            [3, 3, "#ffffffff", 0],
+            [4, 3, "#ffffffff", 0],
+            [5, 3, "#ffffffff", 0],
+            [6, 3, "#ffffffff", 0],
+            [7, 3, "#ffffffff", 0],
+            [8, 3, "#ffffffff", 0],
+            [9, 3, "#ffffffff", 0],
+            [10, 3, "#000000ff", 0],
+            [0, 4, "#000000ff", 0],
+            [1, 4, "#ffffffff", 0],
+            [2, 4, "#ffffffff", 0],
+            [3, 4, "#ffffffff", 0],
+            [4, 4, "#ffffffff", 0],
+            [5, 4, "#ffffffff", 0],
+            [6, 4, "#ffffffff", 0],
+            [7, 4, "#ffffffff", 0],
+            [8, 4, "#ffffffff", 0],
+            [9, 4, "#ffffffff", 0],
+            [10, 4, "#000000ff", 0],
+            [0, 5, "#ffffffff", 0],
+            [1, 5, "#ffffffff", 0],
+            [2, 5, "#ffffffff", 0],
+            [3, 5, "#ffffffff", 0],
+            [4, 5, "#ffffffff", 0],
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#ffffffff", 0],
+            [8, 5, "#ffffffff", 0],
+            [9, 5, "#ffffffff", 0],
+            [10, 5, "#ffffffff", 0],
+            [0, 6, "#000000ff", 0],
+            [1, 6, "#ffffffff", 0],
+            [2, 6, "#ffffffff", 0],
+            [3, 6, "#ffffffff", 0],
+            [4, 6, "#ffffffff", 0],
+            [5, 6, "#ffffffff", 0],
+            [6, 6, "#ffffffff", 0],
+            [7, 6, "#ffffffff", 0],
+            [8, 6, "#ffffffff", 0],
+            [9, 6, "#ffffffff", 0],
+            [10, 6, "#000000ff", 0],
+            [0, 7, "#000000ff", 0],
+            [1, 7, "#ffffffff", 0],
+            [2, 7, "#ffffffff", 0],
+            [3, 7, "#ffffffff", 0],
+            [4, 7, "#ffffffff", 0],
+            [5, 7, "#ffffffff", 0],
+            [6, 7, "#ffffffff", 0],
+            [7, 7, "#ffffffff", 0],
+            [8, 7, "#ffffffff", 0],
+            [9, 7, "#ffffffff", 0],
+            [10, 7, "#000000ff", 0],
+            [0, 8, "#000000ff", 0],
+            [1, 8, "#ffffffff", 0],
+            [2, 8, "#ffffffff", 0],
+            [3, 8, "#ffffffff", 0],
+            [4, 8, "#ffffffff", 0],
+            [5, 8, "#ffffffff", 0],
+            [6, 8, "#ffffffff", 0],
+            [7, 8, "#ffffffff", 0],
+            [8, 8, "#ffffffff", 0],
+            [9, 8, "#ffffffff", 0],
+            [10, 8, "#000000ff", 0],
+            [0, 9, "#000000ff", 0],
+            [1, 9, "#000000ff", 0],
+            [2, 9, "#ffffffff", 0],
+            [3, 9, "#ffffffff", 0],
+            [4, 9, "#ffffffff", 0],
+            [5, 9, "#ffffffff", 0],
+            [6, 9, "#ffffffff", 0],
+            [7, 9, "#ffffffff", 0],
+            [8, 9, "#ffffffff", 0],
+            [9, 9, "#000000ff", 0],
+            [10, 9, "#000000ff", 0],
+            [0, 10, "#000000ff", 0],
+            [1, 10, "#000000ff", 0],
+            [2, 10, "#000000ff", 0],
+            [3, 10, "#000000ff", 0],
+            [4, 10, "#000000ff", 0],
+            [5, 10, "#ffffffff", 0],
+            [6, 10, "#000000ff", 0],
+            [7, 10, "#000000ff", 0],
+            [8, 10, "#000000ff", 0],
+            [9, 10, "#000000ff", 0],
+            [10, 10, "#000000ff", 0]
+          ]
+        },
+        "Not yet": {
+          "$media": "image/png",
+          "width": 11,
+          "height": 11,
+          "pixels": [
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#000000ff", 0],
+            [7, 5, "#000000ff", 0],
+            [8, 5, "#000000ff", 0],
+            [9, 5, "#000000ff", 0],
+            [10, 5, "#000000ff", 0],
+            [5, 6, "#000000ff", 0],
+            [6, 6, "#000000ff", 0],
+            [7, 6, "#000000ff", 0],
+            [8, 6, "#000000ff", 0],
+            [9, 6, "#000000ff", 0],
+            [10, 6, "#000000ff", 0],
+            [5, 7, "#000000ff", 0],
+            [6, 7, "#000000ff", 0],
+            [7, 7, "#000000ff", 0],
+            [8, 7, "#000000ff", 0],
+            [9, 7, "#000000ff", 0],
+            [10, 7, "#000000ff", 0],
+            [5, 8, "#000000ff", 0],
+            [6, 8, "#000000ff", 0],
+            [7, 8, "#000000ff", 0],
+            [8, 8, "#000000ff", 0],
+            [9, 8, "#000000ff", 0],
+            [10, 8, "#000000ff", 0],
+            [5, 9, "#000000ff", 0],
+            [6, 9, "#000000ff", 0],
+            [7, 9, "#000000ff", 0],
+            [8, 9, "#000000ff", 0],
+            [9, 9, "#000000ff", 0],
+            [10, 9, "#000000ff", 0],
+            [5, 10, "#000000ff", 0],
+            [6, 10, "#000000ff", 0],
+            [7, 10, "#000000ff", 0],
+            [8, 10, "#000000ff", 0],
+            [9, 10, "#000000ff", 0],
+            [10, 10, "#000000ff", 0]
+          ]
+        },
+        "Swapped first": {
+          "$media": "image/png",
+          "width": 11,
+          "height": 11,
+          "pixels": [
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#ffffffff", 0],
+            [8, 5, "#ffffffff", 0],
+            [9, 5, "#ffffffff", 0],
+            [10, 5, "#ffffffff", 0],
+            [5, 6, "#ffffffff", 0],
+            [6, 6, "#ffffffff", 0],
+            [7, 6, "#ffffffff", 0],
+            [8, 6, "#ffffffff", 0],
+            [9, 6, "#ffffffff", 0],
+            [10, 6, "#ffffffff", 0],
+            [5, 7, "#ffffffff", 0],
+            [6, 7, "#ffffffff", 0],
+            [7, 7, "#ffffffff", 0],
+            [8, 7, "#ffffffff", 0],
+            [9, 7, "#ffffffff", 0],
+            [10, 7, "#ffffffff", 0],
+            [5, 8, "#ffffffff", 0],
+            [6, 8, "#ffffffff", 0],
+            [7, 8, "#ffffffff", 0],
+            [8, 8, "#ffffffff", 0],
+            [9, 8, "#ffffffff", 0],
+            [10, 8, "#ffffffff", 0],
+            [5, 9, "#ffffffff", 0],
+            [6, 9, "#ffffffff", 0],
+            [7, 9, "#ffffffff", 0],
+            [8, 9, "#ffffffff", 0],
+            [9, 9, "#ffffffff", 0],
+            [10, 9, "#ffffffff", 0],
+            [5, 10, "#ffffffff", 0],
+            [6, 10, "#ffffffff", 0],
+            [7, 10, "#ffffffff", 0],
+            [8, 10, "#ffffffff", 0],
+            [9, 10, "#ffffffff", 0],
+            [10, 10, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "shrink",
+    "note": "below zero black grows instead, by the same rule. What lies outside the picture takes nothing away. -2.5 becomes -2",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAoAAAAGCAYAAAD68A/GAAAAJ0lEQVR4nGNkYGD4z0AEYGJgYGD4//8/IyGFjCSZiA/AbKOeiTAAAEHrCQO3+IeGAAAAAElFTkSuQmCC"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "two", "type": "mask", "name": "Two", "fields": {"grow": -2}},
+        {"id": "half", "type": "mask", "name": "Half", "fields": {"grow": -2.5}},
+        {"id": "edge", "type": "mask", "name": "Edge", "fields": {"grow": -1}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "two", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "half", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "edge", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Two": {
+          "$media": "image/png",
+          "width": 10,
+          "height": 6,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0],
+            [9, 0, "#ffffffff", 0],
+            [0, 1, "#000000ff", 0],
+            [1, 1, "#000000ff", 0],
+            [2, 1, "#000000ff", 0],
+            [3, 1, "#000000ff", 0],
+            [4, 1, "#ffffffff", 0],
+            [5, 1, "#ffffffff", 0],
+            [6, 1, "#ffffffff", 0],
+            [7, 1, "#ffffffff", 0],
+            [8, 1, "#000000ff", 0],
+            [9, 1, "#ffffffff", 0],
+            [0, 2, "#000000ff", 0],
+            [1, 2, "#000000ff", 0],
+            [2, 2, "#000000ff", 0],
+            [3, 2, "#ffffffff", 0],
+            [4, 2, "#ffffffff", 0],
+            [5, 2, "#ffffffff", 0],
+            [6, 2, "#ffffffff", 0],
+            [7, 2, "#000000ff", 0],
+            [8, 2, "#000000ff", 0],
+            [9, 2, "#000000ff", 0],
+            [0, 3, "#ffffffff", 0],
+            [1, 3, "#000000ff", 0],
+            [2, 3, "#ffffffff", 0],
+            [3, 3, "#ffffffff", 0],
+            [4, 3, "#ffffffff", 0],
+            [5, 3, "#ffffffff", 0],
+            [6, 3, "#000000ff", 0],
+            [7, 3, "#000000ff", 0],
+            [8, 3, "#000000ff", 0],
+            [9, 3, "#000000ff", 0],
+            [0, 4, "#ffffffff", 0],
+            [1, 4, "#ffffffff", 0],
+            [2, 4, "#ffffffff", 0],
+            [3, 4, "#ffffffff", 0],
+            [4, 4, "#ffffffff", 0],
+            [5, 4, "#ffffffff", 0],
+            [6, 4, "#ffffffff", 0],
+            [7, 4, "#000000ff", 0],
+            [8, 4, "#000000ff", 0],
+            [9, 4, "#000000ff", 0],
+            [0, 5, "#ffffffff", 0],
+            [1, 5, "#ffffffff", 0],
+            [2, 5, "#ffffffff", 0],
+            [3, 5, "#ffffffff", 0],
+            [4, 5, "#ffffffff", 0],
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#ffffffff", 0],
+            [8, 5, "#000000ff", 0],
+            [9, 5, "#ffffffff", 0]
+          ]
+        },
+        "Half": {
+          "$media": "image/png",
+          "width": 10,
+          "height": 6,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0],
+            [9, 0, "#ffffffff", 0],
+            [0, 1, "#000000ff", 0],
+            [1, 1, "#000000ff", 0],
+            [2, 1, "#000000ff", 0],
+            [3, 1, "#000000ff", 0],
+            [4, 1, "#ffffffff", 0],
+            [5, 1, "#ffffffff", 0],
+            [6, 1, "#ffffffff", 0],
+            [7, 1, "#ffffffff", 0],
+            [8, 1, "#000000ff", 0],
+            [9, 1, "#ffffffff", 0],
+            [0, 2, "#000000ff", 0],
+            [1, 2, "#000000ff", 0],
+            [2, 2, "#000000ff", 0],
+            [3, 2, "#ffffffff", 0],
+            [4, 2, "#ffffffff", 0],
+            [5, 2, "#ffffffff", 0],
+            [6, 2, "#ffffffff", 0],
+            [7, 2, "#000000ff", 0],
+            [8, 2, "#000000ff", 0],
+            [9, 2, "#000000ff", 0],
+            [0, 3, "#ffffffff", 0],
+            [1, 3, "#000000ff", 0],
+            [2, 3, "#ffffffff", 0],
+            [3, 3, "#ffffffff", 0],
+            [4, 3, "#ffffffff", 0],
+            [5, 3, "#ffffffff", 0],
+            [6, 3, "#000000ff", 0],
+            [7, 3, "#000000ff", 0],
+            [8, 3, "#000000ff", 0],
+            [9, 3, "#000000ff", 0],
+            [0, 4, "#ffffffff", 0],
+            [1, 4, "#ffffffff", 0],
+            [2, 4, "#ffffffff", 0],
+            [3, 4, "#ffffffff", 0],
+            [4, 4, "#ffffffff", 0],
+            [5, 4, "#ffffffff", 0],
+            [6, 4, "#ffffffff", 0],
+            [7, 4, "#000000ff", 0],
+            [8, 4, "#000000ff", 0],
+            [9, 4, "#000000ff", 0],
+            [0, 5, "#ffffffff", 0],
+            [1, 5, "#ffffffff", 0],
+            [2, 5, "#ffffffff", 0],
+            [3, 5, "#ffffffff", 0],
+            [4, 5, "#ffffffff", 0],
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#ffffffff", 0],
+            [8, 5, "#000000ff", 0],
+            [9, 5, "#ffffffff", 0]
+          ]
+        },
+        "Edge": {
+          "$media": "image/png",
+          "width": 10,
+          "height": 6,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#ffffffff", 0],
+            [5, 0, "#ffffffff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0],
+            [9, 0, "#ffffffff", 0],
+            [0, 1, "#000000ff", 0],
+            [1, 1, "#000000ff", 0],
+            [2, 1, "#000000ff", 0],
+            [3, 1, "#ffffffff", 0],
+            [4, 1, "#ffffffff", 0],
+            [5, 1, "#ffffffff", 0],
+            [6, 1, "#ffffffff", 0],
+            [7, 1, "#ffffffff", 0],
+            [8, 1, "#ffffffff", 0],
+            [9, 1, "#ffffffff", 0],
+            [0, 2, "#ffffffff", 0],
+            [1, 2, "#000000ff", 0],
+            [2, 2, "#ffffffff", 0],
+            [3, 2, "#ffffffff", 0],
+            [4, 2, "#ffffffff", 0],
+            [5, 2, "#ffffffff", 0],
+            [6, 2, "#ffffffff", 0],
+            [7, 2, "#ffffffff", 0],
+            [8, 2, "#000000ff", 0],
+            [9, 2, "#ffffffff", 0],
+            [0, 3, "#ffffffff", 0],
+            [1, 3, "#ffffffff", 0],
+            [2, 3, "#ffffffff", 0],
+            [3, 3, "#ffffffff", 0],
+            [4, 3, "#ffffffff", 0],
+            [5, 3, "#ffffffff", 0],
+            [6, 3, "#ffffffff", 0],
+            [7, 3, "#000000ff", 0],
+            [8, 3, "#000000ff", 0],
+            [9, 3, "#000000ff", 0],
+            [0, 4, "#ffffffff", 0],
+            [1, 4, "#ffffffff", 0],
+            [2, 4, "#ffffffff", 0],
+            [3, 4, "#ffffffff", 0],
+            [4, 4, "#ffffffff", 0],
+            [5, 4, "#ffffffff", 0],
+            [6, 4, "#ffffffff", 0],
+            [7, 4, "#ffffffff", 0],
+            [8, 4, "#000000ff", 0],
+            [9, 4, "#ffffffff", 0],
+            [0, 5, "#ffffffff", 0],
+            [1, 5, "#ffffffff", 0],
+            [2, 5, "#ffffffff", 0],
+            [3, 5, "#ffffffff", 0],
+            [4, 5, "#ffffffff", 0],
+            [5, 5, "#ffffffff", 0],
+            [6, 5, "#ffffffff", 0],
+            [7, 5, "#ffffffff", 0],
+            [8, 5, "#ffffffff", 0],
+            [9, 5, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "unreadable",
+    "note": "saved values that cannot be read count as not set",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAABCAYAAAAMwoR9AAAAIklEQVR4nGPk5ORkYGBgYGJgYGBkYGDQh9I+ULqOgYGBEQAOlgEcjciOLQAAAABJRU5ErkJggg=="
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "out", "type": "mask", "name": "Out", "fields": {"from": "", "level": "most", "grow": "", "invert": "no"}},
+        {"id": "unit", "type": "mask", "name": "Unit", "fields": {"from": "color", "level": "20%", "grow": null}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "out", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "unit", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        },
+        "Unit": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#ffffffff", 0],
+            [7, 0, "#ffffffff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "far",
+    "note": "it grows by 1000 pixels at most: from the corner of a square at 11, 11 that is 600 across and 800 down",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "sheet", "type": "upload", "fields": {"image": "{{data:sheet}}"}},
+        {"id": "dot", "type": "upload", "fields": {"image": "{{data:dot}}"}},
+        {"id": "c", "type": "composite", "fields": {"layout": "layer", "scale": 1, "x": 0, "y": 0}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {"grow": 5000}}
+      ],
+      "links": [
+        {"from": {"node": "sheet", "port": "image"}, "to": {"node": "c", "port": "image"}},
+        {"from": {"node": "dot", "port": "image"}, "to": {"node": "c", "port": "image2"}},
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "assets": {"sheet": {"png": [1200, 1200, "#00000000"]}, "dot": {"png": [8, 8, "#ff0000"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 1200,
+          "height": 1200,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [611, 811, "#ffffffff", 0],
+            [612, 811, "#000000ff", 0],
+            [611, 812, "#000000ff", 0],
+            [811, 611, "#ffffffff", 0],
+            [1011, 11, "#ffffffff", 0],
+            [1012, 11, "#000000ff", 0],
+            [5, 1011, "#ffffffff", 0],
+            [5, 1012, "#000000ff", 0],
+            [1199, 1199, "#000000ff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-to-mark",
+    "note": "a solid picture when it goes by transparency, and a mask without any white, are errors that say what to do",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "full", "type": "upload", "fields": {"image": "{{data:full}}"}},
+        {"id": "clear", "type": "upload", "fields": {"image": "{{data:clear}}"}},
+        {"id": "half", "type": "upload", "fields": {"image": "{{data:half}}"}},
+        {"id": "solid", "type": "mask", "fields": {}},
+        {"id": "black", "type": "mask", "fields": {}},
+        {"id": "shrunk", "type": "mask", "fields": {"from": "brightness", "grow": -1000, "level": 100}},
+        {"id": "dim", "type": "mask", "fields": {"from": "brightness", "level": 90}}
+      ],
+      "links": [
+        {"from": {"node": "full", "port": "image"}, "to": {"node": "solid", "port": "image"}},
+        {"from": {"node": "clear", "port": "image"}, "to": {"node": "black", "port": "image"}},
+        {"from": {"node": "half", "port": "image"}, "to": {"node": "shrunk", "port": "image"}},
+        {"from": {"node": "full", "port": "image"}, "to": {"node": "dim", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "full": {"png": [4, 4, "#808080"]},
+      "clear": {"png": [4, 4, "#ffffff00"]},
+      "half": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAYAAAD5PA/NAAAAFElEQVR4nGP8////fwYoYGRkZAAAOfEEAW/l2L8AAAAASUVORK5CYII="}
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "media-failed",
+      "costUsd": 0,
+      "errors": {
+        "$unordered": [
+          {
+            "nodeId": "solid",
+            "code": "media-failed",
+            "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+          },
+          {
+            "nodeId": "black",
+            "code": "media-failed",
+            "message": {"$contains": "Nothing is white in this mask. Change the cut-off, or swap black and white."}
+          },
+          {
+            "nodeId": "shrunk",
+            "code": "media-failed",
+            "message": {"$contains": "Nothing is white in this mask. Change the cut-off, or swap black and white."}
+          },
+          {
+            "nodeId": "dim",
+            "code": "media-failed",
+            "message": {"$contains": "Nothing is white in this mask. Change the cut-off, or swap black and white."}
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "jpeg-before-the-run",
+    "note": "a JPEG has no see-through parts, whatever its data: URL calls itself, so nothing is paid for",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "5"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAABAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qf2+v+T6/jV/2VrxH/6dLiiiigD/2Q==",
+        "mime": "image/png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "png-before-the-run",
+    "note": "nor has a PNG of a kind that holds no opacity and names no clear color. The words tRNS and IDAT in a comment change nothing. This is how the step is mostly used: neither the prompt nor the picture is paid for",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEXRFWHRDb21tZW50AHRSTlMgSURBVKEFTXYAAAAUSURBVHjaY/jPwABHSMz/DAMpAQADWC/R02uSzQAAAABJRU5ErkJggg==",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "fields": {}},
+        {"id": "p", "type": "inpaint", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "p", "port": "image"}},
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "p", "port": "mask"}},
+        {"from": {"node": "paid", "port": "text"}, "to": {"node": "p", "port": "prompt"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "grey-before-the-run",
+    "note": "a PNG in greys without opacity",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAAAAABawyK/AAAAEElEQVR42mNgCFjwnwFEAAAQEwPfMd3TKgAAAABJRU5ErkJggg==",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "palette-before-the-run",
+    "note": "a PNG with a palette whose colors are all solid, here given for this run",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACAQMAAABFZu8gAAAABlBMVEX/AAAAAP9sof2OAAAADElEQVR42mMIYAgAAAFEAKGJ+IOKAAAAAElFTkSuQmCC",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "inputs": {"Photo": "@{{file:pic}}"},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "name": "Photo", "fields": {}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "webp-before-the-run",
+    "note": "a plain lossy WebP has no opacity either",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "UklGRlYBAABXRUJQVlA4IEoBAADQHQCdASr0AcgAP3G42WW0ryunICgCkC4JaQDYCwfS+QBPYB77ZOQ99snIe+2TkN6IhkREREMiIiIhkREREMiikIiIiIhkREREMiIiIhkRE9xmIiIhkREREMiIiIhkRERNJERDIiIiIZERERDIiIiIZUuiIiIZERERDIiIiIZERERLZEQyIiIiGREREQyIiIiGRRSERFjREREQyIiIiGREREQ5xEQi2wiIiIhkREREMiIiIlsiIZdYhERERDIiIiIZERETSREQ/sQyIiIiGREREQyIiJxIiIiGREREQyIiIiGRERES2REMiIiIhkREREMiIiIhkRAAAP67t/Vu/2wVn+Mc1b1bebsQiIAABJQgY9eUAACOEAzavAU2rww9Ylw0uGlw0uGmKivqQJPtnUd5YgAAAPhBnp6enkeiMew/lPGfykpoQAAAAAA=",
+        "mime": "image/webp",
+        "ext": "webp"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "clear-colors",
+    "note": "a PNG without a channel for opacity can still have one clear color, or clear entries in its palette",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "rgb": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAABnRSTlMA/wAAAACkwsAdAAAAD0lEQVR42mP4zwAE/yEkABnzA/2+fwG3AAAAAElFTkSuQmCC",
+        "mime": "image/png",
+        "ext": "png"
+      },
+      "grey": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAAAAADcV1ARAAAAAnRSTlMAUB34nMwAAAANSURBVHjaY2AIWPAfAAM0AfAyzinUAAAAAElFTkSuQmCC",
+        "mime": "image/png",
+        "ext": "png"
+      },
+      "palette": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAMAAADO4v//AAAACVBMVEX/AAAAAP8A/wCHDR4IAAAAA3RSTlP/AICpVnMTAAAADUlEQVR42mNgYGRiBAAADQAF+5KfNAAAAABJRU5ErkJggg==",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "rgb", "type": "upload", "fields": {"image": "{{data:rgb}}"}},
+        {"id": "m rgb", "type": "mask", "name": "Mask rgb", "fields": {}},
+        {"id": "grey", "type": "upload", "fields": {"image": "{{data:grey}}"}},
+        {"id": "m grey", "type": "mask", "name": "Mask grey", "fields": {}},
+        {"id": "palette", "type": "upload", "fields": {"image": "{{data:palette}}"}},
+        {"id": "m palette", "type": "mask", "name": "Mask palette", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "rgb", "port": "image"}, "to": {"node": "m rgb", "port": "image"}},
+        {"from": {"node": "grey", "port": "image"}, "to": {"node": "m grey", "port": "image"}},
+        {"from": {"node": "palette", "port": "image"}, "to": {"node": "m palette", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Mask rgb": {
+          "$media": "image/png",
+          "width": 4,
+          "height": 1,
+          "pixels": [[0, 0, "#000000ff", 0], [1, 0, "#ffffffff", 0], [2, 0, "#000000ff", 0], [3, 0, "#ffffffff", 0]]
+        },
+        "Mask grey": {
+          "$media": "image/png",
+          "width": 4,
+          "height": 1,
+          "pixels": [[0, 0, "#ffffffff", 0], [1, 0, "#000000ff", 0], [2, 0, "#ffffffff", 0], [3, 0, "#ffffffff", 0]]
+        },
+        "Mask palette": {
+          "$media": "image/png",
+          "width": 4,
+          "height": 1,
+          "pixels": [[0, 0, "#ffffffff", 0], [1, 0, "#000000ff", 0], [2, 0, "#ffffffff", 0], [3, 0, "#000000ff", 0]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "recipe-before-the-run",
+    "note": "a Texture maker recipe is always drawn solid",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "", "texture": {"v": 1, "a": 361, "b": 273, "mix": 0.5, "seed": 7, "size": 512}}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "lettering-before-the-run",
+    "note": "so are the words of a Lettering step",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "w", "type": "lettering", "fields": {"text": "Hi"}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "w", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "qr-before-the-run",
+    "note": "so is a QR code, whatever it lies on",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {"pic": {"png": [400, 400, "#33669980"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "fields": {"text": "nanoodle.com", "look": "plain"}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}},
+        {"from": {"node": "q", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "mask-before-the-run",
+    "note": "so is a mask: a second one has to go by brightness",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {"pic": {"png": [4, 4, "#33669980"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m1", "type": "mask", "fields": {}},
+        {"id": "m2", "type": "mask", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "m1", "port": "image"}},
+        {"from": {"node": "m1", "port": "image"}, "to": {"node": "m2", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m2"
+    }
+  },
+  {
+    "name": "resized-before-the-run",
+    "note": "and a solid picture stays solid when it is resized",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAIAAABxZ0isAAAAEXRFWHRDb21tZW50AHRSTlMgSURBVKEFTXYAAAAUSURBVHjaY/jPwABHSMz/DAMpAQADWC/R02uSzQAAAABJRU5ErkJggg==",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "r", "type": "resize", "fields": {"width": 4}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"from": {"node": "r", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "This picture has no see-through parts. Connect a cutout, or go by brightness instead."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "one-of-two-pictures",
+    "note": "two wires may lead to one port when one of the steps may fail. Which picture comes is not known before the run, so nothing is refused, whichever wire is first",
+    "hide": ["chrome", "ffmpeg"],
+    "apiKey": null,
+    "assets": {"pic": {"png": [4, 4, "#33669980"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "w", "type": "lettering", "fields": {"text": "Hi", "onError": "skip"}},
+        {"id": "m", "type": "mask", "name": "One", "fields": {}},
+        {"id": "n", "type": "mask", "name": "Two", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "w", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "w", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "statuses": {"w": "skipped", "m": "done", "n": "done"},
+      "outputs": {
+        "One": {"$media": "image/png", "width": 4, "height": 4, "pixels": [[0, 0, "#ffffffff", 0]]},
+        "Two": {"$media": "image/png", "width": 4, "height": 4, "pixels": [[0, 0, "#ffffffff", 0]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "without-a-picture",
+    "note": "a mask needs a picture",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "5"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {},
+    "graph": {
+      "nodes": [{"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}}, {"id": "m", "type": "mask", "fields": {}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input"}, "refused": "m"}
+  },
+  {
+    "name": "svg-without-chromium",
+    "note": "an SVG in the graph needs Chromium, and that is known before the other step is paid",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "5"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='8'><rect x='8' width='8' height='8' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "m"}
+  },
+  {
+    "name": "svg",
+    "note": "an SVG is drawn at its own size",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='8'><rect x='8' width='8' height='8' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 16,
+          "height": 8,
+          "pixels": [[2, 4, "#000000ff", 0], [7, 4, "#000000ff", 0], [8, 4, "#ffffffff", 0], [15, 4, "#ffffffff", 0]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "jpeg-by-brightness",
+    "note": "other picture formats are read through ffmpeg",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAABAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD8qf2+v+T6/jV/2VrxH/6dLiiiigD/2Q==",
+        "mime": "image/png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {"from": "brightness"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 2, "height": 1, "pixels": [[0, 0, "#ffffffff", 0], [1, 0, "#000000ff", 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "to-inpaint",
+    "note": "a cutout and its picture: Inpaint gets the mask as it is, and white is what it paints",
+    "assets": {
+      "cut": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAgAAAAGCAYAAAD+Bd/7AAAAIUlEQVR4nGNgIAAYofR/AvJYFfxnYGBgYCJkBQu6DpIBALkWBAVATP8sAAAAAElFTkSuQmCC"
+      },
+      "photo": {"png": [8, 6, "#336699"]},
+      "done": {"png": [8, 6, "#ff0000"]}
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:done}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "cut", "type": "upload", "fields": {"image": "{{data:cut}}"}},
+        {"id": "photo", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "m", "type": "mask", "fields": {"invert": true}},
+        {"id": "p", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "a garden"}}
+      ],
+      "links": [
+        {"from": {"node": "cut", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "photo", "port": "image"}, "to": {"node": "p", "port": "image"}},
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "p", "port": "mask"}}
+      ]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png"}},
+      "costUsd": 0.02,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {
+            "imageDataUrl": {"$media": "image/png"},
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 8,
+              "height": 6,
+              "pixels": [
+                [0, 0, "#ffffffff", 0],
+                [1, 0, "#ffffffff", 0],
+                [2, 0, "#ffffffff", 0],
+                [3, 0, "#ffffffff", 0],
+                [4, 0, "#ffffffff", 0],
+                [5, 0, "#ffffffff", 0],
+                [6, 0, "#ffffffff", 0],
+                [7, 0, "#ffffffff", 0],
+                [0, 1, "#ffffffff", 0],
+                [1, 1, "#000000ff", 0],
+                [2, 1, "#000000ff", 0],
+                [3, 1, "#000000ff", 0],
+                [4, 1, "#000000ff", 0],
+                [5, 1, "#000000ff", 0],
+                [6, 1, "#000000ff", 0],
+                [7, 1, "#ffffffff", 0],
+                [0, 2, "#ffffffff", 0],
+                [1, 2, "#000000ff", 0],
+                [2, 2, "#ffffffff", 0],
+                [3, 2, "#ffffffff", 0],
+                [4, 2, "#ffffffff", 0],
+                [5, 2, "#ffffffff", 0],
+                [6, 2, "#000000ff", 0],
+                [7, 2, "#ffffffff", 0],
+                [0, 3, "#ffffffff", 0],
+                [1, 3, "#000000ff", 0],
+                [2, 3, "#ffffffff", 0],
+                [3, 3, "#ffffffff", 0],
+                [4, 3, "#ffffffff", 0],
+                [5, 3, "#ffffffff", 0],
+                [6, 3, "#000000ff", 0],
+                [7, 3, "#ffffffff", 0],
+                [0, 4, "#ffffffff", 0],
+                [1, 4, "#000000ff", 0],
+                [2, 4, "#000000ff", 0],
+                [3, 4, "#000000ff", 0],
+                [4, 4, "#000000ff", 0],
+                [5, 4, "#000000ff", 0],
+                [6, 4, "#000000ff", 0],
+                [7, 4, "#ffffffff", 0],
+                [0, 5, "#ffffffff", 0],
+                [1, 5, "#ffffffff", 0],
+                [2, 5, "#ffffffff", 0],
+                [3, 5, "#ffffffff", 0],
+                [4, 5, "#ffffffff", 0],
+                [5, 5, "#ffffffff", 0],
+                [6, 5, "#ffffffff", 0],
+                [7, 5, "#ffffffff", 0]
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "for-one-run",
+    "note": "the settings can be given for one run and by wire, and a wired number that cannot be read fails the step",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAAAkAAAABCAYAAAAMwoR9AAAAIklEQVR4nGPk5ORkYGBgYGJgYGBkYGDQh9I+ULqOgYGBEQAOlgEcjciOLQAAAABJRU5ErkJggg=="
+      }
+    },
+    "settings": {"Out.from": "Transparency", "Out.level": "20", "Out.invert": "yes"},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {}},
+        {"id": "n", "type": "text", "fields": {"text": "100"}},
+        {"id": "w", "type": "mask", "name": "Wired", "fields": {}},
+        {"id": "t", "type": "text", "fields": {"text": "a lot"}},
+        {"id": "b", "type": "mask", "name": "Bad", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "w", "port": "image"}},
+        {"from": {"node": "n", "port": "text"}, "to": {"node": "w", "port": "level"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "b", "port": "image"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "grow"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [1, 0, "#ffffffff", 0],
+            [2, 0, "#ffffffff", 0],
+            [3, 0, "#ffffffff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0],
+            [8, 0, "#000000ff", 0]
+          ]
+        },
+        "Wired": {
+          "$media": "image/png",
+          "width": 9,
+          "height": 1,
+          "pixels": [
+            [0, 0, "#000000ff", 0],
+            [1, 0, "#000000ff", 0],
+            [2, 0, "#000000ff", 0],
+            [3, 0, "#000000ff", 0],
+            [4, 0, "#000000ff", 0],
+            [5, 0, "#000000ff", 0],
+            [6, 0, "#000000ff", 0],
+            [7, 0, "#000000ff", 0],
+            [8, 0, "#ffffffff", 0]
+          ]
+        }
+      },
+      "errors": [{"nodeId": "b", "code": "invalid-setting"}]
+    }
+  },
+  {
+    "name": "sixteen-bits",
+    "note": "a sample of 16 bits keeps its high byte, as in a browser. 0x02ff is 2, which is below 1 %",
+    "apiKey": null,
+    "assets": {"pic": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAYAAAABEAQAAAAHUMs4AAAAG0lEQVR4nGP4/5/pPxA3AHH9//9A6v+//yAAAOGkE3OIyfPxAAAAAElFTkSuQmCC"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {"level": 1}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 6,
+          "height": 1,
+          "pixels": [[0, 0, "#000000ff", 0], [1, 0, "#000000ff", 0], [2, 0, "#000000ff", 0], [3, 0, "#ffffffff", 0], [4, 0, "#ffffffff", 0], [5, 0, "#ffffffff", 0]]
+        }
+      }
+    }
+  },
+  {
+    "name": "plain-bmp",
+    "note": "the fourth byte of a 32-bit BMP with the usual short header means nothing, so the picture is solid, as in a browser",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {"pic": {"base64": "Qk0+AAAAAAAAADYAAAAoAAAAAgAAAAEAAAABACAAAAAAAAgAAAATCwAAEwsAAAAAAAAAAAAAChQegCgyPP8=", "mime": "image/bmp"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "errors": [{"nodeId": "m", "code": "media-failed"}]}
+  }
+]

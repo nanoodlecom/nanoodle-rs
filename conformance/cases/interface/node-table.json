@@ -22,8 +22,11 @@
         { "id": "x-lettering", "type": "lettering", "fields": {} },
         { "id": "x-lipsync", "type": "lipsync", "fields": {} },
         { "id": "x-llm", "type": "llm", "fields": {} },
+        { "id": "x-mask", "type": "mask", "fields": {} },
+        { "id": "x-mixaudio", "type": "mixaudio", "fields": {} },
         { "id": "x-mupload", "type": "mupload", "fields": {} },
         { "id": "x-music", "type": "music", "fields": {} },
+        { "id": "x-qr", "type": "qr", "fields": {} },
         { "id": "x-remix", "type": "remix", "fields": {} },
         { "id": "x-render3d", "type": "render3d", "fields": {} },
         { "id": "x-resize", "type": "resize", "fields": {} },
@@ -33,6 +36,7 @@
         { "id": "x-text", "type": "text", "fields": {} },
         { "id": "x-transcribe", "type": "transcribe", "fields": {} },
         { "id": "x-trim", "type": "trim", "fields": {} },
+        { "id": "x-trimvideo", "type": "trimvideo", "fields": {} },
         { "id": "x-tts", "type": "tts", "fields": {} },
         { "id": "x-tvideo", "type": "tvideo", "fields": {} },
         { "id": "x-upload", "type": "upload", "fields": {} },
@@ -102,6 +106,7 @@
             "optional": false,
             "def": { "$none": true }
           },
+          { "nodeId": "x-qr", "field": "text", "label": "Link or text", "kind": "textarea", "optional": false, "def": {"$none": true} },
           {
             "nodeId": "x-remix",
             "field": "prompt",
@@ -150,9 +155,12 @@
         { "id": "x-lettering", "type": "lettering", "fields": {} },
         { "id": "x-lipsync", "type": "lipsync", "fields": {} },
         { "id": "x-llm", "type": "llm", "fields": {} },
+        { "id": "x-mask", "type": "mask", "fields": {} },
         { "id": "x-model3d", "type": "model3d", "fields": {} },
+        { "id": "x-mixaudio", "type": "mixaudio", "fields": {} },
         { "id": "x-mupload", "type": "mupload", "fields": {} },
         { "id": "x-music", "type": "music", "fields": {} },
+        { "id": "x-qr", "type": "qr", "fields": {} },
         { "id": "x-remix", "type": "remix", "fields": {} },
         { "id": "x-render3d", "type": "render3d", "fields": {} },
         { "id": "x-resize", "type": "resize", "fields": {} },
@@ -162,6 +170,7 @@
         { "id": "x-text", "type": "text", "fields": {} },
         { "id": "x-transcribe", "type": "transcribe", "fields": {} },
         { "id": "x-trim", "type": "trim", "fields": {} },
+        { "id": "x-trimvideo", "type": "trimvideo", "fields": {} },
         { "id": "x-tts", "type": "tts", "fields": {} },
         { "id": "x-tvideo", "type": "tvideo", "fields": {} },
         { "id": "x-upload", "type": "upload", "fields": {} },
@@ -202,6 +211,7 @@
           { "nodeId": "x-lettering", "type": "lettering", "ports": [{"name": "image", "type": "image"}] },
           { "nodeId": "x-lipsync", "type": "lipsync", "ports": [{"name": "video", "type": "video"}] },
           { "nodeId": "x-llm", "type": "llm", "ports": [{"name": "text", "type": "text"}] },
+          { "nodeId": "x-mask", "type": "mask", "ports": [{"name": "image", "type": "image"}] },
           {
             "nodeId": "x-model3d",
             "type": "model3d",
@@ -215,8 +225,10 @@
               { "name": "assets", "type": "text" }
             ]
           },
+          { "nodeId": "x-mixaudio", "type": "mixaudio", "ports": [{"name": "audio", "type": "audio"}] },
           { "nodeId": "x-mupload", "type": "mupload", "ports": [{"name": "model", "type": "model3d"}] },
           { "nodeId": "x-music", "type": "music", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-qr", "type": "qr", "ports": [{"name": "image", "type": "image"}] },
           { "nodeId": "x-remix", "type": "remix", "ports": [{"name": "audio", "type": "audio"}] },
           { "nodeId": "x-render3d", "type": "render3d", "ports": [{"name": "image", "type": "image"}, {"name": "video", "type": "video"}] },
           { "nodeId": "x-resize", "type": "resize", "ports": [{"name": "image", "type": "image"}] },
@@ -234,6 +246,7 @@
           { "nodeId": "x-text", "type": "text", "ports": [{"name": "text", "type": "text"}] },
           { "nodeId": "x-transcribe", "type": "transcribe", "ports": [{"name": "text", "type": "text"}] },
           { "nodeId": "x-trim", "type": "trim", "ports": [{"name": "audio", "type": "audio"}] },
+          { "nodeId": "x-trimvideo", "type": "trimvideo", "ports": [{"name": "video", "type": "video"}] },
           { "nodeId": "x-tts", "type": "tts", "ports": [{"name": "audio", "type": "audio"}] },
           {
             "nodeId": "x-tvideo",
@@ -276,12 +289,16 @@
         { "id": "x-extractaudio", "type": "extractaudio", "fields": {} },
         { "id": "x-join", "type": "join", "fields": {} },
         { "id": "x-lettering", "type": "lettering", "fields": {} },
+        { "id": "x-mask", "type": "mask", "fields": {} },
+        { "id": "x-mixaudio", "type": "mixaudio", "fields": {} },
+        { "id": "x-qr", "type": "qr", "fields": {} },
         { "id": "x-render3d", "type": "render3d", "fields": {} },
         { "id": "x-resize", "type": "resize", "fields": {} },
         { "id": "x-slice-3d", "type": "slice-3d", "fields": {} },
         { "id": "x-soundtrack", "type": "soundtrack", "fields": {} },
         { "id": "x-sprite-stack-render", "type": "sprite-stack-render", "fields": {} },
         { "id": "x-trim", "type": "trim", "fields": {} },
+        { "id": "x-trimvideo", "type": "trimvideo", "fields": {} },
         { "id": "x-vframes", "type": "vframes", "fields": {} },
         { "id": "x-vlettering", "type": "vlettering", "fields": {} }
       ],
@@ -296,8 +313,32 @@
             "field": "layout",
             "label": "Layout",
             "kind": "select",
-            "options": ["over", "row", "grid"],
+            "options": ["layer", "over", "row", "grid"],
             "def": "over"
+          },
+          {
+            "key": "x-composite.scale",
+            "field": "scale",
+            "label": "Size (%)",
+            "kind": "number",
+            "def": "50",
+            "when": ["layout", "layer"]
+          },
+          {
+            "key": "x-composite.x",
+            "field": "x",
+            "label": "Left to right (%)",
+            "kind": "number",
+            "def": "50",
+            "when": ["layout", "layer"]
+          },
+          {
+            "key": "x-composite.y",
+            "field": "y",
+            "label": "Top to bottom (%)",
+            "kind": "number",
+            "def": "50",
+            "when": ["layout", "layer"]
           },
           { "key": "x-composite.gap", "field": "gap", "label": "Gap (px)", "kind": "number", "def": "0" },
           {
@@ -337,6 +378,34 @@
             "label": "Background color (when no background is wired)",
             "kind": "color",
             "def": "#27456b"
+          },
+          {
+            "key": "x-mask.from",
+            "field": "from",
+            "label": "White is",
+            "kind": "select",
+            "options": ["transparency", "brightness"],
+            "def": "transparency"
+          },
+          { "key": "x-mask.level", "field": "level", "label": "Cut-off (%)", "kind": "number", "def": "50" },
+          { "key": "x-mask.grow", "field": "grow", "label": "Grow the white (px)", "kind": "number", "def": "0" },
+          { "key": "x-mask.invert", "field": "invert", "label": "Swap black and white", "kind": "boolean", "def": false },
+          { "key": "x-mixaudio.mode", "field": "mode", "label": "Play them", "kind": "select", "def": "together", "options": ["together", "sequence"] },
+          {
+            "key": "x-qr.look",
+            "field": "look",
+            "label": "Look",
+            "kind": "select",
+            "options": ["snow", "lawn", "marble", "walnut", "velvet", "cotton", "plain"],
+            "def": "snow"
+          },
+          {
+            "key": "x-qr.place",
+            "field": "place",
+            "label": "Place on the picture",
+            "kind": "select",
+            "options": ["bottom right", "bottom left", "top right", "top left", "center"],
+            "def": "bottom right"
           },
           { "key": "x-render3d.mode", "field": "mode", "label": "Output", "kind": "select", "options": ["image", "video"], "def": "image" },
           { "key": "x-render3d.azimuth", "field": "azimuth", "label": "Azimuth (deg)", "kind": "number", "def": "35" },
@@ -421,6 +490,9 @@
             "def": "auto"
           },
           { "key": "x-soundtrack.loop", "field": "loop", "label": "Loop audio to fill video", "kind": "boolean", "def": false },
+          { "key": "x-soundtrack.keepSound", "field": "keepSound", "label": "Keep the video’s own sound", "kind": "boolean", "def": false },
+          { "key": "x-soundtrack.videoVolume", "field": "videoVolume", "label": "Video volume (%)", "kind": "number", "def": "100", "when": ["keepSound", true] },
+          { "key": "x-soundtrack.audioVolume", "field": "audioVolume", "label": "New audio volume (%)", "kind": "number", "def": "100", "when": ["keepSound", true] },
           { "key": "x-sprite-stack-render.yaw", "field": "yaw", "label": "Yaw (degrees)", "kind": "number", "def": "35" },
           {
             "key": "x-sprite-stack-render.pitch",
@@ -472,6 +544,9 @@
           { "key": "x-sprite-stack-render.yawEnd", "field": "yawEnd", "label": "End yaw", "kind": "number", "def": "360" },
           { "key": "x-trim.start", "field": "start", "label": "Start (s)", "kind": "number", "def": "0" },
           { "key": "x-trim.length", "field": "length", "label": "Length (s)", "kind": "number", "def": "30" },
+          { "key": "x-trimvideo.start", "field": "start", "label": "Start (s)", "kind": "number", "def": "0" },
+          { "key": "x-trimvideo.length", "field": "length", "label": "Length (s)", "kind": "number", "def": {"$none": true} },
+          { "key": "x-trimvideo.size", "field": "size", "label": "Size", "kind": "select", "def": "send", "options": ["send", "keep", "1920", "1280", "854", "640"] },
           { "key": "x-vframes.dir", "field": "dir", "label": "Start from", "kind": "select", "options": ["end", "start"], "def": "end" },
           { "key": "x-vframes.frames", "field": "frames", "label": "Frames", "kind": "number", "min": 1, "max": 48, "def": "1" },
           { "key": "x-vframes.gap", "field": "gap", "label": "Gap (s)", "kind": "number", "def": "0.5" },
