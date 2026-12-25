@@ -477,5 +477,49 @@
     "note": "a missing source clip is refused before anything is sent",
     "graph": {"nodes": [{"id": "v", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}], "links": []},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "large-picture-beside-the-clip",
+    "note": "the picture gets the room that the clip leaves, and the clip goes out whole",
+    "assets": {
+      "source": { "bytes": 2000000, "mime": "video/mp4" },
+      "big": { "png": [2000, 1500, "opaque-noise"] },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "s", "type": "vupload", "fields": { "video": "{{data:source}}" } },
+        { "id": "i", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "v", "type": "vedit", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "s", "port": "video" }, "to": { "node": "v", "port": "video" } },
+        { "id": "l2", "from": { "node": "i", "port": "image" }, "to": { "node": "v", "port": "image" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "costUsd": 0.5,
+      "warnings": ["image-resized"],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyText": { "$len": { "max": 4613734 } },
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "videoDataUrl": "{{data:source}}",
+            "imageDataUrl": { "$media": "image/jpeg", "width": { "min": 724, "max": 1999 } }
+          }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
   }
 ]

@@ -208,25 +208,26 @@ fn lipsync_graph() -> Value {
 #[test]
 fn lipsync_goes_out_again_only_after_a_free_refusal() {
     let html = "<html><style>p{display:inline-block}</style>gateway timeout</html>";
+    let long = "audio duration may be up to 10 seconds";
     for (status, message, price, submits) in [
         (504, html, None, 1),
-        (500, "audio too large", None, 1),
-        (429, "audio too large", None, 1),
-        (409, "audio too large", None, 1),
-        (400, "failed to enlarge the frame", None, 1),
-        (400, "send it largely unchanged", None, 1),
-        (400, "inlined media is not allowed", None, 1),
-        (400, "the 14 MB file has a bad header", None, 1),
-        (400, "FUNCTION_PAYLOAD_TOO_LARGE", None, 2),
-        (400, "over the ~4 MB limit", None, 2),
+        (500, long, None, 1),
+        (429, long, None, 1),
+        (409, long, None, 1),
+        // These do not say what would fit.
+        (400, "audio too large", None, 1),
+        (400, "FUNCTION_PAYLOAD_TOO_LARGE", None, 1),
+        (400, "over the ~4 MB limit", None, 1),
+        (413, "MEDIA_INLINE limit", None, 1),
+        (400, "the video may be up to 10 seconds", None, 1),
         (400, "audio ünïtsßß dürätion: up to 10 seconds", None, 1),
-        (400, r#"{"error":"audio too large","id":"job-7"}"#, None, 1),
-        (400, "audio too large", Some("0.4"), 1),
-        (400, r#"{"error":"audio too large","cost":0.4}"#, None, 1),
-        (400, "audio too large", Some("0"), 2),
-        (400, "audio too large", None, 2),
-        (413, "MEDIA_INLINE limit", None, 2),
-        (415, "audio too large", None, 2),
+        (400, r#"{"error":"audio duration: up to 10 seconds","id":"job-7"}"#, None, 1),
+        (400, long, Some("0.4"), 1),
+        (400, r#"{"error":"audio duration: up to 10 seconds","cost":0.4}"#, None, 1),
+        (400, long, Some("0"), 2),
+        (400, long, None, 2),
+        (413, long, None, 2),
+        (415, long, None, 2),
         (422, "INVALID_AUDIO_DURATION: up to 10 seconds", None, 2),
     ] {
         let count = AtomicUsize::new(0);

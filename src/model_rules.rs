@@ -12,9 +12,10 @@ pub(crate) const FIXED_SAMPLING_MODELS: &[&str] = &["google/gemini-4-carbon"];
 
 // ---- images ----
 
-/// Image models that take their shape as aspect_ratio beside a size in
-/// megapixels, and the shape sent when the step has none. Only these: a
-/// leftover `aspect` must not go to any other model.
+/// Image models that take their shape as aspect_ratio beside the size, also
+/// when no catalog says so, and the shape sent when the step has none. For the
+/// others see `lists_aspect_ratio` in `nodes/image.rs`: a leftover `aspect`
+/// must not go to a model that is not known to take it.
 pub(crate) const ASPECT_RATIO_MODELS: &[(&str, &str)] = &[("bria/fibo-generate-1.5/text-to-image", "1:1")];
 
 /// Edit models that need a fixed, ordered set of pictures. No catalog field

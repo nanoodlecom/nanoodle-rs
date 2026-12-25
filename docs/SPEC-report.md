@@ -393,7 +393,7 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `unsupported-model-input` | The model cannot take what is wired to it. | Choose another model or remove the wire. |
 | `no-key` | The workflow calls the provider and there is no key. | Supply a key. |
 | `missing-tool` | ffmpeg, an H.264 encoder or Chromium is missing. | Install it. |
-| `body-too-large` | The request would be over the size limit. It was not sent. | Use smaller files or links. |
+| `body-too-large` | The request would be over the size limit. It was not sent. | Use smaller files or links. For `lipsync` the message says how many seconds of sound fit. |
 | `short-link` | The caller of the library forbade short links, and this is one. | Use the full link. |
 
 ### While a step works
@@ -440,6 +440,9 @@ A warning does not stop `inspect`. The codes in the first row refuse a run.
 | `media-placeholder` | A file field held something that is not a file. It counts as empty. |
 | `share-link-recovered` | The link was damaged. The steps and wires could be read. Copy it again to be sure. |
 | `input-dropped` | A wired file was left out because the model does not take it. |
+| `setting-dropped` | A setting was left out. The message says why, and how to send it all the same. |
+| `image-resized` | A picture was too large to send, so a copy with fewer pixels went out. The message has both sizes. |
+| `audio-trimmed` | The provider takes only a shorter sound for this model, so the first part went out. The message has the seconds that were used. |
 | `download` | A file beside the main result, or one of several pictures, could not be collected. Its link is in `url`. The step still counts as done. |
 | `graph` | Another remark about the graph. |
 
@@ -450,7 +453,7 @@ The libraries call your function while a run works. Each event has a type, the s
 | Type | When | More fields |
 | --- | --- | --- |
 | `node-start` | A step begins. | — |
-| `node-progress` | A remark, such as a picture made smaller. | `message` |
+| `node-progress` | A remark, such as a picture made smaller. Every warning of a step is one too. | `message` |
 | `node-run-id` | The provider accepted a job. Store the id. | `runId` |
 | `poll` | A status check was answered. | `runId`, `status`, `elapsedMs`, `queuePosition` when known |
 | `prompt-trimmed` | A prompt was shortened. | `from`, `to`, `cap` |

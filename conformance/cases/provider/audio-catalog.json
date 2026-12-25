@@ -202,5 +202,199 @@
       "outputs": { "Out": { "$media": "audio/mpeg" } },
       "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "audio": "{{other}}/in.mp3", "model": "m", "input": "sing", "output_format": "wav" } }]
     }
+  },
+  {
+    "name": "language",
+    "note": "a chosen language goes out to a speech model that lists it",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["Auto", "English", "French"], "default": "Auto" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "French" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "French" } }]
+    }
+  },
+  {
+    "name": "language-auto",
+    "note": "auto is no language, in any letter case",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["Auto", "English", "French"], "default": "Auto" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "auto" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": { "statuses": { "n": "done" }, "warnings": 0, "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }] }
+  },
+  {
+    "name": "language-is-the-default",
+    "note": "the model's own default is left out, whatever it is",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["English", "French"], "default": "English" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "English" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": { "statuses": { "n": "done" }, "warnings": 0, "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }] }
+  },
+  {
+    "name": "language-empty",
+    "note": "an empty language is left out. Some models list an empty one for detection",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["", "en"], "default": "" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": { "statuses": { "n": "done" }, "warnings": 0, "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }] }
+  },
+  {
+    "name": "language-with-an-empty-default",
+    "note": "a language of such a model goes out",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["", "en"], "default": "" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "en" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "en" } }]
+    }
+  },
+  {
+    "name": "language-filled-in-by-the-editor",
+    "note": "with no default in the catalog, the editor used to store the first language. An English text must not be asked for in Arabic, so it is left out, and the report says so",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en", "fr"], "autodetect_when_omitted": true } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "ar" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["setting-dropped"],
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }]
+    }
+  },
+  {
+    "name": "language-first-without-a-default",
+    "note": "the same when the catalog says nothing about detection",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en"] } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "ar" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["setting-dropped"],
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }]
+    }
+  },
+  {
+    "name": "language-first-that-is-detected",
+    "note": "the same when a model names a default and detects the language all the same",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en"], "default": "en", "autodetect_when_omitted": true } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "ar" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["setting-dropped"],
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }]
+    }
+  },
+  {
+    "name": "language-first-with-another-default",
+    "note": "the first language is a choice when the catalog names another default",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en"], "default": "en" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "ar" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "ar" } }]
+    }
+  },
+  {
+    "name": "language-second-without-a-default",
+    "note": "any other language of such a model was chosen, and goes out",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en", "fr"], "autodetect_when_omitted": true } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "en" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "en" } }]
+    }
+  },
+  {
+    "name": "language-by-hand",
+    "note": "a language in the advanced parameters always goes out, without a warning",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["ar", "en", "fr"], "autodetect_when_omitted": true } } }] },
+    "graph": {
+      "nodes": [
+        { "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "ar", "extraJson": { "language": "ar" } } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": 0,
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi", "language": "ar" } }]
+    }
+  },
+  {
+    "name": "language-not-listed",
+    "note": "a language that the model does not list is left out, and the report says so",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": { "language": { "values": ["Auto", "English", "French"], "default": "Auto" } } }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "en" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "warnings": ["setting-dropped"],
+      "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }]
+    }
+  },
+  {
+    "name": "language-model-lists-none",
+    "note": "a model that lists no languages gets none",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": {} }] },
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "en" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": { "statuses": { "n": "done" }, "warnings": 0, "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }] }
+  },
+  {
+    "name": "language-without-a-catalog",
+    "note": "without a catalog no language is sent",
+    "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "French" } }], "links": [] },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": { "statuses": { "n": "done" }, "warnings": 0, "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "hi" } }] }
   }
 ]

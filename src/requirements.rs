@@ -6,6 +6,7 @@ use crate::client::chat_model_can;
 use crate::lora::lora_params;
 use crate::model_rules::{lookup, IMG_INPUT_ROLES};
 use crate::nodes::decide::{image_limits, question_for};
+use crate::nodes::pictures::inline_length;
 use crate::spec::{port_number, Kind, Runs};
 use crate::media::MEDIA_INLINE_MAX;
 use crate::values::{has_prefix, is_blank, number, number_text, value_text};
@@ -161,6 +162,49 @@ pub(crate) fn needs_portrait(catalog: Option<&Value>, model: &str) -> bool {
 fn refuses_portrait(catalog: Option<&Value>, model: &str) -> bool {
     !needs_portrait(catalog, model) && catalog.and_then(|catalog| cat_item(catalog, "video", model))
         .is_some_and(|item| item.get("capabilities").is_some_and(|listed| !listed.is_null()) || item.get("i2v") == Some(&Value::Bool(false)))
+}
+
+/// Characters of a request that are kept free for an avatar's picture. Enough
+/// for any JPEG at its smallest.
+const PORTRAIT_SHARE: usize = 512 * 1024;
+/// More than the characters before the first sample of a WAV.
+const WAV_HEAD: usize = 100;
+
+/// The picture that an avatar's sound shares its request with.
+pub(crate) enum Portrait<'a> {
+    None,
+    Known(&'a str),
+    /// An earlier step makes it.
+    Pending,
+}
+
+/// The error for an avatar whose sound cannot go out, not even with the
+/// picture as small as it gets. It says how much of the sound would fit, and
+/// that much then does.
+pub(crate) fn sound_too_long(portrait: Portrait, cause: Option<NanoodleError>) -> NanoodleError {
+    let taken = match portrait {
+        Portrait::None => 0,
+        Portrait::Pending => PORTRAIT_SHARE,
+        Portrait::Known(url) => match inline_length(url) {
+            // A see-through picture stays a PNG, and may need more than that share.
+            length if length > PORTRAIT_SHARE => match local_media::smallest_inline(url) {
+                Ok(smallest) => smallest.max(PORTRAIT_SHARE),
+                Err(stopped) => return stopped,
+            },
+            length => length,
+        },
+    };
+    // Three seconds take 128,000 characters as a Trim step makes them: 16-bit
+    // mono WAV at 16 kHz, in base64.
+    let seconds = local_media::INLINE_IMAGE_BUDGET.saturating_sub(WAV_HEAD + taken) * 3 / 128_000;
+    let too_large = |message: String| NanoodleError::with_code(ErrorCode::BodyTooLarge, message);
+    if seconds == 0 {
+        return cause.unwrap_or_else(|| too_large("the picture leaves no room for sound (~4 MB limit of one request) — use a smaller picture".into()));
+    }
+    too_large(format!(
+        "the audio is too long to send{} (~4 MB limit of one request). About {seconds} seconds fit: put a Trim audio step with a length of {seconds} or less before this one, or use a hosted link",
+        if taken > 0 { " together with the picture" } else { "" }
+    ))
 }
 
 struct Check<'a> {

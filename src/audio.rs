@@ -24,6 +24,40 @@ fn number_field(node: &Node, key: &str) -> Option<Value> {
     node.fields.get(key).and_then(number).map(json_number)
 }
 
+/// What becomes of the language that a Speech step has.
+enum Language {
+    Unset,
+    Sent(String),
+    /// Left out, for this reason.
+    Ignored(String),
+}
+
+/// The language of a Speech step goes out only to a model whose row lists
+/// languages.
+///
+/// Until December 2026 the editor filled in the first language of the list
+/// where the row names no default, or says that the model detects the language
+/// by itself: "ar" for HeyGen. Nobody chose that one, and an English text must
+/// not be read as Arabic. So there the first one never goes out.
+fn speech_language(node: &Node, step: &Step) -> Language {
+    let listed = step.cat_item("audio", &model_of(node)).and_then(|item| item.pointer("/supported_parameters/language")).unwrap_or(&Value::Null);
+    let language = node.fields.get("language").and_then(Value::as_str).map(js_trim).unwrap_or_default();
+    let (Some(values), default) = (listed["values"].as_array().filter(|values| !values.is_empty()), &listed["default"]) else { return Language::Unset };
+    if language.is_empty() || language.eq_ignore_ascii_case("auto") || default == language {
+        return Language::Unset;
+    }
+    let by_hand = format!("To ask for it, put {{\"language\": {}}} into extraJson.", json!(language));
+    if !values.iter().any(|value| value == language) {
+        return Language::Ignored(format!("the language \"{language}\" was not sent, because this model does not list it. {by_hand}"));
+    }
+    if values[0] == language && (default.is_null() || listed["autodetect_when_omitted"] == true) {
+        return Language::Ignored(format!(
+            "the language \"{language}\" was not sent, because the editor used to fill it in by itself. The model detects the language. {by_hand}"
+        ));
+    }
+    Language::Sent(language.to_owned())
+}
+
 /// The settings of a Music, Speech or Remix step as request keys: only what
 /// is filled in, defaults left out, `extraJson` last. A setting is also left
 /// out when the catalog has the model and does not list it. Without a row,
@@ -39,6 +73,7 @@ fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
     let formats = supported.and_then(|supported| supported.pointer("/output_format/values")?.as_array());
     let default_format = supported.and_then(|supported| supported.pointer("/output_format/default")?.as_str()).unwrap_or("mp3");
 
+    let by_hand = extra_json(node)?;
     let mut body = Map::new();
     let mut put = |key: &str, value: Option<Value>| {
         if let Some(value) = value {
@@ -66,6 +101,11 @@ fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
             put("voice", text("voice").filter(|_| has_voices));
             put("speed", number_field(node, "speed").filter(|speed| *speed != json!(1)));
             put("instructions", text("instructions"));
+            match speech_language(node, step) {
+                Language::Sent(language) => put("language", Some(language.into())),
+                Language::Ignored(why) if !by_hand.contains_key("language") => step.warn(ErrorCode::SettingDropped, why),
+                Language::Ignored(_) | Language::Unset => {}
+            }
         }
         _ => {
             put("lyrics", text("lyrics"));
@@ -77,7 +117,7 @@ fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
     if let Some((key, format)) = format.filter(|_| takes_format) {
         put(key, Some(json!(format)));
     }
-    body.extend(extra_json(node)?);
+    body.extend(by_hand);
     if node.ty != "tts" {
         // After extraJson, which could order, and pay for, several songs.
         body.retain(|key, _| !orders_songs(key));

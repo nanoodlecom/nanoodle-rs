@@ -5,15 +5,14 @@ pub(crate) mod basic;
 pub(crate) mod decide;
 pub(crate) mod image;
 pub(crate) mod llm;
+pub(crate) mod pictures;
 
 use crate::inputs::Inputs;
 use crate::step::Step;
 use crate::unset::js_trim;
-use crate::media::MEDIA_INLINE_MAX;
 use crate::{audio, endpoint, local_media, prompt_caps, provider_media, render3d, video};
-use crate::{ErrorCode, Event, NanoodleError, Node, Result};
+use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
-use std::borrow::Cow;
 
 #[derive(Debug)]
 pub(crate) enum NodeOutcome {
@@ -69,25 +68,6 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         provider_media::resolve_outputs(step, &node.ty, out)?;
     }
     Ok(outcome)
-}
-
-/// A picture small enough to be sent inline. A hosted one goes as its link.
-pub(crate) fn fit_image<'a>(step: &Step, url: &'a str, what: &str) -> Result<Cow<'a, str>> {
-    let fitted = local_media::fit_image_inline(url)?;
-    if let Cow::Owned(_) = fitted {
-        step.report(Event::NodeProgress { message: format!("{what} resized to fit the ~4 MB send limit") });
-    }
-    Ok(fitted)
-}
-
-/// Pictures that fit one by one can still be too much for one request.
-pub(crate) fn check_total_size<T: AsRef<str>>(pictures: &[T]) -> Result<()> {
-    if pictures.iter().map(|url| url.as_ref().len()).sum::<usize>() <= MEDIA_INLINE_MAX {
-        return Ok(());
-    }
-    Err(NanoodleError::with_code(
-        ErrorCode::BodyTooLarge, "reference images too large (~4 MB combined limit) — use fewer or smaller images",
-    ))
 }
 
 /// The node's model. The engine refuses to run a step whose model is blank

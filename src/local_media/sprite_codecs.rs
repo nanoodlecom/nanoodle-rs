@@ -10,13 +10,22 @@ mod video;
 pub(super) use png::read_png;
 pub(super) use video::encode_turntable;
 
+/// Most pixels of a JPEG texture. A small model file must not ask for much
+/// memory.
+const MAX_JPEG_TEXTURE: usize = 16 * 1024 * 1024;
+
 pub(super) fn decode_image(raw: &[u8]) -> Result<PngImage> {
+    decode_image_up_to(raw, MAX_JPEG_TEXTURE)
+}
+
+/// [`decode_image`] with another limit for the pixels of a JPEG.
+pub(super) fn decode_image_up_to(raw: &[u8], max_jpeg_pixels: usize) -> Result<PngImage> {
     let image = if raw.starts_with(b"\x89PNG\r\n\x1a\n") {
         read_png(raw, true)
     } else if super::sprite_avif::is_avif(raw) {
         super::sprite_avif::decode(raw)
     } else if raw.starts_with(&[0xff, 0xd8]) {
-        super::sprite_jpeg::decode_jpeg(raw)
+        super::sprite_jpeg::decode_jpeg(raw, max_jpeg_pixels)
     } else if raw.starts_with(b"RIFF") && raw.get(8..12) == Some(b"WEBP") {
         super::sprite_webp::decode_webp(raw)
     } else if raw.starts_with(b"GIF87a") || raw.starts_with(b"GIF89a") {

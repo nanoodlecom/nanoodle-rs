@@ -139,6 +139,7 @@
     ],
     "expect": {
       "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "warnings": ["image-resized"],
       "costUsd": 0.5,
       "costExact": true,
       "requests": [
@@ -184,5 +185,56 @@
       ]
     },
     "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "two-large-photos",
+    "note": "a start and an end picture that are each over the limit share the room of one request",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "first": {
+        "ffmpeg": ["-f", "lavfi", "-i", "color=gray:size=3000x2000", "-frames:v", "1", "-vf", "noise=alls=100:allf=t", "-q:v", "2"],
+        "ext": "jpg"
+      },
+      "last": {
+        "ffmpeg": ["-f", "lavfi", "-i", "color=gray:size=2000x3000", "-frames:v", "1", "-vf", "noise=alls=100:allf=t", "-q:v", "2"],
+        "ext": "jpg"
+      },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "upload", "fields": { "image": "{{data:first}}" } },
+        { "id": "b", "type": "upload", "fields": { "image": "{{data:last}}" } },
+        { "id": "v", "type": "ivideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "a", "port": "image" }, "to": { "node": "v", "port": "image" } },
+        { "id": "l2", "from": { "node": "b", "port": "image" }, "to": { "node": "v", "port": "endframe" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "statuses": { "v": "done" },
+      "costUsd": 0.5,
+      "warnings": ["image-resized", "image-resized"],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyText": { "$len": { "max": 4613734 } },
+          "bodyExact": {
+            "model": "m1",
+            "prompt": "p",
+            "imageDataUrl": { "$media": "image/jpeg", "width": { "min": 1024, "max": 2999 }, "height": { "min": 600, "max": 1999 } },
+            "last_image": { "$media": "image/jpeg", "width": { "min": 600, "max": 1999 }, "height": { "min": 1024, "max": 2999 } }
+          }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" }
+      ]
+    }
   }
 ]

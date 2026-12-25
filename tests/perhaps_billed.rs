@@ -39,14 +39,14 @@ fn lipsync() -> Value {
 
 #[test]
 fn lipsync_is_not_submitted_again_after_a_redirect_or_with_a_job() {
-    let large = || json!({ "error": "audio too large" });
+    let long = || json!({ "error": "audio duration may be up to 10 seconds" });
     for by_redirect in [true, false] {
         let submits = AtomicUsize::new(0);
         let provider = Provider::start(move |request| match request.path.split('?').next().unwrap() {
             "/api/generate-video" if submits.fetch_add(1, Ordering::SeqCst) > 0 => json!({ "runId": "second", "cost": 0.5 }).into(),
             "/api/generate-video" if by_redirect => Reply::redirect(307, "/next"),
-            "/api/generate-video" => Reply { status: 400, body: json!({ "error": "audio too large", "id": "job-7" }), ..Reply::default() },
-            "/next" => Reply { status: 400, body: large(), ..Reply::default() },
+            "/api/generate-video" => Reply { status: 400, body: json!({ "error": "audio duration may be up to 10 seconds", "id": "job-7" }), ..Reply::default() },
+            "/next" => Reply { status: 400, body: long(), ..Reply::default() },
             _ => json!({ "status": "COMPLETED", "output": { "url": "https://files.example.test/v.mp4" } }).into(),
         });
         let failure = provider.workflow(lipsync()).run(RunOptions::new()).unwrap_err();
