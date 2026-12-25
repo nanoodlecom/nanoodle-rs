@@ -16,7 +16,7 @@ pub(super) const EVEN: &str = "pad=ceil(iw/2)*2:ceil(ih/2)*2";
 /// images. A clip that may be uneven can state a length that ends before its
 /// last picture, or none, so read its pictures. Decoding it all is the last
 /// resort: before ffmpeg 7 its clock stops where the last picture begins.
-fn picture_seconds(file: &Path) -> Result<f64> {
+pub(super) fn picture_seconds(file: &Path) -> Result<f64> {
     let read = || {
         let clip = Clip::probe(file)?;
         if clip.even { Ok(clip.duration) } else { Ok(Pictures::read(file)?.end.filter(|end| *end > 0.0)) }

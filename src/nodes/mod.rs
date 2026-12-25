@@ -64,6 +64,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "resize" | "composite" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs, step),
         "render3d" => render3d::run_render3d(node, inputs),
         "lettering" => page_drawing::run_lettering(node, inputs),
+        "vlettering" => local_media::vlettering::run(node, inputs, step),
         "inpaint" => image::run_inpaint(node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),

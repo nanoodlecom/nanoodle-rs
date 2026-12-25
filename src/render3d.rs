@@ -182,7 +182,7 @@ pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> 
 
 fn render(plan: &Plan, session: &Session, model: Vec<u8>) -> Result<(&'static str, String)> {
     let dir = TempDir::new()?;
-    let mut page = session.open(&dir, &SCENE, vec![("/model.glb".into(), "model/gltf-binary", model)])?;
+    let mut page = session.open(&dir, &SCENE, vec![("/model.glb".into(), "model/gltf-binary", model)], None)?;
     let Some(video) = &plan.video else {
         let png = canvas_png(&mut page, plan.scene.clone(), plan.size)?;
         return Ok(("image", bytes_to_data_url(&png, Some("image/png"))));

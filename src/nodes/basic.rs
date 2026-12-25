@@ -18,11 +18,7 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         "aupload" => ("audio", node.field_str("audio").unwrap_or_default()),
         "vupload" => ("video", node.field_str("video").unwrap_or_default()),
         "mupload" => ("model", mesh_source(node.fields.get("model"), node.fields.get("url"))?),
-        "choice" => {
-            let options = choice_options(node.fields.get("options"));
-            let selected = node.field_str("selected").filter(|selected| options.contains(selected));
-            ("text", selected.or_else(|| options.into_iter().next()).unwrap_or_default())
-        }
+        "choice" => ("text", chosen_option(node)),
         "join" => {
             // Written in a one-line field, so a line break arrives as "\n".
             let separator = node.field_str("sep").unwrap_or_else(|| " ".into()).replace("\\n", "\n");
@@ -33,4 +29,11 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         _ => ("text", node.field_str("text").unwrap_or_default()),
     };
     Ok(NodeOutcome::Done(object(port, value)))
+}
+
+/// The option a Choice step passes on.
+pub(crate) fn chosen_option(node: &Node) -> String {
+    let options = choice_options(node.fields.get("options"));
+    let selected = node.field_str("selected").filter(|selected| options.contains(selected));
+    selected.or_else(|| options.into_iter().next()).unwrap_or_default()
 }

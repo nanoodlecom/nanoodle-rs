@@ -1,15 +1,16 @@
-# What the Lettering step and Texture maker recipes are drawn with
+# What the lettering steps and Texture maker recipes are drawn with
 
 These are nanoodle.com's own drawing modules, run in a local headless Chromium. They use no network and no model service.
 
 | Path | What it is |
 | --- | --- |
 | `page.html` | Written for the executors. Starts one drawing and hands back a picture or an error text. Also [turns an SVG into pixels](#an-svg-as-pixels) |
-| `lettering/`, `righteous/` | Lettering and its fonts |
+| `vlettering.mjs` | Written for the executors. Connects the film of Video lettering with ffmpeg: [the addresses](#a-film-of-moving-letters) |
+| `lettering/`, `righteous/` | Lettering, Video lettering (`card.mjs`, `film.mjs`, `film/`) and their fonts |
 | `texture/` | The Texture maker, its recipes and its small network |
 
-Everything except `page.html` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
-commit `de170133`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
+Everything except `page.html`, `vlettering.mjs` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
+commit `8ef1872c`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
 
@@ -27,8 +28,39 @@ checkout of that repository, and `--check` compares them. nanoodle-py and nanood
   see-through, else a JPEG.
 - An image element shows it, so no script in it runs and nothing is loaded for it.
 
+## A film of moving letters
+
+Chromium draws the pictures, and the executor reads the clip and writes the film with ffmpeg. The two meet on the page's own server. A job answers with `{ value }` or `{ error, code }`. Here `code` is the error code of the step, `media-failed` when nothing better fits.
+
+| Job | Input | What it does |
+| --- | --- | --- |
+| `vletteringCheck` | `fields`: the settings whose value is known. `wired`: the names of the other ports that something is wired to | Refuses what the editor refuses before a run |
+| `vlettering` | `fields`, and where wired `clip`, `background`, `material`, `audio` | Draws the film. It is done when the job is: there is no value |
+
+- `background` and `material` are addresses on this server. An SVG is a `data:` URL, as above. Leave `background` out when there is a clip.
+- `audio` is the address of a WAV, 48000 Hz, mono or stereo. 32-bit floats keep it exact. 181 seconds are enough.
+- `clip` is `{ width, height, seconds, fps, sound, colors: { matrix, primaries, transfer } }`: the size as shown, the time until the last picture ends, the mean number of pictures a second, whether it has sound, and the colors in the words that ffprobe has for `color_space`, `color_primaries` and `color_transfer`, or nothing.
+
+The page sends these requests, all POST:
+
+| Address | Body | Answer |
+| --- | --- | --- |
+| `alive` | — | 204. At most one a second. At each tenth of the film it is `alive?percent=30` |
+| `clip?fps=30` | — | 200 and the clip from its start as raw pictures of the size in `clip`, `I420` with limited range, one after the other at this even rate. Sides may be odd: the color planes are rounded up. The page reads as it draws, and closes the request when it has enough: stop reading the clip then. It may ask again. After the last picture it goes on with that one |
+| `sound` | the wired song, cut and faded: 48000 Hz, 32-bit floats, left and right in turn | 204. Once, before the first picture |
+| `film?width=1280&height=720&fps=30` | one picture, RGBA, 4 × width × height bytes | 204, and only when ffmpeg has taken it, so that pictures do not pile up |
+
+- Answer a POST only when its `Origin` is this server's own `http://127.0.0.1:PORT`, and with 404 otherwise. Any other website that is open on the computer could send one.
+- Requests overlap: the clip is still on its way while pictures and signs of life arrive.
+- Each request is a sign of life. Stop when none came for two minutes. While a picture is not taken, or does not come, the page is silent.
+- Pictures come in order, one request at a time. The film ends with the job, not with a request.
+- The sound of the clip never passes through the page. It is up to the executor.
+- `film.mjs` slows down much without a graphics chip. `vlettering.mjs` replaces two pieces of its shader by faster ones with the same result. When the website changes those pieces, a test in nanoodle-js fails.
+
 ## Licences
 
 The code and the network are nanoodle's, under the MIT licence. The network was trained on CC0 1.0 images. The fonts
 are under the SIL Open Font License, in `lettering/fonts/OFL.txt`. Its list of authors leaves out Righteous: Copyright (c) 2011 by
-Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous".
+Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous". The finishes in
+`lettering/film/` carry cut-down fonts of their own, under the same licence. `lettering/film/notices.json` names them and their
+authors, and holds the MIT licence of ParticleGAN, which painted the colors.

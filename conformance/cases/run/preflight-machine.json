@@ -269,5 +269,52 @@
     },
     "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "broken"}
+  },
+  {
+    "name": "film-without-chrome",
+    "note": "Video lettering needs a browser",
+    "hide": ["chrome"],
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "broken"}
+  },
+  {
+    "name": "film-without-ffmpeg",
+    "note": "and ffmpeg",
+    "hide": ["ffmpeg"],
+    "requires": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "ffmpeg"}}, "refused": "broken"}
+  },
+  {
+    "name": "film-without-h264-encoder",
+    "note": "and an H.264 encoder",
+    "requires": ["chrome", "ffmpeg"],
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in\n  *\" -encoders \"*) \"{{real:ffmpeg}}\" \"$@\" | grep -v 264; exit 0;;\n  *libx264*|*libopenh264*|*h264_*) echo \"Unknown encoder\" >&2; exit 8;;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "H\\.264"}}, "refused": "broken"}
   }
 ]

@@ -8,7 +8,7 @@
 use crate::{ErrorCode, NanoodleError, Result};
 use std::cell::RefCell;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 /// How soon waiting work notices a cancelled run.
@@ -76,16 +76,46 @@ impl Deadline {
     }
 }
 
+/// A time limit that starts again when the work shows that it goes on.
+#[derive(Clone, Debug)]
+pub(crate) struct Patience(Arc<Mutex<(Instant, NanoodleError)>>);
+
+impl Patience {
+    /// `reason` is the error when the time is up.
+    pub fn new(limit: Duration, reason: NanoodleError) -> Self {
+        Patience(Arc::new(Mutex::new((Instant::now() + limit, reason))))
+    }
+
+    /// Start again. Once the time is up, it stays so. With a limit of zero
+    /// that is now.
+    pub fn restart(&self, limit: Duration, reason: NanoodleError) {
+        let mut own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if own.0 > Instant::now() {
+            *own = (Instant::now() + limit, reason);
+        }
+    }
+
+    pub fn time_left(&self) -> Duration {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0.saturating_duration_since(Instant::now())
+    }
+
+    fn reason(&self) -> Option<NanoodleError> {
+        let own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        (own.0 <= Instant::now()).then(|| own.1.clone())
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Stop {
     token: CancelToken,
     run: Option<Deadline>,
     step: Option<Deadline>,
+    patience: Option<Patience>,
 }
 
 impl Stop {
     pub fn new(token: CancelToken, run: Option<Deadline>) -> Self {
-        Stop { token, run, step: None }
+        Stop { token, run, ..Stop::default() }
     }
 
     pub fn with_step_limit(&self, step: Option<Deadline>) -> Self {
@@ -95,6 +125,10 @@ impl Stop {
     /// The same with at most this much time.
     pub fn at_most(&self, limit: Duration) -> Self {
         if self.time_left() <= limit { self.clone() } else { self.with_step_limit(Deadline::after(limit, "work")) }
+    }
+
+    pub fn with_patience(&self, patience: Patience) -> Self {
+        Stop { patience: Some(patience), ..self.clone() }
     }
 
     /// Why the whole run has to stop.
@@ -107,13 +141,14 @@ impl Stop {
 
     /// Stop here when the run or this step has to.
     pub fn check(&self) -> Result<()> {
-        self.run_reason().or_else(|| expired(&self.step)).map_or(Ok(()), Err)
+        self.run_reason().or_else(|| expired(&self.step)).or_else(|| self.patience.as_ref()?.reason()).map_or(Ok(()), Err)
     }
 
     /// Time until the nearest deadline.
     pub fn time_left(&self) -> Duration {
         [&self.run, &self.step].into_iter().flatten()
             .map(|deadline| deadline.at.saturating_duration_since(Instant::now()))
+            .chain(self.patience.as_ref().map(Patience::time_left))
             .min().unwrap_or(Duration::MAX)
     }
 

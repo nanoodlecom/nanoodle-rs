@@ -1,6 +1,6 @@
 # How a run works
 
-The JavaScript, Python and Rust executors run a workflow in the same way: the same requests, step statuses, outputs, cost and error codes. This page says what that way is. The [conformance kit](../conformance/README.md) checks it with more than 1,800 cases. The [known differences](SPEC-report.md#known-differences) are listed in one place.
+The JavaScript, Python and Rust executors run a workflow in the same way: the same requests, step statuses, outputs, cost and error codes. This page says what that way is. The [conformance kit](../conformance/README.md) checks it with more than 2,500 cases. The [known differences](SPEC-report.md#known-differences) are listed in one place.
 
 Three rules come before all others:
 
@@ -22,7 +22,7 @@ Lists in the report follow the graph, not the clock. The order is topological: a
 
 ## Checks before a run
 
-These stop the run with exit code 1, no request and a cost of 0. When one step is to blame, the error has its id.
+These stop the run with exit code 1, no request and a cost of 0. When one step is to blame, the error has its id. A run with several of these problems tells one of them. Which one is up to the executor.
 
 | Problem | Code |
 | --- | --- |
@@ -35,7 +35,12 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | A model step without a model | `no-model` |
 | Required text or media that is neither wired, saved nor supplied | `missing-input` |
 | A song model that needs [lyrics](#sound), and there are none | `missing-input` |
-| Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes) | `invalid-input` |
+| A [`url`](SPEC-format.md#public-links) of an Image, Audio or Video input that is no full `https` link, or that only your own computer or network can open | `invalid-input` |
+| A picture, sound, video or 3D file saved as a data URL without any content | `invalid-input` |
+| A picture that is [known](#pictures-that-are-known-before-the-run) to have no see-through parts for a `mask` that goes by transparency, or to be too small for a [`qr`](#qr-codes) | `media-failed` |
+| Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes), or a text that is too long for a [`qr`](#qr-codes) | `invalid-input` |
+| Words for `vlettering` that all [start after the film ends](#video-lettering) | `invalid-input` |
+| A `finish` of `vlettering` that does not exist | `invalid-setting` |
 | A Choice without options, a pick with fewer than two pictures, fewer than two labels or levels | `missing-input` |
 | A picture, sound or clip wired to a model that the [catalog](#catalogs) says cannot take it | `unsupported-model-input` |
 | Media in the graph that is [too large](#size) for `llm`, `remix`, `transcribe` or `inpaint` | `body-too-large` |
@@ -51,7 +56,7 @@ Not checked in advance, because the step may never run or the value is not known
 
 - a step with `onError: "skip"`
 - a step behind a gate or on a route
-- a field that a wire supplies
+- a field that a wire supplies. [`vlettering`](#video-lettering) looks one step further.
 
 Such a step is checked when its turn comes. A missing key is an exception: it always stops the run.
 
@@ -120,7 +125,7 @@ The input ports of a step have no saved value, so `join.a` gets the empty text o
 | Waiting for a transcription job | 30 minutes | library option | `timeout` |
 | Waiting for a video job | see [known differences](SPEC-report.md#known-differences) | library option | `timeout` |
 
-`0` means no limit. The nearest limit counts. A step's own clock starts when the step gets its turn.
+`0` means no limit. The nearest limit counts. A step's own clock starts when the step gets its turn. The time to open its wired files counts.
 
 A limit ends the waiting, not the work at the provider. What was sent may still be billed. Its job id stays in the report as `runId`.
 
@@ -176,14 +181,14 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
 | `music`, `remix`, `tts`, `cleanvoice` | `POST /api/v1/audio/speech`, then `GET /api/tts/status` when the answer is a job |
 | `transcribe` | `POST /api/v1/audio/transcriptions`, then `POST /api/transcribe/status` when the answer is a job |
 
-Each carries `Authorization: Bearer KEY`, `x-api-key: KEY` and a `User-Agent` such as `nanoodle-js/0.18.0`, `nanoodle-py/0.11.0` or `nanoodle-rs/0.5.0`. The download of a finished result carries `Authorization` without `x-api-key`.
+Each carries `Authorization: Bearer KEY`, `x-api-key: KEY` and a `User-Agent` such as `nanoodle-js/0.19.0`, `nanoodle-py/0.11.0` or `nanoodle-rs/0.5.0`. The download of a finished result carries `Authorization` without `x-api-key`.
 
 Spaces and line breaks around the key and the base URL are removed. A key with a control character or a character outside ASCII is refused with `auth`, and a base URL that is not `http` or `https` with `invalid-setting`. Both happen before the run, and the value is not printed. Half of a surrogate pair in a text goes out as an escape such as `\ud83d`.
 
@@ -264,7 +269,7 @@ A content link is fetched with the key, and only once: the file that came is als
    - text: `report`
 5. Without a mesh, the first file that is left is the 3D file.
 
-- A web page is no file. JSON is one only when `output_modalities` has `json` or there is no catalog entry: otherwise it is what a server says when it has no file.
+- A web page is no file, and no report either. JSON is one only when `output_modalities` has `json` or there is no catalog entry: otherwise it is what a server says when it has no file.
 - A file that cannot be read goes by steps 4 and 5, so that the output it was for is known to be [lost](#results-that-are-lost).
 - The mesh itself is not opened. When its content link answers with the file, and that is a picture, it counts as a file with the label `result`. A file in the lists with the link of the mesh is that mesh.
 - When only videos and sounds are left, the step fails with `empty-result`.
@@ -294,14 +299,15 @@ A result can be paid for and finished, and its link can still lead nowhere. What
 - A link of the provider whose path ends in `/content`, with a `sig` and a time in `expires` (seconds since 1970) that is still ahead, is a finished file that opens by itself. It is the result as it stands, also when a redirect leads to it: it is not fetched to find out, and never with the key. Paths with `/images/` in them are excepted.
 - Other API addresses in an answer are never fetched. The step fails with `download`.
 - Hosted files in your graph are fetched without the key.
+- A download follows up to 20 redirects, to other hosts too. When it starts at a public host and leads to one of [your own computer or network](#links-to-this-computer-or-its-network), it stops there with `download`, and that host is not asked. At the 21st redirect it is `download` too. The same address may come more than once. A link that starts at your own computer or network may lead anywhere. In a browser the browser follows the redirects.
 
 ### Size
 
-A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent. A hosted sound that has to be uploaded is not downloaded further than its limit. Results have no size limit.
+A request body holds about 4.4 MiB, and an audio file to transcribe 3.5 MiB. A picture that is too large is made smaller. Anything else over the limit is refused with `body-too-large` before it is sent, with a message that names the step that helps: Trim video or Trim audio. A clip or a 3D file given to an input step is refused before the run when it is over the limit, unless nothing in the graph is a paid step or it only feeds steps that make something new of it or never send it: `trim`, `mixaudio` (any of its ports), `vlettering`, `lipsync` and `game` for a sound, `trimvideo`, `extractaudio`, `vframes`, `vlettering` and `game` for a video, `game` and `build3d` for a 3D file. A hosted sound that has to be uploaded is not downloaded further than its limit. Results have no size limit.
 
 The pictures of a request go out as they are when each of their data URLs has at most 4,482,662 characters (the limit less 128 KiB for the rest of the request) and the whole request is within the limit. Otherwise they are made smaller. Links are never touched.
 
-**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip of `vedit`, the reference clips and all sounds of a video step, the sound and the clip of `llm`, a mesh for `model3d`, and the mask of `inpaint` beside a picture that was redrawn. The texts of `llm` and `vision` count too, in bytes as they stand in the JSON. Those can be whole documents.
+**The room.** It is 4,482,662 characters, less what goes out inline beside the pictures: the clip of `vedit`, the reference clips and all sounds of a video step, the sound and the clip of `llm`, a mesh for `model3d`, and the mask of `inpaint` beside a picture that was redrawn. The prompt counts too, in bytes as it stands in the JSON, and so does the system prompt of an `llm`. Those can be whole documents.
 
 **The share of each picture.** Several pictures get equal shares of the room: the pictures of `edit` and `llm`, all the pictures of a video step (the first, the last, the character, the keyframe, the references that it sends, the presenter and the guest), the views of `model3d`. A picture that needs less than an equal share stays as it is, and leaves the rest to the others. For example, with room for 4,400,000 characters and pictures of 400,000, 5,000,000 and 6,000,000, the first stays and each of the others gets 2,000,000. Every picture is made from its original, never from a version that was already made smaller.
 
@@ -375,19 +381,26 @@ A length, size, shape, frame rate, number of samples or token limit is empty whe
 
 ### Links to this computer or its network
 
-These are `http` and `https` links whose host is `localhost`, `127.0.0.1`, `::1`, a private IPv4 address or a `.local` name, once a URL parser has read it: `http://2130706433/` is `127.0.0.1` too. NanoGPT cannot open one. And whoever writes one chooses what is read on the user's own network, and may get to see it. So it matters where the link comes from:
+These are `http` and `https` links whose host is one of these, once a URL parser has read it, so `http://2130706433/` is `127.0.0.1` too, and without dots at its end:
+
+- an IPv4 address in 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12 or 192.168.0.0/16, also when it is written as IPv6 (`::ffff:192.168.1.10`);
+- another IPv6 address that starts with `::` in its shortest spelling, such as `::1`, or one in fc00::/7, fe80::/10 or fec0::/10;
+- a name without a dot, such as `localhost` or `nas`, or one that ends in `.localhost`, `.local`, `.lan`, `.internal`, `.home`, `.corp` or `.home.arpa`.
+
+Only the text of the host counts. No name is looked up. NanoGPT cannot open such a link. And whoever writes one chooses what is read on the user's own network, and may get to see it. So it matters where the link comes from:
 
 | The link comes from | A step at the provider | Another custom endpoint | A local step |
 | --- | --- | --- | --- |
 | An `upload`, `aupload`, `vupload` or `mupload` step of the graph that holds exactly this link, or the saved `url` of a `transcribe` or `cleanvoice` step | gets the file | gets the link | opens it |
-| A [custom endpoint](#custom-endpoints) that is itself on this computer or its network | gets the file | gets the file | opens it |
+| A [custom endpoint](#custom-endpoints) that is itself on this computer or its network and returned it as its picture, clip or sound | gets the file | gets the file | opens it |
 | Any other custom endpoint | fails with `download` | gets the link as text | fails with `download` |
-| Anything else, such as a text or a model | fails with `download` | gets the link | opens it |
+| Anything else, such as a text, a model or the `text` of an endpoint from the second row | fails with `download` | gets the link | opens it |
 
 - An endpoint is on this computer or its network when the address that the step asks is such a link, also when `url` or `mode` came by wire.
-- A link that other steps passed on, such as a `join` or a `decide`, keeps the rule of the endpoint that it came from. When there are several, it has to be exactly a link that one of those on this network returned.
-- An `https` link in the `url` of `transcribe` or `cleanvoice` counts like one on its port `audio`, saved or by wire. With another kind of link the step is refused as [described there](#sound).
+- A link that other steps passed on, such as a `join` or a `decide`, keeps the rule of the endpoint that it came from. When there are several, it has to be exactly a link that one of those on this network returned as a file.
+- An `https` link in the `url` of `transcribe`, or a web link in that of `cleanvoice`, counts like one on its port `audio`, saved or by wire. With another kind of link the step is refused as [described there](#sound). So is `cleanvoice` with a file that came from a local link.
 - When an answer of the provider names such a link for a file of a 3D job, the file is not opened to see what it is, and a report behind one is left out with the warning `download`.
+- [No download](#redirects-and-keys) follows a redirect from any other address to one of these. A file that a step only looks into, which is the picture for `matchSource` and a file or report of a 3D job, then counts as one that cannot be read.
 - Where the table says that a step fails, nothing is opened, and the step at the provider is not paid for.
 - Saving an output opens its link, whoever returned it. That file stays on this computer.
 - An endpoint in `chat` mode gets the bytes of a sound and not its link. So with a link from the third row it fails with `download` before it is asked.
@@ -409,7 +422,7 @@ A step keeps these settings for every model. The row of its model in the [catalo
 | `guidance` | `guidance_scale` | the same | a number, held to that range. 0 is a value. |
 | `promptExpansion` | `enable_prompt_expansion` | `true` or an object | `true` or `false`. A word that is neither yes nor no is blank. |
 
-A blank `aspect` goes out as the first one in the list, unless `modelOpts` has an `aspect_ratio`. A chosen one wins over that copy. The last four are left out when blank, and also when `modelOpts`, a LoRA or an AIR model has already set that key. A size always goes out: as it was saved when nothing lists the sizes.
+A blank `aspect` goes out as the first one in the list, unless `modelOpts` has an `aspect_ratio`. A chosen one wins over that copy. One that is not in the list gives way to it when the list has it. The last four are left out when blank, and also when `modelOpts`, a LoRA or an AIR model has already set that key. A size always goes out: as it was saved when nothing lists the sizes.
 
 **Video** (`tvideo`, `ivideo`, `vedit` and `lipsync`). The keys are in `supported_parameters.parameters`. The first one that the row has is used in the request too.
 
@@ -458,7 +471,7 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 - The list is what `options` has as `value`, as text, without blank ones, or else the values in `enum`. Without either, a parameter with a `min` below its `max` lists `min`, `min + step` and so on up to `max`, rounded to three decimals. A missing `step` is 1.
 - A value in the list goes out: a saved number as a number, text in the spelling of the list. Spaces around it do not count, and `3.0` is `3`.
 - Any other value is replaced by the default. If the default is `auto`, pixels such as `1536x1024` become the listed ratio of exactly that shape, when there is one.
-- If the default is missing or not in the list, the listed shape closest to the value is taken: for the shapes a and b, each width ÷ height, the one with the smallest |ln(a ÷ b)|. `square`, `landscape` and `portrait`, in any case, are 1, 3 ÷ 2 and 2 ÷ 3. If there is no shape to compare, it is the listed value whose first number is closest to the first number in the value, else the first in the list. The earlier one wins a tie.
+- If the default is missing or not in the list, the listed shape closest to the value is taken: the one with the smallest 4 × |ln(a ÷ b)| + |ln(p ÷ q)|, where a and b are the width ÷ height of the two shapes, and p and q their pixels. The second part is left out when one of them is a bare ratio. The names in the [table of shapes](#the-shape-of-the-source-picture) count, in any case. If there is no shape to compare, it is the listed value whose first number is closest to the first number in the value, else the first in the list. The earlier one wins a tie.
 - The default goes out as text, also when the catalog has a number.
 - A range of more than 120 steps, `(max − min) ÷ step`, is no list. The value then goes out as a number: the one that the text starts with, held to the range, moved to the nearest step from `min`, with as many decimals as `step` has. Text that starts with no number is the default, or `min` without one. The default goes out as a number too.
 - A parameter with neither a list nor a range takes any value as it was saved, and its default as it is in the catalog.
@@ -521,6 +534,72 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 - When neither says what it is, `llm` refuses it with `invalid-input`.
 - The `data:` URL of a sound or a clip may have 4.4 MiB of characters. A longer one is `body-too-large`.
 - What the graph holds itself is checked before the run, the rest before the request.
+### A game
+
+One `game` step sends several chat requests, one after another:
+
+1. The build: the game idea and the wired pictures. The answer is one HTML page.
+2. The step plays the page in Chromium. This costs nothing.
+3. A repair, when a check failed: the page, the report and, for a model that sees, a picture of the play. The answer is a diff. A part of the diff that does not fit is asked for once more, from a small model. Then the step plays the page again.
+
+It ends when every check holds, or after `rounds` repairs. The default is 3, the most is 8, and 0 only builds and plays. A repair that lowers the score is undone. A failed repair request ends the step with the best game so far.
+
+| Check | Holds when |
+| --- | --- |
+| `runs`, `clean` | The page starts, and no error is thrown |
+| `painted`, `alive` | The canvas shows a picture, and it changes over time |
+| `answers` | The keys change the game |
+| `map`, `cast` | The game can show its whole world, and each character with its animation frames |
+| `plays` | The game's own test plays end as they say |
+| `winnable` | The play named `win` reaches the win, and its recorded keys reach it again on a fresh page |
+
+- With a `game` wired in, or a saved one in the field `game`, the prompt is a change to that game. The wire wins. The field holds a data URL or the text of the page. A change that cannot be made is `empty-result`.
+- Wired pictures, videos, sound and 3D models are put into the page. It loads nothing from the web.
+- A 3D model comes in through `mesh`, `mesh2` and so on, as a GLB file with its skins and animations. All of them together may have 30 MB. The model learns their size, their parts and the names of their clips, and sees a picture of them when it can. A page with a 3D model gets a small 3D renderer. A wired model that no play shows is an error in the report. So is a camera that loses the hero: in the plays that an autopilot steers, the thing that stands where `state().player` says may be outside the picture for at most a tenth of the time, and behind something else for at most 15%.
+- A video comes in through `vid1`, `vid2` and so on. All of them together may have 60 MB. The model learns their length, their shape and whether they have sound, and sees a few still pictures of each when it can. A page with a video gets a small player for it. In a playtest the still pictures stand in for the video, on the playtest's clock, so the same play always looks the same and Chromium needs no decoder. A wired video that no play shows is an error in the report.
+- The files besides the videos may have 55 MB together, because the page is tried out with them. More is `body-too-large`, before anything is paid for.
+- A model wrote the page, so the step keeps Chromium's sandbox on and refuses every request the page makes. Where the sandbox cannot start, the step fails with `missing-tool`. `NANOODLE_CHROME_NO_SANDBOX=1` turns the sandbox off, for a container that isolates the run itself.
+- `reasoningEffort: default` sends the effort that the model was tested with, when it has one.
+- `report` starts with `finished` or `not finished`.
+
+### A drawing or a 3D model as code
+
+`draw2d` and `build3d` ask a chat model for a short script instead of a file. The step runs the script in Chromium, as it runs a game, and turns it into files:
+
+| Step | `image` | `sheet` | Other outputs |
+| --- | --- | --- | --- |
+| `draw2d` | The first frame, a PNG with a see-through background | Every frame of every clip, one row for each clip, a PNG | `layout`: JSON with `cell` (width and height) and `clips`, each with `row`, `frames`, `seconds` and `loop` |
+| `build3d` | A picture of the model, a PNG | The model in the poses of its clips, a JPEG | `model`: a GLB file with named parts and its animations |
+
+1. The build: the prompt and the wired pictures. The answer is the script.
+2. The step runs it and checks it: no error, something is visible, nothing is cut off, every clip moves, a clip that repeats ends as it starts.
+3. An improvement: the script, the report and, for a model that sees, a picture of the result. The answer is a diff, or `DONE`. The step runs the script again. A result with a lower score is undone.
+
+It ends when every check holds and the model has had one look at it, or after `rounds` improvements. The default is 2, the most is 6, and 0 only builds. After a change, a result that passes gets no extra look. A failed request ends the step with the best result so far.
+
+- `image` of `draw2d` and `model` of `build3d` carry their script inside the file. Wire them into `drawing` or `mesh` of the same kind of step, and the prompt is a change to them, with at least one round. A picture without a script on `drawing` is `invalid-input` before anything is paid for.
+- `mesh` also takes any other GLB file. The step keeps it, with its skins and clips, and adds parts and clips to it.
+- `reasoningEffort` is `low` when it is not set, and `default` sends none.
+- `report` starts with `finished` or `not finished`.
+
+### The chat requests of Game, Draw 2D and Build 3D
+
+The prompts, the checks and the repairs are the same code in every executor. nanoodle-js runs it directly. The others run it in a page of their own, `src/page-assets/makers`, which asks the executor for files, plays and chat answers. The README there has the protocol, and what the executor refuses.
+
+| Request | Model | Messages |
+| --- | --- | --- |
+| Build | the step's | `system`, then `user` with the brief. With pictures, `content` is a list: the text, then the pictures |
+| Repair, improvement or change | the step's | the same form, with the file, the report and a picture of the last play |
+| The parts of a diff that did not fit | `tencent/hy4-flash` | one `user` message with the file and those parts |
+
+- The requests of the step's model have the body of an `llm` step with the same fields: `temperature` 0.8 unless set, and `max_tokens` only when set. `reasoning_effort` is the setting. Where that is empty or `default`, it is as described above for each step.
+- The small model always gets `temperature` 0 and `reasoning_effort` `none`, is never streamed, and gets none of the step's settings. When it fails, the step goes on.
+- Requests go out one after another. There is one build and, for each round, at most one repair and one request to the small model. A step that changes a finished file has no build.
+- An executor may ask the step's model for a streamed answer, with `"stream": true` and `"stream_options": { "include_usage": true }`. The answer then comes as server-sent events, or as plain JSON from a provider that does not stream. Its price is in one of the last pieces. An answer that breaks off is `network`, and an error in the middle is that error. A price that came before it counts. Requests that are paid one by one (x402) are not streamed.
+- Pictures are named `image`, `image2`… in the order of the port numbers, without gaps, whatever the numbers are. 3D models are `model`, `model2`… and videos `video`, `video2`… in the same way, and the sound is `audio`. In a game or drawing that is changed, a new file takes the next name that is free. Only `audio` replaces the old one.
+- Each wired picture is made smaller by itself, [as if it were the only one](#size). The page of the game holds the picture that was sent.
+- Before the first request, all of these are checked: the files can be read and are what they should be, they are not too large, Chromium starts with its sandbox, the videos can be read, and the 3D models can be shown. What fails there costs nothing.
+- What a failed repair said is in `report`, on the last line, after `stopped early: `. A change that fails has no finished file of its own, so the step fails with the error of that request.
 
 ### Decide
 
@@ -541,7 +620,7 @@ The third line is for saved graphs. Nobody chose the language there, and an Engl
 
 ### Pictures
 
-- `image` sends model, prompt, size and the number of pictures (`variations`). `sel` picks the one on the port `image`, counted from 0. All of them are on `images`.
+- `image` sends model, prompt, size and the number of pictures (`variations`, but at most the `max_output_images` of its catalog entry). A model with a `fixed_image_count` above 1 makes that many whatever it is asked for, so that number is sent. `sel` picks the one on the port `image`, counted from 0. All of them are on `images`.
 - `edit` sends its pictures in port order. The order can carry meaning. These models need both of the first two pictures: `flux-pro/v1/vto`, `google/virtual-try-on` and `bria/virtual-try-on` a person and a garment, `bria/product-holding` a person and a product. When one is missing, the step is refused before it is paid for (`missing-input`). So is a list of several pictures in one of these places (`invalid-input`).
 - `inpaint` [draws](#how-pictures-are-drawn) the mask on black at the size of the picture. White is repainted.
 - All three send the [settings that the model takes](#settings-that-only-some-models-take).
@@ -758,7 +837,7 @@ Without a catalog entry the key is not known, and it is not guessed: only the fi
 
 **Settings.** A setting in `modelOpts` that the entry lists as `array` or `object` and that is still text has a mistake in its JSON. It is refused with `invalid-setting`.
 
-**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is not GLB, a single choice becomes GLB, and GLB is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
+**The format.** When the `model` output is wired to the `model` port of a `render3d` or `slice-3d`, or to a `mesh` port of a `game` or `build3d`, the model is asked for as GLB, which those open. The setting is one whose key is `format`, ends in `_format` or is `target_formats`, and whose `options` have `glb` in any letter case. Its value now is the one in `modelOpts`, else the one in `supported_parameters.defaults`, else its own `default`. When there is one and it is not GLB, a single choice becomes GLB, and GLB is added to a list. When a single choice was made in `modelOpts`, the warning `setting-dropped` tells so.
 
 ### The shape of the source picture
 
@@ -775,7 +854,7 @@ An `edit` or `inpaint` with `matchSource: true` keeps the shape of its first pic
 | `portrait`, `landscape` | 1024 × 1536, 1536 × 1024 |
 | `portrait_4_3`, `landscape_4_3` | 1024 × 1365, 1365 × 1024 |
 | `portrait_16_9`, `landscape_16_9` | 1080 × 1920, 1920 × 1080 |
-| `1k`, `2k`, `4k`, `8k`, only as the usual value | 1024, 2048, 4096 and 8192 square |
+| `1k`, `2k`, `4k`, `8k`, but not as a choice for the shape of a picture | 1024, 2048, 4096 and 8192 square |
 
 The rotation that a camera stored counts. A linked picture is read for its size, without the key, and goes out as the link. When that takes more than ten seconds or does not work, the usual value goes out. A stop ends the wait.
 
@@ -793,7 +872,7 @@ Different from the saved model:
 
 - An effort of `llm` that is not in `reasoning_efforts`, a list that is not empty, is left to the model, with the warning `setting-dropped`. For the saved model it becomes a listed one.
 - A picture step without an `aspect` counts with the `aspect_ratio` in its saved `modelOpts`. The rules of the table then decide: a listed one stays, any other becomes the first.
-- `edit` and `inpaint` with an automatic shape: when the setting for the shape holds `auto`, `match_input_image` or `adaptive` for the saved model, the wired model gets the shape of the picture as with `matchSource: true`. Not when `matchSource` is `false`.
+- `edit` and `inpaint` with an automatic shape: when the setting for the shape holds `auto`, `match_input_image` or `adaptive` for the saved model, the wired model gets the shape of the picture as with `matchSource: true`. When a wire brings the setting that holds the shape for the wired model, its value counts instead. Not when `matchSource` is `false`.
 
 `format: JSON` is left out for the saved model too when the catalog says that it has no `structured_output`: such an answer is billed and empty.
 
@@ -862,17 +941,19 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 
 | Step | Always needs |
 | --- | --- |
-| `extractaudio`, `soundtrack` | `ffmpeg` |
+| `extractaudio`, `soundtrack`, `mixaudio` | `ffmpeg` |
 | `vframes` | `ffmpeg`, `ffprobe` |
-| `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
+| `trimvideo`, `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
 | `depthshift` | `ffmpeg`, an H.264 encoder |
 | `render3d` | Chromium or Chrome. For a video also `ffmpeg` and an H.264 encoder. |
-| `lettering` | Chromium or Chrome |
+| `lettering`, and `qr` unless its `look` is `plain` | Chromium or Chrome |
+| `vlettering` | Chromium or Chrome, `ffmpeg`, an H.264 encoder. With a clip also `ffprobe`. |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
-| `resize`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
+| `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
+| `game`, `draw2d`, `build3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
 
 - Other formats need `ffmpeg` and `ffprobe` on `PATH`, version 4.4 or later. A step that finds them missing fails with `missing-tool`.
-- Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`.
+- Chromium is found on `PATH`, in Playwright's folder, or at the path in `NANOODLE_CHROME` or `CHROME_PATH`. When a `qr` lacks it, the message also names the `look` that does without: `plain`.
 - The H.264 encoder is `libx264` when ffmpeg has it, then OpenH264, then an encoder of the graphics card or system. Each is tried on a test picture first.
 
 ### Files in 3D
@@ -888,14 +969,19 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `resize` | `fit` keeps the shape and never enlarges. `fill` covers the box and cuts both sides equally. `exact` ignores the shape. A PNG stays a PNG. Other pictures become JPEG, or PNG when some of the result is see-through. At most 8192 pixels a side. |
 | `vframes` | 1 to 48 pictures. From the end, `frame1` is the last picture and each next one is what is on screen `gap` seconds earlier. From the start, each is the first picture at or after its time. `stride` counts pictures instead and wins over `gap`. `startSec` and `endSec` are inclusive. A wire from `frame5` raises a lower count to 5, `0` too. Without such a wire a count outside 1 to 48 is refused as it was given. |
 | `combine` | Clips play in port order. The first clip sets the size, as it is shown. Others are fitted with black bars. `dedup` leaves out the first picture of each later clip, and its sound. Pictures keep their times. One clip with sound gives the whole video sound. |
-| `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. |
+| `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. `keepSound` [adds the new sound to the video's own](#adding-sounds-up). |
+| `mixaudio` | One WAV from several sounds, `together` or in `sequence`. See [adding sounds up](#adding-sounds-up). |
+| `trimvideo` | A part of a clip, made small enough for a request or fitted into a size, as an MP4. See [trimming a video](#trimming-a-video). |
 | `trim`, `extractaudio` | WAV from `start`, [as good as the next step needs](#the-quality-of-a-cut-sound). A `trim` without a length takes 30 seconds, an `extractaudio` everything. |
-| `composite` | Two or more pictures, stacked (`over`), side by side (`row`) or in a grid (`grid`), as a PNG. |
+| `composite` | Two or more pictures as a PNG: stacked (`over`), side by side (`row`), in a grid (`grid`) or [all on the first one](#pictures-on-the-first-one) (`layer`). At most 8192 pixels a side. |
 | `depthshift` | A seamless loop from a picture and its depth map. |
 | `slice-3d` | Layers of a GLB, a self-contained glTF or a Gaussian PLY as one strip, with a layout and a preview. With `frames` above 1, one strip per pose of the animation `clip`. A PLY has no animation: `frames` above 1 or a `clip` is `invalid-setting`. |
 | `sprite-stack-render` | Draws the strip as a turned stack. An animated strip or `turntable` also gives a video. |
 | `render3d` | A picture or a turntable video of a GLB or a self-contained glTF. For a video a `transparent` background is drawn as `#000000`, so that soft edges blend into it. A step that is wired to the video of a render set to a picture fails with `missing-input`, before the run when that is known by then. It does run when the picture of the same render, or another wire to the same port, goes to it too. |
+| `mask` | A [black and white picture](#masks) of what is solid or bright in another one, for `inpaint`. A PNG of the same size. |
+| `qr` | A [QR code](#qr-codes) in black and white or grown out of two materials, alone or on a picture. The other looks are a JPEG. Black and white is a PNG, but a JPEG on a picture that is neither a PNG nor an SVG. Alone it is 1024 × 1024 pixels. |
 | `lettering` | Words cut from one material and sewn on another. A JPEG of 1024 × 1024 pixels. |
+| `vlettering` | [Words that move](#video-lettering), alone or over a clip or a picture. An MP4 of at most 3 minutes. |
 | `upload` | Hands on its picture. A Texture maker recipe is drawn first: a JPEG of 1024 × 1024 pixels for `size` 1024, otherwise of 512 × 512. |
 
 #### The quality of a cut sound
@@ -905,14 +991,20 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | Wired to | Sound |
 | --- | --- |
 | any `transcribe`, `llm` or `lipsync` | 16 kHz mono |
-| else, any step that is not `trim` or `soundtrack` | its own rate with one or two channels. When its samples in base64 would pass 4,482,662 characters, 16 kHz mono. |
-| only `trim` and `soundtrack`, or nothing | its own rate with one or two channels. Above 256 MiB (23 minutes at 48 kHz in stereo), 16 kHz mono, because the result must fit in one text. |
+| else, any step that is not `trim`, `mixaudio`, `soundtrack` or `vlettering` | its own rate with one or two channels. When its samples in base64 would pass 4,482,662 characters, 16 kHz mono. |
+| only `trim`, `mixaudio`, `soundtrack` and `vlettering`, or nothing | its own rate with one or two channels. Above 256 MiB (23 minutes at 48 kHz in stereo), 16 kHz mono, because the result must fit in one text. |
 
 More than two channels become two. Without ffmpeg, a WAV file that has more becomes 16 kHz mono.
 
-The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`.
+The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`. So has a playlist (HLS, DASH or ffconcat) in place of a file, because ffmpeg would open the files and addresses that it lists.
 
-A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`.
+A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering` gets two more minutes with each picture.
+
+### Files from links
+
+- An `upload`, `aupload` or `vupload` hands on a link as it is and fetches nothing. Model steps pass it on where the model opens links, also as the `background` of a `vedit`. A step that has to send the file itself fetches it.
+- Every local step takes a link where it takes a file, and downloads it itself. A failure is that step's, with the code `download` and the link in `url`.
+- For a picture, sound or video an empty answer is `download` too. So is one that the server calls HTML, XHTML or JSON (`text/html`, `application/xhtml+xml`, `application/json`, `text/json` and those that end in `+json`), unless its first bytes are those of a [known kind of file](SPEC-report.md#file-endings): some servers give every file one type.
 
 ### How pictures are drawn
 
@@ -926,6 +1018,21 @@ A sample of 16 bits keeps its high byte, also in a mask.
 
 A PNG has to follow this rule in every executor, to within 2 levels of 255 for the opacity and for the colour of an opaque pixel. The colour of a pixel that is partly clear may be further off, the more the clearer it is, because some libraries store it multiplied by the opacity: 4 levels at half opacity. Pillow does all this with `RGBa`, `reduce` and a bilinear affine `transform`. For another format the program that reads it may do the scaling. The pixels can then be a few levels apart, but colours still count by their opacity. Laying the picture on black before it is scaled does that.
 
+#### Pictures on the first one
+
+With the `layout` `layer`, `composite` makes a picture as large as the first one, W × H pixels. The `background` fills it, the first picture is drawn on it at its own size, and then every later one, in the order of the ports. `gap` does nothing here. A later picture of w × h pixels gets this place, worked out in 64-bit floating point and in this order:
+
+```text
+k      = scale ÷ 100, where a scale below 1 is 1 and one above 1000 is 1000
+fit    = min(W ÷ w, H ÷ h) × k
+width  = round(w × fit), at least 1
+height = round(h × fit), at least 1
+left   = round((W − width) × (x ÷ 100))
+top    = round((H − height) × (y ÷ 100))
+```
+
+`round` gives the nearest whole number, and the higher one of two that are as near: 2.5 becomes 3 and −2.5 becomes −2. `scale`, `x` and `y` are 50 when they are not set, and may have fractions. `x` and `y` may be below 0 and above 100. What lies outside the first picture is cut off.
+
 #### SVG
 
 - **What is one:** a file whose first element is `<svg`, after a byte order mark, white space, an XML declaration, comments and a document type. Only the first 6144 bytes are looked at. The name and the declared type do not count.
@@ -936,9 +1043,50 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 - **Chromium** draws it, on `page.html` in the package's `page-assets` or `page_assets` folder. The `README.md` there describes its jobs `svgSize` and `svgPicture`. No script in it runs. Nothing is fetched for it and no file is read: links to pictures, styles and fonts stay empty. HTML inside it is drawn, as in the editor. Letters come from the fonts of the computer.
 - **Without Chromium** the run is refused with `missing-tool` when a step that has to draw is sure to get an SVG: a `data:` URL in the step itself or in an `upload` that is wired to it, given with `--input` or saved. For a local step and `decide` also the port `image` or `images` of an `image`, `edit` or `inpaint` step whose model makes nothing else. Those models are `ideogram/vector` and `recraft-ai/recraft-vectorize/image-to-vector`. In any other case, also for a link, the step fails with `missing-tool` when the SVG arrives.
 
+### Pictures that are known before the run
+
+A `mask` that goes by transparency fails with a picture that has no see-through parts, and a `qr` fails with one that is too small. When the picture is known before the run, the run is refused before anything is paid. This much is known, by what is wired to the port `image` of the step:
+
+| Wired step | No see-through parts | Pixels of the shorter side |
+| --- | --- | --- |
+| `upload` that holds a PNG | when its color type is 0, 2 or 3 and no `tRNS` chunk comes before the first `IDAT` | in its `IHDR` |
+| `upload` that holds a JPEG | always | in its frame header, the first marker from `C0` to `CF` other than `C4`, `C8` and `CC` |
+| `upload` that holds a WebP whose first chunk is `VP8 ` | always | in that chunk |
+| `upload` with a [recipe](SPEC-format.md#texture-maker-recipes) | always | 1024 for `size` 1024, otherwise 512 |
+| `lettering` | always | 1024 |
+| `qr` | always | those of the picture it lies on, or 1024 |
+| `mask` | always | those of its own picture |
+| `resize` | when its own picture is known to have none | not known |
+
+- The picture is the one that the run will use: saved or given with `--input`, as a `data:` URL. Its first bytes tell what it is, not its stated type. What a damaged file does not say is not known.
+- No pixel is looked at. A PNG that has a channel for opacity, but only solid pixels, fails when the step runs.
+- The shorter side is the same when the file asks to be turned.
+- Nothing is known when several wires lead to the port, because one of them may bring nothing.
+- `mask` is checked when its `from` is known, and `qr` when its text is. Anything else is found out when the step runs.
+
+### Masks
+
+`mask` makes every pixel of a picture white (`#ffffff`) or black (`#000000`), always fully opaque. The sums are in 64-bit floating point. R, G, B and A are the pixel's colour and opacity, 0 to 255.
+
+1. **Value.** With `from` set to `brightness` it is `(0.299 × R + 0.587 × G + 0.114 × B) × A ÷ 255`, so that a clear pixel counts as dark. With anything else it is A.
+2. **Cut-off.** A pixel is white when `value + 0.000001 ≥ level × 2.55`. A `level` below 1 is 1 and one above 100 is 100. It may have a fraction. The small number makes up for rounding: the three parts of the grey 51 add up to 50.99999999999999, and a `level` of 20 asks for 51. It is the same with 102 at 40 and 204 at 80.
+3. **Swap.** With `invert`, black and white change places.
+4. **Grow.** `grow` is moved into −1000 to 1000 and then rounded: to the nearest whole number, and to the higher one of two that are as near, so 1.5 is 2 and −1.5 is −1. Above 0, every pixel becomes white that has a white one within that distance: one that lies `dx` pixels across and `dy` pixels down, with dx² + dy² ≤ grow². Below 0, every pixel becomes black that has a black one within the distance, by the same rule. What lies outside the picture is neither black nor white.
+
+`level` is 50 and `grow` is 0 when they are not set. A distance of up to 1000 pixels asks for a way that does not look at every pixel around every other one: first find the distance to the nearest white pixel up or down in each column, then see in each row how far to both sides such a column reaches.
+
+Two results are `media-failed`:
+
+| Problem | Message |
+| --- | --- |
+| Not by brightness, and no pixel of the picture is less than fully opaque | `This picture has no see-through parts. Connect a cutout, or go by brightness instead.` |
+| No pixel of the mask is white | `Nothing is white in this mask. Change the cut-off, or swap black and white.` |
+
+The first one stops the run before it starts when the [picture is known](#pictures-that-are-known-before-the-run) by then.
+
 ### Reading a clip
 
-`vframes`, `combine` and `soundtrack` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
+`vframes`, `combine`, `soundtrack` and `trimvideo` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
 
 **Size.** With a pixel shape other than 1:1 the narrow side grows, rounded to the nearest pixel. So 720x480 at 32:27 is 853x480, and 720x480 at 8:9 is 720x540. No stated shape, or one with a 0, is 1:1. A stored quarter turn swaps the sides afterwards. In ffmpeg the filter is `scale=round(iw*max(sar\,1)):round(ih/min(sar\,1)),setsar=1`; without `round` it cuts the fraction off. In `combine` it comes before the scale that fits a clip into the frame.
 
@@ -946,7 +1094,7 @@ A PNG has to follow this rule in every executor, to within 2 levels of 255 for t
 
 - Take the format's `start_time` off each time and sort by time. Packets come in decoding order.
 - Leave out packets with `D` in `flags`. A cut clip still holds those pictures, but they are not shown.
-- When a packet has no time, as in an AVI with B-frames, the times are unknown. `vframes` then looks for the last picture 1.5 pictures before the stated length. `combine` goes by the stated rate and length. `soundtrack` plays the clip through once without an output file and reads the end from `-progress`, also when ffprobe is missing.
+- When a packet has no time, as in an AVI with B-frames, the times are unknown. `vframes` then looks for the last picture 1.5 pictures before the stated length. `combine` goes by the stated rate and length. `trimvideo` goes by the stated length. `soundtrack` plays the clip through once without an output file and reads the end from `-progress`, also when ffprobe is missing.
 - Compare times with half a millisecond to spare. WebM rounds them to a millisecond.
 - The last picture ends after its stated length. When that is missing or 1 ms, it lasts as long as the one before.
 - A recording by Chrome can state a length that ends where its last picture starts. A browser never shows that picture. These steps do.
@@ -971,6 +1119,81 @@ A clip is even for certain when its video stream states a length and `avg_frame_
 | 5.1 | ffprobe knows the section `stream_side_data`. `stream_side_data_list` works in every version. |
 | 7 | `-r` together with `-fps_mode vfr` is an error. |
 
+### Adding sounds up
+
+`mixaudio` makes one sound from those on `audio`, `audio2`, `audio3` and so on. The number in a port belongs to its settings: `volume2` and `start2` are for `audio2`, also when `audio` is empty. `volume` and `start` are for `audio`.
+
+1. **Decode.** Take the first sound of each file at 44.1 kHz with at least 24 bits. One channel stays one. More than two become two, as a browser folds them: with 5.1 sound, left is left + 0.7071 × centre + 0.7071 × left rear. In ffmpeg this is `-map 0:a:0 -af aformat=sample_fmts=flt:sample_rates=44100:channel_layouts=mono|stereo`. AAC fills its last packet with silence, and ffmpeg decodes that too. So a sound in an MP4 or M4A file is cut after `(min(ticks, end) − start) ÷ timescale` seconds: `ticks` is the sum of the packet lengths (`stts`), and `start` and `end` are those of a plain edit list (`elst` with one entry), or 0 and no end without one. Other edits, and files that state no such length, such as raw AAC, keep what ffmpeg decodes.
+2. **Place.** With the `mode` `together` a sound begins at sample `round(start × 44100)`. With `sequence` each begins at the sample after the last one of the sound before it, in the order of the port numbers, and `start` does not count. A port that is empty or brings a blank is left out.
+3. **Add.** A sample of the result is the sum of the samples at that place, each times its volume ÷ 100. The result has two channels when any of the sounds has, otherwise one. A sound with one channel then goes to both sides at its full level, without the 3 dB that ffmpeg takes off. The result ends with the sound that ends last, also when its volume is 0.
+4. **Peak.** `p` is the largest absolute sample, and at least 1 (full scale). Every sample is `sum ÷ p × 32767`, rounded to the nearest whole number. So a mix that would be too loud becomes quieter as a whole, and one that fits stays as it is.
+
+The result is a 16-bit PCM WAV at 44.1 kHz.
+
+| Setting | Read as |
+| --- | --- |
+| `volume` | A number in percent. Below 0 is 0 and above 400 is 400. What is no number is 100. |
+| `start` | Seconds. Below 0 is 0. What is no number is 0. |
+
+- No sound at all is `missing-input`. The run is refused when that is sure before it starts.
+- The result can last 20 minutes. A longer one is `media-failed`. With `together` a `start` of 1200 or more on a port that is sure to get a sound refuses the run with `invalid-setting`.
+- A file in which no sound can be read, or that holds no samples, is `media-failed`.
+
+**How exact.** The samples of a WAV at 44.1 kHz come through unchanged, so results have to agree to within 2 of 32767. Sound with another rate goes through a converter, and MP3, AAC and Opus through a decoder, which differ a little. A steady level then has to agree to within 20 of 32767, the peak of a tone to within 1 dB and the length to within 0.06 seconds.
+
+**`soundtrack` with `keepSound`.** The result has the pictures of the video, and as its sound the new one added to the video's own. `videoVolume` and `audioVolume` are read as `volume` is. Without `keepSound` they do not count.
+
+- The mix has two channels at 48 kHz and is as long as the pictures: `round(length × 48000)` samples. Each sound is cut there, and silent after its own end. With `loop` only the new sound repeats, without a gap: it is decoded once and cut as in step 1, and after its last sample comes its first one again. Reading the file over and over (`-stream_loop`) leaves holes with MP3, AAC and Opus.
+- The length counts from the start of the file, also when the sound of the video begins before its first picture. (Without `keepSound` this library still leaves that time out for a clip with even pictures, and loses as much at the end.)
+- The video's own sound keeps its place in time. When it starts after the pictures, or has a hole, there is silence. In ffmpeg that is `aresample=async=1:first_pts=0`.
+- The peak rule is the same. The mix is then encoded as the new sound alone would be.
+- A video without a sound track gets the new sound alone, at `audioVolume`.
+- A sound track that is there but cannot be decoded, or is empty, is `media-failed`. The video is not made silent without a word. So is a new sound without samples.
+- A video of more than 20 minutes is `media-failed`.
+
+### Trimming a video
+
+`trimvideo` takes the part from `start` to `start + length` of a clip, on the clock that [reading a clip](#reading-a-clip) gives. The result is an MP4.
+
+| Setting | Read as |
+| --- | --- |
+| `start` | Seconds. Below 0, or no number, is 0. |
+| `length` | Seconds. 0 or less, or no number, is up to the end of the clip. A part never goes past that end. |
+| `size` | `send`, `keep`, or the longest side in pixels. Empty is `send`. Capital letters do not count. Any other word, and 0 or less, is 1280. |
+
+1. **The end of the clip** is where its last picture ends. A `start` less than 0.01 seconds before it, or after it, is `media-failed` with `The start is after the end of this video.`
+2. **Nothing to do.** The clip comes back as it was given, a link as that same link, when all of this is true: it is an MP4 or MOV file, the part begins before 0.01 seconds and ends less than 0.01 seconds before the end of the clip, and it already fits. With `keep` everything fits, with `send` a file of at most 3,000,000 bytes, and with a number a picture whose longest side is no longer than that.
+3. **Length.** Any other part of more than 600 seconds is `media-failed` with `The result would be longer than 10 minutes. Choose a shorter length.`
+4. **Sound**, as described below. Its size is the bytes of its packets, plus 16 for each packet.
+5. **Size and bit rate**, from the table below.
+6. **Pictures.** The first one is what is on screen at `start`, at time 0. Each other one keeps its time. A picture that comes sooner than 0.97 ÷ `cap` − 0.0005 seconds after the last one that was kept is left out. The half millisecond is there because MKV and WebM round times: 60 pictures a second are 16 or 17 ms apart in them, and all of them stay. The last picture stays until the end of the part. No picture is added. A part that ends less than 0.001 seconds after `start`, or after the first picture of the clip, has no picture and is `media-failed`.
+7. **Too large.** When a result for `send` has more than 3,000,000 bytes, `room` becomes `room × 0.92 × 3000000 ÷ bytes` and steps 5 to 7 run again. The fourth one that is too large is `media-failed` with `This part is too long to fit in 3 MB. Choose a shorter length, or another size.`
+
+**Size and bit rate.** `w` and `h` are the picture as it is shown, turned and with square pixels. `fps` is the number of pictures in the clip ÷ the seconds they last. To fit into a side means `k = min(1, side ÷ max(w, h))`, and then the width is `max(2, 2 × floor(w × k ÷ 2 + 0.5))` and the height the same of `h`. So nothing is enlarged, and both sides are even.
+
+| `size` | `cap` | Side | Bits a second |
+| --- | --- | --- | --- |
+| `send` | 30 | the first of 1920, 1280, 1024, 854, 640, 480 and 360 for which `bits ≥ w × h × rate × 0.07`, or 0.03 for 360 | the smaller of `bits` and `w × h × rate × 0.5` |
+| `keep` | 60 | 4096 | `w × h × rate × 0.2` |
+| a number | 60 | that number | `w × h × rate × 0.2` |
+
+Here `w` and `h` are the fitted sides, `rate = min(cap, fps)`, and `bits = (room × 0.92 − sound) × 8 ÷ seconds`, with `room` 3,000,000 at first. The products with 0.5 and 0.2 are kept between 200,000 and 40,000,000. When not even 360 will do, the step fails as in step 7, before anything is encoded.
+
+**Video.** H.264 in the baseline profile (no B-frames), 4:2:0, a key frame at least every 60 pictures. For `send` the bit rate is a limit: with `libx264` this library uses `-crf 18` and sets `-maxrate` and `-bufsize` both to `rate × seconds ÷ (seconds + 1)`, so that a simple clip does not take more bytes than it needs. Otherwise it is what the encoder aims at.
+
+**Colours.** They stay what they are, and the result names them: matrix, primaries and transfer. A clip that does not name one of the three is taken as a browser takes it: BT.709 when the stored picture, before it is turned, has 720 lines or more, and otherwise BT.601 (`smpte170m` in ffmpeg). The size of the result does not count, so 1920x1080 without a name that becomes 640x360 is named BT.709. RGB, as in a GIF, is converted by the same rule. The result always has the limited range. In ffmpeg: `scale=W:H:out_range=tv`, with `:in_color_matrix=X:out_color_matrix=X` when the matrix has no name, and `setparams=colorspace=…:color_primaries=…:color_trc=…` after `format=yuv420p`. The matrix has to be set in any case, because the scale filter forgets it when it changes the range. HDR is not converted: a clip in HLG or PQ becomes 8-bit video that still is, and says that it is, HLG or PQ.
+
+**Sound.**
+
+- AAC in an MP4 is copied, without decoding, with one packet more in front than the part needs. A decoder needs that one to get the next right. An edit list (`elst`) hides it, so that the sound starts exactly at `start`.
+- Sound of another kind, in another container, or that starts later than the part, is encoded as AAC at 48 kHz. So is AAC of more than 750,000 bytes when the size is `send`. The bit rate is `750000 × 8 ÷ seconds`, at least 24,000 and at most 128,000, and 128,000 for other sizes. More than two channels become two, and below 48,000 bits a second there is one. Silence fills the time before the sound starts.
+- A clip without a sound track, or whose sound ends before the part, gives a file without one.
+- When the sound has to be encoded and cannot be decoded, the packets are copied if they are AAC. Otherwise the step is `media-failed` with `Couldn’t read this video’s sound. Save it as an MP4 file and try again.`
+
+**The same bytes every time.** A paid step finds a job that it already started by exactly what it sent. So the same clip, `start`, `length` and `size` have to give the same bytes in every run of one executor on one computer. A fixed number of encoder threads does it, but not with `libx264` under a limit: there only one thread does. The file holds no date and no name of an encoder: the times in `mvhd`, `tkhd` and `mdhd` are 0, the name in the `avc1` entry is empty, and the messages (SEI) in the stream are removed (`-bsf:v filter_units=remove_types=6`). An encoder that cannot do this needs a cache under the SHA-256 of the clip together with `start`, `length` and `size`.
+
+**How exact.** Executors have to agree on the width and height, the number of pictures, the 3,000,000 bytes, the length of the video to within 0.02 seconds and that of the sound to within 0.05. AAC that is copied is right from the first sample on. A flat colour comes out to within 8 of 255 of what the source shows, and a clip full of noise takes the bytes of its bit rate, give or take a third. Bytes and pixels may differ from one executor, encoder or version of ffmpeg to the next. So may the width and height when the first try was too large: OpenH264 keeps to a bit rate less well than `libx264`.
+
 ### Lettering and Texture maker recipes
 
 Both are drawn by the editor's own modules in a local headless Chromium, so the pictures are the editor's. The files come with the package, in a folder named `page-assets` or `page_assets`. Nothing outside this computer is contacted, except to fetch a wired picture that is a link.
@@ -989,3 +1212,102 @@ The drawing decides how many letters there are. Before the run, and before Chrom
 **Fonts and finishes.** `font` and `finish` are read in any case. An unknown one that is saved or wired counts as the default. Letters that the font lacks, such as Greek or Japanese ones and emoji, come from the fonts of the computer and can look different on another one.
 
 **Recipes.** The picture of a [recipe](SPEC-format.md#texture-maker-recipes) is used wherever a saved picture would be: a saved picture, `--input` and a wire win over it, also a wire that brings a blank, unless it [leaves the field alone](#wires-that-leave-a-field-alone). A blank `--input` keeps it unless the step is `optional`. Chromium is looked for before the run only when the recipe is sure to be drawn. Equal recipes in several steps of one run are drawn once.
+
+### Video lettering
+
+The editor's own modules draw this film too, in the same Chromium. They need no video codec there: ffmpeg reads the clip and writes the film. `vlettering.mjs` in `page-assets` connects the two, and is the same file in every executor. The `README.md` there describes the addresses between them. So the same graph gives the same pictures with the same Chromium. Over a clip a few pixels can differ by one step of 255 from run to run, also in one executor.
+
+**Words.** An empty line starts a new page. A page that has more than 5 lines or 100 letters goes on in the next one. A line that starts with a time, such as `[0:12]` or `0:12-0:15`, starts a page at that moment. Lyrics (LRC) and subtitles (SRT) work as they are.
+
+**Length.** The first of these that is there decides: the wired clip, `duration`, the wired song, and last 5 seconds, 3 seconds a page or the last time in the words, whichever is longest. A song or `duration` above 180 seconds makes a film of 180 seconds. A clip above 180 seconds is `invalid-input`.
+
+**Size and rate.**
+
+- Over a clip or a picture the film has its shape, at least 720 pixels on the short side, and at most as many pixels as 1920 × 1080. With `aspect` set, it is cropped to that shape.
+- Otherwise `aspect` decides, blank for 16:9: 1280 × 720, 1080 × 1920, 1080 × 1080 or 1080 × 1350. The finishes that glow or move, which are all but `patch`, `thread` and `inlay`, have 720 pixels on the short side: Chromium draws them here without a graphics chip.
+- 30 pictures a second, or the rate of the clip. One below 20 is multiplied until it is 24 or more, and one above 30 becomes 30.
+
+**What wins.** `video` wins over `background`, and `background` over `backgroundColor`. `material` wins over `color`, and both count for the cloth finishes only. `audio` takes the place of the sound of the clip, and fades out when it is longer than the film.
+
+**Finish and other choices.** Case, spaces and signs do not count in `finish`, so `Candy cane` is `candycane`. Blank is `patch`, and `northernlights` is `aurora`. Any other name is `invalid-setting`. In the other settings an unknown value counts as the default. A blank `font` is the finish's own lettering, or `rounded` for cloth.
+
+**Before the run.** A step in front of this one may cost money. So the check looks at what a `text` or `choice` step without a wire of its own brings to the settings, as well as at saved values. Another wire is checked when the step runs.
+
+- Blank words are `missing-input`. An unknown finish is `invalid-setting`, and so is a wired length or color that [cannot be read](SPEC-io.md#how-values-are-read). That is decided without Chromium.
+- Only when the words hold a digit, a colon and a digit, the page is asked (its job `vletteringCheck`). It refuses times without words with `missing-input`, and words that all start after `duration`, or after 3 minutes, with `invalid-input`. A length that a clip or a song decides is known only later. When Chromium itself fails in this check, the run goes on.
+
+**The clip.** ffmpeg hands it over as raw pictures, one after the other, at the rate of the film: at each time the picture on screen, [with half a millisecond to spare](#reading-a-clip). Its size and pixel shape are those of [every clip](#reading-a-clip). Its colors keep the matrix that the file names, BT.709 when it names none. See-through parts are not kept. The filter, with the size as shown and the rate of the film, is `scale=W:H:out_range=tv,format=yuv420p,setpts=PTS-STARTPTS,settb=1/1000000,setpts=PTS-500,fps=FPS:round=up`, and `scale` gets `:out_color_matrix=bt709` when the clip is stored as RGB. A clip that cannot be read, or has no picture, is `media-failed`.
+
+**The film.** H.264 at quality 18, `yuv420p`, BT.709, with the index at the front. The filter is `scale=out_color_matrix=bt709:out_range=tv,format=yuv420p`. Each picture goes to ffmpeg as it is drawn and the page waits for it, so neither memory nor the disk holds a film of raw pictures.
+
+**The sound.**
+
+- A wired song is AAC, 48 kHz and 128 kbit/s. The page cuts and fades it, and picks out its beat, which the letters follow. One that cannot be read is `media-failed`.
+- The clip's own sound is copied when it is AAC, MP3 or Opus and starts within 0.05 seconds of the picture. Otherwise it is written again as AAC, and starts as long after the picture as in the clip: `asetpts=PTS-START/TB,aresample=async=1:first_pts=0`, where `START` is the `start_time` of the picture less that of the file. One that cannot be read is left out, with a `node-progress`.
+
+**Time.** Two minutes without a new picture end the step with `timeout`. The processor does all the drawing, also in a computer with a graphics chip. On 6 cores of a busy computer a second of film at 1280 × 720 takes 2 to 4 seconds with a cloth finish, and 8 to 25 with one that glows or moves.
+
+### QR codes
+
+**What it holds.** The text without white space at both ends. White space is what JavaScript's `\s` matches, U+FEFF included. A bare link gets `https://` in front, and everything else stays as it is. In a bare link only ASCII letters and digits count, and it has these parts in this order:
+
+1. Names of letters, digits and inner hyphens, each followed by a dot, and then an ending of two or more letters. Together they are the host.
+2. Possibly a colon and digits.
+3. Possibly `/`, `?` or `#` and any characters without white space, up to the end of the text.
+
+It also has no small letter, dot, capital and small letter in a row in its host, because `end.Then` is a missing space. And one of these is true:
+
+- Its ending, in any case, is one of `com org net edu gov info biz io ai app dev co me tv gg xyz shop store site online cafe page link bio art studio agency cloud tech club uk us ca au nz ie de fr es pt it nl be ch at dk se no fi pl cz gr eu jp kr cn in br mx ar cl za`.
+- The text starts with `www.`, in any case.
+- It has the third part, and its host has no capitals.
+
+| Text | Code | Message |
+| --- | --- | --- |
+| Nothing left | `missing-input` | `Type a link or some text for the QR code.` |
+| More than 666 bytes in UTF-8, with `https://` when it is added | `invalid-input` | `That’s too long for a QR code. Use a shorter link.` |
+
+Both stop the run before it starts when the text is known by then.
+
+**The code** follows ISO/IEC 18004: one segment of bytes, in UTF-8 and without a mark for that. Its version is the smallest from 3 to 20 that holds the text with level M. These hold 42, 62, 84, 106, 122, 152, 180, 213, 251, 287, 331, 362, 412, 450, 504, 560, 624 and 666 bytes. Its level is the highest of H, Q and M that this version still has room for. Of the eight masks the one with the lowest penalty is used, and the first of several with the same. The penalty is counted on the finished code, with the format squares of that mask:
+
+- 3 for five squares of one color in a row or a column, and 1 for each more.
+- 3 for every 2 × 2 squares of one color. They may overlap.
+- 40 for every `10111010000` and every `00001011101` in a row or a column, where 1 is dark. For this, four light squares are added at both ends of the line. They may overlap.
+- 10 for every full 5 % that the share of dark squares is away from 50 %.
+
+Four light squares are left free on every side. A code with this border has n squares a side: 4 × version + 25.
+
+**Looks.** `look` is `snow` unless it is set, also when an unknown one was saved or wired. `plain` is black and white, and every executor draws it by itself. The others are drawn by the editor's own module in a local headless Chromium, like [Lettering](#lettering-and-texture-maker-recipes). One takes half a minute or so on a computer without a graphics card. A `seed` in the fields, a whole number from 0, changes their details. It is 1 otherwise. The module reads its drawing back, and a code that would not scan is `media-failed`.
+
+**Alone.** `plain` is 1024 × 1024 pixels, pure white. A square has c = ⌊1024 ÷ n⌋ pixels a side and the border starts at ⌊(1024 − n × c) ÷ 2⌋ from the left and the top. Dark squares are pure black.
+
+**On a picture.** The code lies on a white tile on the picture, which keeps its size. `place` says where. An unknown one is `bottom right`. With the picture W × H, the sums are:
+
+```text
+short = min(W, H)
+c     = round(short × 0.3 ÷ n), at least 6
+side  = c × n
+gap   = round(short × 0.045)
+left  = gap, or W − side − gap at the right, or ⌊(W − side) ÷ 2⌋ in the center
+top   = gap, or H − side − gap at the bottom, or ⌊(H − side) ÷ 2⌋ in the center
+```
+
+`round` gives the nearest whole number, and the higher one of two that are as near. When side is more than short × 0.6, the step fails with `media-failed` and `The picture is too small for this QR code. Use a larger picture or a shorter link.` This holds for every look. It stops the run before it starts when the text and the size of the [picture are known](#pictures-that-are-known-before-the-run) by then.
+
+For `plain`, each pixel of the result is worked out in one go, in floating point, and then rounded. P is the picture's color from 0 to 255, A its opacity from 0 to 1, and px and py are the middle of the pixel, half a pixel more than its number:
+
+```text
+result = P × A × (1 − 0.45 × across × down) × (1 − tile) + ink × tile
+across = S((px − left) ÷ b) − S((px − left − side) ÷ b)
+down   = S((py − top − 0.6 × c) ÷ b) − S((py − top − 0.6 × c − side) ÷ b)
+S(t)   = 1 ÷ (1 + e^(−1.7 × t))
+b      = 1.25 × c
+```
+
+- `ink` is 0 in a dark square and 255 elsewhere.
+- `tile` is 0 outside the tile and 1 on it, except in its round corners. In the square of 1.5 × c pixels at each corner it is 1.5 × c + 0.5 − d, moved into 0 to 1. d is the distance from the middle of the pixel to the corner of that square that points to the middle of the tile.
+- The shadow is too weak to change a pixel that is more than 6 × c away from the tile, so those need no sums.
+- The result is opaque. Where the picture is clear it becomes black, as in a JPEG.
+- On a PNG and on an SVG the result is a PNG, to within 1 level of these sums, and no other program is needed to write it. On any other picture it is a JPEG, written as `resize` writes one. A photo is several times larger as a PNG, often too large for a request.
+
+The other looks use the same place for the tile, and the browser's own shadow and scaling.

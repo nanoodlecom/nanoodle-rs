@@ -1,7 +1,9 @@
-//! The words of a Lettering step. The website's own module draws them (see
-//! [`crate::page_drawing`]) and has the last word on them.
+//! What is known about a Lettering or Video lettering step without a browser.
+//! The website's own modules draw them (see [`crate::page_drawing`] and
+//! [`crate::local_media::vlettering`]) and have the last word.
 
-use crate::unset::js_space;
+use crate::spec::node_spec;
+use crate::unset::{js_space, js_trim};
 use crate::{ErrorCode, NanoodleError, Result};
 
 pub(crate) const NO_WORDS: &str = "Type some words first.";
@@ -22,6 +24,33 @@ pub(crate) fn check_words(text: &str) -> Result<()> {
         return Err(NanoodleError::with_code(ErrorCode::InvalidInput, TOO_MANY_LETTERS));
     }
     Ok(())
+}
+
+/// Fails when a film with these words cannot be made. An empty line starts a
+/// page, and a film may have many.
+pub(crate) fn check_film_words(text: &str) -> Result<()> {
+    if js_trim(text).is_empty() {
+        return Err(NanoodleError::with_code(ErrorCode::MissingInput, NO_WORDS));
+    }
+    Ok(())
+}
+
+/// Words with a time, such as 0:12, may all start after the film ends. Only
+/// the page can tell.
+pub(crate) fn has_times(text: &str) -> bool {
+    text.as_bytes().windows(3).any(|three| matches!(three, [b'0'..=b'9', b':', b'0'..=b'9']))
+}
+
+/// Fails when this is no finish of a film. Case, spaces and signs do not
+/// count, and blank is Patch.
+pub(crate) fn check_finish(finish: &str) -> Result<()> {
+    let key: String = finish.to_lowercase().chars().filter(char::is_ascii_lowercase).collect();
+    let settings = node_spec("vlettering").into_iter().flat_map(|spec| &spec.settings);
+    let known: Vec<_> = settings.filter(|setting| setting.field == "finish").flat_map(|setting| &setting.options).copied().collect();
+    if key.is_empty() || key == "northernlights" || known.contains(&&*key) {
+        return Ok(());
+    }
+    Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("This finish isn’t known. Pick another one: {}.", known.join(", "))))
 }
 
 /// Can it join the character before it? The drawing counts composed letters.
@@ -58,6 +87,38 @@ mod tests {
         ] {
             assert_eq!(check_words(&text).err().map(|error| error.message).as_deref(), refusal, "{text:?}");
         }
+    }
+
+    /// What is checked before a browser runs, against the website's modules.
+    #[test]
+    fn films_are_refused_when_the_packaged_modules_refuse_them() {
+        if crate::chromium::missing().is_some() { return; }
+        let finishes = [
+            "", " ", "42", "patch", "Candy cane", " light pen!", "NORTHERN-LIGHTS", "northern", "aurora", "gold leaf", "velvet", "patchwork", "né on",
+            "\u{212a}oi", "thread\0", "constructor",
+        ];
+        let words = [
+            "", " \n\t\u{a0}\u{feff}\u{2028}", "\u{7}", "\u{200b}", "\u{85}", "\u{ad}", "Hi", "a\n\nb", "[0:12] Hi", "0:12 a\n0:14 b", "7:30 pm", "[00:01.5]a",
+            "1:02:03,5 --> 1:02:04\nHi", "1\n00:03:00,000 --> 00:03:01,000\nHi", "\u{661}:\u{661}",
+        ];
+        crate::chromium::with_chromium("test", |session| {
+            let mut page = crate::page_drawing::Drawer::open(session, Vec::new(), None)?;
+            let mut refused = |fields: serde_json::Value| {
+                page.run("vletteringCheck", serde_json::json!({ "fields": fields, "wired": [] })).err().map(|error| error.code)
+            };
+            for finish in finishes {
+                let own = check_finish(finish).err().map(|error| error.code);
+                assert_eq!(own, refused(serde_json::json!({ "text": "Hi", "finish": finish })), "{finish:?}");
+            }
+            for text in words {
+                let own = check_film_words(text).err().map(|error| error.code);
+                // Only words with a time are left to the page.
+                if own.is_some() || !has_times(text) {
+                    assert_eq!(own, refused(serde_json::json!({ "text": text })), "{text:?}");
+                }
+            }
+            Ok(())
+        }).unwrap();
     }
 
     /// The list is long, and a typing error in it would go unnoticed.

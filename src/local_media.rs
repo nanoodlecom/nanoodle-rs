@@ -29,6 +29,7 @@ mod sprite_stack;
 mod sprite_webp;
 #[cfg(test)]
 mod tests;
+pub(crate) mod vlettering;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
 pub(crate) use fit::{fit_image_inline, model_image, picture_size, smallest_inline, Fitted, INLINE_IMAGE_BUDGET};
@@ -96,8 +97,8 @@ pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Resul
 /// What a step cannot do without. Every local type is in the test of
 /// `spec.rs`, so that a new one is not forgotten. One not listed may still use
 /// ffmpeg for unusual files. `known` says whether a field is final, and
-/// `has_picture` whether a Decide step gets a picture.
-pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has_picture: bool) -> &'static [Tool] {
+/// `has` whether something is wired to a port of this family.
+pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl Fn(&str) -> bool) -> &'static [Tool] {
     use Tool::{Chromium, Ffmpeg, Ffprobe, H264};
     match node.ty.as_str() {
         "extractaudio" | "soundtrack" => &[Ffmpeg],
@@ -107,9 +108,11 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has_pictur
         "combine" if known("dedup") && drops_seams(node) => &[Ffmpeg, Ffprobe, H264],
         "render3d" if known("mode") && render3d::makes_video(node) => &[Chromium, Ffmpeg, H264],
         "render3d" | "lettering" => &[Chromium],
+        "vlettering" if has("video") => &[Chromium, Ffmpeg, H264, Ffprobe],
+        "vlettering" => &[Chromium, Ffmpeg, H264],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         // Pictures are made smaller for the decision model.
-        "decide" if has_picture => &[Ffmpeg, Ffprobe],
+        "decide" if has("img") => &[Ffmpeg, Ffprobe],
         _ => &[],
     }
 }

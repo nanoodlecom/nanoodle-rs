@@ -2758,6 +2758,184 @@
     }
    ]
   },
+  "vlettering": {
+   "title": "Video lettering",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "background",
+    "material",
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "backgroundColor",
+    "color",
+    "duration",
+    "ending",
+    "finish",
+    "font",
+    "place",
+    "size",
+    "start",
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "fields": [
+      "text"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Words",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "finish",
+     "label": "Finish",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "patch",
+      "thread",
+      "inlay",
+      "neon",
+      "marquee",
+      "lightpen",
+      "fireflies",
+      "fire",
+      "fireworks",
+      "stardust",
+      "aurora",
+      "cloud",
+      "snow",
+      "koi",
+      "petals",
+      "train",
+      "candycane",
+      "swings",
+      "tiles",
+      "chrome",
+      "gold",
+      "glitch"
+     ],
+     "default": "patch"
+    },
+    {
+     "field": "font",
+     "label": "Font",
+     "kind": "select",
+     "options": [
+      "rounded",
+      "varsity",
+      "slab",
+      "serif",
+      "script",
+      "western",
+      "blackletter",
+      "retro"
+     ],
+     "default": ""
+    },
+    {
+     "field": "place",
+     "label": "Place",
+     "kind": "select",
+     "options": [
+      "top",
+      "middle",
+      "bottom"
+     ],
+     "default": "middle"
+    },
+    {
+     "field": "ending",
+     "label": "At the end",
+     "kind": "select",
+     "options": [
+      "leave",
+      "stay",
+      "loop"
+     ],
+     "default": "leave"
+    },
+    {
+     "field": "size",
+     "label": "Letter size",
+     "kind": "select",
+     "options": [
+      "large",
+      "medium",
+      "small"
+     ],
+     "default": "medium"
+    },
+    {
+     "field": "start",
+     "label": "Start",
+     "kind": "select",
+     "options": [
+      "arrive",
+      "there"
+     ],
+     "default": "arrive"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:5"
+     ],
+     "default": ""
+    },
+    {
+     "field": "duration",
+     "label": "Length (s, when no video is wired)",
+     "kind": "number"
+    },
+    {
+     "field": "color",
+     "label": "Letter color (cloth finishes, when no material is wired)",
+     "kind": "color",
+     "default": "#efe6d2"
+    },
+    {
+     "field": "backgroundColor",
+     "label": "Background color (when no video or background is wired)",
+     "kind": "color",
+     "default": "#101522"
+    }
+   ]
+  },
   "vupload": {
    "title": "Video input",
    "runs": "local",

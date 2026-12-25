@@ -19,7 +19,7 @@ use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, pla
 use crate::video::{model_opts, video_input_mods};
 use crate::video_reference::VideoModel;
 use crate::air::air_params;
-use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
+use crate::{audio, endpoint, lettering, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
 const IMAGE: &str = "no image input";
@@ -159,6 +159,14 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "endpoint" if ["url", "mode"].iter().all(|field| check.known(field) && check.port(field).is_none()) => endpoint::check_stored(node)?,
         "decide" => check.decide()?,
         "model3d" if check.known("model") => check.model3d()?,
+        "vlettering" => {
+            if check.known("text") {
+                lettering::check_film_words(&node.field_str("text").unwrap_or_default())?;
+            }
+            if check.known("finish") {
+                lettering::check_finish(&node.field_str("finish").unwrap_or_default())?;
+            }
+        }
         _ => {}
     }
     check.held_media()?;

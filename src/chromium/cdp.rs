@@ -1,8 +1,8 @@
 //! Drive one local Chromium process through its loopback DevTools endpoint.
 
-use super::{failed, out_of_time, Site};
+use super::{failed, Site};
 use crate::local_media::ffmpeg::{command, Program};
-use crate::{NanoodleError, Result};
+use crate::{stop, NanoodleError, Result};
 use serde_json::{json, Value};
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -20,30 +20,35 @@ const STARTUP_LIMIT: Duration = Duration::from_secs(30);
 const MAX_TEMP_PATH: usize = 62;
 const CLOSE_WAIT: Duration = Duration::from_millis(300);
 
-fn remaining(deadline: Instant) -> io::Result<Duration> {
-    let time = deadline.saturating_duration_since(Instant::now());
-    if time.is_zero() || crate::stop::current().check().is_err() {
+/// How long to wait until `deadline`, if there is one. It is an error when
+/// that has passed, or the step has to stop.
+fn remaining(deadline: Option<Instant>) -> io::Result<Duration> {
+    let time = deadline.map_or(Duration::MAX, |deadline| deadline.saturating_duration_since(Instant::now()));
+    if time.is_zero() || stop::current().check().is_err() {
         return Err(io::Error::from(io::ErrorKind::TimedOut));
     }
     Ok(time)
 }
 
-fn startup_timeout(step: &str, phase: &str) -> NanoodleError {
-    failed(step, format!("Chromium startup timed out during {phase}"))
+/// Why there was no time left.
+fn out_of_time(step: &str, phase: &str) -> NanoodleError {
+    let startup = || failed(step, format!("Chromium startup timed out during {phase}"));
+    stop::current().check().err().unwrap_or_else(startup)
 }
 
 // Apply the absolute deadline to each socket read/write, including a Chrome
 // response split across several TCP packets or WebSocket frames.
 struct DeadlineSocket {
     stream: TcpStream,
-    deadline: Instant,
+    /// For starting up. After that only the step's own limits count.
+    deadline: Option<Instant>,
 }
 
 // A process signal can interrupt a socket operation before it transfers
 // any bytes. Retry that operation only, with the original command deadline.
 // Resending the entire DevTools command could duplicate a completed write.
 // Waiting in short turns lets a cancelled run end while Chrome is silent.
-fn socket_io<T>(deadline: Instant, mut operation: impl FnMut(Duration) -> io::Result<T>) -> io::Result<T> {
+fn socket_io<T>(deadline: Option<Instant>, mut operation: impl FnMut(Duration) -> io::Result<T>) -> io::Result<T> {
     loop {
         match operation(remaining(deadline)?.min(Duration::from_millis(100))) {
             Err(e) if matches!(e.kind(), io::ErrorKind::Interrupted | io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock) => continue,
@@ -78,30 +83,21 @@ struct Cdp {
     step: &'static str,
     socket: WebSocket<DeadlineSocket>,
     id: u64,
-    startup_limited: bool,
 }
 
 impl Cdp {
-    fn timeout(&self, method: &str) -> NanoodleError {
-        if self.startup_limited {
-            startup_timeout(self.step, method)
-        } else {
-            out_of_time(self.step)
-        }
-    }
-
     fn check_deadline(&self, method: &str) -> Result<()> {
         remaining(self.socket.get_ref().deadline)
             .map(|_| ())
-            .map_err(|_| self.timeout(method))
+            .map_err(|_| out_of_time(self.step, method))
     }
 
     fn transport_error(&self, method: &str, error: tungstenite::Error) -> NanoodleError {
-        if Instant::now() >= self.socket.get_ref().deadline
+        if remaining(self.socket.get_ref().deadline).is_err()
             || matches!(&error, tungstenite::Error::Io(e)
                 if matches!(e.kind(), io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock))
         {
-            self.timeout(method)
+            out_of_time(self.step, method)
         } else {
             failed(self.step, format!("Chromium connection failed: {error}"))
         }
@@ -167,17 +163,9 @@ pub(super) struct Browser {
 
 impl Browser {
     /// Start it and open the page of `site` at `url`.
-    pub(super) fn open(step: &'static str, exe: &Path, profile: &Path, site: &Site, url: &str, deadline: Instant) -> Result<Self> {
-        remaining(deadline).map_err(|_| out_of_time(step))?;
-        let startup_deadline = deadline.min(Instant::now() + STARTUP_LIMIT);
-        let startup_limited = startup_deadline < deadline;
-        let connect_timeout = |phase| {
-            if startup_limited {
-                startup_timeout(step, phase)
-            } else {
-                out_of_time(step)
-            }
-        };
+    pub(super) fn open(step: &'static str, exe: &Path, profile: &Path, site: &Site, url: &str) -> Result<Self> {
+        stop::current().check()?;
+        let deadline = Some(Instant::now() + STARTUP_LIMIT);
         let mut profile_arg = std::ffi::OsString::from("--user-data-dir=");
         profile_arg.push(profile);
         let mut start = command(exe);
@@ -216,12 +204,12 @@ impl Browser {
             cdp: None,
             session: String::new(),
         };
-        let (address, path) = browser.endpoint(profile, startup_deadline, deadline)?;
+        let (address, path) = browser.endpoint(profile, deadline)?;
         let time =
-            remaining(startup_deadline).map_err(|_| connect_timeout("DevTools TCP connection"))?;
+            remaining(deadline).map_err(|_| out_of_time(step, "DevTools TCP connection"))?;
         let stream = TcpStream::connect_timeout(&address, time).map_err(|error| {
             if error.kind() == io::ErrorKind::TimedOut {
-                connect_timeout("DevTools TCP connection")
+                out_of_time(step, "DevTools TCP connection")
             } else {
                 failed(step, format!("could not reach Chromium: {error}"))
             }
@@ -231,15 +219,12 @@ impl Browser {
             .max_frame_size(Some(MAX_MESSAGE));
         let (socket, _) = client::client_with_config(
             format!("ws://{address}{path}"),
-            DeadlineSocket {
-                stream,
-                deadline: startup_deadline,
-            },
+            DeadlineSocket { stream, deadline },
             Some(config),
         )
         .map_err(|error| {
-            if Instant::now() >= startup_deadline {
-                connect_timeout("DevTools WebSocket handshake")
+            if remaining(deadline).is_err() {
+                out_of_time(step, "DevTools WebSocket handshake")
             } else {
                 failed(step, format!("could not connect to Chromium: {error}"))
             }
@@ -248,7 +233,6 @@ impl Browser {
             step,
             socket,
             id: 0,
-            startup_limited,
         });
         let cdp = browser.cdp.as_mut().expect("Chromium connected");
         // A newly created target can belong to Chromium's dormant regular
@@ -263,8 +247,7 @@ impl Browser {
             .as_str()
             .ok_or_else(|| failed(step, "Chromium did not attach to the target"))?
             .into();
-        cdp.socket.get_mut().deadline = deadline;
-        cdp.startup_limited = false;
+        cdp.socket.get_mut().deadline = None;
         let navigation = browser.command("Page.navigate", json!({"url": url}))?;
         if navigation["isDownload"] == true {
             return Err(failed(step, "page navigation started an unexpected download"));
@@ -272,16 +255,11 @@ impl Browser {
         if let Some(error) = navigation["errorText"].as_str() {
             return Err(failed(step, format!("page navigation failed: {error}")));
         }
-        browser.wait_for_page(site.api, url, deadline)?;
+        browser.wait_for_page(site.api, url)?;
         Ok(browser)
     }
 
-    fn endpoint(
-        &mut self,
-        profile: &Path,
-        startup_deadline: Instant,
-        deadline: Instant,
-    ) -> Result<(SocketAddr, String)> {
+    fn endpoint(&mut self, profile: &Path, deadline: Option<Instant>) -> Result<(SocketAddr, String)> {
         let active_port = profile.join("DevToolsActivePort");
         loop {
             if let Ok(file) = std::fs::read_to_string(&active_port) {
@@ -308,13 +286,7 @@ impl Browser {
             {
                 return Err(failed(self.step, "Chromium exited during startup"));
             }
-            let time = remaining(startup_deadline).map_err(|_| {
-                if Instant::now() >= deadline {
-                    out_of_time(self.step)
-                } else {
-                    startup_timeout(self.step, "DevTools endpoint discovery")
-                }
-            })?;
+            let time = remaining(deadline).map_err(|_| out_of_time(self.step, "DevTools endpoint discovery"))?;
             std::thread::sleep(Duration::from_millis(20).min(time));
         }
     }
@@ -346,7 +318,7 @@ impl Browser {
             .unwrap_or(Value::Null))
     }
 
-    fn wait_for_page(&mut self, api: &str, url: &str, deadline: Instant) -> Result<()> {
+    fn wait_for_page(&mut self, api: &str, url: &str) -> Result<()> {
         // Each probe is synchronous, so a probe on the initial about:blank
         // context cannot wait forever or be mistaken for the navigated page.
         let probe = format!(
@@ -376,8 +348,7 @@ impl Browser {
                     }
                 }
             }
-            let time = remaining(deadline).map_err(|_| out_of_time(self.step))?;
-            std::thread::sleep(Duration::from_millis(30).min(time));
+            stop::current().sleep(Duration::from_millis(30))?;
         }
     }
 }
@@ -386,7 +357,7 @@ impl Drop for Browser {
     fn drop(&mut self) {
         if let Some(cdp) = &mut self.cdp {
             let limit = Instant::now() + CLOSE_WAIT;
-            cdp.socket.get_mut().deadline = limit;
+            cdp.socket.get_mut().deadline = Some(limit);
             let _ = cdp
                 .socket
                 .send(Message::text(r#"{"id":0,"method":"Browser.close"}"#));
@@ -402,12 +373,13 @@ impl Drop for Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stop::Patience;
     use std::net::TcpListener;
     use tungstenite::protocol::Role;
 
     #[test]
     fn interrupted_socket_operations_keep_the_deadline_and_stop_on_other_errors() {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Some(Instant::now() + Duration::from_secs(10));
         let mut attempts = 0;
         let transferred = socket_io(deadline, |_| {
             attempts += 1;
@@ -424,13 +396,14 @@ mod tests {
         });
         assert_eq!(reset.unwrap_err().kind(), io::ErrorKind::ConnectionReset);
         assert_eq!(attempts, 3);
-        let expired = socket_io::<()>(Instant::now(), |_| panic!("past deadline"));
+        let expired = socket_io::<()>(Some(Instant::now()), |_| panic!("past deadline"));
         assert_eq!(expired.unwrap_err().kind(), io::ErrorKind::TimedOut);
     }
 
     #[test]
     fn stalled_cdp_commands_report_the_deadline_in_use() {
-        for (method, startup_limited, expected) in [
+        let limit = Duration::from_millis(40);
+        for (method, starting, expected) in [
             (
                 "Target.getTargets",
                 true,
@@ -446,20 +419,11 @@ mod tests {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let stream = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
             let (_unresponsive_peer, _) = listener.accept().unwrap();
-            let socket = WebSocket::from_raw_socket(
-                DeadlineSocket {
-                    stream,
-                    deadline: Instant::now() + Duration::from_millis(40),
-                },
-                Role::Client,
-                None,
-            );
-            let mut cdp = Cdp {
-                step: "render3d",
-                socket,
-                id: 0,
-                startup_limited,
-            };
+            let deadline = starting.then(|| Instant::now() + limit);
+            let socket = WebSocket::from_raw_socket(DeadlineSocket { stream, deadline }, Role::Client, None);
+            let mut cdp = Cdp { step: "render3d", socket, id: 0 };
+            let patience = Patience::new(if starting { limit * 100 } else { limit }, NanoodleError::new("render3d exceeded the two-minute limit"));
+            let _current = stop::enter(stop::Stop::default().with_patience(patience));
             let error = cdp.send(method, json!({}), None).unwrap_err();
             assert_eq!(error.message, expected);
         }

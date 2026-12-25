@@ -147,8 +147,8 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** (several pictures into one), **depthshift** (a picture with a depth map
-into a moving video) and **lettering** (words cut from cloth or any picture) are local too.
-They need no key.
+into a moving video), **lettering** (words cut from cloth or any picture) and **vlettering**
+(words that move, alone or over a clip) are local too. They need no key.
 
 Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
 pictures are compressed, and made smaller only when that is not enough. The report then has a
@@ -168,8 +168,8 @@ recording goes to Transcribe as a link, so it can be longer.
   have [ports for those](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#what-a-3d-job-returns).
 - § **cleanvoice:** needs a public `http(s)` link to the sound or video.
 
-**render3d**, **lettering** and an image input that holds a recipe of the editor's Texture
-maker need Chromium. Set `NANOODLE_CHROME` when it is not found.
+**render3d**, **lettering**, **vlettering** and an image input that holds a recipe of the
+editor's Texture maker need Chromium. Set `NANOODLE_CHROME` when it is not found.
 
 ## Local examples
 
@@ -218,6 +218,18 @@ in place of a file, and draws it when it runs. Both need Chromium. Save this as 
 ```sh
 nanoodle-rs run sign.json --input Words="Open late" --set sign.finish=thread --out ./sign --json
 ```
+
+`vlettering` makes a film in which the words arrive, move and leave: titles over a clip that you
+wire to `video`, a lyric video for a song wired to `audio`, or a film of the words alone. It
+needs FFmpeg too. Change `lettering` to `vlettering` in `sign.json` and try
+
+```sh
+nanoodle-rs run sign.json --set sign.finish=neon --set sign.duration=3 --out ./sign --json
+```
+
+Glowing letters take their time to draw: this film about a minute. An empty line starts a new
+page, and `[0:12]` before a line shows it at that moment.
+[All settings](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#video-lettering).
 
 ### Watch a fox walk
 

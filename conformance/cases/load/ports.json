@@ -41,6 +41,7 @@
         {"id": "upload", "type": "upload", "fields": {}},
         {"id": "vedit", "type": "vedit", "fields": {}},
         {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "vlettering", "type": "vlettering", "fields": {}},
         {"id": "vision", "type": "vision", "fields": {}},
         {"id": "vupload", "type": "vupload", "fields": {}}
       ],
@@ -274,6 +275,18 @@
         {"id": "226", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "font"}},
         {"id": "227", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "text"}},
         {"id": "228", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "timeoutMs"}},
+        {"id": "229", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "aspect"}},
+        {"id": "230", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "backgroundColor"}},
+        {"id": "231", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "color"}},
+        {"id": "232", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "duration"}},
+        {"id": "233", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "ending"}},
+        {"id": "234", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "finish"}},
+        {"id": "235", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "font"}},
+        {"id": "236", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "place"}},
+        {"id": "237", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "size"}},
+        {"id": "238", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "start"}},
+        {"id": "239", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "text"}},
+        {"id": "240", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "timeoutMs"}},
         {"id": "w1", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "guidance"}},
         {"id": "w2", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "promptExpansion"}},
         {"id": "w3", "from": {"node": "src", "port": "text"}, "to": {"node": "image", "port": "steps"}},
@@ -332,6 +345,7 @@
         {"id": "upload", "type": "upload", "fields": {}},
         {"id": "vedit", "type": "vedit", "fields": {}},
         {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "vlettering", "type": "vlettering", "fields": {}},
         {"id": "vision", "type": "vision", "fields": {}},
         {"id": "vupload", "type": "vupload", "fields": {}}
       ],
@@ -438,7 +452,11 @@
         {"id": "100", "from": {"node": "src", "port": "text"}, "to": {"node": "vedit", "port": "refvideo12"}},
         {"id": "101", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "background"}},
         {"id": "102", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "material"}},
-        {"id": "103", "from": {"node": "src", "port": "text"}, "to": {"node": "llm", "port": "video"}}
+        {"id": "103", "from": {"node": "src", "port": "text"}, "to": {"node": "llm", "port": "video"}},
+        {"id": "104", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "audio"}},
+        {"id": "105", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "background"}},
+        {"id": "106", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "material"}},
+        {"id": "107", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "video"}}
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
@@ -485,6 +503,7 @@
         {"id": "upload", "type": "upload", "fields": {}},
         {"id": "vedit", "type": "vedit", "fields": {}},
         {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "vlettering", "type": "vlettering", "fields": {}},
         {"id": "vision", "type": "vision", "fields": {}},
         {"id": "vupload", "type": "vupload", "fields": {}}
       ],
@@ -522,13 +541,15 @@
         {"id": "31", "from": {"node": "src", "port": "text"}, "to": {"node": "endpoint", "port": "temperature"}},
         {"id": "32", "from": {"node": "src", "port": "text"}, "to": {"node": "music", "port": "voice"}},
         {"id": "33", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "image"}},
-        {"id": "34", "from": {"node": "src", "port": "text"}, "to": {"node": "upload", "port": "texture"}}
+        {"id": "34", "from": {"node": "src", "port": "text"}, "to": {"node": "upload", "port": "texture"}},
+        {"id": "35", "from": {"node": "src", "port": "text"}, "to": {"node": "vlettering", "port": "image"}}
       ]
     },
     "expect": {
       "warnings": [
         "unsupported-target-port",
         "unsupported-target-port",
+        "invalid-target-port",
         "invalid-target-port",
         "invalid-target-port",
         "invalid-target-port",
@@ -605,6 +626,7 @@
         {"id": "upload", "type": "upload", "fields": {}},
         {"id": "vedit", "type": "vedit", "fields": {}},
         {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "vlettering", "type": "vlettering", "fields": {}},
         {"id": "vision", "type": "vision", "fields": {}},
         {"id": "vupload", "type": "vupload", "fields": {}},
         {"id": "j0", "type": "join", "fields": {}},
@@ -677,7 +699,8 @@
         {"id": "j67", "type": "join", "fields": {}},
         {"id": "j68", "type": "join", "fields": {}},
         {"id": "j69", "type": "join", "fields": {}},
-        {"id": "j70", "type": "join", "fields": {}}
+        {"id": "j70", "type": "join", "fields": {}},
+        {"id": "j71", "type": "join", "fields": {}}
       ],
       "links": [
         {"id": "1", "from": {"node": "aupload", "port": "audio"}, "to": {"node": "j0", "port": "a"}},
@@ -750,7 +773,8 @@
         {"id": "68", "from": {"node": "vframes", "port": "frame48"}, "to": {"node": "j67", "port": "a"}},
         {"id": "69", "from": {"node": "vision", "port": "text"}, "to": {"node": "j68", "port": "a"}},
         {"id": "70", "from": {"node": "vupload", "port": "video"}, "to": {"node": "j69", "port": "a"}},
-        {"id": "71", "from": {"node": "lettering", "port": "image"}, "to": {"node": "j70", "port": "a"}}
+        {"id": "71", "from": {"node": "lettering", "port": "image"}, "to": {"node": "j70", "port": "a"}},
+        {"id": "72", "from": {"node": "vlettering", "port": "video"}, "to": {"node": "j71", "port": "a"}}
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
@@ -796,6 +820,7 @@
         {"id": "upload", "type": "upload", "fields": {}},
         {"id": "vedit", "type": "vedit", "fields": {}},
         {"id": "vframes", "type": "vframes", "fields": {}},
+        {"id": "vlettering", "type": "vlettering", "fields": {}},
         {"id": "vision", "type": "vision", "fields": {}},
         {"id": "vupload", "type": "vupload", "fields": {}},
         {"id": "j0", "type": "join", "fields": {}},
@@ -814,7 +839,8 @@
         {"id": "j13", "type": "join", "fields": {}},
         {"id": "j14", "type": "join", "fields": {}},
         {"id": "j15", "type": "join", "fields": {}},
-        {"id": "j16", "type": "join", "fields": {}}
+        {"id": "j16", "type": "join", "fields": {}},
+        {"id": "j17", "type": "join", "fields": {}}
       ],
       "links": [
         {"id": "1", "from": {"node": "vframes", "port": "frame49"}, "to": {"node": "j0", "port": "a"}},
@@ -833,11 +859,13 @@
         {"id": "14", "from": {"node": "decide", "port": "images"}, "to": {"node": "j13", "port": "a"}},
         {"id": "15", "from": {"node": "vision", "port": "image"}, "to": {"node": "j14", "port": "a"}},
         {"id": "16", "from": {"node": "slice-3d", "port": "video"}, "to": {"node": "j15", "port": "a"}},
-        {"id": "17", "from": {"node": "lettering", "port": "text"}, "to": {"node": "j16", "port": "a"}}
+        {"id": "17", "from": {"node": "lettering", "port": "text"}, "to": {"node": "j16", "port": "a"}},
+        {"id": "18", "from": {"node": "vlettering", "port": "image"}, "to": {"node": "j17", "port": "a"}}
       ]
     },
     "expect": {
       "warnings": [
+        "invalid-source-port",
         "invalid-source-port",
         "invalid-source-port",
         "invalid-source-port",

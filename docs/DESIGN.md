@@ -184,9 +184,9 @@ Source, by task:
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `local_links`, `local_links/` | Which links to this computer or its network are opened, and for whom |
 | `once` | What several steps need and one of them makes |
-| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video and sprites, and making a picture fit for a model and small enough for a request |
+| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video, Video lettering and sprites, and making a picture fit for a model and small enough for a request |
 | `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
-| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d` and `page_drawing` |
+| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `provider_tests` | Tests that need private parts |
 
