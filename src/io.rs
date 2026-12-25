@@ -375,8 +375,10 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             locked: node.locked(),
         };
         let stored = |field: &str| node.fields.get(field).filter(|v| !v.is_null() && *v != "").cloned();
+        // A wired setting is decided upstream.
+        let is_wired = |field: &str| wired.contains(&(node.id.as_str(), field));
         let preset = node.field_str("preset");
-        for item in spec.settings.iter().filter(|item| !wired.contains(&(node.id.as_str(), item.field))) {
+        for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
             // The number of stills may not drop below the highest wired one.
             let min = if node.ty == "vframes" && item.field == "frames" {
                 Some(item.min.unwrap_or(1.0).max(wiring.frame_floor(graph, index) as f64))
@@ -397,8 +399,10 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 let nth = if number.is_empty() { "1" } else { number };
                 let mut offer = |name: &str, label: String, default: &str, when| {
                     let field = format!("{name}{number}");
-                    let default = stored(&field).unwrap_or_else(|| default.into());
-                    settings.push(Setting { when, ..setting(&field, Kind::Number, &label, Some(default)) });
+                    if !is_wired(&field) {
+                        let default = stored(&field).unwrap_or_else(|| default.into());
+                        settings.push(Setting { when, ..setting(&field, Kind::Number, &label, Some(default)) });
+                    }
                 };
                 offer("volume", format!("Volume {nth} (%)"), "100", None);
                 offer("start", format!("Start {nth} (s)"), "0", Some(("mode".to_owned(), "together".into())));
