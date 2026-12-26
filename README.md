@@ -175,6 +175,7 @@ Transcribe as a link.
 A saved graph can name a file that is online in the `url` of an image, audio or video input.
 The link has to start with `https://`, and it must not lead to your own computer or network.
 
+The newest step of the editor, Overlay video, is not in this version yet.
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
 - † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
