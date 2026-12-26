@@ -522,7 +522,7 @@
   },
   {
     "name": "cover-inline",
-    "note": "an inline source stays in audio",
+    "note": "this model opens the link itself, so a file is refused before anything is paid, also without a catalog",
     "assets": {"clip": {"wav": {"seconds": 0.1}}},
     "graph": {
       "nodes": [
@@ -531,14 +531,10 @@
       ],
       "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
     },
-    "routes": [
-      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
-      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
-    ],
     "expect": {
-      "statuses": {"n": "done"},
-      "outputs": {"Out": {"$media": "audio/mpeg"}},
-      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"audio": "{{data:clip}}", "model": "MiniMax/Music-Cover", "input": "sing"}}]
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "This model needs a hosted track. Wire one from a Music step, or pick another model."}},
+      "refused": "n"
     }
   },
   {

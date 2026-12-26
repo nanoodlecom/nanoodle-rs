@@ -9,8 +9,8 @@ use crate::model_settings::{clamp, round};
 use crate::setting_kit::{Choice, Control, SettingKit};
 use crate::setting_ports::{option_key, takes_options};
 use crate::source_shape::{digits, several_shapes, sides_of, Shape};
-use crate::unset::js_number;
-use crate::values::{json_number, number_text, one_line};
+use crate::unset::{js_number, js_trim};
+use crate::values::{json_number, number_text, one_line, yes_no_word};
 use crate::video::model_opts;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -69,10 +69,10 @@ fn number_length(text: &str, marks: &[char]) -> usize {
     end
 }
 
-/// The one number in a text: "8", "8 seconds", "about 8s". With `time`,
+/// The one number in a text: "8", "8 seconds", "about 8s", ".5". With `time`,
 /// minutes count too ("1:30", "2 min"). None when there is none, more than
 /// one, or one of something else: "3 shots" is no length.
-fn number_in(text: &str, time: bool) -> Option<f64> {
+pub(crate) fn number_in(text: &str, time: bool) -> Option<f64> {
     let text = text.to_lowercase();
     if let Some(seconds) = Some(&text).filter(|_| time).and_then(|text| clock(text)) {
         return Some(seconds);
@@ -85,8 +85,16 @@ fn number_in(text: &str, time: bool) -> Option<f64> {
     let mut groups = found.split(',');
     let is_grouped = found.contains(',') && groups.next().is_some_and(|first| (1..=3).contains(&digits(first)) && digits(first) == first.len())
         && groups.all(|group| group.len() == 3 && digits(group) == 3);
-    let size = js_number(&if is_grouped { found.replace(',', "") } else { found.replacen(',', ".", 1) });
-    let is_negative = text[..start].strip_suffix('-').is_some_and(|before| !before.ends_with(|c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.')));
+    // What stands right before the digits: their point or comma, and a sign.
+    let is_word = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.');
+    let before = &text[..start];
+    let pointed = before.strip_suffix(['.', ',']).filter(|before| !before.ends_with(|c| is_word(c) || c == ','));
+    let size = js_number(&match pointed {
+        Some(_) => format!(".{found}"),
+        None if is_grouped => found.replace(',', ""),
+        None => found.replacen(',', ".", 1),
+    });
+    let is_negative = pointed.unwrap_or(before).strip_suffix(['-', '−', '–']).is_some_and(|before| !before.ends_with(is_word));
     let rest = after_space(rest);
     if !size.is_finite() || rest.starts_with('%') {
         return None;
@@ -182,7 +190,7 @@ struct ChoiceShape {
 
 /// None for 1k and 2k, which are sizes and not shapes.
 fn choice_shape(value: &str) -> Option<ChoiceShape> {
-    let value = crate::unset::js_trim(value).to_lowercase();
+    let value = js_trim(value).to_lowercase();
     let tier = digits(&value);
     let (tier, rest) = value.split_at(if tier > 0 && value[tier..].starts_with('p') { tier + 1 } else { 0 });
     let rest = maybe(rest, "_");
@@ -330,18 +338,53 @@ pub(crate) fn check_option_wire(port: &str, kit: &SettingKit) -> Result<()> {
     }
 }
 
-/// What stops the step when the text of a wire fits nothing.
-fn misfit(control: &Control, text: &str) -> NanoodleError {
+/// The texts that a wire can choose from at an option of the model. A number
+/// has none, and nothing about the inputs depends on one.
+pub(crate) fn option_choices(port: &str, kit: &SettingKit) -> Vec<String> {
+    match option_key(port).and_then(|key| kit.option(key)) {
+        Some(control) if control.is_switch => vec!["yes".into(), "no".into()],
+        Some(control) => control.options.into_iter().flatten().map(|(value, _)| value).filter(|value| !value.is_empty()).collect(),
+        None => Vec::new(),
+    }
+}
+
+/// Refuse a wire from the yes or no of a step into a switch, before anything
+/// is paid. It brings the text that was judged, and on the other answer the
+/// step does not run at all.
+pub(crate) fn check_switch_wire(port: &str, kit: &SettingKit, node: &Node) -> Result<()> {
+    let control = match option_key(port) {
+        Some(key) => kit.option(key),
+        None => kit.settings(node).into_iter().find(|control| control.port == port),
+    };
+    match control.filter(|control| control.is_switch) {
+        Some(Control { label, .. }) => Err(refusal(format!(
+            "A yes or no only decides whether a step runs, so it can’t turn “{label}” on or off. Connect it to “run only if” instead."
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The start of a long text for a message, never with half an emoji at its
+/// end.
+pub(crate) fn short_text(text: &str) -> String {
     let mut room = 60;
     let start: String = text.chars().take_while(|c| {
         let fits = room >= c.len_utf16();
         room = if fits { room - c.len_utf16() } else { 0 };
         fits
-    }).collect(); // never half an emoji
-    let got = if start.len() < text.len() { start + "…" } else { start };
+    }).collect();
+    if start.len() < text.len() { start + "…" } else { start }
+}
+
+/// What stops the step when the text of a wire fits nothing.
+fn misfit(control: &Control, text: &str) -> NanoodleError {
+    let got = short_text(text);
     let mut letters = control.label.chars();
     let label: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
     let says = |what: String| refusal(format!("{label} got “{got}” from its wire. Use {what}."));
+    if control.is_switch {
+        return says("yes or no".into());
+    }
     let values: Vec<&str> = control.options.iter().flatten().map(|(value, _)| value.as_str()).filter(|value| !value.is_empty()).collect();
     let numbers: Vec<f64> = values.iter().map(|value| js_number(value)).collect();
     let is_row = values.len() > 8 && numbers.iter().all(|x| x.is_finite()) && numbers.windows(2).all(|pair| pair[1] - pair[0] == numbers[1] - numbers[0]);
@@ -353,10 +396,13 @@ fn misfit(control: &Control, text: &str) -> NanoodleError {
     says(ends.map_or("one number".into(), |(from, to)| format!("one number from {} to {}", number_text(from), number_text(to))))
 }
 
-fn stripped(text: &str) -> &str {
-    const MARKS: [char; 5] = ['"', '\'', '*', '_', '`'];
-    let text = text.trim_start_matches(MARKS).trim_end_matches(|c| MARKS.contains(&c) || matches!(c, '.' | ',' | ';' | '!'));
-    crate::unset::js_trim(text)
+/// What people and models put around a word.
+pub(crate) const MARKS: &str = "\"'*_`";
+
+/// A text without the characters of `marks` around it, and without .,;! at
+/// its end.
+pub(crate) fn without<'t>(marks: &str, text: &'t str) -> &'t str {
+    text.trim_start_matches(|c| marks.contains(c)).trim_end_matches(|c| marks.contains(c) || matches!(c, '.' | ',' | ';' | '!'))
 }
 
 /// Does the text ask for the shape of the picture? "auto", "same as input",
@@ -375,8 +421,9 @@ fn is_size_or_aspect(port: &str) -> bool {
 
 /// Put the texts of a step's setting wires into its fields, which are fitted
 /// to the model that runs. The first text that fits nothing is an error. A
-/// blank one clears the setting. One for a setting that the model does not
-/// have is left out. Without a kit no text can be read.
+/// blank one clears the setting, but leaves a switch as it is. One for a
+/// setting that the model does not have is left out. Without a kit no text
+/// can be read.
 pub(crate) fn fill_wired_settings(node: &mut Node, texts: &[(String, String)], kit: Option<&SettingKit>) -> Result<()> {
     if texts.is_empty() {
         return Ok(());
@@ -418,7 +465,7 @@ fn options_of(node: &mut Node) -> &mut Map<String, Value> {
 fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port: &str, text: &str) -> Result<()> {
     let key = option_key(port);
     let raw = one_line(text);
-    let text = stripped(&raw);
+    let text = js_trim(without(MARKS, &raw));
     let mut settings = if key.is_none() { kit.settings(node) } else { Vec::new() };
     let mut take = |fits: &dyn Fn(&Control) -> bool| settings.iter().position(fits).map(|at| settings.remove(at));
     let own = match key {
@@ -457,6 +504,8 @@ fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port:
         return Ok(());
     }
     let value = match &control.options {
+        _ if control.is_switch && text.is_empty() => return Ok(()),
+        _ if control.is_switch => yes_no_word(text).map(|word| Value::from(word == "true")),
         _ if text.is_empty() => Some("".into()),
         Some(options) if options.iter().any(|(value, _)| *value == raw) => Some(Value::from(raw.as_str())),
         Some(_) => choice_for(text, &control).or_else(|| control.also.as_ref().is_some_and(|also| also(text)).then(|| text.to_owned())).map(Value::from),
@@ -478,7 +527,7 @@ fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port:
                 // A wired language is a choice (`audio_params.rs`).
                 node.fields.insert("languagePicked".into(), value.clone());
             }
-            node.fields.insert(control.port, crate::values::value_text(&value).into());
+            node.fields.insert(control.port, if control.is_switch { value } else { crate::values::value_text(&value).into() });
         }
     }
     if let Some(step) = step {

@@ -109,9 +109,9 @@ pub fn print_refused(error: &NanoodleError, workflow: Option<&Workflow>) {
 
 pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: Option<&NanoodleError>) -> bool {
     let graph = workflow.graph();
-    // Output keys include display names. A final step could be named after an
-    // intermediate step's ID, so also check the wires.
-    let connected: HashSet<_> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
+    // The outputs are also there by name, and one could be called like the id
+    // of a step that is none.
+    let finals: HashSet<String> = workflow.outputs().into_iter().map(|output| output.node_id).collect();
     let mut report = RunReport {
         cost: Some(result.cost_usd),
         errors: result.errors.iter().map(ToString::to_string)
@@ -127,7 +127,7 @@ pub fn print_run(workflow: &Workflow, result: &RunResult, saved: Saved, error: O
         report.nodes.insert(&node.id, NodeReport {
             error: record.error.as_deref(), lost_urls: &record.unfetched, salvaged: &record.salvaged, status: record.status.as_str(),
         });
-        if !connected.contains(node.id.as_str()) && result.outputs.contains_key(&node.id) {
+        if finals.contains(&node.id) && result.outputs.contains_key(&node.id) {
             let beside: BTreeMap<_, _> = step_results(node, record).into_iter().skip(1).map(|found| (found.port, found.value)).collect();
             if !beside.is_empty() {
                 report.extra_outputs.insert(&node.id, beside);

@@ -130,22 +130,9 @@
     "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
   },
   {
-    "name": "transcribe-clip",
-    "note": "a clip over 3.5 MB is refused for free",
-    "assets": {"clip": {"bytes": 3800000, "mime": "audio/wav"}},
-    "graph": {
-      "nodes": [
-        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
-        {"id": "n", "type": "transcribe", "name": "Out", "fields": {"model": "w"}}
-      ],
-      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
-    },
-    "expect": {"exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "requests": []}
-  },
-  {
     "name": "remix-clip",
-    "note": "an inline source over the limit is refused for free",
-    "assets": {"clip": {"bytes": 3800000, "mime": "audio/wav"}},
+    "note": "a source that is too long to be made small enough is refused for free",
+    "assets": {"clip": {"wav": {"seconds": 140, "rate": 16000}}},
     "graph": {
       "nodes": [
         {"id": "a", "type": "aupload", "fields": {"audio": "{{data:clip}}"}},
@@ -178,6 +165,7 @@
   {
     "name": "counted-in-bytes",
     "note": "the limit counts UTF-8 bytes: 4.1 million two-byte letters are 8 MB",
+    "catalog": { "audio": [{ "id": "m" }] },
     "graph": {
       "nodes": [
         {
@@ -234,6 +222,7 @@
   {
     "name": "accents-are-not-escaped",
     "note": "1 million two-byte letters are 2 MB and fit",
+    "catalog": { "audio": [{ "id": "m" }] },
     "graph": {
       "nodes": [
         {
@@ -289,10 +278,7 @@
     "name": "stored-remix-clip",
     "note": "a clip in the graph that cannot be sent is noticed before an earlier step is paid for",
     "assets": {
-      "clip": {
-        "bytes": 3800000,
-        "mime": "audio/wav"
-      }
+      "clip": { "wav": { "seconds": 140, "rate": 16000 } }
     },
     "graph": {
       "nodes": [
@@ -396,72 +382,6 @@
           "to": {
             "node": "n",
             "port": "prompt"
-          }
-        },
-        {
-          "id": "l1",
-          "from": {
-            "node": "a",
-            "port": "audio"
-          },
-          "to": {
-            "node": "n",
-            "port": "audio"
-          }
-        }
-      ]
-    },
-    "expect": {
-      "exit": 1,
-      "runError": "body-too-large",
-      "refused": "n"
-    }
-  },
-  {
-    "name": "stored-transcribe-clip",
-    "note": "the same for a clip to transcribe",
-    "assets": {
-      "clip": {
-        "bytes": 3800000,
-        "mime": "audio/wav"
-      }
-    },
-    "graph": {
-      "nodes": [
-        {
-          "id": "w",
-          "type": "llm",
-          "fields": {
-            "model": "m",
-            "prompt": "hi"
-          }
-        },
-        {
-          "id": "a",
-          "type": "aupload",
-          "fields": {
-            "audio": "{{data:clip}}"
-          }
-        },
-        {
-          "id": "n",
-          "type": "transcribe",
-          "name": "Out",
-          "fields": {
-            "model": "m"
-          }
-        }
-      ],
-      "links": [
-        {
-          "id": "l0",
-          "from": {
-            "node": "w",
-            "port": "text"
-          },
-          "to": {
-            "node": "n",
-            "port": "language"
           }
         },
         {

@@ -129,9 +129,22 @@ error_codes! {
     /// A warning: only the first part of a sound went out, because the model
     /// takes no longer one.
     AudioTrimmed = "audio-trimmed",
+    /// A warning: the next step cannot open the kind of file that this one
+    /// makes.
+    FileNotOpened = "file-not-opened",
     /// A warning: the answer has no part that was asked for. The message says
     /// what there is instead.
     OutputMissing = "output-missing",
+    /// A warning: the colors of a QR code were changed so that phones can
+    /// still read it.
+    QrColors = "qr-colors",
+    /// A warning: a sound was saved or sent with less than it has, because it
+    /// was too large.
+    SoundReduced = "sound-reduced",
+    /// A warning: only the first part of a text was spoken.
+    TextCut = "text-cut",
+    /// A warning: paid parts of an unfinished step are kept for the next run.
+    PartsKept = "parts-kept",
 }
 
 impl fmt::Display for ErrorCode {

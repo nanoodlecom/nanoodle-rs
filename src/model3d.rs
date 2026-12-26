@@ -6,14 +6,14 @@
 use crate::inputs::Inputs;
 use crate::media::Sizes;
 use crate::model3d_result::{nothing_usable, outputs, Finished, Returns};
-use crate::model_rules::MESH_MODE_MODELS;
+use crate::model_rules::{lookup, FBX_QUADS, MESH_MODE_MODELS, ONE_MESH_FORMAT};
 use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::result_files::ResultFiles;
 use crate::spec::port_number;
 use crate::step::Step;
-use crate::unset::js_trim;
-use crate::values::{has_prefix, quoted_start, value_text};
+use crate::unset::{js_space, js_trim};
+use crate::values::{has_prefix, quoted_start, truthy, value_text};
 use crate::video::{model_opts, note, parameters, run_job, VideoJob};
 use crate::{cat_item, ErrorCode, Link, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -132,7 +132,6 @@ pub(crate) struct Plan {
 pub(crate) struct Wired {
     /// The numbers of the image ports that bring a picture, in order.
     pub pictures: Vec<usize>,
-    /// Also when the model takes none.
     pub mesh: bool,
     pub reference: bool,
 }
@@ -146,6 +145,9 @@ pub(crate) fn plan_pictures(catalog: Option<&Value>, model: &str, wired: &Wired)
     // so. It refuses the others, and so do we.
     if !takes_image && wired.pictures.iter().any(|port| *port > 1) {
         return Err(unsupported("this 3D model takes no pictures — remove the image wires, or pick a model that does"));
+    }
+    if wired.mesh && takes_mesh == Some(false) {
+        return Err(unsupported("Choose a model that accepts a 3D file."));
     }
     let ports: &[usize] = if takes_image { &wired.pictures } else { &[] };
     let views = Views::of(row);
@@ -178,11 +180,7 @@ pub(crate) fn plan_pictures(catalog: Option<&Value>, model: &str, wired: &Wired)
         return Ok(plan);
     }
     if wired.mesh && views.as_ref().is_none_or(|views| views.key != "multiview_image_urls") {
-        return Err(unsupported(if takes_mesh == Some(false) {
-            "this model takes no 3D file — remove the model wire, or pick a model that takes one"
-        } else {
-            "this model takes a 3D file or several pictures, not both — remove one of them"
-        }));
+        return Err(unsupported("this model takes a 3D file or several pictures, not both — remove one of them"));
     }
     let Some(Views { key, min, max, named, .. }) = views else {
         return Err(unsupported(format!("this 3D model takes one picture, and {count} are wired — remove the others, or pick a model that takes several")));
@@ -267,33 +265,102 @@ pub(crate) fn check_json_settings(settings: &Map<String, Value>, plan: &Plan, ca
     Ok(())
 }
 
-/// Does a step that opens a 3D file here take this one's model? They read GLB.
-fn feeds_glb_step(leads_to: &[(&Link, &Node)]) -> bool {
-    leads_to.iter().any(|(link, node)| link.from_port == "model" && match node.ty.as_str() {
-        "render3d" | "slice-3d" => link.to_port == "model",
-        "game" => port_number(&link.to_port, "mesh").is_some(),
-        "build3d" => link.to_port == "mesh",
-        _ => false,
+/// Meshy N1 paints from a picture. `has_picture`: one is wired.
+pub(crate) fn check_paint_model(settings: &Map<String, Value>, has_picture: bool, catalog: Option<&Value>, model: &str) -> Result<()> {
+    let paints = settings.get("texture_model").is_some_and(|painter| painter == "meshy-n1")
+        && settings.get("should_texture").is_none_or(|paints| value_text(paints) != "false") && parameter(row_of(catalog, model), "texture_model").is_some();
+    if paints && !has_picture {
+        return Err(missing("Meshy N1 paints from a picture. Connect one, or pick another texture model."));
+    }
+    Ok(())
+}
+
+// ------------------------------------------------------------ who opens it
+
+/// Does this wire bring a link to a 3D file as text to the `model` port of a
+/// 3D step, and not the name of a model? `text` gives what it brings, where
+/// that is known.
+pub(crate) fn is_mesh_link(node: &Node, link: &Link, text: impl FnOnce() -> Option<String>) -> bool {
+    node.ty == "model3d" && link.to_port == "model" && text().is_some_and(|text| {
+        let link = js_trim(&text);
+        has_prefix(link, "https://") && link.len() > "https://".len() && !link.contains(js_space)
     })
 }
 
-/// The setting to change so that the model is exported as GLB: its name, the
-/// new value and the old one. None when it is already, or cannot be.
-fn glb_setting(settings: &Map<String, Value>, row: Option<&Value>) -> Option<(String, Value, Value)> {
+/// The kinds of 3D file that a step opens here on this port. None when it opens
+/// none.
+fn reads(ty: &str, port: &str) -> Option<&'static [&'static str]> {
+    match ty {
+        "render3d" if port == "model" => Some(&["GLB", "GLTF"]),
+        "slice-3d" if port == "model" => Some(&["GLB", "GLTF", "PLY"]),
+        "game" if port_number(port, "mesh").is_some() => Some(&["GLB"]),
+        "build3d" if port == "mesh" => Some(&["GLB"]),
+        _ => None,
+    }
+}
+
+/// A step that opens the 3D file of this one: its name, and the kinds that it
+/// reads.
+type Reader = (String, &'static [&'static str]);
+
+fn mesh_readers(leads_to: &[(&Link, &Node)]) -> Vec<Reader> {
+    leads_to.iter().filter(|(link, _)| link.from_port == "model")
+        .filter_map(|(link, node)| Some((node.display_name(), reads(&node.ty, &link.to_port)?))).collect()
+}
+
+/// The only kind of file that a model makes. Tripo makes its quad meshes as
+/// FBX.
+fn only_format(settings: &Map<String, Value>, model: &str) -> Option<&'static str> {
+    let is_quad = truthy(settings.get("quad")).is_some_and(|quad| quad != "false");
+    if is_quad && FBX_QUADS.contains(&model) { Some("FBX") } else { lookup(ONE_MESH_FORMAT, model) }
+}
+
+/// What to say when the next step cannot open what this model makes. The file
+/// is still good to save, so the run goes on.
+fn unopened_mesh(settings: &Map<String, Value>, model: &str, readers: &[Reader]) -> Option<String> {
+    let made = only_format(settings, model)?;
+    let (name, _) = readers.iter().find(|(_, reads)| !reads.contains(&made))?;
+    Some(if made == "FBX" {
+        format!("Quads make this an FBX file, which {name} can’t open. Turn quads off.")
+    } else {
+        format!("This model makes a {made} file, which {name} can’t open. Pick another model.")
+    })
+}
+
+/// A setting that goes out with another value.
+struct Changed {
+    key: String,
+    value: Value,
+    was: Value,
+    /// The kind of file that the next step opens.
+    opens: &'static str,
+}
+
+/// The setting to change so that the model is exported as GLB, or as glTF
+/// where it has no GLB and one of the next steps reads that. None when it is
+/// already, or cannot be.
+fn glb_setting(settings: &Map<String, Value>, row: Option<&Value>, model: &str, readers: &[Reader]) -> Option<Changed> {
+    if readers.is_empty() || only_format(settings, model).is_some() {
+        return None;
+    }
     let row = row?;
-    let is_glb = |option: &Value| value_text(option.get("value").filter(|value| !value.is_null()).unwrap_or(option)).eq_ignore_ascii_case("glb");
+    let value_of = |option: &Value| option.get("value").filter(|value| !value.is_null()).unwrap_or(option).clone();
+    let is_kind = |option: &Value, kind: &str| value_text(&value_of(option)).eq_ignore_ascii_case(kind);
     for (key, listed) in parameters(row).as_object()? {
         let is_format = key == "format" || key.ends_with("_format") || key == "target_formats";
-        let Some(glb) = listed["options"].as_array().filter(|_| is_format).and_then(|options| options.iter().find(|option| is_glb(option))) else { continue };
-        let glb = glb.get("value").filter(|value| !value.is_null()).unwrap_or(glb).clone();
+        let Some(options) = listed["options"].as_array().filter(|_| is_format) else { continue };
+        let found = ["GLB", "GLTF"].into_iter().filter(|kind| readers.iter().any(|(_, reads)| reads.contains(kind)))
+            .find_map(|kind| Some((kind, value_of(options.iter().find(|option| is_kind(option, kind))?))));
+        let Some((opens, value)) = found else { continue };
         let was = [settings.get(key), row["supported_parameters"]["defaults"].get(key), listed.get("default")].into_iter().flatten().find(|was| !was.is_null());
+        let changed = |value: Value, was: &Value| Some(Changed { key: key.clone(), value, was: was.clone(), opens });
         match was {
-            Some(Value::Array(chosen)) if listed["type"] == "multiselect" => {
-                if !chosen.is_empty() && !chosen.iter().any(is_glb) {
-                    return Some((key.clone(), chosen.iter().cloned().chain([glb]).collect(), was?.clone()));
+            Some(was @ Value::Array(chosen)) if listed["type"] == "multiselect" => {
+                if !chosen.is_empty() && !chosen.iter().any(|option| is_kind(option, opens)) {
+                    return changed(chosen.iter().cloned().chain([value]).collect(), was);
                 }
             }
-            Some(was) if listed["type"] != "multiselect" && *was != "" && !is_glb(was) => return Some((key.clone(), glb, was.clone())),
+            Some(was) if listed["type"] != "multiselect" && *was != "" && !is_kind(was, opens) => return changed(value, was),
             _ => {}
         }
     }
@@ -317,12 +384,9 @@ fn mesh_for<'m>(model: &str, mesh: &'m str) -> Cow<'m, str> {
 pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &ResultFiles) -> Result<NodeOutcome> {
     let catalog = step.catalog.as_ref();
     let model = model3d_model(node);
-    let (takes_image, takes_text, takes_mesh) = model3d_input_mods(catalog, &model);
+    let (takes_image, takes_text, _) = model3d_input_mods(catalog, &model);
     let prompt = prompt_of(node);
-    let mesh = inputs.text("model").filter(|_| takes_mesh != Some(false)).map(|mesh| mesh_for(&model, mesh));
-    if mesh.is_none() && inputs.text("model").is_some() {
-        step.dropped("This model generates from scratch — the model wire stays, but this run ignores it.");
-    }
+    let mesh = inputs.text("model").map(|mesh| mesh_for(&model, mesh));
     if !takes_text && !prompt.is_empty() {
         note(step, "This model takes an image only — the prompt stays, but this run ignores it.");
     }
@@ -336,7 +400,7 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &Res
     wired.sort_by_key(|(port, _)| *port);
     let reference = inputs.text("reference");
     let plan = plan_pictures(catalog, &model, &Wired {
-        pictures: wired.iter().map(|(port, _)| *port).collect(), mesh: inputs.text("model").is_some(), reference: reference.is_some(),
+        pictures: wired.iter().map(|(port, _)| *port).collect(), mesh: mesh.is_some(), reference: reference.is_some(),
     })?;
     if plan.left > 0 {
         step.dropped(format!("{} view image(s) left out — without a model catalog nanoodle cannot tell how this model takes them", plan.left));
@@ -348,10 +412,14 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &Res
             settings.insert("input_mode".into(), json!("mesh"));
         }
     }
-    if let Some((key, value, was)) = glb_setting(&settings, row_of(catalog, &model)).filter(|_| feeds_glb_step(&step.leads_to)) {
+    let readers = mesh_readers(&step.leads_to);
+    if let Some(message) = unopened_mesh(&settings, &model, &readers) {
+        step.warn(ErrorCode::FileNotOpened, message);
+    }
+    if let Some(Changed { key, value, was, opens }) = glb_setting(&settings, row_of(catalog, &model), &model, &readers) {
         if settings.insert(key.clone(), value).is_some_and(|chosen| !chosen.is_null()) && !was.is_array() {
             let was = quoted_start(&value_text(&was));
-            step.warn(ErrorCode::SettingDropped, format!("{key} {was} was not sent, because the next step opens only GLB. Remove its wire to get {was}."));
+            step.warn(ErrorCode::SettingDropped, format!("{key} {was} was not sent, because the next step opens only {opens}. Remove its wire to get {was}."));
         }
     }
     check_json_settings(&settings, &plan, catalog, &model)?;
@@ -405,6 +473,32 @@ mod tests {
             let error = plan(views, ports).err().unwrap();
             assert!(error.contains(why), "{error}");
         }
+    }
+
+    #[test]
+    fn the_file_that_a_next_step_opens_is_asked_for() {
+        const RENDER: &[&str] = &["GLB", "GLTF"];
+        const GAME: &[&str] = &["GLB"];
+        let setting = |formats: &Value, readers: &[&'static [&'static str]], settings: Value, model: &str| {
+            let row = json!({ "id": model, "supported_parameters": { "parameters": { "target_formats": formats } } });
+            let readers: Vec<Reader> = readers.iter().map(|reads| ("Next".to_owned(), *reads)).collect();
+            glb_setting(settings.as_object().unwrap(), Some(&row), model, &readers).map(|changed| changed.value)
+        };
+        let choice = |options: &[&str]| {
+            let listed: Vec<Value> = options.iter().map(|value| json!({ "value": value })).collect();
+            json!({ "type": "select", "options": listed, "default": options[0] })
+        };
+        let (all, no_glb) = (choice(&["FBX", "glb", "GLTF"]), choice(&["FBX", "GLTF"]));
+        assert_eq!(setting(&all, &[RENDER], json!({}), "m1"), Some(json!("glb")));
+        assert_eq!(setting(&no_glb, &[RENDER], json!({}), "m1"), Some(json!("GLTF")));
+        assert_eq!(setting(&no_glb, &[GAME], json!({}), "m1"), None);
+        assert_eq!(setting(&no_glb, &[GAME, RENDER], json!({}), "m1"), Some(json!("GLTF")));
+        assert_eq!(setting(&all, &[], json!({}), "m1"), None);
+        let many = json!({ "type": "multiselect", "options": [{ "value": "fbx" }, { "value": "gltf" }], "default": ["fbx"] });
+        assert_eq!(setting(&many, &[RENDER], json!({}), "m1"), Some(json!(["fbx", "gltf"])));
+        // A quad mesh is an FBX whatever is asked for.
+        assert_eq!(setting(&no_glb, &[RENDER], json!({ "quad": true }), "tripo3d/p2"), None);
+        assert_eq!(setting(&no_glb, &[RENDER], json!({ "quad": "false" }), "tripo3d/p2"), Some(json!("GLTF")));
     }
 
     #[test]

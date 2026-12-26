@@ -414,9 +414,14 @@ fn fetch(request: Request) -> Result<Response> {
         _ => error,
     })?;
     if !response.ok() {
-        return Err(not_fetched(&request.url, format!("http status: {}", response.status)));
+        return Err(not_fetched(&request.url, format!("http status: {}{}", response.status, if_expired(response.status))));
     }
     Ok(response)
+}
+
+/// To put after the status of a refused download.
+pub(crate) fn if_expired(status: u16) -> &'static str {
+    if matches!(status, 401 | 403 | 404 | 410) { " — its link may have expired" } else { "" }
 }
 
 fn not_fetched(url: &str, why: String) -> NanoodleError {

@@ -604,5 +604,153 @@
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "lettering", "fields": {"text": "I", "timeoutMs": 300}}], "links": []},
     "expect": {"exit": 1, "statuses": {"x": "error"}, "errors": [{"nodeId": "x", "code": "timeout"}], "clean": true, "requests": []}
+  },
+  {
+    "name": "see-through-ground",
+    "note": "without a background the words can stand on nothing: a PNG cut to them and their shadow. The background color has no say",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "lettering",
+          "name": "Cut",
+          "fields": {"text": "I", "font": "slab", "color": "#00ff00", "backing": "transparent", "backgroundColor": "#ff0000"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Cut": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": {"max": 1000},
+          "height": {"max": 1023},
+          "pixels": [[0, 0, "#00000000", 255]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through-ground-by-wire",
+    "note": "the ground can come by a wire or be set for one run",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "settings": {"b.backing": "transparent"},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "Transparent"}},
+        {"id": "a", "type": "lettering", "name": "Wired", "fields": {"text": "I", "font": "slab"}},
+        {"id": "b", "type": "lettering", "name": "Set", "fields": {"text": "I", "font": "slab"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "backing"}}]
+    },
+    "expect": {"outputs": {"Wired": {"$media": "image/png"}, "Set": {"$media": "image/png"}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "shape-of-the-background",
+    "note": "the picture takes the shape of the background, at most 2048 long, at least 1024, and never longer than 4 to 1. A wired background is seen, whatever the ground is set to",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "assets": {
+      "wide": {"png": [2400, 1200, "#336699"]},
+      "small": {"png": [300, 400, "#336699"]},
+      "strip": {"png": [2000, 100, "#336699"]}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "q", "type": "upload", "fields": {"image": "{{data:small}}"}},
+        {"id": "r", "type": "upload", "fields": {"image": "{{data:strip}}"}},
+        {
+          "id": "a",
+          "type": "lettering",
+          "name": "Wide",
+          "fields": {"text": "I", "font": "slab", "shape": "background", "backing": "transparent"}
+        },
+        {"id": "b", "type": "lettering", "name": "Small", "fields": {"text": "I", "font": "slab", "shape": "background"}},
+        {"id": "c", "type": "lettering", "name": "Strip", "fields": {"text": "I", "font": "slab", "shape": "background"}},
+        {"id": "d", "type": "lettering", "name": "Square", "fields": {"text": "I", "font": "slab", "shape": "square"}},
+        {"id": "e", "type": "lettering", "name": "Unset", "fields": {"text": "I", "font": "slab"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "a", "port": "background"}},
+        {"id": "2", "from": {"node": "q", "port": "image"}, "to": {"node": "b", "port": "background"}},
+        {"id": "3", "from": {"node": "r", "port": "image"}, "to": {"node": "c", "port": "background"}},
+        {"id": "4", "from": {"node": "p", "port": "image"}, "to": {"node": "d", "port": "background"}},
+        {"id": "5", "from": {"node": "p", "port": "image"}, "to": {"node": "e", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Wide": {"$media": "image/jpeg", "width": 2048, "height": 1024, "pixels": [[40, 40, "#336699ff", 40]]},
+        "Small": {"$media": "image/jpeg", "width": 768, "height": 1024},
+        "Strip": {"$media": "image/jpeg", "width": 2000, "height": 500},
+        "Square": {"$media": "image/jpeg", "width": 1024, "height": 1024},
+        "Unset": {"$media": "image/jpeg", "width": 1024, "height": 1024}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "shape-by-wire",
+    "note": "the shape can come by a wire. Without a background it changes nothing",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "assets": {"wide": {"png": [1200, 600, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "Background"}},
+        {"id": "a", "type": "lettering", "name": "Wide", "fields": {"text": "I", "font": "slab"}},
+        {"id": "b", "type": "lettering", "name": "Alone", "fields": {"text": "I", "font": "slab", "shape": "background"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "a", "port": "background"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "shape"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Wide": {"$media": "image/jpeg", "width": 1200, "height": 600},
+        "Alone": {"$media": "image/jpeg", "width": 1024, "height": 1024}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-wired-arrives-see-through",
+    "note": "a wire that brings no background leaves the ground that is set",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"optional": true}},
+        {
+          "id": "a",
+          "type": "lettering",
+          "name": "Cut",
+          "fields": {"text": "I", "font": "slab", "shape": "background", "backing": "transparent"}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "background"}}]
+    },
+    "expect": {"outputs": {"Cut": {"$media": "image/png", "pixfmt": "rgba"}}, "costUsd": 0, "requests": []}
   }
 ]

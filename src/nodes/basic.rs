@@ -1,5 +1,6 @@
-//! Steps that only pass on, join or split texts and stored values.
+//! Steps that only pass on, join, split or compare texts and stored values.
 
+use crate::compare::compare;
 use crate::documents::document_text;
 use crate::inputs::Inputs;
 use crate::io::choice_options;
@@ -36,6 +37,7 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
             let parts = split_text(&node.fields, inputs.text("text").unwrap_or_default())?;
             return Ok(NodeOutcome::Done(parts.into_iter().map(|(name, text)| (name, text.into())).collect()));
         }
+        "compare" => return Ok(NodeOutcome::Done(compare(node, inputs.text("text").unwrap_or_default())?)),
         "choice" => ("text", chosen_option(node)),
         "join" => {
             // Written in a one-line field, so a line break arrives as "\n".

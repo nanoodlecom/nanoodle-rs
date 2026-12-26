@@ -675,5 +675,387 @@
     },
     "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
     "expect": {"outputs": {"F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#3a3a3aff", 9]]}, "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#525252ff", 9]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "see-through-vp9",
+    "note": "a clip with see-through parts gives pictures that have them, too: PNG in place of JPEG",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=black:s=64x64:r=10:d=1,format=rgba,geq=r='if(lt(X,32),26+20*N,0)':g='if(lt(X,32),26+20*N,96)':b='if(lt(X,32),26+20*N,192)':a='if(lt(X,32),255,if(lt(Y,32),0,128))'",
+          "-c:v",
+          "libvpx-vp9",
+          "-pix_fmt",
+          "yuva420p",
+          "-crf",
+          "10",
+          "-b:v",
+          "0"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "F1": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#cececeff", 12], [12, 50, "#cececeff", 12], [52, 50, "#0060c080", 14]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through-vp9-range",
+    "note": "also out of a range",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {
+          "id": "x",
+          "type": "vframes",
+          "name": "Out",
+          "fields": {"count": 3, "gap": 0.2, "dir": "start", "startSec": 0.2, "endSec": 0.75}
+        },
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "frame3"}, "to": {"node": "f3", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=black:s=64x64:r=10:d=1,format=rgba,geq=r='if(lt(X,32),26+20*N,0)':g='if(lt(X,32),26+20*N,96)':b='if(lt(X,32),26+20*N,192)':a='if(lt(X,32),255,if(lt(Y,32),0,128))'",
+          "-c:v",
+          "libvpx-vp9",
+          "-pix_fmt",
+          "yuva420p",
+          "-crf",
+          "10",
+          "-b:v",
+          "0"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "F1": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#424242ff", 12], [12, 50, "#424242ff", 12], [52, 50, "#0060c080", 14]]
+        },
+        "F2": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#6a6a6aff", 12], [12, 50, "#6a6a6aff", 12], [52, 50, "#0060c080", 14]]
+        },
+        "F3": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#929292ff", 12], [12, 50, "#929292ff", 12], [52, 50, "#0060c080", 14]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through-vp8",
+    "note": "the same for VP8",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"count": 2, "gap": 0.3}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=black:s=64x64:r=10:d=1,format=rgba,geq=r='if(lt(X,32),26+20*N,0)':g='if(lt(X,32),26+20*N,96)':b='if(lt(X,32),26+20*N,192)':a='if(lt(X,32),255,if(lt(Y,32),0,128))'",
+          "-c:v",
+          "libvpx",
+          "-pix_fmt",
+          "yuva420p",
+          "-auto-alt-ref",
+          "0",
+          "-b:v",
+          "2M",
+          "-qmin",
+          "0",
+          "-qmax",
+          "10"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "F1": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#cececeff", 12], [12, 50, "#cececeff", 12], [52, 50, "#0060c080", 14]]
+        },
+        "F2": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#929292ff", 12], [12, 50, "#929292ff", 12], [52, 50, "#0060c080", 14]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through-vp8-counted",
+    "note": "and with a number of pictures between two",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"count": 3, "stride": 3, "startSec": 0.1, "endSec": 0.85}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "frame3"}, "to": {"node": "f3", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=black:s=64x64:r=10:d=1,format=rgba,geq=r='if(lt(X,32),26+20*N,0)':g='if(lt(X,32),26+20*N,96)':b='if(lt(X,32),26+20*N,192)':a='if(lt(X,32),255,if(lt(Y,32),0,128))'",
+          "-c:v",
+          "libvpx",
+          "-pix_fmt",
+          "yuva420p",
+          "-auto-alt-ref",
+          "0",
+          "-b:v",
+          "2M",
+          "-qmin",
+          "0",
+          "-qmax",
+          "10"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "F1": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#bababaff", 12], [12, 50, "#bababaff", 12], [52, 50, "#0060c080", 14]]
+        },
+        "F2": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#7e7e7eff", 12], [12, 50, "#7e7e7eff", 12], [52, 50, "#0060c080", 14]]
+        },
+        "F3": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#424242ff", 12], [12, 50, "#424242ff", 12], [52, 50, "#0060c080", 14]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through-mov",
+    "note": "a clip in another format that keeps see-through parts",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"count": 1}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=black:s=64x64:r=10:d=1,format=rgba,geq=r='if(lt(X,32),26+20*N,0)':g='if(lt(X,32),26+20*N,96)':b='if(lt(X,32),26+20*N,192)':a='if(lt(X,32),255,if(lt(Y,32),0,128))'",
+          "-c:v",
+          "qtrle"
+        ],
+        "ext": "mov"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "F1": {
+          "$media": "image/png",
+          "pixfmt": "rgba",
+          "width": 64,
+          "height": 64,
+          "pixels": [[12, 12, "#cececeff", 12], [12, 50, "#cececeff", 12], [52, 50, "#0060c080", 14]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-see-through",
+    "note": "a clip that could have see-through parts and has none gives JPEG, as every other clip does",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"count": 2, "gap": 0.3}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=0x808080:s=64x64:r=10:d=1,format=rgba",
+          "-c:v",
+          "libvpx-vp9",
+          "-pix_fmt",
+          "yuva420p",
+          "-crf",
+          "10",
+          "-b:v",
+          "0"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {
+      "outputs": {
+        "F1": {"$media": "image/jpeg", "width": 64, "height": 64, "pixels": [[30, 30, "#808080ff", 6]]},
+        "F2": {"$media": "image/jpeg", "width": 64, "height": 64, "pixels": [[30, 30, "#808080ff", 6]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through-and-large",
+    "note": "a clip of 720 lines or more that does not name its colors has those of HD, as in a browser",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "clip": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=0xc02020:s=1280x720:r=10:d=0.2,format=rgba,colorchannelmixer=aa=0.5",
+          "-c:v",
+          "libvpx-vp9",
+          "-pix_fmt",
+          "yuva420p",
+          "-crf",
+          "10",
+          "-b:v",
+          "0",
+          "-cpu-used",
+          "8"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {"outputs": {"F1": {"$media": "image/png", "width": 1280, "height": 720, "pixels": [[600, 300, "#cd2f1d80", 6]]}}, "costUsd": 0, "requests": []}
   }
 ]

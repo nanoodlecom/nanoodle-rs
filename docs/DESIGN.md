@@ -105,8 +105,9 @@ let workflow = Workflow::load("film.json")?.with_ctx(ctx);
 | Field of `Ctx` | Default | Meaning |
 | --- | --- | --- |
 | `base_url`, `api_key` | the arguments of `Ctx::new` | Provider address and key |
-| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). Downloaded only for a [text wire into a setting](SPEC-engine.md#text-wires-into-settings) or a [voice sample](SPEC-engine.md#a-voice-sample) of a model that is not in it. |
+| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). Downloaded only when a model is not in it, for a [text wire into a setting](SPEC-engine.md#text-wires-into-settings), a [voice sample](SPEC-engine.md#a-voice-sample), a set of pictures, a long text or a long recording. |
 | `request_timeout` | 30 minutes | Longest wait for the answer to one request that can bill, or to a custom endpoint |
+| `parts` | in memory | Where the [paid parts](SPEC-engine.md#paid-parts) of a long text or recording wait for the next run. `PaidParts::in_folder(path, on_failure)` keeps them for other processes too. `sending()` counts the parts whose answer is still awaited after a stop: a program that ends before that loses them. |
 | `polling.video_interval` | 5 s | Wait between two status checks of a video or 3D job |
 | `polling.video_timeout` | 60 minutes | Longest wait for a video job. `None` is no limit. |
 | `polling.model3d_timeout` | 25 minutes | Longest wait for a 3D job |
@@ -172,18 +173,21 @@ Source, by task:
 | Files in `src/` | Task |
 | --- | --- |
 | `lib`, `main` | What the crate exports, and the program |
-| `workflow`, `preflight`, `engine`, `branches`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes and gates, results, events, time limits |
+| `workflow`, `preflight`, `engine`, `branches`, `run_only_if`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes, gates and "run only if", results, events, time limits |
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
 | `setting_ports`, `setting_kit`, `wired_settings`, `planned_settings`, `model_lists` | Text wires into settings: which ports take one, what the model offers there, how a text is read, what is known before the run, and the lists of models that it takes |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
-| `documents`, `split_text` | Reading and checking the file of a Document input, and what a Split text step takes out of a text |
+| `documents`, `split_text`, `compare` | Reading and checking the file of a Document input, what a Split text step takes out of a text, and what a Compare answers |
 | `audio`, `audio_params`, `voice_sample`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound, and the recording whose voice a Speech step copies; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
-| `transcript`, `model3d_result`, `result_files`, `missing_outputs` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
+| `transcript`, `model3d_result`, `result_files`, `missing_outputs`, `picture_sets` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
 | `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
+| `paid_parts`, `parts_folder` | [Paid parts](SPEC-engine.md#paid-parts): sends them one after another, and keeps them in memory or in a folder until the step has its result |
+| `speech_parts`, `long_recording`, `fitted_sound`, `linked_sound`, `sound_limit` | Where a long text and a long recording are cut and how the answers become one, smaller copies of sounds that share a request, the steps Split song and Sound for video, and the longest sound that a video model takes |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
 | `local_links`, `local_links/` | Which links lead to this computer or its network, and which of them are opened, and for whom |
 | `public_link` | The public link of an Image, Audio or Video input |
@@ -214,6 +218,7 @@ The prompts, checks, repairs and finished files of these steps are nanoodle-js's
 - `Step::send_billed` in [`step.rs`](../src/step.rs) sends every request that can bill. It counts the request before it leaves, and from then on a missing price makes `cost_exact` false. A new paid request must go through `submit`, `post`, `post_json` or `post_chat`, which use it.
 - Nothing sends such a request twice, but for the [two refusals in the spec](SPEC-engine.md#sent-once). Only status checks and downloads are repeated.
 - [`client.rs`](../src/client.rs) follows redirects by hand, so that the key stays on the provider's address.
+- A step that needs several paid requests for one result sends them with `in_parts` in [`paid_parts.rs`](../src/paid_parts.rs). Then a stop or a failure in the middle does not lose what is paid for. Each part has a thread of its own, so that its answer can come after the step has ended.
 - `Step::poll_job` records a job id before the first status check. It must survive every later failure.
 - A step that has to stop finds out from [`stop.rs`](../src/stop.rs). Long local work asks `stop::current().check()` now and then.
 

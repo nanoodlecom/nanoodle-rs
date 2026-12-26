@@ -101,7 +101,7 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `timeoutMs`, `submitTimeoutMs`, `maxConcurrency`, `pollIntervalMs` | The matching flags. Polling defaults to 20 ms. `null` leaves the flag out. |
 | `saveSteps` | List of ids for `--save-step`. |
 | `apiKey` | Default `"test-key"`. `null` leaves the flag out. |
-| `baseUrl` | Default `"{{base}}"`. `null` leaves the flag out. |
+| `baseUrl` | Default `"{{base}}"`. `null` leaves the flag out. `"http://provider.example"` plays a provider that is not on this computer: its routes and requests have the `origin` `"provider.example"`. |
 | `env` | Extra environment variables. |
 | `args` | Extra arguments at the end. |
 | `argv` | All arguments after the command, replacing everything above. `{{graph}}` is the graph file. |
@@ -114,6 +114,7 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `killAfterMs` | Default 60000. |
 | `serial` | `true` runs the case alone, for tests of timing. |
 | `again` | `true` runs the command a second time, with `--out` in another folder. It has to end with the same exit code and send exactly the same requests, byte for byte. Everything else is checked for the first run only. A route's `times` counts both. |
+| `then` | The expectations of a second run of the same command, with the same `--out`. It is not interrupted, and its requests are checked on their own. A route's `times` and `turns` go on from the first run. |
 | `slow` | `true` for a case that takes minutes. Skipped without `--slow`. |
 
 ### Tokens

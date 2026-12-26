@@ -182,27 +182,6 @@
     "expect": { "exit": 1, "runError": "download", "costUsd": 0, "costExact": true, "requests": [] }
   },
   {
-    "name": "file-over-the-limit",
-    "note": "a sound that has to be uploaded is not read to its end when it is over the limit. This host says how large the file is and stops in the middle of it",
-    "assets": { "clip": { "bytes": 6000000, "mime": "audio/mpeg" } },
-    "graph": {
-      "nodes": [
-        { "id": "a", "type": "aupload", "fields": { "audio": "{{other}}/clip" } },
-        { "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "m1" } }
-      ],
-      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
-    },
-    "routes": [{ "origin": "other", "path": "^/clip$", "asset": "clip", "stall": 100000 }],
-    "killAfterMs": 20000,
-    "expect": {
-      "exit": 1,
-      "runError": "body-too-large",
-      "costUsd": 0,
-      "costExact": true,
-      "requests": [{ "origin": "other", "path": "/clip", "auth": false }]
-    }
-  },
-  {
     "name": "refused-link-that-cannot-be-read",
     "note": "a link that the provider refuses is uploaded when it can be read from here. This one cannot: nothing more is sent, and the error is the provider's",
     "graph": {

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{chat, graph, node, Provider, Reply};
+use common::{chat, data_url, graph, node, noise, Provider, Reply};
 use nanoodle::{ErrorCode, RunFailure, RunOptions, RunResult, Workflow};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -20,6 +20,7 @@ fn provider() -> Provider {
         "/api/v1/audio/speech" => json!({ "url": "https://files.example.test/a.mp3", "cost": 0.02 }),
         "/api/v1/audio/transcriptions" => json!({ "text": "words", "cost": 0.02 }),
         "/api/v1/chat/completions" => chat("words", 0.02),
+        "/api/v1/image-models" => json!({ "data": [] }), // for a step with variations
         other => panic!("unexpected {other}"),
     })
 }
@@ -37,32 +38,6 @@ fn run(provider: &Provider, catalog: Value, step: Value, wires: &[(&str, &str)])
     let mut ctx = provider.ctx();
     ctx.catalog = Some(catalog);
     Workflow::from_json(&graph(&nodes, &links).to_string()).unwrap().with_ctx(ctx).run(RunOptions::new())
-}
-
-fn data_url(mime: &str, bytes: &[u8]) -> String {
-    use base64::Engine;
-    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
-}
-
-/// A PNG of noise, which does not compress.
-fn noise(width: u32, height: u32, alpha: u8) -> String {
-    let mut seed = 1_u32;
-    let mut rows = Vec::new();
-    for at in 0..height * (width * 4 + 1) {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        rows.push(match at % (width * 4 + 1) { 0 => 0, at if at % 4 == 0 => alpha, _ => (seed >> 24) as u8 });
-    }
-    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    std::io::Write::write_all(&mut packed, &rows).unwrap();
-    let header = [&width.to_be_bytes()[..], &height.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (kind, data) in [(b"IHDR", header), (b"IDAT", packed.finish().unwrap()), (b"IEND", Vec::new())] {
-        let mut crc = flate2::Crc::new();
-        crc.update(kind);
-        crc.update(&data);
-        png.extend([&(data.len() as u32).to_be_bytes()[..], kind, &data, &crc.sum().to_be_bytes()].concat());
-    }
-    data_url("image/png", &png)
 }
 
 /// A GIF of noise in 255 colors and see-through spots.
@@ -111,7 +86,8 @@ fn step(ty: &str, fields: Value) -> Value {
 fn sent(catalog: Value, step: Value, wires: &[(&str, &str)]) -> Value {
     let provider = provider();
     run(&provider, catalog, step, wires).unwrap_or_else(|e| panic!("{}", e.message));
-    let [request] = &provider.requests()[..] else { panic!("one request") };
+    let paid: Vec<_> = provider.requests().into_iter().filter(|request| request.method == "POST").collect();
+    let [request] = &paid[..] else { panic!("one request") };
     request.body.clone()
 }
 
@@ -292,13 +268,12 @@ fn the_catalog_limits_how_many_pictures_go_out_and_come_back() {
         assert_eq!(sent(catalog, step("image", json!({ "variations": 4 })), &[])["n"], n);
     }
     let sources = [("image", PIC), ("image2", PIC), ("image3", PIC)];
-    for (catalog, sources_sent) in [(json!({}), 3), (catalog(json!({ "max_input_images": 2 })), 2), (catalog(json!({})), 1)] {
-        let provider = provider();
-        let result = run(&provider, catalog, step("edit", json!({})), &sources).unwrap();
-        let source = &provider.requests()[0].body["imageDataUrl"];
-        assert_eq!(source.as_array().map_or(1, Vec::len), sources_sent);
-        let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
-        assert_eq!(codes, vec![ErrorCode::InputDropped; usize::from(sources_sent < 3)]);
+    for (catalog, limit) in [(json!({}), 3), (catalog(json!({ "max_input_images": 2 })), 2), (catalog(json!({})), 1)] {
+        let source = &sent(catalog.clone(), step("edit", json!({})), &sources[..limit])["imageDataUrl"];
+        assert_eq!(source.as_array().map_or(1, Vec::len), limit);
+        if limit < 3 {
+            assert_eq!(refused(catalog, step("edit", json!({})), &sources[..=limit]), ErrorCode::UnsupportedModelInput);
+        }
     }
 }
 
@@ -384,9 +359,10 @@ fn a_prompt_over_the_models_limit_is_cut_and_reported() {
     // JavaScript counts an emoji as two, and half of one is no character.
     let (text, trims) = run_with(json!({}), "image", "qwen-image-3", format!("a{}", "\u{1f600}".repeat(500)));
     assert_eq!((text.chars().count(), &trims[..]), (400, &[(1001, 799, 800)][..]));
+    // A text to speak goes on in the next request.
     let speech = json!({ "audio": [{ "id": "m", "supported_parameters": { "max_chars": 100 } }] });
     let (text, trims) = run_with(speech, "tts", "m", sentence);
-    assert_eq!((text.len(), trims.len()), (89, 1));
+    assert_eq!((text.len(), trims.len()), (89, 0));
     let (text, trims) = run_with(json!({}), "image", "m", "x".repeat(900));
     assert_eq!((text.len(), trims.len()), (900, 0));
 }

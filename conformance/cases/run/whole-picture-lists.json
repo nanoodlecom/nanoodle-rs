@@ -2,6 +2,7 @@
   {
     "name": "llm",
     "note": "a chat model sees every picture of a list, in order, before that of the next port",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
     "graph": {
       "nodes": [
@@ -44,6 +45,7 @@
   {
     "name": "llm-list-of-one",
     "note": "a list with one picture is that picture",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
     "graph": {
       "nodes": [
@@ -71,6 +73,7 @@
   {
     "name": "decide",
     "note": "Decide sees them all as well",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "requires": ["ffmpeg"],
     "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
     "graph": {
@@ -104,6 +107,7 @@
   {
     "name": "decide-picks-from-one-list",
     "note": "so it can pick one from a single wire. Whether there are two is known when they arrive",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "requires": ["ffmpeg"],
     "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
     "graph": {
@@ -128,6 +132,7 @@
   {
     "name": "decide-cannot-pick-from-one",
     "note": "with a single picture there is nothing to pick from",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
     "graph": {
       "nodes": [

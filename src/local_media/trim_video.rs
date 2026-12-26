@@ -207,7 +207,7 @@ fn kept_sound(bytes: &[u8], part: Part) -> Option<OutTrack> {
 fn encoded_sound(file: &Path, part: Part, bits: f64, dir: &TempDir) -> Result<Option<Cut>> {
     let out = dir.path("sound.m4a");
     let layout = if bits < 48000.0 { "mono" } else { "mono|stereo" };
-    ffmpeg_within(Args::new(&format!("-ss {:.6} -t {:.6} -i", part.from, part.to - part.from)).arg(file).opts("-map 0:a:0 -af")
+    ffmpeg_within(Args::seek(part.from).opts(&format!("-t {:.6} -i", part.to - part.from)).arg(file).opts("-map 0:a:0 -af")
         .arg(format!("aresample=48000:async=1:first_pts=0,aformat=channel_layouts={layout}"))
         .opts(&format!("-c:a aac -b:a {bits} -map_metadata -1 -map_chapters -1 -fflags +bitexact -flags:a +bitexact")).arg(&out), ENCODE_LIMIT)?;
     let bytes = read_output(&out)?;

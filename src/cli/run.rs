@@ -5,8 +5,9 @@ use super::load::load_workflow;
 use super::save::{check_folder, save_results, select_steps, Saved, DEFAULT_OUT};
 use super::values::{read_inputs, read_settings, Values};
 use super::{interrupt, note, plain, report};
-use nanoodle::{CancelToken, ErrorCode, Event, Live, NanoodleError, Node, Progress, Result, RunFailure, RunOptions, RunResult, SkipReason, Workflow};
+use nanoodle::{CancelToken, ErrorCode, Event, Live, NanoodleError, Node, PaidParts, Progress, Result, RunFailure, RunOptions, RunResult, SkipReason, Warning, Workflow};
 use std::collections::HashMap;
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
 use std::time::{Duration, Instant};
@@ -25,7 +26,12 @@ pub fn run(options: Options) -> ExitCode {
         exit_code(&cancel, true)
     };
 
-    let workflow = match load(&options, &cancel) {
+    let parts_dir = Path::new(options.out.as_deref().unwrap_or(DEFAULT_OUT)).join("unfinished-parts");
+    let parts = PaidParts::in_folder(&parts_dir, {
+        let shown = parts_dir.display().to_string();
+        move |error| if !quiet { note(&format!("warning: the paid parts of this step cannot be kept in {shown}: {error}")) }
+    });
+    let workflow = match load(&options, &parts, &cancel) {
         Ok(workflow) => workflow,
         Err(error) => return refuse(error, None),
     };
@@ -55,8 +61,18 @@ pub fn run(options: Options) -> ExitCode {
     let failure = failure
         .or_else(|| cancel.reason().map(|reason| NanoodleError::with_code(ErrorCode::Cancelled, reason)))
         .or_else(|| saved.errors.first().map(|e| NanoodleError::with_code(ErrorCode::OutputSaveFailed, e.message.as_str())));
+    let kept = (parts.left() && !parts.has_failed()).then(|| Warning {
+        message: format!(
+            "the parts that are paid for are kept in {} — run the same command again, with the same --out, and only the missing parts are sent",
+            parts_dir.display()
+        ),
+        code: Some(ErrorCode::PartsKept), node_id: None, url: None,
+    });
+    if let Some(warning) = &kept {
+        say(&format!("warning: {warning}"));
+    }
     let printed = if options.json {
-        report::print(&report::run_report(&workflow, &result, saved, failure.as_ref()))
+        report::print(&report::run_report(&workflow, &result, saved, kept.as_ref(), failure.as_ref()))
     } else {
         plain::print_run(&workflow, &result, saved, failure.as_ref())
     };
@@ -64,6 +80,13 @@ pub fn run(options: Options) -> ExitCode {
         note("error: the report could not be written to stdout");
     }
     summary(&workflow, &result, cancel.is_cancelled(), &say);
+    if parts.sending() > 0 {
+        note("Waiting up to 2 minutes for the answer to a part that may be paid for. Press Ctrl-C to quit now.");
+        let was_stopped = cancel.is_cancelled();
+        while parts.sending() > 0 && cancel.is_cancelled() == was_stopped {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
     exit_code(&cancel, failure.is_some() || !printed)
 }
 
@@ -79,10 +102,10 @@ fn exit_code(cancel: &CancelToken, failed: bool) -> ExitCode {
 
 /// Load the workflow, unless Ctrl-C comes first: looking up a short link can
 /// take a while. The lookup is then left behind.
-fn load(options: &Options, cancel: &CancelToken) -> Result<Workflow> {
+fn load(options: &Options, parts: &PaidParts, cancel: &CancelToken) -> Result<Workflow> {
     let (done, loaded) = sync_channel(1);
-    let options = options.clone();
-    std::thread::spawn(move || done.send(load_workflow(&options)));
+    let (options, parts) = (options.clone(), parts.clone());
+    std::thread::spawn(move || done.send(load_workflow(&options, parts)));
     loop {
         match loaded.recv_timeout(Duration::from_millis(20)) {
             Ok(workflow) => return workflow,
@@ -150,7 +173,7 @@ fn submitted_line(workflow: &Workflow, progress: &Progress, run_id: &str) -> Str
     let node = workflow.graph().nodes.iter().find(|node| node.id == progress.node_id);
     let kind = match node.map_or("", |node| &node.ty) {
         "model3d" => "3D",
-        "music" | "tts" | "remix" | "cleanvoice" => "audio",
+        "music" | "tts" | "remix" | "cleanvoice" | "splitsong" | "videosound" => "audio",
         "transcribe" => "transcription",
         _ => "video",
     };
@@ -202,9 +225,10 @@ fn progress_line(progress: &Progress, told: &mut HashMap<String, Told>) -> Optio
         Event::NodeDone { ms, cost_usd } => ("✔", format!(" {ms}ms{}", price(cost_usd))),
         Event::NodeError { error, .. } => ("✖", format!(": {error}")),
         Event::NodeGated { message, cost_usd, .. } => ("⛔", format!(" gated: {message}{}", price(cost_usd))),
-        Event::NodeSkipped { reason, gated_by, error, .. } => ("⤼", match reason {
+        Event::NodeSkipped { reason, gated_by, by_run_if, error, .. } => ("⤼", match reason {
             SkipReason::Error => format!(" skipped after failing: {}", error.as_deref().unwrap_or_default()),
             SkipReason::Gated => format!(" skipped — gate {} said no", gated_by.as_deref().unwrap_or_default()),
+            _ if *by_run_if => " skipped — “run only if” said no".into(),
             _ => " skipped — its branch was not chosen".into(),
         }),
         Event::Poll { status, elapsed_ms, .. } if !status.is_empty() && told.status != *status => {

@@ -69,6 +69,7 @@
   {
     "name": "variations",
     "note": "variations is the number of images asked for",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": "3" } }], "links": [] },
     "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
@@ -80,6 +81,7 @@
   {
     "name": "variations-fraction",
     "note": "text is trimmed and a fraction cut to a whole number",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": " 2.7 " } }], "links": [] },
     "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
@@ -91,6 +93,7 @@
   {
     "name": "variations-exponent",
     "note": "numbers use JavaScript number syntax",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 12}}]},
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": "1e1" } }], "links": [] },
     "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
@@ -147,14 +150,20 @@
   },
   {
     "name": "catalog-other-model",
-    "note": "a model that is not in the catalog is not limited",
+    "note": "a model that is not in the catalog is not limited, after the list was asked for",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "catalog": { "image": [{ "id": "z" }] },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "variations": 5 } }], "links": [] },
-    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "routes": [
+      { "path": "^/api/v1/image-models$", "json": { "data": [{ "id": "z" }] } },
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
     "expect": {
       "statuses": { "n": "done" },
-      "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 5, "response_format": "b64_json" } }]
+      "requests": [
+        { "method": "GET", "path": "/api/v1/image-models", "auth": false },
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 5, "response_format": "b64_json" } }
+      ]
     }
   },
   {

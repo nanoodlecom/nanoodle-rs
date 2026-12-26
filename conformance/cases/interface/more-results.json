@@ -2,6 +2,7 @@
   {
     "name": "pictures",
     "note": "variations that were not chosen are results too: they follow the main picture as image2, image3 in the order they came",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 3, "sel": 1}}], "links": []},
     "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}, "c": {"png": [8, 6, "#0000ff"]}},
     "routes": [
@@ -27,6 +28,7 @@
   {
     "name": "saved-step",
     "note": "--save-step saves every picture of an inner step, not only the chosen one",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "p", "variations": 2, "sel": 1}},
@@ -59,6 +61,7 @@
   {
     "name": "final-and-saved",
     "note": "a final step that is also asked for with --save-step is listed twice, but fetched and saved once",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 2}}], "links": []},
     "saveSteps": ["i"],
     "assets": {"a": {"png": [8, 6, "#ff0000"]}, "b": {"png": [8, 6, "#00ff00"]}},
@@ -346,6 +349,7 @@
   {
     "name": "lost",
     "note": "a result beside the main one that cannot be saved is null and fails the run with its link, like any other result; the rest is kept",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {"nodes": [{"id": "i", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "p", "variations": 3}}], "links": []},
     "assets": {"a": {"png": [8, 6, "#ff0000"]}, "c": {"png": [8, 6, "#0000ff"]}},
     "routes": [
@@ -366,6 +370,7 @@
   {
     "name": "failed-run",
     "note": "when another step fails, all results of the steps that finished are still saved",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         {"id": "i", "type": "image", "name": "Good", "fields": {"model": "m", "prompt": "p", "variations": 2}},
@@ -389,6 +394,7 @@
   {
     "name": "taken-name",
     "note": "the main results get their names first, so a result beside one of them cannot take the name of another output",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "apiKey": "test-key",
     "graph": {
       "nodes": [

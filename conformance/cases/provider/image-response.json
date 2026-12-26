@@ -107,6 +107,7 @@
   {
     "name": "select",
     "note": "sel picks a variation, counted from 0",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
     "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": "1", "variations": 2}}], "links": []},
     "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
@@ -115,6 +116,7 @@
   {
     "name": "select-fraction",
     "note": "a fraction is cut",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
     "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": "1.9", "variations": 2}}], "links": []},
     "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
@@ -123,6 +125,7 @@
   {
     "name": "select-too-high",
     "note": "a number past the end picks the last",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
     "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": 99, "variations": 2}}], "links": []},
     "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
@@ -131,6 +134,7 @@
   {
     "name": "select-negative",
     "note": "a negative number picks the first",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
     "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": -1, "variations": 2}}], "links": []},
     "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
@@ -139,6 +143,7 @@
   {
     "name": "select-not-a-number",
     "note": "text after the number makes it unset",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "assets": {"a": {"png": [60, 40, "#ff0000"]}, "b": {"png": [40, 60, "#0000ff"]}},
     "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat", "sel": "1st", "variations": 2}}], "links": []},
     "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:a}}"}, {"b64_json": "{{b64:b}}"}], "cost": 0.1}}],
@@ -147,6 +152,7 @@
   {
     "name": "one-picture-lost",
     "note": "the pictures that can be collected are kept; the first of them stands in for a chosen one that is lost",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         {
@@ -227,6 +233,7 @@
   {
     "name": "all-pictures-lost",
     "note": "the step fails when none can be collected",
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         {

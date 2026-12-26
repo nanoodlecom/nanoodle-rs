@@ -3,14 +3,15 @@
 //! row. `wired_settings.rs` fits the text of a wire to them.
 
 use crate::audio_params::{listed_formats, track_modes, words};
-use crate::image_options::{declared_options, Declared};
+use crate::image_options::{row_options, Declared};
 use crate::lora::has_lora;
 use crate::model_lists::list_of;
+use crate::model_rules::{ignores_temperature, makes_sound_effects};
 use crate::model_settings::{choices_of, image_lists, image_settings, range_of, range_values, sample_rule, supported, video_settings, Settings};
 use crate::nodes::model_of;
 use crate::source_shape::source_choice;
 use crate::unset::js_space;
-use crate::values::{has_word, number, value_text};
+use crate::values::{has_word, number, truthy, value_text};
 use crate::video::{model_opts, parameters};
 use crate::video_reference::VideoModel;
 use crate::{cat_item, Node};
@@ -30,14 +31,16 @@ const SOUND_TYPES: [&str; 6] = ["mp3", "opus", "aac", "flac", "wav", "pcm"];
 /// More samples than this are no list of choices.
 const MOST_SAMPLES: f64 = 16.0;
 
-/// One setting, and what a wire can put into it: a choice or a number. One
-/// can change which choices another has.
+/// One setting, and what a wire can put into it: a choice, a number, or on
+/// and off. One can change which choices another has.
 #[derive(Default)]
 pub(crate) struct Control<'c> {
     pub port: String,
     pub label: String,
-    /// None for a number.
+    /// None for a number and for a switch.
     pub options: Option<Vec<Choice>>,
+    /// On or off.
+    pub is_switch: bool,
     pub min: Option<f64>,
     pub max: Option<f64>,
     /// A whole number.
@@ -83,7 +86,9 @@ enum Options<'c> {
 
 /// What the model of a step takes.
 pub(crate) struct SettingKit<'c> {
-    /// None for the steps that cut a clip or a sound.
+    model: String,
+    /// None for the steps that cut a clip or a sound or change the size of a
+    /// picture, and for a chat model that no list has.
     row: Option<&'c Value>,
     /// The list that the row is from.
     rows: &'c [Value],
@@ -95,22 +100,34 @@ impl<'c> SettingKit<'c> {
     /// For a step of this type with this model. None when no list has the
     /// model, so that no text can be read.
     pub fn new(ty: &'c str, model: &str, catalog: Option<&'c Value>) -> Option<Self> {
-        let Some(kind) = list_of(ty) else { return Some(SettingKit { row: None, rows: &[], options: None }) };
+        let own = |row| Some(SettingKit { model: model.to_owned(), row, rows: &[], options: None });
+        let Some(kind) = list_of(ty) else { return own(None) };
+        if ty == "llm" {
+            return own(catalog.and_then(|catalog| cat_item(catalog, kind, model)));
+        }
         let catalog = catalog?;
         let row = cat_item(catalog, kind, model)?;
         let options = match kind {
-            "image" => Some(Options::Picture { declared: declared_options(row.get("supported_parameters")), multiplier: &row["pricing"]["multiplier_parameter"] }),
+            "image" => Some(Options::Picture { declared: row_options(row), multiplier: &row["pricing"]["multiplier_parameter"] }),
             "video" => Some(Options::Video(VideoModel::new(ty, Some(catalog), row["id"].as_str().unwrap_or_default()))),
             _ => None,
         };
-        Some(SettingKit { row: Some(row), rows: catalog[kind].as_array().map_or(&[], Vec::as_slice), options })
+        Some(SettingKit { model: model.to_owned(), row: Some(row), rows: catalog[kind].as_array().map_or(&[], Vec::as_slice), options })
     }
 
     /// The plain settings that the model has, for a step with these fields.
     pub fn settings(&self, node: &Node) -> Vec<Control<'c>> {
+        if node.ty == "llm" {
+            return chat_settings(&self.model, self.row);
+        }
         let Some(row) = self.row else {
+            let side = |port, label| Control { min: Some(1.0), int: true, ..control(port, label) };
             let piece = |port, label| Control { min: Some(0.0), time: true, ..control(port, label) };
-            return vec![piece("start", "start (sec)"), piece("length", "length (sec)")];
+            return if node.ty == "resize" {
+                vec![side("width", "width (px)"), side("height", "height (px)")]
+            } else {
+                vec![piece("start", "start (sec)"), piece("length", "length (sec)")]
+            };
         };
         match &self.options {
             Some(Options::Picture { .. }) => picture_settings(node, row),
@@ -137,7 +154,7 @@ impl<'c> SettingKit<'c> {
         }
         self.rows.iter().any(|row| match &self.options {
             Some(Options::Video(_)) => parameters(row).get(key).is_some(),
-            _ => declared_options(row.get("supported_parameters")).iter().any(|(name, _)| name == key),
+            _ => row_options(row).iter().any(|(name, _)| name == key),
         })
     }
 
@@ -155,9 +172,9 @@ impl<'c> SettingKit<'c> {
         }
     }
 
-    /// What a wire can put into an option of the model: its choices, or a
-    /// number. None for a switch, a set, a free text, and for one that has a
-    /// port of its own or follows from what is wired in.
+    /// What a wire can put into an option of the model: its choices, a
+    /// number, or on and off. None for a set, a free text, and for one that
+    /// has a port of its own or follows from what is wired in.
     pub fn option(&self, key: &str) -> Option<Control<'c>> {
         const OWN: [&str; 11] = [
             "task", "duration", "seconds", "aspect_ratio", "resolution", "resolution_ratio", "size", "orientation", "fps", "frames_per_second",
@@ -173,7 +190,7 @@ impl<'c> SettingKit<'c> {
                 match (&option.values, option.range) {
                     (Some(values), _) => Some(values.iter().filter(|value| !value.is_empty())).map(choices).map(|options| Control { options, ..found }),
                     (None, Some((min, max))) => Some(Control { min: Some(min), max: Some(max), int: option.int, ..found }),
-                    (None, None) => None,
+                    (None, None) => option.is_switch.then_some(Control { is_switch: true, ..found }),
                 }
             }
             Options::Video(model) => {
@@ -183,6 +200,7 @@ impl<'c> SettingKit<'c> {
                 }
                 match option["type"].as_str()? {
                     ty @ ("number" | "integer") => Some(Control { min: number(&option["min"]), max: number(&option["max"]), int: ty == "integer", ..found }),
+                    "switch" | "boolean" => Some(Control { is_switch: true, ..found }),
                     "select" | "string" | "text" => Some(choices_of(option, None)).filter(|listed| !listed.is_empty()).map(|listed| Control { options: Some(listed), ..found }),
                     _ => None,
                 }
@@ -220,6 +238,19 @@ impl<'c> SettingKit<'c> {
     }
 }
 
+/// A chat model has these with or without a list that knows it.
+fn chat_settings<'c>(model: &str, row: Option<&Value>) -> Vec<Control<'c>> {
+    let mut out = Vec::new();
+    if !ignores_temperature(model) {
+        out.push(Control { min: Some(0.0), max: Some(2.0), ..control("temperature", "temperature") });
+    }
+    let capabilities = row.and_then(|row| truthy(row.get("capabilities")));
+    if capabilities.is_none_or(|listed| truthy(listed.get("reasoning")).is_some()) {
+        out.push(Control { is_switch: true, ..control("showThinking", "show thinking") });
+    }
+    out
+}
+
 fn picture_settings<'c>(node: &Node, row: &Value) -> Vec<Control<'c>> {
     let (sizes, shapes) = image_lists(&model_of(node), Some(row));
     let settings = image_settings(node, Some(row), &model_opts(node), || None);
@@ -237,10 +268,11 @@ fn picture_settings<'c>(node: &Node, row: &Value) -> Vec<Control<'c>> {
     if let Some(shape) = out.last_mut().filter(|_| node.ty != "image" && !sizes.is_empty()) {
         shape.from_picture = source_choice(shapes.as_ref().unwrap_or(&sizes)).map(str::to_owned);
     }
-    let count = |key: &str| supported(Some(row)).and_then(|supported| supported.get(key)).and_then(Value::as_f64).filter(|count| *count > 1.0 && node.ty == "image");
+    let count = |key: &str| supported(Some(row)).and_then(|supported| supported.get(key)).and_then(Value::as_f64).filter(|count| *count > 1.0);
+    let converts = || node.ty != "image" && model_opts(node).get("vector_operation").is_some_and(|operation| operation == "convert");
     if let Some(fixed) = count("fixed_image_count") {
         out.push(Control { options: up_to(fixed, fixed), locked: true, ..control("variations", "variations") });
-    } else if let Some(most) = count("max_output_images") {
+    } else if let Some(most) = count("max_output_images").filter(|_| !converts()) {
         out.push(Control { options: up_to(1.0, most), ..control("variations", "variations") });
     }
     out.push(Control { int: true, ..control("seed", "Seed") });
@@ -332,6 +364,9 @@ fn sound_settings<'c>(node: &Node, row: &'c Value, rows: &'c [Value]) -> Vec<Con
             }
             add("seed", "Seed", Control { int: true, ..Control::default() });
             add("response_format", "Format", types);
+            if !makes_sound_effects(&format!("{} {}", model_of(node), row["name"].as_str().unwrap_or_default())) {
+                add("instrumental", "Instrumental (no vocals)", Control { is_switch: true, ..Control::default() });
+            }
         }
         "tts" => {
             if let Some(voices) = words(&supported["voices"]) {

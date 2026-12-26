@@ -133,7 +133,10 @@ fn filters(parts: &[Part], (w, h): (u32, u32), drop_seams: bool, closing: &str) 
             let length = clip.duration.ok_or_else(|| media_failed("clip has no readable duration"))? - skip;
             let source = if clip.audio {
                 let trim = if skip > 0.0 { format!("atrim=start={skip:.6},") } else { String::new() };
-                format!("[{i}:a:0]{trim}asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,apad")
+                // ffmpeg takes 3 dB off one channel that becomes two. A browser
+                // does not.
+                let stereo = if clip.mono { "pan=stereo|c0=c0|c1=c0" } else { "aformat=channel_layouts=stereo" };
+                format!("[{i}:a:0]{trim}asetpts=PTS-STARTPTS,aresample=48000,{stereo},apad")
             } else {
                 "anullsrc=r=48000:cl=stereo".into()
             };

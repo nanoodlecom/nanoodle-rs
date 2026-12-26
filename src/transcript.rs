@@ -20,6 +20,53 @@ pub(crate) fn public_link(url: &str) -> Result<&str> {
     Ok(link)
 }
 
+/// What the provider said about a recording.
+pub(crate) enum Heard {
+    Whole(Value),
+    /// It went out in parts: where each begins, in seconds, and the answer to
+    /// it.
+    Parts(Vec<(f64, Value)>),
+}
+
+impl Heard {
+    /// The text without anything else, or None when there is none.
+    fn words(&self) -> Option<String> {
+        let parts = match self {
+            Heard::Whole(answer) => return plain_text(answer),
+            Heard::Parts(parts) => parts,
+        };
+        let texts: Vec<String> = parts.iter().filter_map(|(_, reply)| plain_text(reply)).collect();
+        // Japanese and Chinese are written without spaces.
+        let is_joined = |c: char| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '。' | '！' | '？');
+        let join = |mut all: String, text: &str| {
+            if !all.is_empty() && !all.ends_with(is_joined) {
+                all.push(' ');
+            }
+            all + text
+        };
+        (!texts.is_empty()).then(|| texts.iter().map(|text| js_trim(text)).filter(|text| !text.is_empty()).fold(String::new(), join))
+    }
+
+    /// The lines of all parts at their place in the recording. A part without
+    /// times is one line.
+    fn lines(&self, by_speaker: bool) -> Vec<Line> {
+        let parts = match self {
+            Heard::Whole(answer) => return spoken_lines(answer, by_speaker),
+            Heard::Parts(parts) => parts,
+        };
+        let own: Vec<Vec<Line>> = parts.iter().map(|(_, reply)| spoken_lines(reply, by_speaker)).collect();
+        if own.iter().all(Vec::is_empty) {
+            return Vec::new();
+        }
+        let of_part = |(&(start, ref reply), mut lines): (&(f64, Value), Vec<Line>)| {
+            let text = plain_text(reply).filter(|_| lines.is_empty()).map(|text| js_trim(&text).to_owned()).filter(|text| !text.is_empty());
+            lines.extend(text.map(|text| Line { start: 0.0, end: f64::NAN, text, who: Value::Null }));
+            lines.into_iter().map(move |line| Line { start: line.start + start, end: line.end + start, ..line })
+        };
+        parts.iter().zip(own).flat_map(of_part).collect()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Output {
     Text,
@@ -58,7 +105,10 @@ impl Output {
         let is_timed = supported.is_none() || listed("response_formats").contains(&json!("verbose_json"));
         let capabilities = row.and_then(|row| row.get("capabilities")).filter(|listed| !listed.is_null());
         let lacks_speakers = capabilities.is_some_and(|listed| listed["diarization"] != true);
-        if if by_speaker { lacks_speakers } else { !is_timed } {
+        // Its row lists only JSON, yet its finished job has the times of each
+        // word. It needs no key for them.
+        let has_job_times = || row.is_some_and(|row| row["id"] == "Elevenlabs-STT");
+        if if by_speaker { lacks_speakers } else { !is_timed && !has_job_times() } {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!(
                 "this model cannot return {} — set the output to text, or pick another model", if by_speaker { "who speaks" } else { "times" }
             )));
@@ -81,16 +131,25 @@ impl Output {
 
     /// An answer as the text that a step hands on, and what was asked for and
     /// did not come. The answer is paid for, so its plain text stands in.
-    pub fn read(self, answer: &Value) -> Result<(String, Option<&'static str>)> {
+    pub fn read(self, heard: &Heard) -> Result<(String, Option<&'static str>)> {
+        match heard {
+            Heard::Parts(parts) if self == Output::Speakers && parts.len() > 1 => speakers_by_part(parts),
+            heard => self.read_or(heard, None),
+        }
+    }
+
+    /// `none` is the text of an answer without one. Without it that is an
+    /// error.
+    fn read_or(self, heard: &Heard, none: Option<&str>) -> Result<(String, Option<&'static str>)> {
         let by_speaker = self == Output::Speakers;
-        let lines = if self == Output::Text { Vec::new() } else { spoken_lines(answer, by_speaker) };
+        let lines = if self == Output::Text { Vec::new() } else { heard.lines(by_speaker) };
         if by_speaker && lines.iter().any(|line| !line.who.is_null()) {
             return Ok((with_speakers(&lines), None));
         }
         if !by_speaker && !lines.is_empty() && lines.iter().all(|line| line.start.is_finite()) {
             return Ok((if self == Output::Srt { subtitles(&lines) } else { with_times(&lines) }, None));
         }
-        let text = plain_text(answer).ok_or_else(|| empty_result("no transcription in response"))?;
+        let text = heard.words().or_else(|| none.map(str::to_owned)).ok_or_else(|| empty_result("no transcription in response"))?;
         Ok((text, match self {
             Output::Text => None,
             Output::Speakers => Some("speakers"),
@@ -178,6 +237,19 @@ fn spoken_lines(answer: &Value, by_speaker: bool) -> Vec<Line> {
     lines
 }
 
+/// The model tells the speakers apart in each part on its own, so every part
+/// has a heading. A part in which nobody speaks costs the others nothing.
+fn speakers_by_part(parts: &[(f64, Value)]) -> Result<(String, Option<&'static str>)> {
+    let is_heard = parts.iter().any(|(_, reply)| plain_text(reply).is_some() || !spoken_lines(reply, true).is_empty());
+    let (mut texts, mut missing) = (Vec::new(), None);
+    for (index, (start, reply)) in parts.iter().enumerate() {
+        let (text, lacks) = Output::Speakers.read_or(&Heard::Whole(reply.clone()), Some("").filter(|_| is_heard))?;
+        missing = missing.or(lacks);
+        texts.push(format!("[Part {}, from {}]\n{text}", index + 1, clock_text(start.floor())));
+    }
+    Ok((texts.join("\n\n"), missing))
+}
+
 /// Speakers are numbered in the order in which they first speak.
 fn with_speakers(lines: &[Line]) -> String {
     let mut known: Vec<&Value> = Vec::new();
@@ -204,13 +276,15 @@ fn clock(seconds: f64) -> [u64; 4] {
     [ms / 3_600_000, ms / 60_000 % 60, ms / 1000 % 60, ms % 1000]
 }
 
+/// 14:32, and 1:02:07 from one hour on.
+fn clock_text(at: f64) -> String {
+    let [hours, minutes, seconds, _] = clock(at);
+    let minutes = if hours > 0 { format!("{hours}:{minutes:02}") } else { minutes.to_string() };
+    format!("{minutes}:{seconds:02}")
+}
+
 fn with_times(lines: &[Line]) -> String {
-    let line = |line: &Line| {
-        let [hours, minutes, seconds, _] = clock(line.start);
-        let minutes = if hours > 0 { format!("{hours}:{minutes:02}") } else { minutes.to_string() };
-        format!("[{minutes}:{seconds:02}] {}", line.text)
-    };
-    lines.iter().map(line).collect::<Vec<_>>().join("\n")
+    lines.iter().map(|line| format!("[{}] {}", clock_text(line.start), line.text)).collect::<Vec<_>>().join("\n")
 }
 
 /// SubRip. A line without an end lasts until the next one, and the last one

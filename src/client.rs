@@ -1,7 +1,10 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
 use crate::local_links::is_local_link;
-use crate::values::{json_bytes, one_line};
+use crate::model_rules::NO_PROMPT_MODELS;
+use crate::paid_parts::PaidParts;
+use crate::unset::js_trim;
+use crate::values::{json_bytes, one_line, truthy};
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::cell::Cell;
@@ -91,11 +94,12 @@ pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str
     capabilities.and_then(Value::as_object).is_none_or(|listed| listed.get(ability) == Some(&Value::Bool(true)))
 }
 
-/// Does the catalog say that this image model works from the picture alone,
-/// such as one that removes the background?
+/// Does this image model work from the picture alone, such as one that removes
+/// the background? The catalog says so, and without it our own list.
 pub(crate) fn takes_no_prompt(catalog: Option<&Value>, model: &str) -> bool {
-    catalog.and_then(|catalog| cat_item(catalog, "image", model))
-        .is_some_and(|row| row["supported_parameters"]["prompt_length"]["status"] == "not_applicable")
+    let row = catalog.and_then(|catalog| cat_item(catalog, "image", model));
+    let says = truthy(row.map(|row| &row["supported_parameters"]["prompt_length"]["status"]));
+    says.map_or_else(|| NO_PROMPT_MODELS.contains(&js_trim(model)), |status| status == "not_applicable")
 }
 
 /// Where and how to reach NanoGPT: URL, key and kept connections. One can
@@ -115,6 +119,9 @@ pub struct Ctx {
     /// How long to wait for the answer to a request that generates something.
     /// Generous, because an answer that arrives after it is lost but billed.
     pub request_timeout: Duration,
+    /// Where the paid parts of a long text or recording are kept until their
+    /// step has its result. In memory unless you say otherwise.
+    pub parts: PaidParts,
     pub(crate) agents: Arc<Agents>,
     prompt_caps: Arc<Mutex<PromptCaps>>,
 }
@@ -308,6 +315,13 @@ impl Delivery {
     /// Nobody waits any more. What was not sent by now never is.
     fn abandon(&self) {
         self.state().abandoned = true;
+    }
+
+    /// The same, unless it was sent already. True when it never is.
+    pub fn give_up_unsent(&self) -> bool {
+        let mut state = self.state();
+        state.abandoned |= !state.sent;
+        !state.sent
     }
 
     pub fn was_sent(&self) -> bool {
@@ -750,9 +764,14 @@ pub(crate) fn media_agents() -> &'static Agents {
     AGENTS.get_or_init(Agents::default)
 }
 
+/// How long a connection without a request is kept. Many servers close one
+/// after 5 seconds. A paid request that left at that moment would be lost.
+const IDLE: Duration = Duration::from_secs(4);
+
 fn new_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
+        .max_idle_age(IDLE)
         .timeout_resolve(Some(CONNECT_TIMEOUT))
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .build()
@@ -768,6 +787,7 @@ impl Ctx {
             catalog: None,
             polling: Polling::default(),
             request_timeout: Duration::from_secs(1800),
+            parts: PaidParts::default(),
             agents: Arc::default(),
             prompt_caps: Arc::default(),
         }
@@ -775,12 +795,17 @@ impl Ctx {
 
     /// The same client with another catalog. What it learns, both know.
     pub(crate) fn with_catalog(&self, catalog: Value) -> Ctx {
+        Ctx { catalog: Some(catalog), ..self.without_catalog() }
+    }
+
+    pub(crate) fn without_catalog(&self) -> Ctx {
         Ctx {
             base_url: self.base_url.clone(),
             api_key: self.api_key.clone(),
-            catalog: Some(catalog),
+            catalog: None,
             polling: self.polling.clone(),
             request_timeout: self.request_timeout,
+            parts: self.parts.clone(),
             agents: self.agents.clone(),
             prompt_caps: self.prompt_caps.clone(),
         }
@@ -836,6 +861,10 @@ impl Ctx {
     /// every later run with this client.
     pub(crate) fn learned_prompt_caps(&self) -> MutexGuard<'_, PromptCaps> {
         self.prompt_caps.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn learned_prompt_cap(&self, kind: &'static str, model: &str) -> Option<usize> {
+        self.learned_prompt_caps().get(&(kind, model.to_owned())).copied()
     }
 
     /// Look the model up in the catalog, when there is one.
@@ -971,6 +1000,11 @@ pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> Nanoo
     // be a whole page.
     let (said, most) = api_message(&body).map_or((body, 160), |said| (said.into(), 1000));
     NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", said.chars().take(most).collect::<String>()))
+}
+
+/// Did the provider answer that it does not know this job (any more)?
+pub(crate) fn is_gone(error: &NanoodleError) -> bool {
+    error.code == Some(ErrorCode::Http) && ["404: ", "410: "].iter().any(|status| error.message.starts_with(status))
 }
 
 /// The reason in the JSON of an error answer, on one line. Some servers write

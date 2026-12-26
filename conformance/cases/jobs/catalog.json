@@ -240,16 +240,14 @@
   },
   {
     "name": "refs-key-and-limit",
-    "note": "the catalog names the reference key and its limit. The report warns about what was left out",
+    "note": "the catalog names the reference key and its limit",
     "graph": {
       "nodes": [
         {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
         {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
-        {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
         {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
       ],
       "links": [
-        {"id": "l1", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
         {"id": "l2", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
         {"id": "l3", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
       ]
@@ -266,29 +264,50 @@
       "costUsd": 0.5,
       "costExact": true,
       "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "auth": true,
-          "bodyExact": {"model": "m1", "prompt": "p", "reference_image_urls": ["https://cdn.example/r1.png", "https://cdn.example/r2.png"]}
-        },
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "reference_image_urls": ["https://cdn.example/r1.png", "https://cdn.example/r2.png"]}},
         {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+      ]
     }
   },
   {
-    "name": "refs-from-pricing",
-    "note": "a model that only prices reference images still gets them, up to the included number. The report warns about what was left out",
+    "name": "refs-over-the-limit",
+    "note": "a picture past the limit is refused, not left out",
     "graph": {
       "nodes": [
         {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
         {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
         {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
-        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
       ],
       "links": [
         {"id": "l1", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
+        {"id": "l2", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"reference_image_urls": {"max": 2}}}}]},
+    "expect": {
+      "nodes": {
+        "v": {"skipReason": "error", "error": {"$contains": "nanoodle’s picture limit for m1 is 2. Remove the wire to “ref 3” or pick another model."}}
+      },
+      "errors": [{"nodeId": "v", "code": "unsupported-model-input"}],
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "refs-from-pricing",
+    "note": "a model that only prices reference images still gets them, up to the included number",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
         {"id": "l2", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
         {"id": "l3", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
       ]
@@ -299,21 +318,48 @@
       {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
       {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
     ],
-    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "pricing": {"included_reference_images": 2}}]},
+    "catalog": {
+      "video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "pricing": {"included_reference_images": 2}}]
+    },
     "expect": {
       "nodes": {"v": {"status": "done", "runId": "run-1"}},
       "costUsd": 0.5,
       "costExact": true,
       "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "auth": true,
-          "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/r1.png", "https://cdn.example/r2.png"]}
-        },
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/r1.png", "https://cdn.example/r2.png"]}},
         {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "refs-over-the-included-number",
+    "note": "one past the included number is refused",
+    "graph": {
+      "nodes": [
+        {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
+        {"id": "r2", "type": "text", "fields": {"text": "https://cdn.example/r2.png"}},
+        {"id": "r3", "type": "text", "fields": {"text": "https://cdn.example/r3.png"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
       ],
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+      "links": [
+        {"id": "l1", "from": {"node": "r3", "port": "text"}, "to": {"node": "v", "port": "ref3"}},
+        {"id": "l2", "from": {"node": "r2", "port": "text"}, "to": {"node": "v", "port": "ref2"}},
+        {"id": "l3", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+      ]
+    },
+    "catalog": {
+      "video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "pricing": {"included_reference_images": 2}}]
+    },
+    "expect": {
+      "nodes": {
+        "v": {"skipReason": "error", "error": {"$contains": "nanoodle’s picture limit for m1 is 2. Remove the wire to “ref 3” or pick another model."}}
+      },
+      "errors": [{"nodeId": "v", "code": "unsupported-model-input"}],
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
     }
   },
   {
@@ -350,30 +396,25 @@
   },
   {
     "name": "refs-not-supported",
-    "note": "a model the catalog knows without references is not sent any, because they can cost extra. The report warns about what was left out",
+    "note": "a model the catalog knows without references refuses them, because they can cost extra",
     "graph": {
       "nodes": [
         {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
-        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+        {"id": "v", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
       ],
       "links": [{"id": "l1", "from": {"node": "r1", "port": "text"}, "to": {"node": "v", "port": "ref"}}]
     },
-    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
-    "routes": [
-      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
-      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
-      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
-    ],
     "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}}]},
     "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
-      "requests": [
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p"}},
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+      "nodes": {
+        "v": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “ref” to m1. Remove that wire or pick another model."}}
+      },
+      "errors": [{"nodeId": "v", "code": "unsupported-model-input"}],
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
     }
   },
   {

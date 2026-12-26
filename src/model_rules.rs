@@ -6,12 +6,27 @@
 
 use crate::unset::js_space;
 use crate::values::has_prefix;
+use serde_json::{json, Map, Value};
 
 // ---- chat ----
 
 /// Chat models without sampling or thinking controls: temperature and
 /// reasoning_effort are left out.
 pub(crate) const FIXED_SAMPLING_MODELS: &[&str] = &["google/gemini-4-carbon"];
+
+/// Chat models whose temperature NanoGPT ignores: OpenAI's reasoning models
+/// but not their chat versions, its search models, and the one above.
+/// `(^|/)(azure-)?o[134](-|$)|(^|/)gpt-5(?![.\d-]*chat)|(^|/)gpt-latest$|
+/// -search-preview$|^google/gemini-4-carbon$`
+pub(crate) fn ignores_temperature(model: &str) -> bool {
+    let is_locked = |name: &str| {
+        let reasoning = name.strip_prefix("azure-").unwrap_or(name).strip_prefix(['o']).and_then(|rest| rest.strip_prefix(['1', '3', '4']));
+        let newer = name.strip_prefix("gpt-5").map(|rest| rest.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-')));
+        reasoning.is_some_and(|rest| rest.is_empty() || rest.starts_with('-')) || newer.is_some_and(|rest| !rest.starts_with("chat")) || name == "gpt-latest"
+    };
+    is_locked(model) || model.match_indices('/').any(|(at, _)| is_locked(&model[at + 1..]))
+        || model.ends_with("-search-preview") || model == "google/gemini-4-carbon"
+}
 
 // ---- Decide ----
 
@@ -26,6 +41,25 @@ pub(crate) const RETIRED_DECIDE_MODELS: &[(&str, &str)] = &[("perplexity/pplx-de
 /// any other model.
 pub(crate) const ASPECT_RATIO_MODELS: &[(&str, &str)] = &[("bria/fibo-generate-1.5/text-to-image", "1:1")];
 
+/// Settings that the provider documents and its catalog leaves out, as of
+/// 2026-12-25, by name and in the form of `supported_parameters`. What a
+/// catalog row declares itself comes first (`image_options.rs`).
+pub(crate) fn undeclared_image_options(model: &str) -> Map<String, Value> {
+    let ground = json!({ "values": ["auto", "opaque", "transparent"], "default": "auto" });
+    let quality = |levels: &[&str], default: &str| json!({ "values": levels, "default": default });
+    let options = match model {
+        "gpt-image-1" => json!({ "quality": quality(&["low", "medium", "high"], "high"), "background": ground }),
+        "gpt-image-2" => json!({ "quality": quality(&["low", "medium", "high"], "medium") }),
+        model if model.starts_with("openai/gpt-image-2.5/") => json!({ "quality": quality(&["low", "medium", "high", "xhigh", "max"], "high"), "background": ground }),
+        "ideogram/vector" => json!({
+            "vector_operation": { "values": ["generate", "convert"], "default": "generate" },
+            "mode": { "values": ["default", "simple"], "default": "default", "applies_to": ["convert"] },
+        }),
+        _ => Value::Null,
+    };
+    if let Value::Object(options) = options { options } else { Map::new() }
+}
+
 /// Sizes that a picture model takes beside the resolutions in its catalog
 /// row.
 pub(crate) const EXTRA_IMAGE_SIZES: &[(&str, &[&str])] = &[("gpt-image-2.6-flare", &["960x960"]), ("gpt-image-2.6-sunburst", &["960x960"])];
@@ -39,6 +73,28 @@ pub(crate) const IMG_INPUT_ROLES: &[(&str, &[&str])] = &[
     ("bria/product-holding", &["person", "product"]),
 ];
 
+/// Picture models that work from the picture alone, as their catalog rows say
+/// (prompt_length not_applicable). They get no instruction, also without a
+/// catalog.
+pub(crate) const NO_PROMPT_MODELS: [&str; 24] = [
+    "bria/upscale-exact", "bria/rmbg-3", "google/virtual-try-on", "recraft-ai/recraft-creative-upscale", "recraft-ai/recraft-crisp-upscale",
+    "topaz/restore/image", "topaz-transparent-upscale", "topaz-denoise-max", "topaz-super-focus", "birefnet/v2", "marigold-v2", "Cropper",
+    "ideogram-v3-remove-text", "vosr2/image", "seedvr2-image", "clarity-ai-crystal-upscaler", "clarity-ai-pro-upscaler",
+    "clarity-ai-flux-upscaler", "clarity-ai-creative-upscaler", "flux-pro/v1/erase", "bria/fibo-edit-1.5/eraser", "Upscaler", "ghiblify",
+    "background-remover",
+];
+
+/// Edit models that read an instruction at most as a hint. A blank one is fine
+/// and is not sent. So is one for a vector drawing that is only converted.
+pub(crate) fn has_optional_prompt(model: &str) -> bool {
+    const MODELS: [&str; 6] = [
+        "bria/remove-background-guided", "bria/fibo-edit-1.5/expand", "bytedance/seedream-v5.5/layer-decomposition",
+        "bytedance/seedream/v5/flash/layerize", "kandinsky/image-sr-2.0", "depth-pro-2/image",
+    ];
+    let id = model.to_ascii_lowercase();
+    MODELS.contains(&id.as_str()) || id.contains("upscal")
+}
+
 /// The longest long and short side of a picture, for models that say so in
 /// their description only.
 pub(crate) const PICTURE_SIDES: &[(&str, (f64, f64))] = &[("bytedance/dreamactor-v2", (1920.0, 1080.0))];
@@ -51,6 +107,12 @@ pub(crate) const SVG_MODELS: &[&str] = &["ideogram/vector", "recraft-ai/recraft-
 /// Mesh models that also build from scratch. A wired mesh goes with
 /// input_mode "mesh", and only that mode needs one.
 pub(crate) const MESH_MODE_MODELS: &[&str] = &["hyper3d/lowpoly"];
+
+/// Models that make one kind of file, which is no GLB.
+pub(crate) const ONE_MESH_FORMAT: &[(&str, &str)] = &[("meshy/print/multi-color", "3MF"), ("tripo3d/splat", "SPLAT"), ("speridlabs/idol", "PLY")];
+
+/// Models that make an FBX when their switch `quad` is on.
+pub(crate) const FBX_QUADS: &[&str] = &["tripo3d/v2.5", "tripo3d/h3.0", "tripo3d/p2", "tripo3d/convert"];
 
 // ---- LoRA ----
 
@@ -79,12 +141,12 @@ pub(crate) const LORA_SLOTS: &[(&str, usize)] = &[
 
 /// A video model of a known family takes LoRAs. An image model must also be
 /// one of these: some of a family's edit and base models refuse the
-/// parameters. `flux-2-klein|flux-3/klein/(?:base/)?text-to-image|
+/// parameters. `flux-2-klein|flux-3/klein/(?:base/)?(?:text-to-image|edit-image)|
 /// minimax-h3/(?:text-to-image|image-edit)|p-h3-image|(?:^|[-/])lora(?:$|[-/])`,
 /// without `inpaint`. Expects the id in lowercase.
 pub(crate) fn image_model_takes_lora(id: &str) -> bool {
-    const PARTS: [&str; 6] = [
-        "flux-2-klein", "flux-3/klein/text-to-image", "flux-3/klein/base/text-to-image",
+    const PARTS: [&str; 8] = [
+        "flux-2-klein", "flux-3/klein/text-to-image", "flux-3/klein/base/text-to-image", "flux-3/klein/edit-image", "flux-3/klein/base/edit-image",
         "minimax-h3/text-to-image", "minimax-h3/image-edit", "p-h3-image",
     ];
     !id.contains("inpaint") && (PARTS.iter().any(|part| id.contains(part)) || id.split(['-', '/']).any(|word| word == "lora"))
@@ -139,9 +201,10 @@ pub(crate) fn takes_audio_style(model: &str) -> bool {
 }
 
 /// Song models that refuse a request without lyrics.
-/// `/generate-song$|yue2-3b/(?:text|music)-to-music$`
+/// `/(?:generate|extend)-song$|yue2-3b/(?:text|music)-to-music$`
 pub(crate) fn needs_lyrics(model: &str) -> bool {
-    model.to_ascii_lowercase().ends_with("/generate-song") || takes_audio_style(model)
+    let id = model.to_ascii_lowercase();
+    id.ends_with("/generate-song") || id.ends_with("/extend-song") || takes_audio_style(model)
 }
 
 /// Sound effect models, told by their id or their name in the catalog.
@@ -243,7 +306,13 @@ mod tests {
         for model in ["qwen/omni/tts", "tts-qwen", "x/async/tts-pro", "x/heygen/heygen-voice", "seedtts"] {
             assert!(!takes_audio_language(model), "{model}");
         }
-        for (model, needs) in [("a/Generate-Song", true), ("generate-song", false), ("a/generate-song-2", false), ("yue2-3b/text-to-music", true)] {
+        for model in ["o1", "x/o3-mini", "azure-o4", "x/azure-o1-pro", "gpt-5", "x/gpt-5.2-pro", "gpt-latest", "gpt-4o-search-preview", "google/gemini-4-carbon"] {
+            assert!(ignores_temperature(model), "{model}");
+        }
+        for model in ["o2", "o1x", "xo1", "O1", "gpt-5-chat", "x/gpt-5.1-chat-latest", "gpt-latest-2", "x/google/gemini-4-carbon", "gpt-4o", "azure-x/o"] {
+            assert!(!ignores_temperature(model), "{model}");
+        }
+        for (model, needs) in [("a/Generate-Song", true), ("a/extend-song", true), ("generate-song", false), ("a/generate-song-2", false), ("yue2-3b/text-to-music", true)] {
             assert_eq!(needs_lyrics(model), needs, "{model}");
         }
     }

@@ -1,0 +1,62 @@
+[
+  {
+    "name": "blank",
+    "note": "these models read an instruction only as a hint. A blank one is no reason to stop, and is not sent",
+    "assets": {"p": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "edit", "fields": {"model": "bria/fibo-edit-1.5/expand", "prompt": "  "}},
+        {"id": "b", "type": "edit", "fields": {"model": "acme/upscaler-pro"}},
+        {"id": "c", "type": "edit", "fields": {"model": "ideogram/vector", "modelOpts": {"vector_operation": "convert"}}}
+      ],
+      "links": [
+        {"id": "l0", "from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l2", "from": {"node": "s", "port": "text"}, "to": {"node": "c", "port": "image"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:p}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"model": "bria/fibo-edit-1.5/expand", "prompt": {"$absent": true}}},
+        {"path": "/v1/images/generations", "body": {"model": "acme/upscaler-pro", "prompt": {"$absent": true}}},
+        {"path": "/v1/images/generations", "body": {"model": "ideogram/vector", "prompt": {"$absent": true}}}
+      ]
+    }
+  },
+  {
+    "name": "typed",
+    "note": "a typed one is sent",
+    "assets": {"p": {"png": [8, 6, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "edit", "fields": {"model": "bria/fibo-edit-1.5/expand", "prompt": "a wide beach"}}
+      ],
+      "links": [{"id": "l0", "from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:p}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [{"path": "/v1/images/generations", "body": {"model": "bria/fibo-edit-1.5/expand", "prompt": "a wide beach"}}]
+    }
+  },
+  {
+    "name": "vector-that-is-drawn",
+    "note": "Ideogram's vector model needs words for every other operation",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "n", "type": "edit", "fields": {"model": "ideogram/vector", "modelOpts": {"vector_operation": "generate"}}}
+      ],
+      "links": [{"id": "l0", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "no edit instruction"}},
+      "refused": "n"
+    }
+  }
+]

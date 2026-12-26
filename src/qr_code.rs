@@ -1,6 +1,7 @@
 //! QR code: what it holds, and which picture it fits on. The black and white
-//! look is drawn here (see [`crate::local_media`]), the others by the
-//! website's own module in a browser (see [`crate::page_drawing`]).
+//! look is drawn here (see [`crate::local_media`]). The other looks, and a code
+//! with a texture, a color or a picture of its own, are drawn by the website's
+//! own module in a browser (see [`crate::page_drawing`]).
 
 mod writer;
 
@@ -11,9 +12,12 @@ use crate::json_text::readable;
 use crate::known_picture::KnownPicture;
 use crate::nodes::NodeOutcome;
 use crate::page_drawing::{draw_qr, word};
+use crate::step::Step;
+use crate::texture_recipe::is_texture_mix;
 use crate::unset::{js_space, js_trim};
-use crate::values::object;
+use crate::values::{object, truthy};
 use crate::{local_media, ErrorCode, NanoodleError, Node, Result};
+use serde_json::Value;
 
 const NO_TEXT: &str = "Type a link or some text for the QR code.";
 const TOO_LONG: &str = "That’s too long for a QR code. Use a shorter link.";
@@ -65,6 +69,30 @@ pub(crate) fn is_plain(node: &Node) -> bool {
     word(node.fields.get("look")) == "plain"
 }
 
+/// Does this code have more of its own than a look: a texture or a color of a
+/// side, or a picture for one? `has` says whether a port brings something.
+pub(crate) fn has_own_sides(node: &Node, has: impl Fn(&str) -> bool) -> bool {
+    has("material") || has("background")
+        || ["codeTexture", "codeColor", "backTexture", "backColor"].iter().any(|field| truthy(node.fields.get(*field)).is_some())
+}
+
+/// Refuse a texture that was not made by the Texture maker, or not saved
+/// whole. A picture on the port takes its place.
+pub(crate) fn check_sides(node: &Node, has: impl Fn(&str) -> bool) -> Result<()> {
+    for (field, port) in [("codeTexture", "material"), ("backTexture", "background")] {
+        let is_broken = match node.fields.get(field) {
+            Some(Value::Object(recipe)) => !is_texture_mix(recipe),
+            own => own.is_some_and(Value::is_array),
+        };
+        if is_broken && !has(port) {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!(
+                "{field} does not hold a whole Texture maker recipe. Make the texture again, or choose one by its name."
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// The error of a look that lacks its browser, with the way out that needs
 /// none.
 pub(crate) fn or_plain(error: NanoodleError) -> NanoodleError {
@@ -90,14 +118,17 @@ pub(crate) fn check_picture(node: &Node, picture: &KnownPicture) -> Result<()> {
     square_size(short, squares(&contents(&node.field_str("text").unwrap_or_default())?).0).map(drop)
 }
 
-pub(crate) fn run_qr(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
-    let picture = inputs.text("image");
-    let code = if is_plain(node) {
-        local_media::plain_qr(&node.field_str("text").unwrap_or_default(), picture, &word(node.fields.get("place")))
-    } else {
-        draw_qr(node, picture).map_err(|e| if e.code == Some(ErrorCode::MissingTool) { or_plain(e) } else { e })
-    };
-    Ok(NodeOutcome::Done(object("image", code?)))
+pub(crate) fn run_qr(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let is_own = has_own_sides(node, |port| inputs.text(port).is_some());
+    if is_plain(node) && !is_own {
+        let code = local_media::plain_qr(&node.field_str("text").unwrap_or_default(), inputs.text("image"), &word(node.fields.get("place")))?;
+        return Ok(NodeOutcome::Done(object("image", code)));
+    }
+    let (code, note) = draw_qr(node, inputs).map_err(|e| if e.code == Some(ErrorCode::MissingTool) && !is_own { or_plain(e) } else { e })?;
+    if let Some(note) = note {
+        step.warn(ErrorCode::QrColors, note);
+    }
+    Ok(NodeOutcome::Done(object("image", code)))
 }
 
 #[cfg(test)]

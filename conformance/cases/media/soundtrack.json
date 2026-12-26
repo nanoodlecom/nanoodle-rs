@@ -166,7 +166,7 @@
   },
   {
     "name": "song-that-is-gone",
-    "note": "only a download that fails ends the step",
+    "note": "only a download that fails ends the step. An answer that says the file is gone is told apart from a site that gives no answer",
     "requires": ["ffmpeg"],
     "apiKey": null,
     "graph": {
@@ -182,7 +182,11 @@
     },
     "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"fixture": "fixtures/tone.mp3"}},
     "routes": [{"path": "^/song\\.mp3$", "origin": "other", "status": 404, "text": "gone"}],
-    "expect": {"exit": 1, "runError": "download", "costUsd": 0}
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "download", "message": {"$contains": "its link may have expired"}},
+      "costUsd": 0
+    }
   },
   {
     "name": "webm-becomes-h264",

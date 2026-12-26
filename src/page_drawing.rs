@@ -65,10 +65,14 @@ impl Drawer {
 
     /// Run a job that makes a picture.
     fn draw(&mut self, job: &str, input: impl Into<Value>) -> Result<String> {
-        match self.run(job, input)? {
-            Value::String(picture) => Ok(picture),
-            _ => Err(NanoodleError::with_code(ErrorCode::MediaFailed, "the page made no picture")),
-        }
+        picture(self.run(job, input)?)
+    }
+}
+
+fn picture(made: Value) -> Result<String> {
+    match made {
+        Value::String(picture) => Ok(picture),
+        _ => Err(NanoodleError::with_code(ErrorCode::MediaFailed, "the page made no picture")),
     }
 }
 
@@ -111,29 +115,31 @@ pub(crate) fn pictures_for<'u>(
 }
 
 /// The words, cut from the picture on `material` and sewn on the one on
-/// `background`, or on and from cloth of the step's colors.
+/// `background`, or on and from cloth of the step's colors. A PNG when the
+/// backing is transparent and there is no background, else a JPEG.
 pub(crate) fn run_lettering(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
-    let mut input = Map::new();
-    for field in ["text", "font", "finish", "color", "backgroundColor"] {
-        let Some(value) = node.fields.get(field) else { continue };
-        input.insert(field.into(), if matches!(field, "font" | "finish") { word(Some(value)).into() } else { value.clone() });
-    }
+    let input = settings(node, &["text", "color", "backgroundColor"], &["font", "finish", "backing", "shape"]);
     let pictures = ["material", "background"].map(|port| (port, inputs.text(port)));
-    let picture = draw_with("lettering", "lettering", input, pictures)?;
-    Ok(NodeOutcome::Done(object("image", picture)))
+    let made = draw_with("lettering", "lettering", input, pictures)?;
+    Ok(NodeOutcome::Done(object("image", picture(made)?)))
 }
 
-/// The QR code for the step's text in a look that is grown from materials, on
-/// the picture when there is one.
-pub(crate) fn draw_qr(node: &Node, picture: Option<&str>) -> Result<String> {
-    let mut input = Map::new();
-    for field in ["text", "seed"] {
-        input.extend(node.fields.get(field).map(|value| (field.to_owned(), value.clone())));
-    }
-    for field in ["look", "place"] {
-        input.insert(field.into(), word(node.fields.get(field)).into());
-    }
-    draw_with("qr", "QR code", input, [("picture", picture)])
+/// The QR code for the step's text, grown from the materials of its look or
+/// made of what the step has of its own, on the picture when there is one.
+/// With a remark on its colors, if there is one.
+pub(crate) fn draw_qr(node: &Node, inputs: &Inputs) -> Result<(String, Option<String>)> {
+    let input = settings(node, &["text", "codeTexture", "codeColor", "backTexture", "backColor", "seed"], &["look", "place"]);
+    let pictures = [("picture", "image"), ("material", "material"), ("background", "background")].map(|(name, port)| (name, inputs.text(port)));
+    let mut made = draw_with("qr", "QR code", input, pictures)?;
+    let note = made["note"].as_str().filter(|note| !note.is_empty()).map(str::to_owned);
+    Ok((picture(made["picture"].take())?, note))
+}
+
+/// These fields of the step as they are, and these `options` as the drawing
+/// modules spell them.
+fn settings(node: &Node, fields: &[&str], options: &[&str]) -> Map<String, Value> {
+    let plain = fields.iter().filter_map(|field| Some(((*field).to_owned(), node.fields.get(*field)?.clone())));
+    plain.chain(options.iter().map(|field| ((*field).to_owned(), word(node.fields.get(*field)).into()))).collect()
 }
 
 /// An option as the drawing modules spell it.
@@ -144,11 +150,11 @@ pub(crate) fn word(value: Option<&Value>) -> String {
 /// Run a job of the page whose `pictures` it loads by name.
 fn draw_with<'u>(
     job: &str, step: &'static str, mut input: Map<String, Value>, pictures: impl IntoIterator<Item = (&'static str, Option<&'u str>)>,
-) -> Result<String> {
+) -> Result<Value> {
     with_chromium(step, |session| {
         let mut files = Vec::new();
         pictures_for(session, pictures, &mut files, &mut input)?;
-        Drawer::open(session, files, None)?.draw(job, input)
+        Drawer::open(session, files, None)?.run(job, input)
     })
 }
 
@@ -292,6 +298,18 @@ mod tests {
             }
         }
         assert!(links > 50 && codes > 200, "{links} bare links, {codes} codes");
+    }
+
+    #[test]
+    fn the_seed_of_a_qr_code_changes_its_drawing_and_1_is_the_usual_one() {
+        if chromium::missing().is_some() { return; }
+        let code = |id: &str, seed: Value| json!({ "id": id, "type": "qr", "fields": { "text": "nanoodle.com", "seed": seed } });
+        let usual = json!({ "id": "a", "type": "qr", "fields": { "text": "nanoodle.com" } });
+        let graph = json!({ "nodes": [usual, code("b", json!(1)), code("c", json!(2))], "links": [] });
+        let result = crate::Workflow::from_json(&graph.to_string()).unwrap().run(crate::RunOptions::new()).unwrap();
+        let picture = |id: &str| result.nodes[id].out["image"].as_str().unwrap().to_owned();
+        assert!(picture("a") == picture("b"), "1 is the usual one");
+        assert!(picture("a") != picture("c"), "2 is another one");
     }
 
     #[test]

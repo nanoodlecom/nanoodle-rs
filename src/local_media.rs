@@ -20,7 +20,9 @@ mod picture;
 mod picture_size;
 mod png;
 mod qr;
+mod recording;
 mod sound;
+mod sound_files;
 mod soundtrack;
 mod sprite_avif;
 mod sprite_codecs;
@@ -45,11 +47,14 @@ pub(crate) use picture_size::PictureLimit;
 #[cfg(test)]
 pub(crate) use png::decode_png;
 pub(crate) use qr::plain_qr;
-pub(crate) use sound::{cut_sound, sample_file, Quality};
+pub(crate) use recording::Recording;
+pub(crate) use sound::{cut_sound, sample_file, sound_seconds, wav_copy, Copy as SoundCopy, Quality, SPEECH_RATE};
+pub(crate) use sound_files::{fits_alone, join_sounds, least_sound, longest_sound, measured_seconds, stated_seconds, SoundFile};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 pub(crate) use stills::video_stills;
 
+use crate::branches::is_run_if;
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
 use crate::spec::port_number;
@@ -126,7 +131,7 @@ pub(crate) fn needed_tools(
         "render3d" | "lettering" => &[Chromium],
         "vlettering" if has("video") => &[Chromium, Ffmpeg, H264, Ffprobe],
         "vlettering" => &[Chromium, Ffmpeg, H264],
-        "qr" if known("look") && !qr_code::is_plain(node) => &[Chromium],
+        "qr" if known("look") && !qr_code::is_plain(node) || qr_code::has_own_sides(node, &has) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         "game" if has("vid") => &[Chromium, Ffmpeg, Ffprobe],
         "game" | "draw2d" | "build3d" => &[Chromium],
@@ -222,9 +227,13 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         "trim" | "extractaudio" => {
             let length = field_number(node, "length").filter(|length| *length > 0.0);
             let (port, unset) = if node.ty == "trim" { ("audio", Some(DEFAULT_TRIM_SECONDS)) } else { ("video", None) };
-            let takers: Vec<&str> = step.leads_to.iter().map(|(_, taker)| taker.ty.as_str()).collect();
+            let takers: Vec<&str> = step.leads_to.iter().filter(|(link, _)| !is_run_if(link)).map(|(_, taker)| taker.ty.as_str()).collect();
             let start = field_number(node, "start").unwrap_or(0.0);
-            ("audio", cut_sound(media(inputs, port), start, length.or(unset), Quality::for_steps(&takers))?)
+            let (cut, reduced) = cut_sound(media(inputs, port), start, length.or(unset), Quality::for_steps(&takers))?;
+            if let Some(rate) = reduced {
+                step.warn(ErrorCode::SoundReduced, format!("this sound is too long to keep as it is, so it is in mono at {} kHz", f64::from(rate) / 1000.0));
+            }
+            ("audio", cut)
         }
         other => return Err(NanoodleError::new(format!("{other} is not a local media step"))),
     };

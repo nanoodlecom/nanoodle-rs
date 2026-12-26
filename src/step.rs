@@ -8,13 +8,16 @@ use crate::job_status::{failure_reason, stage, status_of, Stage};
 use crate::json_text::readable;
 use crate::local_links::LocalFiles;
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
+use crate::model_lists::{listed_row, Lists};
 use crate::page_drawing::Drawings;
+use crate::paid_parts::Sending;
 use crate::values::{json_bytes, value_text};
 use crate::{Ctx, ErrorCode, Event, Link, NanoodleError, Node, PollStep, Result, Warning};
-use serde_json::Value;
+use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::ops::Deref;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 use ureq::http::HeaderMap;
 
@@ -50,7 +53,15 @@ pub(crate) struct Step<'a> {
     pub leads_to: Vec<(&'a Link, &'a Node)>,
     /// A custom endpoint may have written what this step hands on.
     pub foreign: bool,
-    ledger: RefCell<Ledger>,
+    /// The ports whose sound a Trim or Extract audio step cut.
+    pub cuts: Vec<&'a str>,
+    /// The kinds of models whose list was asked for before the run.
+    pub asked: &'a [&'static str],
+    /// The lists that its steps asked for.
+    pub lists: Arc<Lists>,
+    /// The part of a result that it sends, on a thread of its own.
+    part: Option<Arc<Sending>>,
+    ledger: Arc<Mutex<Ledger>>,
     warnings: RefCell<Vec<Warning>>,
     refusal: RefCell<Refusal>,
     unfetched: RefCell<Unfetched>,
@@ -126,7 +137,16 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), foreign: false, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
+        Step {
+            ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), foreign: false, cuts: Vec::new(),
+            asked: &[], lists: Arc::default(), part: None, ledger: Arc::default(), warnings: RefCell::default(), refusal: RefCell::default(),
+            unfetched: RefCell::default(), report,
+        }
+    }
+
+    /// The same step on another thread, where it sends one part of its result.
+    pub fn for_part(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event), ledger: Arc<Mutex<Ledger>>, part: Arc<Sending>) -> Self {
+        Step { ledger, part: Some(part), ..Step::new(ctx, id, name, report) }
     }
 
     /// Outside a run: nobody listens for events.
@@ -134,12 +154,38 @@ impl<'a> Step<'a> {
         Step::new(ctx, "", "", &|_| {})
     }
 
+    /// For work of this step on another thread.
+    pub fn shared_ledger(&self) -> Arc<Mutex<Ledger>> {
+        self.ledger.clone()
+    }
+
+    fn spent(&self) -> MutexGuard<'_, Ledger> {
+        self.ledger.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub fn ledger(&self) -> Ledger {
-        self.ledger.borrow().clone()
+        self.spent().clone()
     }
 
     pub fn cost(&self) -> Option<f64> {
-        self.ledger.borrow().usd
+        self.spent().usd
+    }
+
+    /// The catalog row of a model. When no list has it, the provider's is
+    /// asked for, once in a run.
+    pub fn find_row(&self, kind: &'static str, model: &str) -> Result<Option<Cow<'_, Value>>> {
+        match self.cat_item(kind, model) {
+            Some(row) => Ok(Some(Cow::Borrowed(row))),
+            None if self.asked.contains(&kind) => Ok(None),
+            None => Ok(listed_row(self, &self.lists, kind, model)?.map(Cow::Owned)),
+        }
+    }
+
+    /// The job that a part became, with all that is needed to ask for it later.
+    pub fn keep_job(&self, job: &Value) {
+        if let Some(part) = &self.part {
+            part.keep_job(job);
+        }
     }
 
     pub fn report(&self, event: Event) {
@@ -148,12 +194,12 @@ impl<'a> Step<'a> {
 
     /// Count a request that is about to leave as one that may bill.
     fn sending(&self) {
-        self.ledger.borrow_mut().unpriced += 1;
+        self.spent().unpriced += 1;
     }
 
     /// The request never left, or its price is known or nothing.
     fn settled(&self) {
-        self.ledger.borrow_mut().unpriced -= 1;
+        self.spent().unpriced -= 1;
     }
 
     /// Say that the chosen model takes no such input, so it was left out.
@@ -207,7 +253,7 @@ impl<'a> Step<'a> {
     /// The request that was sent cost this much.
     fn paid(&self, usd: f64) {
         self.settled();
-        let mut ledger = self.ledger.borrow_mut();
+        let mut ledger = self.spent();
         // Each figure was checked where it was read, so a step's cost is
         // money spent, even when the sum grows past the largest number.
         ledger.usd = Some(ledger.usd.unwrap_or_default() + usd);
@@ -222,6 +268,9 @@ impl<'a> Step<'a> {
         self.sending();
         self.refusal.take();
         let delivery = Arc::<Delivery>::default();
+        if let Some(part) = &self.part {
+            part.begin(&delivery);
+        }
         let mut stream = hear.is_some().then(ChatStream::default);
         let answer = match hear.zip(stream.as_mut()) {
             Some((hear, stream)) => request.send_heard(&self.agents, &delivery, |piece| {
@@ -332,6 +381,7 @@ impl<'a> Step<'a> {
         // A refusal that names a job may have started it.
         if answer.is_err() && matches!(path, "/api/generate-video" | "/api/v1/audio/speech" | "/api/v1/audio/transcriptions") {
             if let Some(id) = self.refusal.borrow_mut().job.take() {
+                self.keep_job(&json!({ "runId": id }));
                 self.accepted(&id);
             }
         }
@@ -340,7 +390,7 @@ impl<'a> Step<'a> {
 
     /// The provider has a job by this id.
     fn accepted(&self, id: &str) {
-        self.ledger.borrow_mut().run_id = Some(id.to_owned());
+        self.spent().run_id = Some(id.to_owned());
         self.report(Event::NodeRunId { run_id: id.to_owned() });
     }
 
@@ -351,28 +401,18 @@ impl<'a> Step<'a> {
         first: impl FnOnce(&Step) -> Result<T> + Send,
         second: impl FnOnce(&Step) -> Result<T> + Send,
     ) -> Result<(T, T)> {
-        let (ctx, id, name) = (self.ctx, self.id, self.name);
+        let (ctx, id, name, ledger) = (self.ctx, self.id, self.name, &self.ledger);
         let stop = crate::stop::current();
-        let ((first, first_ledger), (second, second_ledger)) = std::thread::scope(|scope| {
-            // Each side has its own ledger, because a step belongs to one thread.
-            let other = scope.spawn(|| {
+        let (first, second) = std::thread::scope(|scope| {
+            // A step belongs to one thread.
+            let side = || Step { ledger: ledger.clone(), ..Step::new(ctx, id, name, &|_| {}) };
+            let other = scope.spawn(move || {
                 let _current = crate::stop::enter(stop);
-                let step = Step::new(ctx, id, name, &|_| {});
-                (second(&step), step.ledger())
+                second(&side())
             });
-            let step = Step::new(ctx, id, name, &|_| {});
-            let first = (first(&step), step.ledger());
+            let first = first(&side());
             (first, other.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
         });
-        let mut ledger = self.ledger.borrow_mut();
-        for side in [first_ledger, second_ledger] {
-            ledger.usd = match (ledger.usd, side.usd) {
-                (Some(a), Some(b)) => Some(a + b),
-                (a, b) => a.or(b),
-            };
-            ledger.unpriced += side.unpriced;
-            ledger.balance = latest(ledger.balance, side.balance);
-        }
         Ok((first?, second?))
     }
 
@@ -432,7 +472,7 @@ impl<'a> Step<'a> {
 
     fn told_balance(&self, headers: &HeaderMap, answer: Option<&Value>) {
         if let Some(usd) = remaining_balance(headers, answer) {
-            self.ledger.borrow_mut().balance = Some((Instant::now(), usd));
+            self.spent().balance = Some((Instant::now(), usd));
         }
     }
 }

@@ -360,7 +360,7 @@ fn a_paid_picture_that_cannot_be_fetched_can_still_be_found() {
 #[test]
 fn a_local_step_names_the_address_of_a_file_that_it_cannot_download_but_not_what_is_secret_in_it() {
     for (reply, why) in [
-        (Reply::status(404), "http status: 404"), (Reply::file("image/png", ""), "the link answered with nothing instead of a file"),
+        (Reply::status(404), "http status: 404 — its link may have expired"), (Reply::file("image/png", ""), "the link answered with nothing instead of a file"),
         (Reply::file("text/html", "<html>"), "the link answered with a page or message instead of a file"),
     ] {
         let reply = std::sync::Mutex::new(Some(reply));
@@ -401,7 +401,7 @@ fn a_batch_goes_on_with_the_pictures_that_arrived() {
         assert!(warning.message.starts_with(&format!("picture {place} of 2 could not be collected and is left out")), "{}", warning.message);
         assert_eq!(warning.url.as_ref(), record.unfetched.first());
         assert!(!warning.message.contains("PAID"));
-        let asked = provider.requests().iter().filter(|request| request.method == "GET").count();
+        let asked = provider.requests().iter().filter(|request| request.path.starts_with("/v1/media/")).count();
         assert_eq!(asked, 1, "the chosen picture is one of the batch");
     }
 }
@@ -411,11 +411,12 @@ fn a_batch_goes_on_with_the_pictures_that_arrived() {
 fn a_stop_while_a_picture_is_fetched_keeps_the_others() {
     let provider = Provider::start(|request| match &*request.method {
         "POST" => json!({ "data": [{ "url": "/v1/media/content?rid=PAID" }, { "url": PNG_URL }], "cost": 0.3 }).into(),
-        _ => Reply { delay: Duration::from_secs(8), ..Reply::status(404) },
+        _ if request.path.contains("rid=PAID") => Reply { delay: Duration::from_secs(8), ..Reply::status(404) },
+        _ => Reply::status(404), // The list of models.
     });
     let files = Files::new(&graph(&[node("i", "image", json!({ "model": "m", "prompt": "p", "variations": 2 }))], &[]));
     let child = files.run(&provider.url, &["--json"]).spawn().unwrap();
-    wait_until("the download", || provider.requests().len() == 2);
+    wait_until("the download", || provider.requests().iter().any(|request| request.path.contains("rid=PAID")));
     signal(&child, "INT");
     let report = report(&finish(child, Duration::from_secs(5)));
     assert_eq!((&report["runError"]["code"], &report["costUsd"]), (&json!("cancelled"), &json!(0.3)), "{report}");

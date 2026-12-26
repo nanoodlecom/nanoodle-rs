@@ -361,5 +361,33 @@
       "links": []
     },
     "expect": {"statuses": {"u": "done"}, "outputs": {"Out": ""}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "side-of-a-qr-code",
+    "note": "a QR code can hold a recipe for a side. It is the saved value of a setting that otherwise takes a name",
+    "command": "inspect",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {
+          "id": "q",
+          "type": "qr",
+          "fields": {"text": "nanoodle.com", "codeTexture": {"a": 985, "b": -1, "mix": 0, "wear": 1}, "backColor": "#F0E0A0"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": {
+          "$contains": [
+            {"key": "q.codeTexture", "kind": "select", "def": {"$exact": {"a": 985, "b": -1, "mix": 0, "wear": 1}}},
+            {"key": "q.codeColor", "kind": "color", "def": ""},
+            {"key": "q.backTexture", "kind": "select", "def": ""},
+            {"key": "q.backColor", "kind": "color", "def": "#F0E0A0"}
+          ]
+        }
+      }
+    }
   }
 ]

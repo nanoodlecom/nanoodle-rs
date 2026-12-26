@@ -1,0 +1,203 @@
+[
+  {
+    "name": "gltf-for-a-local-step",
+    "note": "a model without GLB is asked for glTF, which these steps open too",
+    "catalog": {
+      "model3d": [{"id": "tripo3d/convert", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"format": {"type": "select", "options": [{"value": "GLTF"}, {"value": "FBX"}, {"value": "3MF"}], "default": "FBX"}, "quad": {"type": "switch", "default": false}}}}]
+    },
+    "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "tripo3d/convert"}},
+        {"id": "n", "type": "slice-3d", "name": "Next", "fields": {"layers": 4}}
+      ],
+      "links": [
+        {"id": "s-image", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "v-model", "from": {"node": "v", "port": "model"}, "to": {"node": "n", "port": "model"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "n": "done"},
+      "warnings": 0,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "tripo3d/convert", "imageDataUrl": "https://cdn.example/i.png", "format": "GLTF"}}
+      ]
+    }
+  },
+  {
+    "name": "quads-are-fbx",
+    "note": "with quads some models only make FBX, which no local step opens. The file is still good to save, so the run goes on and tells",
+    "catalog": {
+      "model3d": [{"id": "tripo3d/convert", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"format": {"type": "select", "options": [{"value": "GLTF"}, {"value": "FBX"}, {"value": "3MF"}], "default": "FBX"}, "quad": {"type": "switch", "default": false}}}}]
+    },
+    "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "tripo3d/convert", "modelOpts": {"quad": true}}},
+        {"id": "n", "type": "slice-3d", "name": "Next", "fields": {"layers": 4}}
+      ],
+      "links": [
+        {"id": "s-image", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "v-model", "from": {"node": "v", "port": "model"}, "to": {"node": "n", "port": "model"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "n": "done"},
+      "warnings": ["file-not-opened"],
+      "report": {
+        "warnings": [
+          {"nodeId": "v", "code": "file-not-opened", "message": "Quads make this an FBX file, which Next can’t open. Turn quads off."}
+        ]
+      },
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "tripo3d/convert", "imageDataUrl": "https://cdn.example/i.png", "quad": true}}
+      ]
+    }
+  },
+  {
+    "name": "one-format-that-does-not-open",
+    "note": "the same for a model that only makes 3MF",
+    "catalog": {
+      "model3d": [{"id": "meshy/print/multi-color", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {}}}]
+    },
+    "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "meshy/print/multi-color"}},
+        {"id": "n", "type": "slice-3d", "name": "Next", "fields": {"layers": 4}}
+      ],
+      "links": [
+        {"id": "s-image", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "v-model", "from": {"node": "v", "port": "model"}, "to": {"node": "n", "port": "model"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "n": "done"},
+      "warnings": ["file-not-opened"],
+      "report": {
+        "warnings": [
+          {"nodeId": "v", "code": "file-not-opened", "message": "This model makes a 3MF file, which Next can’t open. Pick another model."}
+        ]
+      },
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "meshy/print/multi-color", "imageDataUrl": "https://cdn.example/i.png"}}
+      ]
+    }
+  },
+  {
+    "name": "ply-opens-in-slice-3d",
+    "note": "Slice 3D opens a PLY, so nothing is said",
+    "catalog": {
+      "model3d": [{"id": "speridlabs/idol", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {}}}]
+    },
+    "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "speridlabs/idol"}},
+        {"id": "n", "type": "slice-3d", "name": "Next", "fields": {"layers": 4}}
+      ],
+      "links": [
+        {"id": "s-image", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "v-model", "from": {"node": "v", "port": "model"}, "to": {"node": "n", "port": "model"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "n": "done"},
+      "warnings": 0,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "speridlabs/idol", "imageDataUrl": "https://cdn.example/i.png"}}
+      ]
+    }
+  },
+  {
+    "name": "paint-model-without-a-picture",
+    "note": "Meshy N1 paints from a picture, so a prompt alone is refused before anything is paid",
+    "catalog": {
+      "model3d": [{"id": "m1", "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"texture_model": {"type": "select", "options": [{"value": "meshy-7"}, {"value": "meshy-n1"}]}, "should_texture": {"type": "switch", "default": true}}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "model3d", "fields": {"model": "m1", "modelOpts": {"texture_model": "meshy-n1"}}}
+      ],
+      "links": [{"id": "w-prompt", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Meshy N1 paints from a picture. Connect one, or pick another texture model."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "paint-model-that-does-not-paint",
+    "note": "with the texture off it is not used",
+    "catalog": {
+      "model3d": [{"id": "m1", "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"texture_model": {"type": "select", "options": [{"value": "meshy-7"}, {"value": "meshy-n1"}]}, "should_texture": {"type": "switch", "default": true}}}}]
+    },
+    "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "model3d", "fields": {"model": "m1", "prompt": "a fox", "modelOpts": {"texture_model": "meshy-n1", "should_texture": false}}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "a fox", "texture_model": "meshy-n1", "should_texture": false}}
+      ]
+    }
+  },
+  {
+    "name": "link-on-the-model-port",
+    "note": "an https link that arrives as text on the model port is the 3D file, and no name of a model. Spaces around it do not count",
+    "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": " https://cdn.example/m.glb\n"}},
+        {"id": "v", "type": "model3d", "fields": {"model": "hyper3d/rigging"}}
+      ],
+      "links": [{"id": "s-model", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "hyper3d/rigging", "model_url": "https://cdn.example/m.glb"}}
+      ]
+    }
+  }
+]

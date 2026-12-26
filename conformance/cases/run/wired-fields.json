@@ -131,7 +131,7 @@
   },
   {
     "name": "bad-temperature",
-    "note": "a wired temperature that is no number fails the step before it sends anything",
+    "note": "a wired temperature that is no number stops the run before it sends anything",
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
@@ -143,15 +143,7 @@
         {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "temperature"}}
       ]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$re": "temperature"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "costUsd": 0,
-      "requests": [],
-      "costExact": true
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Temperature"}}, "refused": "a"}
   },
   {
     "name": "fractional-max-tokens",
@@ -363,6 +355,7 @@
     "name": "music-instrumental",
     "note": "the instrumental switch takes a wire",
     "assets": {"song": {"wav": {}}},
+    "catalog": {"audio": [{"id": "am", "supported_parameters": {}}]},
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "true", "optional": true}},
@@ -532,13 +525,13 @@
     "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Speed got “fast” from its wire. Use one number from 0.25 to 2."}}, "refused": "a"}
   },
   {
-    "name": "bad-resize-width",
-    "note": "a wired \"50px\" is no number for a local step either",
+    "name": "resize-width-with-unit",
+    "note": "a wired \"4px\" is 4, also for a local step",
     "apiKey": null,
     "assets": {"in": {"png": [8, 6, "#ff0000"]}},
     "graph": {
       "nodes": [
-        {"id": "w", "type": "text", "fields": {"text": "50px"}},
+        {"id": "w", "type": "text", "fields": {"text": "4px"}},
         {"id": "u", "type": "upload", "fields": {"image": "{{data:in}}"}},
         {"id": "a", "type": "resize", "fields": {}}
       ],
@@ -547,13 +540,7 @@
         {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "image"}}
       ]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "width"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "requests": []
-    }
+    "expect": {"outputs": {"Resize / crop": {"$media": "image/png", "width": 4, "height": 3}}, "requests": []}
   },
   {
     "name": "bad-trim-length",

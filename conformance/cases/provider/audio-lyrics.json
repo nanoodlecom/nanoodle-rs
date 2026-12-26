@@ -106,5 +106,43 @@
       "runError": "missing-input",
       "requests": []
     }
+  },
+  {
+    "name": "extend-a-song",
+    "note": "a model that lengthens a song needs lyrics too. An optional text that was left empty brings none, which is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/a.mp3"}},
+        {"id": "n", "type": "remix", "fields": {"model": "mureka-ai/mureka-v8/extend-song"}}
+      ],
+      "links": [
+        {"id": "w-prompt", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "t-lyrics", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "lyrics"}},
+        {"id": "s-audio", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "This model needs lyrics. Type them in the Lyrics box or connect a text."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "song-model-on-speech",
+    "note": "a Speech step has no lyrics field, and only extraJson can bring them",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "tts", "fields": {"model": "mureka-ai/mureka-v9/generate-song"}}
+      ],
+      "links": [{"id": "w-prompt", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "mureka-ai/mureka-v9/generate-song needs Lyrics"}},
+      "refused": "n"
+    }
   }
 ]

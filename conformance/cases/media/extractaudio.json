@@ -98,5 +98,47 @@
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}], "links": []},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  },
+  {
+    "name": "webm-from-the-start",
+    "note": "the sound of a WebM begins a little before its picture. None of it is lost",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "v": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=red:s=64x64:r=10:d=1",
+          "-f",
+          "lavfi",
+          "-i",
+          "aevalsrc=0.5:s=48000:d=1",
+          "-c:v",
+          "libvpx",
+          "-b:v",
+          "100k",
+          "-c:a",
+          "libopus",
+          "-ac",
+          "1",
+          "-b:a",
+          "64k",
+          "-shortest"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 48000, "channels": 1, "seconds": 1, "tol": 0.004}}}
   }
 ]

@@ -9,7 +9,8 @@ use std::fmt;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SkipReason {
-    /// A Decide sent the run down its other wire.
+    /// A Decide or a Compare sent the run down its other wire, or "run only
+    /// if" said no.
     Branch,
     /// A closed Decide gate upstream.
     Gated,
@@ -71,6 +72,8 @@ pub enum Event {
         reason: SkipReason,
         /// The id of the closed gate.
         gated_by: Option<String>,
+        /// "Run only if" said no, and not the route.
+        by_run_if: bool,
         /// What went wrong, if it failed.
         error: Option<String>,
         /// The kind of failure, when it is known.
@@ -198,9 +201,10 @@ impl Progress {
                 put("error", json!(error));
                 code(why).map(|value| put("code", value));
             }
-            Event::NodeSkipped { reason, gated_by, error, code: why } => {
+            Event::NodeSkipped { reason, gated_by, by_run_if, error, code: why } => {
                 put("reason", json!(reason.as_str()));
                 gated_by.as_ref().map(|id| put("gatedBy", json!(id)));
+                by_run_if.then(|| put("byRunIf", json!(true)));
                 error.as_ref().map(|error| put("error", json!(error)));
                 code(why).map(|value| put("code", value));
             }

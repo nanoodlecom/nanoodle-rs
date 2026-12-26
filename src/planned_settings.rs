@@ -15,7 +15,7 @@ use crate::setting_ports::{is_setting_port, option_key};
 use crate::unset::js_trim;
 use crate::voice_sample::is_unknown_sampler;
 use crate::wired_model;
-use crate::wired_settings::{check_option_wire, fill_wired_settings, unread};
+use crate::wired_settings::{check_option_wire, check_switch_wire, fill_wired_settings, unread};
 use crate::{cat_item, Link, Node, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -29,6 +29,19 @@ pub(crate) enum Brought {
     /// field alone (`quiet_wires.rs`).
     Nothing,
     Text(String),
+}
+
+impl Brought {
+    pub fn text(self) -> Option<String> {
+        if let Brought::Text(text) = self { Some(text) } else { None }
+    }
+}
+
+/// A step with its fields as far as they are known before the run.
+pub(crate) struct Settled<'n> {
+    pub node: Cow<'n, Node>,
+    /// The fields whose text is still to come.
+    pub later: Vec<&'n str>,
 }
 
 /// What a step brings on the wires of this port. `is_filled`: it has wires
@@ -90,11 +103,13 @@ pub(crate) fn stored_settings<'l>(node: &Node, wires: impl Iterator<Item = &'l L
 
 /// The list that this step waits for because its model is not in it. Without
 /// it nothing says how to read a text for a setting, or whether the model
-/// takes a voice sample.
-pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>) -> Option<&'static str> {
-    let kind = list_of(ty)?;
+/// takes a voice sample. The settings of a chat model are always the same.
+/// `counts`: something else of the list matters, such as how many pictures
+/// the model makes.
+pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>, counts: bool) -> Option<&'static str> {
+    let kind = list_of(ty).filter(|_| ty != "llm")?;
     let has_sample = ty == "tts" && wires.iter().any(|link| link.to_port == "audio");
-    if setting_wires(ty, wires).is_empty() && !(has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog))) {
+    if !counts && setting_wires(ty, wires).is_empty() && !(has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog))) {
         return None;
     }
     let is_missing = match model {
@@ -141,6 +156,18 @@ pub(crate) fn planned_settings<'n>(
     }
     fill_wired_settings(&mut planned, &texts, kit.as_ref())?;
     Ok((Cow::Owned(planned), known))
+}
+
+/// Fails when one of these wires, which bring the yes or no of a step, goes
+/// into a switch of this model.
+pub(crate) fn refuse_answers(node: &Node, model: &str, wires: &[&Link], catalog: Option<&Value>) -> Result<()> {
+    let settings = setting_wires(&node.ty, wires);
+    if settings.is_empty() {
+        return Ok(());
+    }
+    let own = with_changes(node, Changes::from([("model".to_owned(), Some(model.into()))]));
+    let Some(kit) = SettingKit::new(&own.ty, &model_of(&own), catalog) else { return Ok(()) };
+    settings.iter().try_for_each(|link| check_switch_wire(&link.to_port, &kit, &own))
 }
 
 /// What the wires into the fields of this step are sure to bring, for steps

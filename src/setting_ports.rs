@@ -6,14 +6,15 @@ use crate::spec::node_spec;
 
 fn setting_ports(ty: &str) -> &'static [&'static str] {
     match ty {
-        "image" => &["size", "aspect", "variations", "seed"],
-        "edit" | "inpaint" => &["size", "aspect", "seed"],
+        "image" | "edit" | "inpaint" => &["size", "aspect", "variations", "seed"],
         "tvideo" | "ivideo" | "vedit" | "lipsync" => &["resolution", "aspect", "size", "duration", "fps", "num_samples"],
-        "music" => &["duration", "num_samples", "seed", "response_format"],
+        "music" => &["duration", "num_samples", "seed", "response_format", "instrumental"],
         "remix" => &["duration", "response_format", "music_mode", "strength", "repainting_start", "repainting_end"],
         "tts" => &["voice", "language", "speed", "response_format"],
         "transcribe" => &["language"],
         "trim" | "extractaudio" | "trimvideo" => &["start", "length"],
+        "llm" => &["temperature", "showThinking"],
+        "resize" => &["width", "height"],
         _ => &[],
     }
 }

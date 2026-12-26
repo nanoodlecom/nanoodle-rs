@@ -7,6 +7,7 @@
 
 use crate::nodes::model_of;
 use crate::unset::js_trim;
+use crate::values::number;
 use crate::{Ctx, Node};
 use serde_json::Value;
 
@@ -79,14 +80,34 @@ fn kind(node: &Node) -> Option<&'static str> {
 /// the table, which is a snapshot.
 fn prompt_cap(node: &Node, ctx: &Ctx) -> Option<usize> {
     let (kind, model) = (kind(node)?, model_of(node));
-    if let Some(cap) = ctx.learned_prompt_caps().get(&(kind, model.clone())) {
-        return Some(*cap);
-    }
-    match kind {
+    ctx.learned_prompt_cap(kind, &model).or_else(|| match kind {
         "image" => crate::model_rules::lookup(IMAGE_PROMPT_CAPS, &model),
         "video" => crate::model_rules::lookup(VIDEO_PROMPT_CAPS, &model),
-        _ => ctx.cat_item(kind, &model)?.pointer("/supported_parameters/max_chars")?.as_u64().filter(|cap| *cap > 0).map(|cap| cap as usize),
-    }
+        _ => listed_cap(ctx.cat_item(kind, &model)),
+    })
+}
+
+/// The limit that the catalog row of a sound model states.
+pub(crate) fn listed_cap(row: Option<&Value>) -> Option<usize> {
+    row?.pointer("/supported_parameters/max_chars").and_then(number).filter(|cap| *cap >= 1.0).map(|cap| cap as usize)
+}
+
+/// The limit of a Speech model with this row.
+pub(crate) fn speech_cap(model: &str, ctx: &Ctx, row: Option<&Value>) -> Option<usize> {
+    ctx.learned_prompt_cap("audio", model).or_else(|| listed_cap(row))
+}
+
+/// Can this text be over the limit of a Speech model? No listed one takes
+/// less, so nobody has to ask for the list because of a shorter text.
+pub(crate) fn is_long_speech(text: &str) -> bool {
+    const SHORTEST_SPEECH: usize = 200;
+    text.len() > SHORTEST_SPEECH && text.encode_utf16().count() > SHORTEST_SPEECH
+}
+
+/// Does this step speak a text over the limit in parts (`speech_parts.rs`)? A
+/// model that designs a voice makes another one for every request.
+pub(crate) fn speaks_in_parts(node: &Node) -> bool {
+    node.ty == "tts" && !model_of(node).to_ascii_lowercase().contains("voice-design")
 }
 
 /// What was cut from a prompt.
@@ -99,6 +120,9 @@ pub(crate) struct Trim {
 
 /// The step with a prompt its model takes. None when it is fine as it is.
 pub(crate) fn fitted(node: &Node, ctx: &Ctx) -> Option<(Node, Trim)> {
+    if speaks_in_parts(node) {
+        return None;
+    }
     let cap = prompt_cap(node, ctx)?;
     let prompt = node.fields.get("prompt")?.as_str()?;
     // A text has at most as many UTF-16 units as bytes.
@@ -157,6 +181,7 @@ pub(crate) fn learn(node: &Node, ctx: &Ctx, message: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_cut_prefers_a_sentence_then_a_word_near_the_limit() {
@@ -166,6 +191,13 @@ mod tests {
         assert_eq!(fit_text("One line\nand more", 10), "One line");
         assert_eq!(fit_text("\u{1f600}\u{1f600}", 3), "\u{1f600}");
         assert_eq!(fit_text("éééé", 2), "éé");
+    }
+
+    #[test]
+    fn a_listed_limit_is_any_number_from_1() {
+        for (listed, cap) in [(json!(4096), Some(4096)), (json!(4096.0), Some(4096)), (json!("4096"), Some(4096)), (json!(0), None), (json!(-5), None), (json!(null), None)] {
+            assert_eq!(listed_cap(Some(&json!({ "supported_parameters": { "max_chars": listed } }))), cap, "{listed}");
+        }
     }
 
     #[test]

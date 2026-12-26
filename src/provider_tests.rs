@@ -1,6 +1,7 @@
 use crate::client::{cost_of, reported_usd_text, Job};
 use crate::inputs::Inputs;
 use crate::step::Step;
+use crate::video_reference::VideoModel;
 use crate::{materialize, poll_loop, run, Ctx, PollStep, Polling, RunResult};
 use serde_json::{json, Value};
 use std::{
@@ -142,6 +143,33 @@ fn node_run(node_type: &str, ctx: &Ctx) -> std::result::Result<RunResult, super:
         "links": []
     })).unwrap();
     run(&graph, ctx)
+}
+
+#[test]
+fn a_paid_request_does_not_use_a_connection_that_the_server_is_about_to_close() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let ctx = fixture_ctx(&format!("http://{}", listener.local_addr().unwrap()), "fixture");
+    // Each connection answers for 4 seconds only.
+    thread::spawn(move || for stream in listener.incoming() {
+        let (mut stream, since) = (stream.unwrap(), Instant::now());
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") && reader.read_line(&mut head).is_ok_and(|read| read > 0) {}
+            if head.is_empty() || since.elapsed() > Duration::from_secs(4) {
+                break;
+            }
+            let length = head.to_ascii_lowercase().split("content-length: ").nth(1).map_or(0, |rest| rest.lines().next().unwrap().parse().unwrap());
+            reader.by_ref().take(length).read_to_end(&mut Vec::new()).unwrap();
+            let answer = r#"{"choices":[{"message":{"content":"hi"}}],"cost":0.01}"#;
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{answer}", answer.len()).unwrap();
+        }
+    });
+    for wait in [4200, 0] {
+        let result = node_run("llm", &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.outputs["work"], "hi");
+        thread::sleep(Duration::from_millis(wait));
+    }
 }
 
 #[test]
@@ -413,13 +441,13 @@ fn lipsync_uses_the_catalog_to_choose_whether_to_send_a_portrait() {
 }
 
 #[test]
-fn vedit_uses_the_catalog_to_choose_whether_to_send_a_keyframe() {
+fn vedit_uses_the_catalog_to_choose_whether_a_keyframe_can_go_out() {
     let model = "fixture-shot-edit";
     let plain = "fixture-plain-v2v";
     let video = "https://fixture.invalid/clip.mp4";
     let still = "https://fixture.invalid/key.png";
-    let graph_for = |m: &str| {
-        materialize(&json!({
+    let graph_for = |m: &str, has_wire: bool| {
+        let mut graph = materialize(&json!({
             "nodes": [
                 {"id":"clip","type":"vupload","fields":{"video":video}},
                 {"id":"still","type":"upload","fields":{"image":still}},
@@ -431,15 +459,26 @@ fn vedit_uses_the_catalog_to_choose_whether_to_send_a_keyframe() {
                 {"from":{"node":"still","port":"image"},"to":{"node":"edit","port":"keyframe"}},
             ],
         }))
-        .unwrap()
+        .unwrap();
+        graph.links.truncate(if has_wire { 2 } else { 1 });
+        graph
     };
     let with_param = json!({"video":[
         {"id":model,"supported_parameters":{"parameters":{"keyframes":{"type":"array","required":true}}}},
         {"id":plain,"supported_parameters":{"parameters":{"prompt":{"type":"string"}}}},
     ]});
+    let refused = with_provider(vec![Reply::json(400, "unexpected request")], |ctx| {
+        let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
+        configured.catalog = Some(with_param.clone());
+        let failure = run(&graph_for(plain, true), &configured).unwrap_err();
+        assert!(failure.message.contains("can’t send “keyframe” to fixture-plain-v2v"), "{}", failure.message);
+    });
+    assert!(refused.is_empty());
+    // Without the wire, a list that an earlier model left in the saved options
+    // stays here.
     for (m, catalog, expect) in [
         (model, Some(with_param.clone()), Some(json!([{"time":3,"image_url":still}]))),
-        (plain, Some(with_param), None),
+        (plain, Some(with_param.clone()), None),
         // catalog miss → the wire was authored deliberately, send it
         (model, None, Some(json!([{"time":3,"image_url":still}]))),
     ] {
@@ -448,7 +487,7 @@ fn vedit_uses_the_catalog_to_choose_whether_to_send_a_keyframe() {
         let requests = with_provider_requests(vec![submit, status], |ctx| {
             let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
             configured.catalog = catalog;
-            let graph = graph_for(m);
+            let graph = graph_for(m, expect.is_some());
             let result = run(&graph, &configured).unwrap_or_else(|error| panic!("{}", error.message));
             assert_eq!(result.outputs["edit"], "https://fixture.invalid/edited.mp4");
         });
@@ -681,15 +720,19 @@ fn video_examples_keep_their_image_and_dimensions() {
         assert_eq!(payload["background_image"], beach);
         assert_eq!(payload["output_format"], "mp4");
     }
-    let plain = submit(&swap, Some(json!({"video":[{"id":"remover"}]})));
-    assert!(plain.get("background_image").is_none());
+    let plain = json!({"video":[{"id":"remover"}]});
+    let unwired = super::Graph { links: swap.links[1..].to_vec(), ..swap.clone() };
+    assert!(submit(&unwired, Some(plain.clone())).get("background_image").is_none());
 
-    for (graph, reason) in [
-        (make_edit("webm", beach), "MP4"),
-        (make_edit("mp4", "http://fixture.invalid/unsafe.png"), "HTTPS"),
+    for (graph, catalog, reason) in [
+        (swap, Some(plain), "can’t send “background” to remover"),
+        (make_edit("webm", beach), None, "MP4"),
+        (make_edit("mp4", "http://fixture.invalid/unsafe.png"), None, "HTTPS"),
     ] {
         let requests = with_provider(vec![Reply::json(400, "unexpected request")], |ctx| {
-            let failure = run(&graph, ctx).unwrap_err();
+            let mut configured = fixture_ctx(&ctx.base_url, &ctx.api_key);
+            configured.catalog = catalog;
+            let failure = run(&graph, &configured).unwrap_err();
             assert!(failure.message.contains(reason), "{}", failure.message);
         });
         assert!(requests.is_empty());
@@ -725,7 +768,8 @@ fn minimax_cover_matches_the_editor_source_field() {
         (cover, hosted, json!({"audio_url": saved, "audio": "unused"}), "audio_url", saved),
         (cover, inline, json!({"audio_url": saved}), "audio_url", saved),
         (cover, hosted, json!({"audio_url": " "}), "audio_url", hosted),
-        (cover, inline, json!({}), "audio", inline),
+        // It takes only a link, also when no catalog says so.
+        (cover, inline, json!({}), "", ""),
         ("ace-step-cover", hosted, json!({}), "audio", hosted),
     ] {
         let graph = materialize(&json!({
@@ -737,6 +781,13 @@ fn minimax_cover_matches_the_editor_source_field() {
             ],
             "links":[{"from":{"node":"song","port":"audio"},"to":{"node":"cover","port":"audio"}}]
         })).unwrap();
+        if field.is_empty() {
+            let requests = with_provider(vec![Reply::json(400, "unexpected request")], |ctx| {
+                assert!(run(&graph, ctx).unwrap_err().message.contains("needs a hosted track"));
+            });
+            assert!(requests.is_empty());
+            continue;
+        }
         let reply = Reply::json(200, r#"{"url":"https://fixture.invalid/result.mp3"}"#);
         let requests = with_provider_requests(vec![reply], |ctx| {
             run(&graph, ctx).unwrap_or_else(|error| panic!("{}", error.message));
@@ -1153,12 +1204,16 @@ fn assert_sent_as_absent(catalog: &Value, groups: &[(Value, &str, HashMap<String
     checked
 }
 
-fn video_node(ty: &str, model: &str) -> (Value, HashMap<String, Value>) {
+fn video_node(catalog: &Value, ty: &str, model: &str) -> (Value, HashMap<String, Value>) {
     let node = json!({"id":"v","type":ty,"fields":{"model":model,"prompt":"a fox"}});
     let inputs = match ty {
         "ivideo" => inputs(&[("image", PNG)]),
-        // Lip-sync models need a sound. The others leave it out.
-        "vedit" => inputs(&[("video", "https://media.invalid/in.mp4"), ("audio", "https://media.invalid/voice.mp3")]),
+        // Lip-sync models need a sound. The others refuse it.
+        "vedit" => {
+            let hears = VideoModel::new(ty, Some(catalog), model).check_ports(&Default::default(), &["audio"]).is_ok();
+            let wired = [("video", "https://media.invalid/in.mp4"), ("audio", "https://media.invalid/voice.mp3")];
+            inputs(&wired[..if hears { 2 } else { 1 }])
+        }
         "lipsync" => inputs(&[("image", PNG), ("audio", "https://media.invalid/voice.mp3")]),
         _ => HashMap::new(),
     };
@@ -1173,7 +1228,7 @@ fn every_empty_video_duration_resolution_and_aspect_is_sent_as_an_empty_field() 
     let mut groups = Vec::new();
     for model in &models {
         for ty in ["tvideo", "ivideo"] {
-            let (node, inputs) = video_node(ty, model);
+            let (node, inputs) = video_node(&catalog, ty, model);
             for field in ["duration", "resolution", "aspect"] {
                 groups.push((node.clone(), field, inputs.clone()));
             }
@@ -1191,7 +1246,7 @@ fn an_empty_video_edit_or_avatar_length_is_sent_as_an_empty_field() {
     let mut groups = Vec::new();
     for model in &models {
         for ty in ["vedit", "lipsync"] {
-            let (node, inputs) = video_node(ty, model);
+            let (node, inputs) = video_node(&catalog, ty, model);
             groups.push((node, "duration", inputs));
         }
     }
@@ -1209,7 +1264,7 @@ fn a_video_edit_or_avatar_step_sends_no_length_to_a_model_without_one() {
             continue;
         }
         for ty in ["vedit", "lipsync"] {
-            let (node, inputs) = video_node(ty, model["id"].as_str().unwrap());
+            let (node, inputs) = video_node(&catalog, ty, model["id"].as_str().unwrap());
             for d in ["1", "3", "10"] {
                 cases.push((with_field(&node, "duration", Some(&json!(d))), inputs.clone()));
             }
@@ -1227,7 +1282,7 @@ fn a_length_goes_out_to_a_model_that_lists_no_duration_parameter() {
     // Text/Image→Video sends the node's length anyway; the provider may ignore a parameter it does not list.
     let catalog = settings_catalog();
     let cases: Vec<_> = ["tvideo", "ivideo"].iter().map(|ty| {
-        let (node, inputs) = video_node(ty, "test/no-length-param");
+        let (node, inputs) = video_node(&catalog, ty, "test/no-length-param");
         (with_field(&node, "duration", Some(&json!("1"))), inputs)
     }).collect();
     for body in refused_bodies(&catalog, &cases) {
@@ -1250,7 +1305,7 @@ fn a_zero_video_duration_sends_the_default_length() {
         ("copycat/interview", json!("15")),
     ] {
         for zero in &zeros {
-            let (node, inputs) = video_node("tvideo", model);
+            let (node, inputs) = video_node(&catalog, "tvideo", model);
             cases.push((with_field(&node, "duration", Some(zero)), inputs));
             wanted.push((format!("{model} {zero}"), wire.clone()));
         }
@@ -1274,7 +1329,7 @@ fn a_length_in_a_list_or_another_value_that_is_not_text_or_a_number_is_not_sent(
     let odd = [json!([0]), json!(["0"]), json!(["4"]), json!([]), json!([""]), json!(true), json!({})];
     let mut cases = Vec::new();
     for model in ["kling-4.0", "kling-v30-std"] {
-        let (node, inputs) = video_node("tvideo", model);
+        let (node, inputs) = video_node(&catalog, "tvideo", model);
         cases.extend(odd.iter().map(|v| (with_field(&node, "duration", Some(v)), inputs.clone())));
     }
     for ((node, _), body) in cases.iter().zip(refused_bodies(&catalog, &cases)) {
@@ -1291,7 +1346,7 @@ fn a_video_length_in_other_text_goes_out_as_written_when_none_is_listed() {
     ];
     let mut cases = Vec::new();
     for ty in ["tvideo", "ivideo"] {
-        let (node, inputs) = video_node(ty, "test/no-length-param");
+        let (node, inputs) = video_node(&catalog, ty, "test/no-length-param");
         cases.extend(spelt.iter().map(|v| (with_field(&node, "duration", Some(v)), inputs.clone())));
     }
     for ((node, _), body) in cases.iter().zip(refused_bodies(&catalog, &cases)) {
@@ -1317,7 +1372,7 @@ fn an_empty_image_size_or_variation_count_is_sent_as_an_empty_field() {
         let image = json!({"id":"i","type":"image","fields":{"model":model,"prompt":"a fox"}});
         sized.push((image.clone(), "size", HashMap::new()));
         sized.push((json!({"id":"i","type":"edit","fields":{"model":model,"prompt":"a fox"}}), "size",
-            inputs(&[("image", PNG), ("image2", PNG), ("image3", PNG)])));
+            inputs(&[("image", PNG)])));
         sized.push((json!({"id":"i","type":"inpaint","fields":{"model":model,"prompt":"a fox"}}), "size",
             inputs(&[("image", PNG), ("mask", PNG)])));
     }

@@ -1,12 +1,16 @@
-//! The provider's lists of models. A run asks for one only when a text wire
-//! goes into a setting of a step, or a recording into a Speech step, and no
-//! catalog was given that has its model: without the list the text cannot be
+//! The provider's lists of models. A run asks for one only when no catalog was
+//! given that has a step's model, and a text wire goes into a setting of the
+//! step, a recording into a Speech step, or a long text or recording into a
+//! step that may have to send it in parts. Without the list the text cannot be
 //! read (`wired_settings.rs`), and nothing says whether the model copies a
-//! voice (`voice_sample.rs`).
+//! voice (`voice_sample.rs`) or how much it takes at once.
 
 use crate::client::{fetch_file, http_error, parse_json, read_error, Redirects, Request, USER_AGENT};
-use crate::{stop, Ctx, Result};
+use crate::once::Once;
+use crate::values::object;
+use crate::{cat_item, stop, Ctx, Result};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long to wait for a list, all attempts together.
@@ -20,7 +24,7 @@ pub(crate) fn list_of(ty: &str) -> Option<&'static str> {
         "decide" => "decision",
         "image" | "edit" | "inpaint" => "image",
         "tvideo" | "ivideo" | "vedit" | "lipsync" => "video",
-        "music" | "remix" | "tts" | "transcribe" | "cleanvoice" => "audio",
+        "music" | "remix" | "tts" | "transcribe" | "cleanvoice" | "splitsong" | "videosound" => "audio",
         "model3d" => "model3d",
         _ => return None,
     })
@@ -44,6 +48,15 @@ fn load(ctx: &Ctx, kind: &str) -> Result<Vec<Value>> {
             _ => None,
         }).unwrap_or_default(),
     })
+}
+
+/// The lists that the steps of a run ask for, by kind.
+pub(crate) type Lists = Once<Arc<Value>>;
+
+/// The catalog row of a model that no list has: of the provider's own list.
+pub(crate) fn listed_row(ctx: &Ctx, lists: &Lists, kind: &'static str, model: &str) -> Result<Option<Value>> {
+    let list = lists.get(kind.into(), || Arc::new(object(kind, load(ctx, kind).unwrap_or_default()).into()))?;
+    Ok(cat_item(&list, kind, model).cloned())
 }
 
 /// The client with these lists behind the rows that were given. One that does

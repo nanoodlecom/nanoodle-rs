@@ -1372,5 +1372,351 @@
       "costUsd": 0,
       "requests": []
     }
+  },
+  {
+    "name": "own-colors",
+    "note": "the code and the ground can each have a color of their own. Plain ones need no network, and still a drawing in Chromium",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "qr",
+          "name": "Code",
+          "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#102080", "backColor": "F0E0A0"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[133, 133, "#102080ff", 40], [60, 60, "#f0e0a0ff", 40]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "own-textures",
+    "note": "and a texture of its own by its name, in any case. A name that nobody knows is the side of the look, for plain that of snow",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "PALEWOOD"}},
+        {"id": "x", "type": "text", "fields": {"text": "marshmallow"}},
+        {"id": "a", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "codeTexture": "Terracotta"}},
+        {"id": "b", "type": "qr", "name": "Look", "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#102080"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "backTexture"}},
+        {"id": "2", "from": {"node": "x", "port": "text"}, "to": {"node": "b", "port": "backTexture"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[60, 60, "#d3ae84ff", 60], [133, 133, "#624936ff", 30]]
+        },
+        "Look": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[60, 60, "#d4e3f2ff", 30]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "wired-materials",
+    "note": "a wired picture is the material of the code, and another its background. They come before the settings",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "assets": {"dark": {"png": [64, 64, "#203050"]}, "light": {"png": [64, 64, "#e8e0d0"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:dark}}"}},
+        {"id": "q", "type": "upload", "fields": {"image": "{{data:light}}"}},
+        {
+          "id": "a",
+          "type": "qr",
+          "name": "Code",
+          "fields": {"text": "nanoodle.com", "codeColor": "#ffffff", "backColor": "#000000"}
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "a", "port": "material"}},
+        {"id": "2", "from": {"node": "q", "port": "image"}, "to": {"node": "a", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[133, 133, "#203050ff", 50], [60, 60, "#e8e0d0ff", 40]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "own-materials-on-a-picture",
+    "note": "set on a picture, too",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "assets": {"dark": {"png": [64, 64, "#203050"]}, "pic": {"png": [500, 400, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:dark}}"}},
+        {"id": "q", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "a", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "place": "top left"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "a", "port": "material"}},
+        {"id": "2", "from": {"node": "q", "port": "image"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 500,
+          "height": 400,
+          "qr": {"text": "https://nanoodle.com", "at": [42, 42], "cell": 6, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[3, 3, "#336699ff", 6]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "colors-too-close",
+    "note": "colors that a camera could not tell apart are changed, and a warning says so",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "qr",
+          "name": "Code",
+          "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#808080", "backColor": "#909090"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}}
+        }
+      },
+      "warnings": [{"code": "qr-colors", "nodeId": "a"}],
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "light-on-dark",
+    "note": "a code in a light color on a dark one stays as it is, with a warning that not every scanner can read it",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "qr",
+          "name": "Code",
+          "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#f0e0a0", "backColor": "#102040"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[133, 133, "#f0e0a0ff", 40], [60, 60, "#102040ff", 40]]
+        }
+      },
+      "warnings": [{"code": "qr-colors", "nodeId": "a"}],
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-wired-arrives",
+    "note": "a wire that brings no picture leaves the settings, and an empty setting the look",
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"optional": true}},
+        {"id": "e", "type": "text", "fields": {"text": " ", "optional": true}},
+        {"id": "a", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": ""}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "material"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "a", "port": "backTexture"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H"}
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "own-materials-without-chromium",
+    "note": "a color, a texture or a material of its own needs Chromium also with the plain look",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#102080"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "q"}
+  },
+  {
+    "name": "broken-recipe",
+    "note": "a texture that is saved in the step and is not whole stops the run before anything is paid",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "codeTexture": {"mode": "mix"}}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "codeTexture does not hold a whole Texture maker recipe. Make the texture again, or choose one by its name."
+        }
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "unknown-texture",
+    "note": "a texture that nobody knows is refused, too",
+    "settings": {"q.backTexture": "marshmallow"},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "marshmallow"}}, "refused": "q"}
+  },
+  {
+    "name": "on-lettering-in-a-larger-shape",
+    "note": "words in the shape of their background can have room for a long text. How much is not known before the run, so it is not refused",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "assets": {"large": {"png": [2000, 2000, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:large}}"}},
+        {"id": "w", "type": "lettering", "fields": {"text": "Hi", "shape": "background"}},
+        {
+          "id": "q",
+          "type": "qr",
+          "name": "Code",
+          "fields": {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "w", "port": "background"}},
+        {"id": "2", "from": {"node": "w", "port": "image"}, "to": {"node": "q", "port": "image"}}
+      ]
+    },
+    "expect": {"outputs": {"Code": {"$media": "image/jpeg", "width": 2000, "height": 2000}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "own-pictures",
+    "note": "a wired picture is the code, and another one what is behind it, also with the plain look and without a color.. It takes the place of a texture too, so nobody minds that this one is not whole",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "upload", "fields": {"image": "{{data:m}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "plain"}},
+        {"id": "r", "type": "qr", "name": "Over", "fields": {"text": "nanoodle.com", "look": "plain", "codeTexture": {"mode": "mix"}}}
+      ],
+      "links": [
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "q", "port": "material"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "q", "port": "background"}},
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "r", "port": "material"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[133, 133, "#102080ff", 40], [60, 60, "#f0e0a0ff", 40]]
+        },
+        "Over": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[133, 133, "#102080ff", 40], [60, 60, "#ffffffff", 6]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    },
+    "assets": {"m": {"png": [64, 64, "#102080"]}, "b": {"png": [64, 64, "#f0e0a0"]}}
   }
 ]

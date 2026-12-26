@@ -13,9 +13,9 @@ use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::requirements::{needs_portrait, sound_too_long, Portrait};
 use crate::step::{empty_result, job_id, Step};
-use crate::values::{is_hosted, json_number, number};
+use crate::values::{is_hosted, json_number, number, truthy};
 use crate::video_reference::{port_name, sound_key, VideoModel, Wire};
-use crate::{cat_item, Ctx, ErrorCode, Event, Kind, NanoodleError, Node, Result};
+use crate::{ErrorCode, Event, Kind, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -142,7 +142,8 @@ fn extra_wires<'a>(node: &Node, inputs: &'a Inputs, step: &Step, job: &VideoJob)
 /// Post a video request with its extra wires. All its pictures are made to
 /// fit beside its clips and sounds. `image` is the picture that the step
 /// always sends, `keyframe` a still for one moment of a clip, and that moment.
-fn send_video(node: &Node, step: &Step, job: VideoJob, image: Named, keyframe: Option<(&str, Value)>, wires: Vec<Wire>) -> Result<NodeOutcome> {
+fn send_video(node: &Node, step: &Step, mut job: VideoJob, image: Named, keyframe: Option<(&str, Value)>, wires: Vec<Wire>) -> Result<NodeOutcome> {
+    job.extra.extend(wires.iter().filter_map(|wire| Some((wire.enables.clone()?, json!(true)))));
     let (stills, others): (Vec<Wire>, Vec<Wire>) = wires.into_iter().partition(|wire| wire.kind == Kind::Image);
     let names: Vec<String> = stills.iter().map(|wire| port_name(wire.port)).collect();
     let stills_named = stills.iter().zip(&names).map(|(wire, name)| (Some(&*wire.value), name.as_str()));
@@ -181,28 +182,14 @@ pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
     send_video(node, step, job, (inputs.text("image"), "source image"), None, wires)
 }
 
-/// Does this edit model take keyframes? A wire to one that is not in the
-/// catalog was made on purpose.
-fn takes_keyframes(ctx: &Ctx, model: &str) -> bool {
-    ctx.cat_item("video", model).is_none_or(|item| parameters(item)["keyframes"]["type"] == "array")
-}
-
-/// The kinds of input that the catalog states for a video model. None when it
-/// says nothing about them.
-pub(crate) fn video_input_mods<'c>(catalog: Option<&'c Value>, model: &str) -> Option<Vec<&'c str>> {
-    let architecture = &cat_item(catalog?, "video", model)?["architecture"];
-    match architecture["input_modalities"].as_array() {
-        Some(listed) => Some(listed.iter().filter_map(Value::as_str).collect()),
-        None => Some(architecture["modality"].as_str()?.split("->").next()?.split('+').collect()),
-    }
-}
-
-/// Does this edit model put a character into the clip? Those that also take
-/// text would make a new video from the picture and forget the clip.
-fn takes_character(ctx: &Ctx, model: &str) -> bool {
-    ctx.cat_item("video", model).is_none() || {
-        let mods = video_input_mods(ctx.catalog.as_ref(), model).unwrap_or_default();
-        mods.contains(&"image") && mods.contains(&"video") && !mods.contains(&"text")
+/// The kinds of input that a row states for a video model, such as text and
+/// image. Its two lists differ on a few models, and the editor goes by this
+/// one.
+pub(crate) fn input_mods(row: &Value) -> Vec<&str> {
+    let architecture = &row["architecture"];
+    match architecture["modality"].as_str().filter(|modality| !modality.is_empty()) {
+        Some(modality) => modality.split("->").next().unwrap_or_default().split('+').collect(),
+        None => architecture["input_modalities"].as_array().into_iter().flatten().filter_map(Value::as_str).collect(),
     }
 }
 
@@ -212,48 +199,26 @@ fn keyframe_time(node: &Node) -> Value {
 }
 
 pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let ctx: &Ctx = step;
     let mut job = video_job(node, inputs, step)?;
     let video = inputs.text("video").unwrap_or_default();
-    // A wired background takes precedence over saved model options. A known
-    // model that lacks this input must receive neither value after a switch.
-    let accepts_background = ctx.cat_item("video", &job.model)
-        .is_none_or(|item| parameters(item).get("background_image").is_some_and(|v| !v.is_null() && v != false));
-    if !accepts_background {
-        job.extra.shift_remove("background_image");
-        if inputs.text("background").is_some_and(|url| !url.is_empty()) {
-            step.dropped("background image ignored — this model doesn't take one");
+    // A picture, a background or a keyframe that the model does not take was
+    // refused by now. What an earlier model left in the saved options stays
+    // here.
+    if let Some(row) = step.cat_item("video", &job.model) {
+        if truthy(parameters(row).get("background_image")).is_none() {
+            job.extra.shift_remove("background_image");
         }
-    } else if let Some(url) = inputs.text("background") {
-        if !matches!(job.extra.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
-            return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose MP4 to use a background image."));
+        if parameters(row)["keyframes"]["type"] != "array" {
+            job.extra.shift_remove("keyframes");
         }
-        if !url.split_once("://").is_some_and(|(scheme, rest)| {
-            scheme.eq_ignore_ascii_case("https") && !rest.is_empty() && !rest.contains(char::is_whitespace)
-        }) {
-            return Err(NanoodleError::with_code(
-                ErrorCode::InvalidInput, "Use the sample background or connect an image with a public HTTPS URL.",
-            ));
-        }
+    }
+    if let Some(url) = inputs.text("background") {
         job.extra.insert("background_image".into(), json!(url));
-    }
-    let mut character = inputs.text("image");
-    if character.is_some() && !takes_character(ctx, &job.model) {
-        step.dropped("character image ignored — this model would make a new video from it instead of editing the clip");
-        character = None;
-    }
-    // Some models require a keyframe. Its wire wins over a stored list, and a
-    // model known to take none gets neither.
-    let mut still = inputs.text("keyframe");
-    if !takes_keyframes(ctx, &job.model) {
-        job.extra.shift_remove("keyframes");
-        if still.take().is_some() {
-            step.dropped("keyframe image ignored — this model doesn't take keyframes");
-        }
     }
     let wires = extra_wires(node, inputs, step, &job)?;
     job.wires.push((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, json!(video)));
-    send_video(node, step, job, (character, "character image"), still.map(|url| (url, keyframe_time(node))), wires)
+    let keyframe = inputs.text("keyframe").map(|url| (url, keyframe_time(node)));
+    send_video(node, step, job, (inputs.text("image"), "character image"), keyframe, wires)
 }
 
 pub(crate) fn note(step: &Step, message: impl Into<String>) {
@@ -271,7 +236,7 @@ const MAX_TRIM_SECONDS: f64 = 60.0;
 fn trim_sound(step: &Step, audio: &str, cap: f64) -> Result<String> {
     let seconds = (cap - 0.1).clamp(1.0, MAX_TRIM_SECONDS);
     note(step, format!("trimming audio to {}s…", seconds.round()));
-    let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), Quality::Mono(24000)).map_err(|e| {
+    let (trimmed, _) = local_media::cut_sound(audio, 0.0, Some(seconds), Quality::Mono(24000)).map_err(|e| {
         if is_hosted(audio) {
             NanoodleError::with_code(ErrorCode::Download, format!(
                 "this model takes about {}s of audio, and the track could not be downloaded to shorten it — make it shorter where it comes from",
@@ -303,7 +268,7 @@ fn trim_sound(step: &Step, audio: &str, cap: f64) -> Result<String> {
 pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let mut picture = inputs.text("image");
     if !needs_portrait(step.catalog.as_ref(), &model_of(node)) && picture.take().is_some() {
-        step.dropped("portrait image ignored — the catalog doesn't say this model animates one");
+        step.dropped("wired image ignored — this model doesn't take one");
     }
     let audio = inputs.text("audio").unwrap_or_default();
     let job = video_job(node, inputs, step)?;

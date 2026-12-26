@@ -3,14 +3,16 @@
 //!
 //! - one from the text of an optional Text or Document input that was left
 //!   empty
-//! - one from the yes or no of a Decide that had no text to pass on, only its
-//!   answer. It says whether the step runs. Where nothing is typed, the
-//!   answer goes in, but not into a setting of the model: "yes" is no length.
+//! - one from the yes or no of a Decide or Compare that had no text to pass
+//!   on, only its answer. It says whether the step runs. Where nothing is
+//!   typed, the answer goes in, but not into a setting of the model: "yes" is
+//!   no length.
 //!
 //! A data input has nothing typed below it, so it takes what comes. Two are
 //! different: the prompt of a custom endpoint is also its text input, and a
-//! Decide does not judge the answer of another one.
+//! Decide or Compare does not judge the answer of another one.
 
+use crate::branches::answers_yes_no;
 use crate::endpoint::takes_prompt;
 use crate::engine::Source;
 use crate::graph::is_field_wire;
@@ -40,11 +42,11 @@ pub(crate) fn leave_out(node: &Node, supplied: &mut Vec<(&Link, &Source)>) {
         if is_quiet_text(source.node, &link.from_port, source.out.get("text")) {
             return field.is_none();
         }
-        let is_answer = source.node.ty == "decide" && source.out["decision"]["bare"] == true && source.branch() == Some(&link.from_port);
-        if !is_answer {
+        let is_bare = answers_yes_no(source.node) && source.out["decision"]["bare"] == true && source.branch() == Some(&link.from_port);
+        if !is_bare {
             return true;
         }
-        if node.ty == "decide" && link.to_port == "text" || is_setting_port(&node.ty, &link.to_port) {
+        if matches!(node.ty.as_str(), "decide" | "compare") && link.to_port == "text" || is_setting_port(&node.ty, &link.to_port) {
             return false;
         }
         field.and_then(|field| node.fields.get(field)).is_none_or(|typed| !typed.is_string() || is_blank(Some(typed)))
