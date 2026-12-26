@@ -20,6 +20,7 @@ fn provider() -> Provider {
         "/api/v1/audio/speech" => json!({ "url": "https://files.example.test/a.mp3", "cost": 0.02 }),
         "/api/v1/audio/transcriptions" => json!({ "text": "words", "cost": 0.02 }),
         "/api/v1/chat/completions" => chat("words", 0.02),
+        "/api/v1/image-models" => json!({ "data": [] }), // for a step with variations
         other => panic!("unexpected {other}"),
     })
 }
@@ -111,7 +112,8 @@ fn step(ty: &str, fields: Value) -> Value {
 fn sent(catalog: Value, step: Value, wires: &[(&str, &str)]) -> Value {
     let provider = provider();
     run(&provider, catalog, step, wires).unwrap_or_else(|e| panic!("{}", e.message));
-    let [request] = &provider.requests()[..] else { panic!("one request") };
+    let paid: Vec<_> = provider.requests().into_iter().filter(|request| request.method == "POST").collect();
+    let [request] = &paid[..] else { panic!("one request") };
     request.body.clone()
 }
 
@@ -384,9 +386,10 @@ fn a_prompt_over_the_models_limit_is_cut_and_reported() {
     // JavaScript counts an emoji as two, and half of one is no character.
     let (text, trims) = run_with(json!({}), "image", "qwen-image-3", format!("a{}", "\u{1f600}".repeat(500)));
     assert_eq!((text.chars().count(), &trims[..]), (400, &[(1001, 799, 800)][..]));
+    // A text to speak goes on in the next request.
     let speech = json!({ "audio": [{ "id": "m", "supported_parameters": { "max_chars": 100 } }] });
     let (text, trims) = run_with(speech, "tts", "m", sentence);
-    assert_eq!((text.len(), trims.len()), (89, 1));
+    assert_eq!((text.len(), trims.len()), (89, 0));
     let (text, trims) = run_with(json!({}), "image", "m", "x".repeat(900));
     assert_eq!((text.len(), trims.len()), (900, 0));
 }

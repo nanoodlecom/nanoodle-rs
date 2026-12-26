@@ -123,7 +123,7 @@ fn a_file_too_large_to_send_may_only_go_to_a_step_that_makes_it_smaller() {
     };
     for (input, port, mime, steps, help) in [
         ("vupload", "video", "video/mp4", &["vedit", "trimvideo"][..], "make it smaller with a Trim video step"),
-        ("aupload", "audio", "audio/mpeg", &["transcribe", "mixaudio"], "cut it with a Trim audio step"),
+        ("aupload", "audio", "audio/mpeg", &["llm", "mixaudio"], "cut it with a Trim audio step"),
         ("vupload", "video", "application/octet-stream", &["vedit"], "this file is too large to send (~4 MB limit of one request) — use a smaller one"),
     ] {
         let failure = run(input, port, mime, steps);
