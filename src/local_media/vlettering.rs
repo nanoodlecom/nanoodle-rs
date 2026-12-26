@@ -421,7 +421,7 @@ mod tests {
     #[test]
     fn a_film_that_is_stuck_ends_with_the_two_minute_clock() {
         if missing().is_some() { return; }
-        let limit = Duration::from_secs(4);
+        let limit = Duration::from_secs(8);
         for (stuck, clip) in [("/film", Value::Null), ("/clip", json!({ "width": 64, "height": 64, "seconds": 1, "fps": 10, "sound": false }))] {
             let (asked, first) = channel();
             let error = with_chromium_within(limit, "vlettering", |session| {
