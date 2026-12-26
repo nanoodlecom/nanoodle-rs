@@ -389,3 +389,28 @@ fn without_a_folder_to_write_in_the_parts_are_in_memory() {
     assert_eq!(*failures.lock().unwrap(), [std::io::ErrorKind::PermissionDenied]);
     assert!(parts.has_failed());
 }
+
+#[test]
+fn the_steps_of_a_run_ask_for_a_list_once() {
+    let text = "One two three four. ".repeat(200);
+    // The model is in the list, and in no list at all.
+    for (listed, parts) in [("m1", 2), ("another", 1)] {
+        let spoken = text.clone();
+        let provider = provider(move |_, request| Some(match &*request.path {
+            "/api/v1/chat/completions" => common::chat(&spoken, 0.01).into(),
+            "/api/v1/audio-models" => json!({ "data": [{ "id": listed, "supported_parameters": { "max_chars": 2500 } }] }).into(),
+            _ => return None,
+        }));
+        let voice = |id: &str, prompt: &str| node(id, "tts", json!({ "model": "m1", "prompt": prompt }));
+        let writer = node("w", "llm", json!({ "model": "m", "prompt": "p" }));
+        let wires = &["w.text > a.prompt", "w.text > b.prompt"];
+        for steps in [vec![writer.clone(), voice("a", ""), voice("b", "")], vec![writer.clone(), voice("a", ""), voice("b", ""), voice("c", &text)]] {
+            let before = provider.requests().len();
+            let workflow = Workflow::from_json(&graph(&steps, wires).to_string()).unwrap().with_ctx(provider.ctx());
+            run(&workflow).unwrap();
+            let requests = provider.requests().split_off(before);
+            let count = |path: &str| requests.iter().filter(|request| request.path == path).count();
+            assert_eq!((count("/api/v1/audio-models"), count("/api/v1/audio/speech")), (1, parts * (steps.len() - 1)), "{listed}");
+        }
+    }
+}

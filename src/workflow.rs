@@ -265,7 +265,7 @@ fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Resu
     }
     let stop = Stop::new(cancel, timeout.and_then(|limit| Deadline::after(limit, "run")));
     let mut with_lists = None;
-    let plan = {
+    let (plan, asked) = {
         // Trying out an encoder takes a moment, and can be stopped too.
         let _current = stop::enter(stop.clone());
         let mut plan = plan(graph, ctx, Supplied { inputs, settings, defaults })?;
@@ -279,9 +279,9 @@ fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Resu
         if let Some(error) = plan.check_sounds(with_lists.as_ref().unwrap_or(ctx).catalog.as_ref()).err().filter(|_| stop.run_reason().is_none()) {
             return Err(error.into());
         }
-        plan
+        (plan, missing)
     };
     let ctx = with_lists.as_ref().unwrap_or(ctx);
-    let outcome = execute(&plan, ctx, &stop, max_concurrency, listener);
+    let outcome = execute(&plan, ctx, &asked, &stop, max_concurrency, listener);
     finish(&plan, outcome, stop.run_reason())
 }

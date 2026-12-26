@@ -7,6 +7,7 @@ use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
 use crate::local_links::{is_local_link, linked_sound, LocalFiles, Writers};
 use crate::missing_outputs::{check_missing_files, check_still_render};
+use crate::model_lists::Lists;
 use crate::model3d::view_mover;
 use crate::nodes::{model_of, run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
@@ -61,23 +62,27 @@ struct State {
 struct Run<'a, 'g> {
     plan: &'a Plan<'g>,
     ctx: &'a Ctx,
+    /// The kinds of models whose list was asked for before the run.
+    asked: &'a [&'static str],
     stop: &'a Stop,
     max_workers: usize,
     listener: Option<Mutex<Listener<'a>>>,
     drawings: Arc<Drawings>,
     local_files: Arc<LocalFiles>,
+    lists: Arc<Lists>,
     state: Mutex<State>,
 }
 
 /// Run every step of the plan and return what happened. A failed step is part
 /// of the outcome; the caller decides what it means.
-pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, listener: Option<Listener>) -> Outcome {
+pub(crate) fn execute(plan: &Plan, ctx: &Ctx, asked: &[&'static str], stop: &Stop, max_workers: usize, listener: Option<Listener>) -> Outcome {
     let waiting: Vec<usize> = plan.wiring.inbound.iter().map(Vec::len).collect();
     let ready = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
     let records = waiting.iter().map(|_| None).collect();
     let state = State { records, waiting, ready, workers: 1, cost_exact: true, balance: None };
     let local_files = LocalFiles::new(plan.nodes.iter().map(|node| &**node)).into();
-    let run = Run { plan, ctx, stop, max_workers, listener: listener.map(Mutex::new), drawings: Arc::default(), local_files, state: Mutex::new(state) };
+    let (listener, state) = (listener.map(Mutex::new), Mutex::new(state));
+    let run = Run { plan, ctx, asked, stop, max_workers, listener, drawings: Arc::default(), local_files, lists: Arc::default(), state };
     std::thread::scope(|scope| run.work(scope));
     let state = run.state.into_inner().unwrap_or_else(PoisonError::into_inner);
     let records = state.records.into_iter().map(|record| record.expect("every step of an acyclic graph settles")).collect();
@@ -360,6 +365,7 @@ impl<'g> Run<'_, 'g> {
         let mut step = Step::new(self.ctx, &node.id, &name, &report);
         step.drawings = self.drawings.clone();
         step.local_files = self.local_files.clone();
+        (step.asked, step.lists) = (self.asked, self.lists.clone());
         let Plan { graph, wiring, foreign, .. } = self.plan;
         step.foreign = !foreign[index].is_empty();
         let is_cut = |link: &&Link| matches!(graph.nodes[wiring.source(link)].ty.as_str(), "trim" | "extractaudio");
