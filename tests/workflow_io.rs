@@ -76,9 +76,13 @@ fn choices_and_ports_cut_in_an_emoji_are_shown_with_a_replacement_character() {
 #[test]
 fn a_wired_number_must_be_one() {
     let provider = Provider::echo();
-    let nodes = [node("t", "text", json!({ "text": "50px" })), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];
-    let failure = provider.workflow(graph(&nodes, &["t.text > n.temperature"])).run(RunOptions::new()).unwrap_err();
-    assert_eq!(failure.code, Some(ErrorCode::InvalidSetting));
+    let run = |text: &str| {
+        let nodes = [node("t", "text", json!({ "text": text })), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];
+        provider.workflow(graph(&nodes, &["t.text > n.temperature"])).run(RunOptions::new())
+    };
+    for text in ["warm", "1 or 2", "50%"] {
+        assert_eq!(run(text).unwrap_err().code, Some(ErrorCode::InvalidSetting), "{text}");
+    }
     assert!(provider.requests().is_empty());
 
     // A stored value that is not a number counts as not set.
@@ -86,6 +90,10 @@ fn a_wired_number_must_be_one() {
         provider.workflow(graph(&[node("n", "llm", fields)], &[])).run(RunOptions::new()).unwrap();
     }
     assert_eq!(provider.requests()[0].body, provider.requests()[1].body);
+
+    // One number in a text is read, and moved into the limits.
+    run("50px").unwrap();
+    assert_eq!(provider.requests()[2].body["temperature"], 2);
 }
 
 #[test]

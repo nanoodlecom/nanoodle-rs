@@ -5,7 +5,7 @@
 use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, Response, MAX_HOPS};
 use crate::inputs::{is_provider_path, Inputs, Supplier};
 use crate::local_links::Origin;
-use crate::media::{bytes_to_data_url, is_generic, is_no_file};
+use crate::media::{bytes_to_data_url, if_expired, is_generic, is_no_file};
 use crate::result_files::ResultFiles;
 use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
@@ -287,8 +287,7 @@ fn file_url(response: Response, url: &Url, json: bool, page: bool) -> Result<Str
     let shown = shown_url(url);
     // Nothing asked for a part of the file.
     if !response.ok() || response.status == 206 {
-        let gone = if matches!(response.status, 401 | 403 | 404 | 410) { " — its link may have expired" } else { "" };
-        return Err(refused(format!("couldn't fetch {shown} (HTTP {}){gone}", response.status)));
+        return Err(refused(format!("couldn't fetch {shown} (HTTP {}){}", response.status, if_expired(response.status))));
     }
     let mime = response.mime();
     let bytes = response.body.map_err(|error| refused(format!("couldn't fetch {shown} ({error})")))?;
