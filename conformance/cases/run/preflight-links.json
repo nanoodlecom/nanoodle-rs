@@ -1,0 +1,950 @@
+[
+  {
+    "name": "clip-through-two-local-steps",
+    "note": "a picture film is a new file, whatever goes into it, and so is the cut of it",
+    "assets": {"v": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "s", "type": "extractaudio", "fields": {}},
+        {"id": "m", "type": "mixaudio", "fields": {}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "u-video", "from": {"node": "u", "port": "video"}, "to": {"node": "s", "port": "video"}},
+        {"id": "s-audio1", "from": {"node": "s", "port": "audio"}, "to": {"node": "m", "port": "audio1"}},
+        {"id": "m-audio", "from": {"node": "m", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "clip-that-is-not-cut",
+    "note": "Trim video hands on a link that needs no cut, so the run starts",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "http://files.example/in.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"length": ""}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "u-video", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "t-video", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "requires": ["ffmpeg"],
+    "assets": {"in": {"mp4": {"seconds": 1}}},
+    "routes": [
+      {"origin": "files.example", "path": "^/in\\.mp4$", "asset": "in", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/c.mp3", "cost": 0.02}},
+      {"origin": "other", "path": "^/c\\.mp3$", "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"path": "/api/v1/audio/speech", "body": {"audio": "http://files.example/in.mp4"}}]
+    }
+  },
+  {
+    "name": "clip-that-is-cut",
+    "note": "one that starts later is a new file",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": "0.5"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "u-video", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "t-video", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "uploaded-clip-that-is-not-cut",
+    "note": "and an uploaded clip stays a file without a cut",
+    "assets": {"v": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "t", "type": "trimvideo", "fields": {}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "u-video", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "t-video", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "background-from-a-local-step",
+    "note": "a background goes out as its address, so a resized picture can't be one",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "r", "type": "resize", "fields": {"width": 64}},
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "u-image", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"id": "r-background", "from": {"node": "r", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"id": "s-video", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "background-without-mp4",
+    "note": "a background needs MP4",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"output_format": "webm"}}}
+      ],
+      "links": [
+        {"id": "u-background", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"id": "s-video", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}, "output_format": {"type": "select", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose MP4 to use a background image."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "reference-clip-from-a-local-step",
+    "note": "an entry that asks for a public https link takes no clip that a local step makes",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "a", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "b", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "c", "type": "combine", "fields": {}},
+        {"id": "n", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "a-clip1", "from": {"node": "a", "port": "video"}, "to": {"node": "c", "port": "clip1"}},
+        {"id": "b-clip2", "from": {"node": "b", "port": "video"}, "to": {"node": "c", "port": "clip2"}},
+        {"id": "c-refvideo1", "from": {"node": "c", "port": "video"}, "to": {"node": "n", "port": "refvideo1"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"reference_videos": {"description": "Public https URL of a clip."}}}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "“ref video 1” only takes a file with a public web link. Connect one made by another step, or pick another model."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "reference-clip-from-a-model",
+    "note": "what a model makes can be a link, so the run starts. When a file comes, the step stops before its request",
+    "assets": {"v": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "endpoint", "fields": {"url": "{{other}}/make", "prompt": "p", "mode": "video"}},
+        {"id": "n", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "a-refvideo1", "from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "refvideo1"}}]
+    },
+    "catalog": {
+      "video": [
+        {"id": "m1", "supported_parameters": {"parameters": {"reference_videos": {"description": "Public https URL of a clip."}}}}
+      ]
+    },
+    "routes": [{"origin": "other", "path": "^/make", "json": {"url": "{{data:v}}"}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "done", "n": "error"},
+      "errors": [{"nodeId": "n", "code": "invalid-input"}],
+      "costUsd": 0,
+      "requests": [{"origin": "other", "path": {"$re": "^/make"}}]
+    }
+  },
+  {
+    "name": "link-of-an-input",
+    "note": "an input without a file hands on its public link, so the run starts",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"url": "https://cdn.example/in.mp3"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [{"id": "u-audio", "from": {"node": "u", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/c.mp3", "cost": 0.02}},
+      {"origin": "other", "path": "^/c\\.mp3$", "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"path": "/api/v1/audio/speech", "body": {"audio": "https://cdn.example/in.mp3"}}]
+    }
+  },
+  {
+    "name": "file-beside-a-link",
+    "note": "a file that the input holds beside its link is the one that goes out",
+    "assets": {"w": {"wav": {"seconds": 0.1}}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:w}}", "url": "https://cdn.example/in.mp3"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [{"id": "u-audio", "from": {"node": "u", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "link-to-the-own-network-for-a-voice",
+    "note": "the step would get the file behind such a link, and this model takes no file",
+    "baseUrl": "https://provider.invalid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "https://nas.local/x.wav"}},
+        {"id": "s", "type": "tts", "fields": {"model": "f5-tts", "prompt": "p"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "only takes a voice sample by public link"}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "link-to-the-own-network-for-a-remix",
+    "note": "the same for a remix model that opens the track itself",
+    "catalog": {"audio": [{"id": "ACE-Step-v1.5-XL-Turbo", "supported_parameters": {"audio_url": {"type": "string"}}}]},
+    "baseUrl": "https://provider.invalid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "https://nas.local/x.wav"}},
+        {"id": "s", "type": "remix", "fields": {"model": "ACE-Step-v1.5-XL-Turbo", "prompt": "p"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "This model needs a hosted track."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "link-to-the-own-network-for-split-song",
+    "note": "and for a step that takes nothing but a link, also when the clip may go on uncut",
+    "baseUrl": "https://provider.invalid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "a", "type": "vupload", "fields": {"video": "https://nas.local/x.mp4"}},
+        {"id": "c", "type": "trimvideo", "fields": {}},
+        {"id": "s", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "c", "port": "video"}},
+        {"from": {"node": "c", "port": "video"}, "to": {"node": "s", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "link-to-the-own-network-saved-in-clean-voice",
+    "note": "and for the link that is saved in the step",
+    "baseUrl": "https://provider.invalid",
+    "graph": {
+      "nodes": [{"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}}, {"id": "s", "type": "cleanvoice", "fields": {"url": "https://nas.local/x.mp3"}}],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "text-with-a-link-to-the-own-network",
+    "note": "only an input step may hold such a link. One that a text brings to it would stop the paid step",
+    "baseUrl": "https://provider.invalid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "t", "type": "text", "fields": {"text": "https://nas.local/x.png"}},
+        {"id": "u", "type": "upload", "fields": {}},
+        {"id": "s", "type": "edit", "fields": {"model": "m", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "image"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "s", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "download", "message": {"$contains": "NanoGPT can't open https://nas.local/x.png, which is on your own computer or network"}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "choice-with-a-link-to-the-own-network",
+    "note": "the same for a link that goes straight into a step",
+    "baseUrl": "https://provider.invalid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "t", "type": "choice", "fields": {"options": "https://nas.local/x.mp3\nhttps://nas.local/y.mp3", "selected": "https://nas.local/y.mp3"}},
+        {"id": "s", "type": "transcribe", "fields": {"model": "m"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "url"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "download", "message": {"$contains": "NanoGPT can't open https://nas.local/y.mp3, which is on your own computer or network"}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "speech-in-parts",
+    "note": "the parts of a long text are joined here into a new file, so nothing is paid for them when a step wants a link",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "t", "type": "text", "fields": {"text": "One two three four. Five six seven."}},
+        {"id": "s", "type": "tts", "fields": {"model": "m1"}},
+        {"id": "c", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"from": {"node": "s", "port": "audio"}, "to": {"node": "c", "port": "audio"}}
+      ]
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice"}}, "refused": "c"}
+  },
+  {
+    "name": "speech-in-one-part",
+    "note": "the sound of a short text can be a link",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "fields": {"model": "m1", "prompt": "One two three four."}},
+        {"id": "c", "type": "cleanvoice", "name": "Clean", "fields": {}}
+      ],
+      "links": [{"from": {"node": "s", "port": "audio"}, "to": {"node": "c", "port": "audio"}}]
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {"sound": {"wav": {"seconds": 0.5}}},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"audioUrl": "{{other}}/a.wav"}},
+      {"method": "GET", "origin": "other", "path": "^/a.wav$", "asset": "sound"}
+    ],
+    "expect": {"statuses": {"c": "done"}}
+  },
+  {
+    "name": "clip-that-begins-a-hair-later",
+    "note": "less than a hundredth of a second is no cut",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "http://files.example/in.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": 0.005}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "requires": ["ffmpeg"],
+    "assets": {"in": {"mp4": {"seconds": 1}}},
+    "routes": [
+      {"origin": "files.example", "path": "^/in\\.mp4$", "asset": "in", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 404, "json": {"error": "no"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "requests": [{"body": {"audio": "http://files.example/in.mp4"}}]}
+  },
+  {
+    "name": "clip-that-begins-a-little-later",
+    "note": "anything more is one",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "http://files.example/in.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": 0.05}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}}, "refused": "n"}
+  },
+  {
+    "name": "sound-beside-a-clip",
+    "note": "Clean voice sends the sound when both are wired, so the clip may be a file",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "https://cdn.example/a.mp3"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "http://files.example/in.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": "0.5"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}},
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "requires": ["ffmpeg"],
+    "assets": {"in": {"mp4": {"seconds": 1}}},
+    "routes": [
+      {"origin": "files.example", "path": "^/in\\.mp4$", "asset": "in", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 404, "json": {"error": "no"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "requests": [{"body": {"audio": "https://cdn.example/a.mp3"}}]}
+  },
+  {
+    "name": "made-by-trim",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "aupload", "fields": {"audio": "https://cdn.example/a.mp3"}},
+        {"id": "m", "type": "trim", "fields": {}},
+        {"id": "n", "type": "splitsong", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "audio"}, "to": {"node": "m", "port": "audio"}},
+        {"from": {"node": "m", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Split song needs a public link to the song."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-extractaudio",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "m", "type": "extractaudio", "fields": {}},
+        {"id": "n", "type": "splitsong", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"from": {"node": "m", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Split song needs a public link to the song."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-soundtrack",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "u1", "type": "aupload", "fields": {"audio": "https://cdn.example/a.mp3"}},
+        {"id": "m", "type": "soundtrack", "fields": {}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"from": {"node": "u1", "port": "audio"}, "to": {"node": "m", "port": "audio"}},
+        {"from": {"node": "m", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-vlettering",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "m", "type": "vlettering", "fields": {"text": "Hi"}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"from": {"node": "m", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-render3d",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "mupload", "fields": {"model": "https://cdn.example/m.glb"}},
+        {"id": "m", "type": "render3d", "fields": {"mode": "video"}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "model"}, "to": {"node": "m", "port": "model"}},
+        {"from": {"node": "m", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-sprite-stack-render",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "m", "type": "sprite-stack-render", "fields": {"turntable": true}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "image"}, "to": {"node": "m", "port": "sheet"}},
+        {"from": {"node": "m", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-depthshift",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "m", "type": "depthshift", "fields": {}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "u0", "port": "image"}, "to": {"node": "m", "port": "depth"}},
+        {"from": {"node": "m", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-videosound",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "m", "type": "videosound", "fields": {"prompt": "rain"}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"from": {"node": "m", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Sound for video needs a public link to the video."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-videosound-as-sound",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "m", "type": "videosound", "fields": {"prompt": "rain"}},
+        {"id": "n", "type": "splitsong", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"from": {"node": "m", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Split song needs a public link to the song."}}, "refused": "n"}
+  },
+  {
+    "name": "made-by-vframes",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "m", "type": "vframes", "fields": {}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"from": {"node": "m", "port": "frame1"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-mask",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "m", "type": "mask", "fields": {}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-composite",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "upload", "fields": {"image": "https://cdn.example/i.png"}},
+        {"id": "m", "type": "composite", "fields": {}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "image"}, "to": {"node": "m", "port": "image1"}},
+        {"from": {"node": "u0", "port": "image"}, "to": {"node": "m", "port": "image2"}},
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-lettering",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "lettering", "fields": {"text": "Hi"}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-qr",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "qr", "fields": {"text": "Hi"}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-slice-3d",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u0", "type": "mupload", "fields": {"model": "https://cdn.example/m.glb"}},
+        {"id": "m", "type": "slice-3d", "fields": {}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "u0", "port": "model"}, "to": {"node": "m", "port": "model"}},
+        {"from": {"node": "m", "port": "sheet"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-draw2d",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "draw2d", "fields": {"model": "c1", "prompt": "a cat"}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-build3d",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "build3d", "fields": {"model": "c1", "prompt": "a cat"}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "made-by-game",
+    "note": "what this step makes is a file, so it can't go where only a link will do",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "game", "fields": {"model": "c1", "prompt": "a cat"}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "texture-as-a-background",
+    "note": "a picture that is still a recipe of the Texture maker is drawn here, so it is a file too",
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"background_image": {"type": "text"}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"texture": {"v": 1, "a": 3, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {"id": "s", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background"}}, "refused": "n"}
+  },
+  {
+    "name": "link-of-an-input-in-a-text",
+    "note": "a text may name the own network when an input step holds the same link: the user has let it be opened. The step gets the file",
+    "baseUrl": "http://provider.example",
+    "assets": {"p": {"png": [4, 4, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{other}}/p.png"}},
+        {"id": "r", "type": "resize", "fields": {"width": 2}},
+        {"id": "t", "type": "text", "fields": {"text": "{{other}}/p.png"}},
+        {"id": "v", "type": "vision", "name": "Seen", "fields": {"model": "m", "q": "what?"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"origin": "provider.example", "path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a dot"}}], "usage": {"cost": 0.01}}},
+      {"origin": "other", "path": "^/p.png$", "asset": "p", "record": false}
+    ],
+    "expect": {
+      "outputs": {"Seen": "a dot"},
+      "requests": [
+        {"origin": "provider.example", "body": {
+            "messages": {
+              "$contains": [{"role": "user", "content": [{"type": "text", "text": "what?"}, {"type": "image_url", "image_url": {"url": {"$media": "image/png"}}}]}]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "words-about-the-own-network",
+    "note": "where a step reads text, such a link is a text",
+    "baseUrl": "http://provider.example",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "http://nas.local/x.png"}},
+        {"id": "d", "type": "decide", "name": "Yes", "fields": {"model": "d", "mode": "yesno", "question": "a link?"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}}
+      ]
+    },
+    "routes": [{"origin": "provider.example", "path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}}],
+    "expect": {"outputs": {"Yes": "yes"}, "requests": [{"origin": "provider.example", "body": {"state": "http://nas.local/x.png"}}]}
+  },
+  {
+    "name": "provider-on-the-own-network",
+    "note": "a provider on the same network opens such a link itself, whoever wrote it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "http://nas.local/x.png"}},
+        {"id": "v", "type": "vision", "name": "Seen", "fields": {"model": "m", "q": "what?"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a dot"}}], "usage": {"cost": 0.01}}}],
+    "expect": {
+      "outputs": {"Seen": "a dot"},
+      "requests": [
+        {
+          "body": {
+            "messages": {
+              "$contains": [
+                {
+                  "role": "user",
+                  "content": [{"type": "text", "text": "what?"}, {"type": "image_url", "image_url": {"url": "http://nas.local/x.png"}}]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "link-to-the-own-network-saved-in-transcribe",
+    "note": "the user saved this link in the step, so it is opened. Nothing is there, and nothing was paid",
+    "baseUrl": "http://provider.example",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "transcribe", "fields": {"model": "m", "url": "https://nas.local/x.mp3"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "statuses": {"s": "error"}, "errors": [{"nodeId": "s", "code": "download"}], "outside": ["nas.local:443"], "requests": []}
+  },
+  {
+    "name": "a-file-beside-a-link",
+    "note": "two wires reach the port, and one of them brings a link. Which one counts shows only when the condition is known, so the run starts",
+    "requires": ["ffmpeg"],
+    "assets": {"in": {"mp4": {"seconds": 1}}},
+    "graph": {
+      "nodes": [
+        {"id": "q", "type": "llm", "fields": {"model": "c", "prompt": "rate it"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "r", "type": "trimvideo", "fields": {"length": ""}},
+        {"id": "u", "type": "vupload", "fields": {"video": "http://files.example/in.mp4"}},
+        {"id": "t", "type": "vlettering", "fields": {"text": "Hi"}},
+        {"id": "n", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"from": {"node": "q", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "t", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "r", "port": "runIf"}},
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "r", "port": "video"}},
+        {"from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"from": {"node": "r", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "say": "3 points"},
+      {"origin": "files.example", "path": "^/in\\.mp4$", "asset": "in", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 404, "json": {"error": "no"}}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "requests": [{"path": "/api/v1/chat/completions"}, {"body": {"video_url": "http://files.example/in.mp4"}}]}
+  }
+]

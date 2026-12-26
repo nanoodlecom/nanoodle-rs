@@ -372,12 +372,22 @@
           },
           { "key": "x-lettering.finish", "field": "finish", "label": "Finish", "kind": "select", "options": ["patch", "thread", "inlay"], "def": "patch" },
           { "key": "x-lettering.color", "field": "color", "label": "Letter color (when no material is wired)", "kind": "color", "def": "#efe6d2" },
+          { "key": "x-lettering.backing", "field": "backing", "label": "Background (when none is wired)", "kind": "select", "options": ["color", "transparent"], "def": "color" },
           {
             "key": "x-lettering.backgroundColor",
             "field": "backgroundColor",
             "label": "Background color (when no background is wired)",
             "kind": "color",
-            "def": "#27456b"
+            "def": "#27456b",
+            "when": ["backing", "color"]
+          },
+          {
+            "key": "x-lettering.shape",
+            "field": "shape",
+            "label": "Shape (when a background is wired)",
+            "kind": "select",
+            "options": ["background", "square"],
+            "def": "square"
           },
           {
             "key": "x-mask.from",
@@ -399,6 +409,32 @@
             "options": ["snow", "lawn", "marble", "walnut", "velvet", "cotton", "plain"],
             "def": "snow"
           },
+          {
+            "key": "x-qr.codeTexture",
+            "field": "codeTexture",
+            "label": "Code texture (instead of the look’s, when no material is wired)",
+            "kind": "select",
+            "options": [
+              "plain", "hedge", "grass", "moss", "snow", "ice", "sand", "slate", "blackMarble", "whiteMarble", "paving",
+              "concrete", "brick", "terracotta", "plaster", "walnut", "oak", "paleWood", "cork", "velvet", "linen", "cotton",
+              "denim", "wool", "leather", "rust"
+            ],
+            "def": ""
+          },
+          { "key": "x-qr.codeColor", "field": "codeColor", "label": "Code color (instead of the texture’s, when no material is wired)", "kind": "color", "def": "" },
+          {
+            "key": "x-qr.backTexture",
+            "field": "backTexture",
+            "label": "Background texture (instead of the look’s, when no background is wired)",
+            "kind": "select",
+            "options": [
+              "plain", "hedge", "grass", "moss", "snow", "ice", "sand", "slate", "blackMarble", "whiteMarble", "paving",
+              "concrete", "brick", "terracotta", "plaster", "walnut", "oak", "paleWood", "cork", "velvet", "linen", "cotton",
+              "denim", "wool", "leather", "rust"
+            ],
+            "def": ""
+          },
+          { "key": "x-qr.backColor", "field": "backColor", "label": "Background color (instead of the texture’s, when no background is wired)", "kind": "color", "def": "" },
           {
             "key": "x-qr.place",
             "field": "place",
@@ -713,6 +749,7 @@
             "def": "1024x1024"
           },
           { "key": "x-edit.aspect", "field": "aspect", "label": "Aspect ratio", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
+          { "key": "x-edit.variations", "field": "variations", "label": "Variations", "kind": "number", "def": "1" },
           { "key": "x-edit.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
           { "key": "x-endpoint.url", "field": "url", "label": "URL", "kind": "text", "def": "http://127.0.0.1:8787/v1/chat/completions" },
           {
@@ -760,6 +797,7 @@
             "def": "1024x1024"
           },
           { "key": "x-inpaint.aspect", "field": "aspect", "label": "Aspect ratio", "kind": "select", "def": { "$oneOf": ["", {"$none": true}] } },
+          { "key": "x-inpaint.variations", "field": "variations", "label": "Variations", "kind": "number", "def": "1" },
           { "key": "x-inpaint.seed", "field": "seed", "label": "Seed", "kind": "number", "def": {"$none": true} },
           { "key": "x-ivideo.model", "field": "model", "label": "Model", "kind": "model", "def": {"$none": true} },
           { "key": "x-ivideo.prompt", "field": "prompt", "label": "Motion prompt", "kind": "textarea", "def": {"$none": true} },

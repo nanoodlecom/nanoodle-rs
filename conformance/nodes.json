@@ -26,6 +26,7 @@
     "optional",
     "timeoutMs"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "audio",
@@ -75,6 +76,7 @@
     "rounds",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "model",
@@ -146,6 +148,7 @@
     "selected",
     "timeoutMs"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "text",
@@ -182,6 +185,7 @@
     "timeoutMs",
     "url"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -233,6 +237,7 @@
     "dedup",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -276,6 +281,7 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [],
+   "runIf": false,
    "outputs": [],
    "extraOutputPorts": [],
    "outputPortFamilies": [],
@@ -283,6 +289,70 @@
    "needs": [],
    "inputs": [],
    "settings": []
+  },
+  "compare": {
+   "title": "Compare",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "text"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "timeoutMs",
+    "value"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "yes",
+     "type": "text"
+    },
+    {
+     "name": "no",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ]
+    },
+    {
+     "ports": [
+      "value"
+     ],
+     "fields": [
+      "value"
+     ]
+    }
+   ],
+   "needs": [],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "op",
+     "label": "Yes, if the text",
+     "kind": "select",
+     "options": [
+      "at least",
+      "at most",
+      "equals",
+      "contains"
+     ],
+     "default": "at least"
+    },
+    {
+     "field": "value",
+     "label": "This number or word",
+     "kind": "text"
+    }
+   ]
   },
   "composite": {
    "title": "Composite images",
@@ -303,6 +373,7 @@
     "x",
     "y"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -417,6 +488,7 @@
     "question",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "text",
@@ -509,6 +581,7 @@
     "shiftY",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -585,6 +658,7 @@
     "rounds",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -656,6 +730,7 @@
     "optional",
     "timeoutMs"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "document",
@@ -711,11 +786,13 @@
     "prompt",
     "seed",
     "size",
-    "timeoutMs"
+    "timeoutMs",
+    "variations"
    ],
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -726,7 +803,9 @@
     "images",
     "layers"
    ],
-   "outputPortFamilies": [],
+   "outputPortFamilies": [
+    "^picture[1-9]\\d?$"
+   ],
    "required": [
     {
      "ports": [
@@ -767,6 +846,12 @@
      "default": ""
     },
     {
+     "field": "variations",
+     "label": "Variations",
+     "kind": "number",
+     "default": "1"
+    },
+    {
      "field": "seed",
      "label": "Seed",
      "kind": "number"
@@ -796,6 +881,7 @@
     "timeoutMs",
     "url"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "text",
@@ -880,6 +966,7 @@
     "start",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -935,6 +1022,7 @@
     "rounds",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "game",
@@ -1033,6 +1121,7 @@
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -1042,7 +1131,9 @@
    "extraOutputPorts": [
     "images"
    ],
-   "outputPortFamilies": [],
+   "outputPortFamilies": [
+    "^picture[1-9]\\d?$"
+   ],
    "required": [],
    "needs": [],
    "inputs": [
@@ -1142,11 +1233,13 @@
     "prompt",
     "seed",
     "size",
-    "timeoutMs"
+    "timeoutMs",
+    "variations"
    ],
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -1157,7 +1250,9 @@
     "images",
     "layers"
    ],
-   "outputPortFamilies": [],
+   "outputPortFamilies": [
+    "^picture[1-9]\\d?$"
+   ],
    "required": [
     {
      "ports": [
@@ -1227,6 +1322,12 @@
      "default": ""
     },
     {
+     "field": "variations",
+     "label": "Variations",
+     "kind": "number",
+     "default": "1"
+    },
+    {
      "field": "seed",
      "label": "Seed",
      "kind": "number"
@@ -1269,6 +1370,7 @@
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -1374,6 +1476,7 @@
     "sep",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "text",
@@ -1407,12 +1510,15 @@
    "unsupportedInputPorts": [],
    "wireableFields": [
     "backgroundColor",
+    "backing",
     "color",
     "finish",
     "font",
+    "shape",
     "text",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -1476,10 +1582,34 @@
      "default": "#efe6d2"
     },
     {
+     "field": "backing",
+     "label": "Background (when none is wired)",
+     "kind": "select",
+     "options": [
+      "color",
+      "transparent"
+     ],
+     "default": "color"
+    },
+    {
      "field": "backgroundColor",
      "label": "Background color (when no background is wired)",
      "kind": "color",
+     "when": [
+      "backing",
+      "color"
+     ],
      "default": "#27456b"
+    },
+    {
+     "field": "shape",
+     "label": "Shape (when a background is wired)",
+     "kind": "select",
+     "options": [
+      "background",
+      "square"
+     ],
+     "default": "square"
     }
    ]
   },
@@ -1510,6 +1640,7 @@
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -1594,6 +1725,7 @@
     "temperature",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "text",
@@ -1682,6 +1814,7 @@
     "level",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -1750,6 +1883,7 @@
     "mode",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -1817,6 +1951,7 @@
     "prompt",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "model",
@@ -1906,6 +2041,7 @@
     "optional",
     "timeoutMs"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "model",
@@ -1959,6 +2095,7 @@
     "seed",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -2020,16 +2157,23 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
-    "image"
+    "background",
+    "image",
+    "material"
    ],
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "backColor",
+    "backTexture",
+    "codeColor",
+    "codeTexture",
     "look",
     "place",
     "text",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -2052,7 +2196,7 @@
    "needsWhen": [
     {
      "program": "chrome",
-     "when": "look is not plain, or the picture is an SVG. The default look is not plain"
+     "when": "look is not plain, a side has a texture, a color or a picture of its own, or the picture is an SVG. The default look is not plain"
     }
    ],
    "inputs": [
@@ -2077,6 +2221,86 @@
       "plain"
      ],
      "default": "snow"
+    },
+    {
+     "field": "codeTexture",
+     "label": "Code texture (instead of the look’s, when no material is wired)",
+     "kind": "select",
+     "options": [
+      "plain",
+      "hedge",
+      "grass",
+      "moss",
+      "snow",
+      "ice",
+      "sand",
+      "slate",
+      "blackMarble",
+      "whiteMarble",
+      "paving",
+      "concrete",
+      "brick",
+      "terracotta",
+      "plaster",
+      "walnut",
+      "oak",
+      "paleWood",
+      "cork",
+      "velvet",
+      "linen",
+      "cotton",
+      "denim",
+      "wool",
+      "leather",
+      "rust"
+     ],
+     "default": ""
+    },
+    {
+     "field": "codeColor",
+     "label": "Code color (instead of the texture’s, when no material is wired)",
+     "kind": "color",
+     "default": ""
+    },
+    {
+     "field": "backTexture",
+     "label": "Background texture (instead of the look’s, when no background is wired)",
+     "kind": "select",
+     "options": [
+      "plain",
+      "hedge",
+      "grass",
+      "moss",
+      "snow",
+      "ice",
+      "sand",
+      "slate",
+      "blackMarble",
+      "whiteMarble",
+      "paving",
+      "concrete",
+      "brick",
+      "terracotta",
+      "plaster",
+      "walnut",
+      "oak",
+      "paleWood",
+      "cork",
+      "velvet",
+      "linen",
+      "cotton",
+      "denim",
+      "wool",
+      "leather",
+      "rust"
+     ],
+     "default": ""
+    },
+    {
+     "field": "backColor",
+     "label": "Background color (instead of the texture’s, when no background is wired)",
+     "kind": "color",
+     "default": ""
     },
     {
      "field": "place",
@@ -2116,6 +2340,7 @@
     "strength",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -2208,6 +2433,7 @@
     "turntable",
     "width"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -2364,6 +2590,7 @@
     "timeoutMs",
     "width"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -2433,6 +2660,7 @@
     "timeoutMs",
     "upAxis"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "sheet",
@@ -2553,6 +2781,7 @@
     "timeoutMs",
     "videoVolume"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -2626,6 +2855,7 @@
     "missing",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [],
    "extraOutputPorts": [],
    "outputPortFamilies": [],
@@ -2657,6 +2887,67 @@
     }
    ]
   },
+  "splitsong": {
+   "title": "Split song",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "vocals",
+     "type": "audio"
+    },
+    {
+     "name": "drums",
+     "type": "audio"
+    },
+    {
+     "name": "bass",
+     "type": "audio"
+    },
+    {
+     "name": "guitar",
+     "type": "audio"
+    },
+    {
+     "name": "piano",
+     "type": "audio"
+    },
+    {
+     "name": "other",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio"
+     ]
+    }
+   ],
+   "needs": [],
+   "defaultModel": "demucs",
+   "inputs": [],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    }
+   ]
+  },
   "sprite-stack-render": {
    "title": "Sprite stack render",
    "runs": "local",
@@ -2679,6 +2970,7 @@
     "yawEnd",
     "yawStart"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "image",
@@ -2779,6 +3071,7 @@
     "text",
     "timeoutMs"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "text",
@@ -2815,6 +3108,7 @@
     "timeoutMs",
     "url"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "text",
@@ -2835,6 +3129,12 @@
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "ffmpeg",
+     "when": "the recording goes in parts and is no WAV"
+    }
+   ],
    "inputs": [],
    "settings": [
     {
@@ -2882,6 +3182,7 @@
     "start",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -2930,6 +3231,7 @@
     "start",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -3004,6 +3306,7 @@
     "timeoutMs",
     "voice"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "audio",
@@ -3100,6 +3403,7 @@
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -3198,6 +3502,7 @@
     "optional",
     "timeoutMs"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "image",
@@ -3276,6 +3581,7 @@
    "wireableFieldFamilies": [
     "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -3360,6 +3666,7 @@
     "stride",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "frame1",
@@ -3424,6 +3731,72 @@
     }
    ]
   },
+  "videosound": {
+   "title": "Sound for video",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    },
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    },
+    {
+     "ports": [
+      "prompt"
+     ],
+     "fields": [
+      "prompt"
+     ]
+    }
+   ],
+   "needs": [],
+   "needsWhen": [
+    {
+     "program": "ffmpeg",
+     "when": "its audio output is wired. Without ffmpeg the step gives only the video"
+    }
+   ],
+   "defaultModel": "mmaudio-v2",
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "What you want to hear",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    }
+   ]
+  },
   "vision": {
    "title": "Vision",
    "runs": "network",
@@ -3439,6 +3812,7 @@
     "q",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "text",
@@ -3497,6 +3871,7 @@
     "text",
     "timeoutMs"
    ],
+   "runIf": true,
    "outputs": [
     {
      "name": "video",
@@ -3661,6 +4036,7 @@
     "timeoutMs",
     "video"
    ],
+   "runIf": false,
    "outputs": [
     {
      "name": "video",

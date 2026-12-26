@@ -132,6 +132,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `slice-3d` | `image`, `layout` |
 | `sprite-stack-render` | `video`, when something moves |
 | `decide` | `decision`, and in the mode `pick` the picture it picked as `image` |
+| `compare` | `decision` |
 | `game` | `image`, `map`, `cast`, `report` |
 | `draw2d` | `sheet`, `layout`, `report` |
 | `build3d` | `image`, `sheet`, `report` |
@@ -139,7 +140,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |
 
-- The main output is the first port of the step. For `endpoint` and `render3d` it is the port that was filled, and for `model3d` the first one that was: a job need not return a mesh.
+- The main output is the first port of the step. For `endpoint`, `render3d` and `compare` it is the port that was filled, and for `model3d` the first one that was: a job need not return a mesh.
 - A port that only repeats something is left out: `images`, whose pictures are listed one by one, the `yes` and `no` of `decide`, and the `image` of `decide` in the other modes, which is a picture it was asked about.
 - `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d` and `dupload`, the `report` of `game`, `draw2d` and `build3d`, and all results of `split`, whatever they are called, are `.txt` files.
 - `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.
@@ -344,7 +345,7 @@ A run stopped with Ctrl-C while a video was rendering. `runId` finds the job at 
 
 - `when` is a field of the same step and a value, such as `["layout", "layer"]` or `["keepSound", true]`. The setting does something only while that field has that value. It is listed and can be set in any case.
 - `kind` of an input is `text`, `textarea`, `choice`, `image`, `audio`, `video`, `model3d` or `document`. `kind` of a setting is `model`, `number`, `select`, `boolean`, `textarea`, `text` or `color`.
-- `def` is the saved value or the default. For an `upload` with a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in place of a picture it is the recipe: an object with the keys `v`, `a`, `b`, `mix`, `seed` and `size`, or `v`, `a`, `b`, `pattern`, `surface`, `wear`, `seed` and `size`. `inspect` draws nothing.
+- `def` is the saved value or the default. For an `upload` with a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in place of a picture it is the recipe: an object with the keys `v`, `a`, `b`, `mix`, `seed` and `size`, or `v`, `a`, `b`, `pattern`, `surface`, `wear`, `seed` and `size`. For `codeTexture` and `backTexture` of a `qr` that hold a recipe it is the object as it was saved. `inspect` draws nothing.
 - With `open: true` the options are suggestions.
 
 ```json
@@ -490,11 +491,16 @@ A warning does not stop `inspect`. The codes in the first row refuse a run.
 | `unknown-node-type`, `cycle`, `missing-wire-node`, `invalid-source-port`, `invalid-target-port`, `unsupported-target-port`, `competing-input-wires` | The graph has this problem. |
 | `media-placeholder` | A file field held something that is not a file. It counts as empty. |
 | `share-link-recovered` | The link was damaged. The steps and wires could be read. Copy it again to be sure. |
-| `input-dropped` | A wired file was left out because the model does not take it. |
+| `input-dropped` | A wired file was left out because the model does not take it. Most files like that [stop the run](SPEC-engine.md#media-that-a-model-does-not-take) instead. |
 | `setting-dropped` | A chosen setting did not go out as it is. It was left out, or it gave way to a value that the model offers, that the step itself holds or that the next step can open. The message names the setting and says what to do. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). |
+| `file-not-opened` | A `model3d` step makes a kind of file that the next step cannot open. It runs all the same, because the file can be saved. The message says what to change. See [the format](SPEC-engine.md#what-a-3d-model-is-given). |
 | `output-missing` | The paid answer lacks what the step was set to give, such as times, speakers or a 3D file. The rest of it is handed on. |
 | `image-resized` | A picture was too large to send, or larger than the model takes, so a copy with fewer pixels went out. The message has both sizes. |
+| `qr-colors` | The colors of a [`qr`](SPEC-engine.md#qr-codes) were too close to scan and were moved apart, or the code is light on dark, which some scanners cannot read. |
 | `audio-trimmed` | Only the first part of a sound went out, because the provider takes no more for this model, or because it is enough to copy a voice. The message has the seconds that were used. |
+| `sound-reduced` | A sound was too large, so a [smaller copy](SPEC-engine.md#sounds-that-share-a-request) in mono went out, or was made. The message has the rates. |
+| `text-cut` | The parts of a [long text](SPEC-engine.md#a-long-text-to-speak) could not be joined, so only the first ones are read out. The message says how many characters that is. |
+| `parts-kept` | The run ended with [paid parts](SPEC-engine.md#paid-parts) of an unfinished step. The message names the folder. The same command with the same `--out` uses them. Only the command line has this one. |
 | `download` | A file beside the main result, or one of several pictures, could not be collected. Its link is in `url`. The step still counts as done. |
 | `graph` | Another remark about the graph. |
 
@@ -512,7 +518,7 @@ The libraries call your function while a run works. Each event has a type, the s
 | `prompt-trimmed` | A prompt was shortened. | `from`, `to`, `cap` |
 | `node-done` | A step finished. | `ms`, `costUsd` |
 | `node-gated` | A gate answered no. | `message`, `yes`, `costUsd` |
-| `node-skipped` | A step was left out, or failed with `onError: "skip"`. | `reason`, and `gatedBy`, `error`, `code` when they apply |
+| `node-skipped` | A step was left out, or failed with `onError: "skip"`. | `reason`, and `gatedBy`, `error`, `code` when they apply. `byRunIf: true` when [`runIf`](SPEC-engine.md#run-only-if) said no, and not the route |
 | `node-error` | A step failed. | `error`, `code` |
 
 JavaScript writes the fields as above. Python uses the same words with underscores (`node_id`, `cost_usd`), and names the remark `node-note`. Rust has an `Event` type with these names.

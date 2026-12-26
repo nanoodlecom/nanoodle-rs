@@ -1,0 +1,832 @@
+[
+  {
+    "name": "answer-decides-which-step-runs",
+    "note": "a yes or no wired into runIf decides which step runs. The text that was judged does not become its prompt",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8 points"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "make it"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "try again"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "make it", "say": "made"}],
+    "expect": {
+      "statuses": {"t": "done", "c": "done", "a": "done", "b": "skipped"},
+      "nodes": {"b": {"skipReason": "branch", "costUsd": null}},
+      "costUsd": 0.01,
+      "costExact": true,
+      "errors": [],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "make it"}}}}]
+    }
+  },
+  {
+    "name": "a-branching-decide-too",
+    "note": "the yes and no of a branching Decide work the same way",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "make it"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "try again"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"from": {"node": "d", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "d", "port": "no"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "match": "try again", "say": "again"}
+    ],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done"},
+      "nodes": {"a": {"skipReason": "branch"}},
+      "costUsd": 0.011,
+      "requests": [{"path": "/api/v1/decisions"}, {"body": {"messages": {"$contains": {"role": "user", "content": "try again"}}}}]
+    }
+  },
+  {
+    "name": "any-text-opens-it",
+    "note": "only a yes or no port carries an answer. A text that says no, false or 0 is something, so the step runs",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "no"}},
+        {"id": "u", "type": "text", "fields": {"text": "0"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?"}},
+        {"id": "e", "type": "llm", "fields": {"model": "m", "prompt": "three"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "u", "port": "text"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"from": {"node": "d", "port": "text"}, "to": {"node": "e", "port": "runIf"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/chat/completions$", "say": "ok"}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "e": "done"},
+      "requests": [
+        {"path": "/api/v1/decisions"},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "three"}}}}
+      ]
+    }
+  },
+  {
+    "name": "nothing-comes",
+    "note": "a text without a word and an optional file that was left empty keep the step from running",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": " \n", "optional": true}},
+        {"id": "u", "type": "upload", "fields": {"image": "", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "expect": {
+      "statuses": {"t": "done", "u": "done", "a": "skipped", "b": "skipped"},
+      "nodes": {"a": {"skipReason": "branch"}, "b": {"skipReason": "branch"}},
+      "outputs": {"LLM": {"$none": true}, "LLM 2": {"$none": true}},
+      "errors": [],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "a-file-opens-it",
+    "note": "a picture wired into runIf opens the step and is not sent along",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {"statuses": {"a": "done"}, "warnings": [], "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}}]}
+  },
+  {
+    "name": "one-open-wire-is-enough",
+    "note": "runIf takes several wires. One that is open is enough",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "at least", "value": "9"}},
+        {"id": "e", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "c2", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "e", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c2", "port": "yes"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {"statuses": {"a": "done", "b": "skipped"}, "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}}]}
+  },
+  {
+    "name": "beside-a-route",
+    "note": "a step on a route with a wire into runIf needs both: its side, and an open runIf",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "w", "type": "compare", "fields": {"op": "contains", "value": "8"}},
+        {"id": "x", "type": "compare", "fields": {"op": "contains", "value": "9"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "e", "type": "llm", "fields": {"model": "m", "prompt": "three"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "text"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "prompt"}},
+        {"from": {"node": "w", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "b", "port": "prompt"}},
+        {"from": {"node": "x", "port": "yes"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "e", "port": "prompt"}},
+        {"from": {"node": "w", "port": "yes"}, "to": {"node": "e", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {
+      "statuses": {"a": "done", "b": "skipped", "e": "skipped"},
+      "nodes": {"b": {"skipReason": "branch"}, "e": {"skipReason": "branch"}},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "8"}}}}]
+    }
+  },
+  {
+    "name": "what-follows-a-step-that-did-not-run",
+    "note": "a step that needs the result of one that did not run does not run either. One that takes either of two results runs with the one there is",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m", "prompt": ""}},
+        {"id": "j", "type": "join", "fields": {"sep": "+"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "two", "say": "TWO"}],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done", "n": "skipped", "j": "done"},
+      "nodes": {"n": {"skipReason": "branch"}},
+      "outputs": {"Join": "TWO"},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}]
+    }
+  },
+  {
+    "name": "another-input-opens-nothing",
+    "note": "a plain text beside a step that did not run does not open the step after them",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "p", "type": "text", "fields": {"text": "plain"}},
+        {"id": "j", "type": "join", "fields": {"sep": "+"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"from": {"node": "p", "port": "text"}, "to": {"node": "j", "port": "b"}}
+      ]
+    },
+    "expect": {"statuses": {"a": "skipped", "j": "skipped"}, "nodes": {"j": {"skipReason": "branch"}}, "outputs": {"Join": {"$none": true}}, "requests": []}
+  },
+  {
+    "name": "waits-for-a-paid-text",
+    "note": "a wire into runIf is waited for like any other. A step that found nothing keeps the next one from running",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask", "format": "JSON"}},
+        {"id": "s", "type": "split", "fields": {"names": "title\nmore", "missing": "empty"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"from": {"node": "s", "port": "title"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "s", "port": "more"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "ask", "say": "{\"title\": \"T\"}"}, {"path": "/chat/completions$", "match": "one", "say": "ok"}],
+    "expect": {
+      "statuses": {"a": "done", "b": "skipped"},
+      "costUsd": 0.02,
+      "ordered": true,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}, {"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}}]
+    }
+  },
+  {
+    "name": "step-before-fails",
+    "note": "a step whose runIf waits for one that failed fails with it, and sends nothing",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"l": "error", "a": "error"},
+      "errors": [{"nodeId": "l", "code": "http"}, {"nodeId": "a", "code": "upstream-failed"}],
+      "costUsd": 0,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "closed-wins-over-a-failure",
+    "note": "but when its side was not chosen, the step does not need the one that failed",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "a", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {
+      "exit": 0,
+      "statuses": {"l": "error", "a": "skipped"},
+      "nodes": {"a": {"skipReason": "branch"}},
+      "errors": [{"nodeId": "l", "code": "http"}],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "step-before-is-skipped-after-a-failure",
+    "note": "with onError skip a step that failed has given nothing, so the one it would open does not run",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask", "onError": "skip"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "two", "say": "ok"}, {"path": "/chat/completions$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {
+      "statuses": {"l": "skipped", "a": "skipped", "b": "done"},
+      "nodes": {"l": {"skipReason": "error"}, "a": {"skipReason": "branch"}},
+      "errors": [{"nodeId": "l", "code": "http"}],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}, {"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}]
+    }
+  },
+  {
+    "name": "closed-gate-before",
+    "note": "a gate that says no holds back what its text would open",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "gate": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"from": {"node": "d", "port": "text"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "statuses": {"d": "gated", "a": "skipped"},
+      "nodes": {"a": {"skipReason": "gated", "gatedBy": "d"}},
+      "gated": [{"nodeId": "d", "skipped": ["a"]}],
+      "requests": [{"path": "/api/v1/decisions"}]
+    }
+  },
+  {
+    "name": "two-ways-into-one-input",
+    "note": "two results may go into one input when their steps never run together",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "one", "say": "ONE"}, {"path": "/chat/completions$", "match": "ONE", "say": "ok"}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}}, {"body": {"messages": {"$contains": {"role": "user", "content": "ONE"}}}}]
+    }
+  },
+  {
+    "name": "two-results-that-come-together",
+    "note": "when one answer runs both, they compete, and nothing is paid",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "competing-input-wires"}, "report": {"nodes": {}}, "requests": []}
+  },
+  {
+    "name": "an-empty-input-lets-the-other-one-in",
+    "note": "an optional text that is empty keeps one of two steps from running. So the input gets one result, and the run is not refused",
+    "graph": {
+      "nodes": [
+        {"id": "o", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "g", "type": "text", "fields": {"text": "go"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"from": {"node": "o", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "g", "port": "text"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "two", "say": "TWO"}, {"path": "/chat/completions$", "match": "TWO", "say": "ok"}],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done", "n": "done"},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}, {"body": {"messages": {"$contains": {"role": "user", "content": "TWO"}}}}]
+    }
+  },
+  {
+    "name": "a-filled-input-does-not",
+    "note": "once something is typed there, both results come. That is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "o", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "g", "type": "text", "fields": {"text": "go"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}},
+        {"id": "n", "type": "llm", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"from": {"node": "o", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "g", "port": "text"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "inputs": {"o": "please"},
+    "expect": {"exit": 1, "runError": {"code": "competing-input-wires"}, "report": {"nodes": {}}, "requests": []}
+  },
+  {
+    "name": "output-that-only-opens-another-step",
+    "note": "a step whose result only opens another one is an output. One whose yes or no does that is not",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Score", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "one", "say": "ONE"}, {"path": "/chat/completions$", "match": "two", "say": "TWO"}],
+    "expect": {
+      "outputKeys": ["LLM", "LLM 2"],
+      "outputs": {"LLM": "ONE", "LLM 2": "TWO"},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}}, {"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}]
+    }
+  },
+  {
+    "name": "check-of-a-step-that-is-sure-to-run",
+    "note": "when it is known that something opens runIf, the step is checked before anything is paid",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "go"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "a", "type": "edit", "fields": {"model": "p", "prompt": "x"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "a"}
+  },
+  {
+    "name": "no-check-of-a-step-that-may-not-run",
+    "note": "a step that may stay closed does not stop the run before its turn",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "a", "type": "edit", "fields": {"model": "p", "prompt": "x"}},
+        {"id": "e", "type": "edit", "fields": {"model": "p", "prompt": "x"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "e", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "ask", "say": "ok"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"l": "done", "a": "skipped", "e": "error"},
+      "errors": [{"nodeId": "e", "code": "missing-input"}],
+      "costUsd": 0.01,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "blank-prompt-of-a-step-that-does-not-run",
+    "note": "an empty prompt of a step that may not run does not stop the run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": ""}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "two", "say": "ok"}],
+    "expect": {"exit": 0, "statuses": {"a": "skipped", "b": "done"}, "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}]}
+  },
+  {
+    "name": "blank-prompt-of-a-step-that-runs",
+    "note": "when that step runs, it fails and sends nothing",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": ""}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "two", "say": "ok"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error", "b": "done"},
+      "errors": [{"nodeId": "a", "code": "missing-input"}],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}]
+    }
+  },
+  {
+    "name": "blank-prompt-of-a-step-that-is-sure-to-run",
+    "note": "it does stop the run when something is sure to open the step",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "go"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": ""}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "a"}
+  },
+  {
+    "name": "it-is-no-input",
+    "note": "a wire into runIf supplies nothing, so a step without its picture fails",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "v", "type": "vision", "fields": {"model": "m", "q": "what?"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "runIf"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "local-steps-too",
+    "note": "runIf works on local steps as well",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "p", "type": "text", "fields": {"text": "x"}},
+        {"id": "j", "type": "join", "name": "J", "fields": {}},
+        {"id": "k", "type": "join", "name": "K", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "j", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "k", "port": "runIf"}},
+        {"from": {"node": "p", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"from": {"node": "p", "port": "text"}, "to": {"node": "k", "port": "a"}}
+      ]
+    },
+    "expect": {"statuses": {"j": "skipped", "k": "done"}, "outputs": {"J": {"$none": true}, "K": "x"}, "requests": []}
+  },
+  {
+    "name": "key-is-needed-all-the-same",
+    "note": "a missing key stops the run, also when the step that needs it may not run",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "no-key", "refused": true}
+  },
+  {
+    "name": "refused-on-inputs",
+    "note": "a step that holds what the user puts in always runs, so it has no such port. The others have it",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "a", "type": "text", "fields": {"text": "x"}},
+        {"id": "b", "type": "choice", "fields": {"options": "x"}},
+        {"id": "d", "type": "upload", "fields": {"image": "", "optional": true}},
+        {"id": "e", "type": "aupload", "fields": {"optional": true}},
+        {"id": "f", "type": "vupload", "fields": {"optional": true}},
+        {"id": "g", "type": "mupload", "fields": {"optional": true}},
+        {"id": "h", "type": "dupload", "fields": {"optional": true}},
+        {"id": "i", "type": "comment", "fields": {}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "r", "type": "resize", "fields": {}},
+        {"id": "z", "type": "endpoint", "fields": {}},
+        {"id": "c", "type": "compare", "fields": {"op": "equals", "value": "x"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "f", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "h", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "l", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "r", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "z", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "runIf"}}
+      ]
+    },
+    "expect": {
+      "warnings": [
+        "invalid-target-port",
+        "invalid-target-port",
+        "invalid-target-port",
+        "invalid-target-port",
+        "invalid-target-port",
+        "invalid-target-port",
+        "invalid-target-port",
+        "invalid-target-port"
+      ]
+    }
+  },
+  {
+    "name": "refused-from-a-document",
+    "note": "a document only goes into a port called document. Its text can open a step",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "h", "type": "dupload", "fields": {"optional": true}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "x"}}
+      ],
+      "links": [
+        {"from": {"node": "h", "port": "document"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "h", "port": "text"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "expect": {"warnings": ["invalid-target-port"]}
+  },
+  {
+    "name": "a-video-that-need-not-come",
+    "note": "Sound for video can answer with the sound alone. Then its video opens nothing, so what is wrong with the step behind it does not stop the run",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{other}}/clip.wav"}},
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "s", "type": "videosound", "name": "Rain", "fields": {"prompt": "rain"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "seven"}}
+      ],
+      "links": [
+        {"from": {"node": "v", "port": "video"}, "to": {"node": "s", "port": "video"}},
+        {"from": {"node": "s", "port": "video"}, "to": {"node": "c", "port": "runIf"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "assets": {"clip": {"wav": {"seconds": 1}}, "sound": {"wav": {"seconds": 0.5}}},
+    "routes": [
+      {"origin": "other", "path": "^/clip.wav$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "sound"}
+    ],
+    "expect": {"statuses": {"s": "done", "c": "skipped"}}
+  },
+  {
+    "name": "two-open-wires",
+    "note": "it brings no value, so two wires that are sure to bring something do not compete",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "one"}},
+        {"id": "b", "type": "text", "fields": {"text": "two"}},
+        {"id": "x", "type": "llm", "fields": {"model": "m", "prompt": "go"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "x", "port": "runIf"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "x", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "done"}}], "usage": {"cost": 0.01}}}],
+    "expect": {"requests": [{"body": {"messages": {"$contains": [{"role": "user", "content": "go"}]}}}], "outputs": {"LLM": "done"}, "warnings": []}
+  },
+  {
+    "name": "it-replaces-no-lost-input",
+    "note": "when the step before failed and was skipped, an open runIf is no input in its place",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "FIRST", "onError": "skip"}},
+        {"id": "b", "type": "text", "fields": {"text": "go"}},
+        {"id": "x", "type": "image", "fields": {"model": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "x", "port": "prompt"}},
+        {"from": {"node": "b", "port": "text"}, "to": {"node": "x", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "requestCount": 1, "errors": [{"nodeId": "a"}, {"nodeId": "x", "code": "inputs-skipped"}]}
+  },
+  {
+    "name": "a-link-of-the-own-network-opens-it",
+    "note": "nothing is opened or sent, so any link will do",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "http://192.168.0.2/a.png"}},
+        {"id": "x", "type": "llm", "fields": {"model": "m", "prompt": "go"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "x", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "done"}}], "usage": {"cost": 0.01}}}],
+    "expect": {"requestCount": 1, "outputs": {"LLM": "done"}}
+  },
+  {
+    "name": "a-large-file-opens-it",
+    "note": "nor does the size of a file matter that only a local step reads",
+    "assets": {"a": {"wav": {"seconds": 60, "rate": 44100}}},
+    "inputs": {"Sound": "@{{file:a}}"},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "name": "Sound", "fields": {}},
+        {"id": "t", "type": "trim", "name": "Cut", "fields": {"length": "1"}},
+        {"id": "x", "type": "llm", "fields": {"model": "m", "prompt": "go"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "t", "port": "audio"}},
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "done"}}], "usage": {"cost": 0.01}}}],
+    "expect": {"requestCount": 1, "outputs": {"LLM": "done", "Cut": {"$media": "audio/wav", "seconds": 1}}}
+  },
+  {
+    "name": "a-step-that-may-be-skipped-is-not-sure",
+    "note": "a step whose failure is skipped may bring no picture, so what is wrong with the step behind it does not stop the run",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "a", "onError": "skip"}},
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {"image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+        },
+        {"id": "x", "type": "decide", "fields": {"model": "d", "mode": "pick"}}
+      ],
+      "links": [
+        {"from": {"node": "i", "port": "image"}, "to": {"node": "x", "port": "runIf"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "img1"}}
+      ]
+    },
+    "routes": [{"path": "/images/generations$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {"requestCount": 1, "nodes": {"x": {"skipReason": "branch"}}}
+  },
+  {
+    "name": "a-text-that-is-written-late",
+    "note": "the text that is saved in a step says nothing when a wire writes another one",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "q"}},
+        {"id": "t", "type": "text", "fields": {"text": "saved"}},
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {"image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+        },
+        {"id": "x", "type": "decide", "fields": {"model": "d", "mode": "pick"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "t", "port": "text"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "runIf"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "x", "port": "img1"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": " "}}], "usage": {"cost": 0.01}}}],
+    "expect": {"requestCount": 1, "nodes": {"x": {"skipReason": "branch"}}}
+  },
+  {
+    "name": "no-input-of-a-video-model",
+    "note": "a video step asks its model about every input. This is none",
+    "catalog": {"video": [{"id": "film", "supported_parameters": {"parameters": {"duration": {"type": "select", "options": [{"value": "5"}]}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "go"}},
+        {"id": "v", "type": "tvideo", "fields": {"model": "film", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "requestCount": 1, "errors": [{"nodeId": "v", "code": "http"}]}
+  }
+]

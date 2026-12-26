@@ -7,13 +7,20 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 | `page.html` | Written for the executors. Starts one drawing and hands back a picture or an error text. Also [turns an SVG into pixels](#an-svg-as-pixels) |
 | `vlettering.mjs` | Written for the executors. Connects the film of Video lettering with ffmpeg: [the addresses](#a-film-of-moving-letters) |
 | `lettering/`, `righteous/` | Lettering, Video lettering (`card.mjs`, `film.mjs`, `film/`) and their fonts |
-| `qr/` | QR codes, grown out of two materials with `texture/`. The executors draw the black and white look themselves |
+| `qr/` | QR codes out of two colors, pictures, or materials that `texture/` grows: [the job](#a-qr-code). The executors draw the black and white look themselves |
 | `texture/` | The Texture maker, its recipes and its small network |
 
 Everything except `page.html`, `vlettering.mjs` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
-commit `5322100e`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
+commit `cfedb4db`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
+
+## A QR code
+
+`window.__nanoodle.run("qr", input)` answers with `{ value: { picture, note } }` or `{ error }`.
+
+- `picture` is a JPEG as a `data:` URL. `note` is a sentence about the colors, or missing: report it as the warning `qr-colors`.
+- `input` has the fields of the step by their names, and in `material`, `background` and `picture` the addresses of the wired pictures. The one on which the code lies, wired to `image`, is `picture`.
 
 ## An SVG as pixels
 

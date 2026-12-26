@@ -1,0 +1,910 @@
+[
+  {
+    "name": "options-of-a-model",
+    "note": "a text turns a switch among the options of the model. It goes out as true or false",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t0", "type": "text", "fields": {"text": "yes"}},
+        {"id": "p0", "type": "tvideo", "fields": {"model": "film", "prompt": "p0"}},
+        {"id": "t1", "type": "text", "fields": {"text": "ON"}},
+        {"id": "p1", "type": "tvideo", "fields": {"model": "film", "prompt": "p1", "modelOpts": {"sound": false, "loop": true}}},
+        {"id": "t2", "type": "text", "fields": {"text": "true"}},
+        {"id": "p2", "type": "tvideo", "fields": {"model": "film", "prompt": "p2"}},
+        {"id": "t3", "type": "text", "fields": {"text": "1"}},
+        {"id": "p3", "type": "tvideo", "fields": {"model": "film", "prompt": "p3", "modelOpts": {"sound": false, "loop": true}}},
+        {"id": "t4", "type": "text", "fields": {"text": " **Yes.** "}},
+        {"id": "p4", "type": "tvideo", "fields": {"model": "film", "prompt": "p4"}},
+        {"id": "t5", "type": "text", "fields": {"text": "\"on\"!"}},
+        {"id": "p5", "type": "tvideo", "fields": {"model": "film", "prompt": "p5", "modelOpts": {"sound": false, "loop": true}}},
+        {"id": "t6", "type": "text", "fields": {"text": "no"}},
+        {"id": "p6", "type": "tvideo", "fields": {"model": "film", "prompt": "p6"}},
+        {"id": "t7", "type": "text", "fields": {"text": "Off"}},
+        {"id": "p7", "type": "tvideo", "fields": {"model": "film", "prompt": "p7", "modelOpts": {"sound": true, "loop": true}}},
+        {"id": "t8", "type": "text", "fields": {"text": "FALSE"}},
+        {"id": "p8", "type": "tvideo", "fields": {"model": "film", "prompt": "p8"}},
+        {"id": "t9", "type": "text", "fields": {"text": "0"}},
+        {"id": "p9", "type": "tvideo", "fields": {"model": "film", "prompt": "p9", "modelOpts": {"sound": true, "loop": true}}},
+        {"id": "t10", "type": "text", "fields": {"text": "`no`,"}},
+        {"id": "p10", "type": "tvideo", "fields": {"model": "film", "prompt": "p10"}}
+      ],
+      "links": [
+        {"from": {"node": "t0", "port": "text"}, "to": {"node": "p0", "port": "modelOpts.sound"}},
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "p1", "port": "modelOpts.sound"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "p2", "port": "modelOpts.sound"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "p3", "port": "modelOpts.sound"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "p4", "port": "modelOpts.sound"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "p5", "port": "modelOpts.sound"}},
+        {"from": {"node": "t6", "port": "text"}, "to": {"node": "p6", "port": "modelOpts.sound"}},
+        {"from": {"node": "t7", "port": "text"}, "to": {"node": "p7", "port": "modelOpts.sound"}},
+        {"from": {"node": "t8", "port": "text"}, "to": {"node": "p8", "port": "modelOpts.sound"}},
+        {"from": {"node": "t9", "port": "text"}, "to": {"node": "p9", "port": "modelOpts.sound"}},
+        {"from": {"node": "t10", "port": "text"}, "to": {"node": "p10", "port": "modelOpts.sound"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "requests": [
+        {"body": {"model": "film", "prompt": "p0", "sound": true}},
+        {"body": {"model": "film", "prompt": "p1", "sound": true, "loop": true}},
+        {"body": {"model": "film", "prompt": "p2", "sound": true}},
+        {"body": {"model": "film", "prompt": "p3", "sound": true, "loop": true}},
+        {"body": {"model": "film", "prompt": "p4", "sound": true}},
+        {"body": {"model": "film", "prompt": "p5", "sound": true, "loop": true}},
+        {"body": {"model": "film", "prompt": "p6", "sound": false}},
+        {"body": {"model": "film", "prompt": "p7", "sound": false, "loop": true}},
+        {"body": {"model": "film", "prompt": "p8", "sound": false}},
+        {"body": {"model": "film", "prompt": "p9", "sound": false, "loop": true}},
+        {"body": {"model": "film", "prompt": "p10", "sound": false}}
+      ]
+    }
+  },
+  {
+    "name": "of-the-type-boolean",
+    "note": "an option of the type boolean is a switch too",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "yes"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p", "modelOpts": {"sound": false}}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "modelOpts.loop"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {"exit": 1, "costUsd": 0, "requests": [{"body": {"loop": true, "sound": false}}]}
+  },
+  {
+    "name": "a-blank-text-changes-nothing",
+    "note": "a blank text leaves a switch as it is saved. Other settings are cleared by it",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "  "}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p", "modelOpts": {"sound": false}}},
+        {"id": "q", "type": "tvideo", "fields": {"model": "film", "prompt": "q"}},
+        {"id": "r", "type": "music", "fields": {"model": "song", "prompt": "r", "instrumental": true}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "modelOpts.sound"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "q", "port": "modelOpts.sound"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "r", "port": "instrumental"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "requests": [{"body": {"prompt": "p", "sound": false}}, {"body": {"prompt": "q", "sound": {"$absent": true}}}, {"body": {"input": "r", "instrumental": true}}]
+    }
+  },
+  {
+    "name": "option-that-needs-another",
+    "note": "a switch that only counts beside another choice is left out without it",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "yes"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p"}},
+        {"id": "q", "type": "tvideo", "fields": {"model": "film", "prompt": "q", "modelOpts": {"camera": "moving"}}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "modelOpts.shake"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "q", "port": "modelOpts.shake"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "requests": [{"body": {"prompt": "p", "shake": {"$absent": true}}}, {"body": {"prompt": "q", "shake": true, "camera": "moving"}}]
+    }
+  },
+  {
+    "name": "only-on-another-model",
+    "note": "one that only another model has is left out, whatever the text",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "maybe"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "plain", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "modelOpts.sound"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {"exit": 1, "costUsd": 0, "requests": [{"body": {"prompt": "p", "sound": {"$absent": true}}}]}
+  },
+  {
+    "name": "a-song-without-a-voice",
+    "note": "the instrumental switch of a song takes a wire. One for a sound effect is left out",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "on"}},
+        {"id": "u", "type": "text", "fields": {"text": "off"}},
+        {"id": "p", "type": "music", "fields": {"model": "song", "prompt": "p"}},
+        {"id": "q", "type": "music", "fields": {"model": "song", "prompt": "q", "instrumental": true}},
+        {"id": "r", "type": "music", "fields": {"model": "boom", "prompt": "r"}},
+        {"id": "w", "type": "text", "fields": {"text": "maybe"}},
+        {"id": "s", "type": "music", "fields": {"model": "boom", "prompt": "s"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "instrumental"}},
+        {"from": {"node": "u", "port": "text"}, "to": {"node": "q", "port": "instrumental"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "r", "port": "instrumental"}},
+        {"from": {"node": "w", "port": "text"}, "to": {"node": "s", "port": "instrumental"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0,
+      "requests": [
+        {"bodyExact": {"model": "song", "input": "p", "instrumental": true}},
+        {"bodyExact": {"model": "song", "input": "q"}},
+        {"bodyExact": {"model": "boom", "input": "r"}},
+        {"bodyExact": {"model": "boom", "input": "s"}}
+      ]
+    }
+  },
+  {
+    "name": "no-word-for-it",
+    "note": "another word stops the run before anything is paid when it is known",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "maybe"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "modelOpts.sound"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Sound got “maybe” from its wire. Use yes or no."}}, "refused": "p"}
+  },
+  {
+    "name": "no-word-for-a-song",
+    "note": "the same for a song",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "no vocals please"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "p", "type": "music", "fields": {"model": "song", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "instrumental"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Instrumental (no vocals) got “no vocals please” from its wire. Use yes or no."}},
+      "refused": "p"
+    }
+  },
+  {
+    "name": "late-word",
+    "note": "and stops the step when a model wrote it",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "p", "port": "modelOpts.sound"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "Yes, with sound"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"l": "done", "p": "error"},
+      "nodes": {"p": {"error": {"$contains": "Sound got “Yes, with sound” from its wire. Use yes or no."}}},
+      "errors": [{"nodeId": "p", "code": "invalid-setting"}],
+      "costUsd": 0.01,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "answer-at-an-option",
+    "note": "the yes or no of a step cannot turn a switch: it brings the text that was judged, and the step does not run on the other side. That is known before the text is",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "x"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "p", "port": "modelOpts.sound"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "A yes or no only decides whether a step runs, so it can’t turn “Sound” on or off. Connect it to “run only if” instead."}
+      },
+      "refused": "p"
+    }
+  },
+  {
+    "name": "answer-at-a-song",
+    "note": "neither of a Compare nor of a Decide, whatever it judged",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}},
+        {"id": "p", "type": "music", "fields": {"model": "song", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"from": {"node": "d", "port": "no"}, "to": {"node": "p", "port": "instrumental"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "A yes or no only decides whether a step runs, so it can’t turn “Instrumental (no vocals)” on or off."}
+      },
+      "refused": "p"
+    }
+  },
+  {
+    "name": "answer-at-the-thinking",
+    "note": "nor the one that shows the thinking",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "x"}},
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "p", "port": "showThinking"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "A yes or no only decides whether a step runs, so it can’t turn “show thinking” on or off."}},
+      "refused": "p"
+    }
+  },
+  {
+    "name": "answer-where-no-switch-is",
+    "note": "but it may go to a switch that the model does not have, which does nothing",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "x"}},
+        {"id": "p", "type": "music", "fields": {"model": "boom", "prompt": "p"}},
+        {"id": "q", "type": "tvideo", "fields": {"model": "plain", "prompt": "q"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "p", "port": "instrumental"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "q", "port": "modelOpts.sound"}}
+      ]
+    },
+    "routes": [
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}},
+      {"path": "/audio/speech$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {"exit": 1, "costUsd": 0, "requests": [{"body": {"input": "p"}}, {"body": {"prompt": "q", "sound": {"$absent": true}}}]}
+  },
+  {
+    "name": "decide-without-branches",
+    "note": "the text of a Decide that does not branch is a text like any other, so it turns a switch",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "film", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"from": {"node": "d", "port": "text"}, "to": {"node": "p", "port": "modelOpts.sound"}}
+      ]
+    },
+    "routes": [
+      {"path": "/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.1}}, "usage": {"cost": 0.001}}},
+      {"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}}
+    ],
+    "expect": {"exit": 1, "costUsd": 0.001, "requests": [{"path": "/api/v1/decisions"}, {"body": {"sound": false}}]}
+  },
+  {
+    "name": "answer-at-a-model-that-is-named-late",
+    "note": "when an earlier step names the model, nobody knows the switch yet. The text is then read when it comes",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "which"}},
+        {"id": "t", "type": "text", "fields": {"text": "xx"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "x"}},
+        {"id": "p", "type": "tvideo", "fields": {"model": "plain", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "p", "port": "model"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "p", "port": "modelOpts.sound"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "film"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"l": "done", "p": "error"},
+      "nodes": {"p": {"error": {"$contains": "Sound got “xx” from its wire. Use yes or no."}}},
+      "errors": [{"nodeId": "p", "code": "invalid-setting"}],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "which"}}}}]
+    }
+  },
+  {
+    "name": "show-thinking",
+    "note": "a text shows or hides the thinking of a chat model. A model that does not think has no such switch",
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "sound": {"type": "switch", "label": "Sound", "default": true},
+              "loop": {"type": "boolean", "default": false},
+              "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]},
+              "shake": {"type": "switch", "label": "Shake", "showWhen": {"camera": "moving"}}
+            }
+          }
+        },
+        {
+          "id": "plain",
+          "supported_parameters": {"parameters": {"camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still"}, {"value": "moving"}]}}}
+        }
+      ],
+      "audio": [{"id": "song", "supported_parameters": {}}, {"id": "boom", "name": "Sound effects 2", "supported_parameters": {}}],
+      "chat": [{"id": "thinks", "capabilities": {"reasoning": true}}, {"id": "plain", "capabilities": {"reasoning": false}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "y", "type": "text", "fields": {"text": "Yes."}},
+        {"id": "n", "type": "text", "fields": {"text": "off"}},
+        {"id": "x", "type": "text", "fields": {"text": "maybe"}},
+        {"id": "a", "type": "llm", "fields": {"model": "thinks", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "thinks", "prompt": "two", "showThinking": true}},
+        {"id": "e", "type": "llm", "fields": {"model": "plain", "prompt": "three"}},
+        {"id": "f", "type": "llm", "fields": {"model": "unknown", "prompt": "four"}}
+      ],
+      "links": [
+        {"from": {"node": "y", "port": "text"}, "to": {"node": "a", "port": "showThinking"}},
+        {"from": {"node": "n", "port": "text"}, "to": {"node": "b", "port": "showThinking"}},
+        {"from": {"node": "x", "port": "text"}, "to": {"node": "e", "port": "showThinking"}},
+        {"from": {"node": "y", "port": "text"}, "to": {"node": "f", "port": "showThinking"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok", "reasoning": "hmm"}],
+    "expect": {
+      "nodes": {"a": {"thinking": "hmm"}, "b": {"thinking": {"$absent": true}}, "f": {"thinking": "hmm"}},
+      "requests": [
+        {"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "three"}}}},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "four"}}}}
+      ]
+    }
+  },
+  {
+    "name": "temperature",
+    "note": "a text sets the temperature of a chat model, from 0 to 2. A model with a temperature of its own ignores the wire",
+    "graph": {
+      "nodes": [
+        {"id": "t0", "type": "text", "fields": {"text": "0"}},
+        {"id": "t1", "type": "text", "fields": {"text": "about 1.5"}},
+        {"id": "t2", "type": "text", "fields": {"text": "9"}},
+        {"id": "t3", "type": "text", "fields": {"text": "-1"}},
+        {"id": "t4", "type": "text", "fields": {"text": ".3"}},
+        {"id": "t5", "type": "text", "fields": {"text": "warm"}},
+        {"id": "a0", "type": "llm", "fields": {"model": "m", "prompt": "p0"}},
+        {"id": "a1", "type": "llm", "fields": {"model": "m", "prompt": "p1"}},
+        {"id": "a2", "type": "llm", "fields": {"model": "m", "prompt": "p2"}},
+        {"id": "a3", "type": "llm", "fields": {"model": "m", "prompt": "p3"}},
+        {"id": "a4", "type": "llm", "fields": {"model": "m", "prompt": "p4"}},
+        {"id": "b0", "type": "llm", "fields": {"model": "openai/gpt-5.2", "prompt": "q0"}},
+        {"id": "b1", "type": "llm", "fields": {"model": "openai/o3-mini", "prompt": "q1"}},
+        {"id": "b2", "type": "llm", "fields": {"model": "azure-o1", "prompt": "q2"}},
+        {"id": "b3", "type": "llm", "fields": {"model": "openai/gpt-latest", "prompt": "q3"}},
+        {"id": "b4", "type": "llm", "fields": {"model": "x-search-preview", "prompt": "q4"}},
+        {"id": "k", "type": "llm", "fields": {"model": "openai/gpt-5.2-chat", "prompt": "chatty"}}
+      ],
+      "links": [
+        {"from": {"node": "t0", "port": "text"}, "to": {"node": "a0", "port": "temperature"}},
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "a1", "port": "temperature"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "a2", "port": "temperature"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "a3", "port": "temperature"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "a4", "port": "temperature"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "b0", "port": "temperature"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "b1", "port": "temperature"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "b2", "port": "temperature"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "b3", "port": "temperature"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "b4", "port": "temperature"}},
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "k", "port": "temperature"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {
+      "requests": [
+        {"body": {"temperature": 0, "messages": {"$contains": {"role": "user", "content": "p0"}}}},
+        {"body": {"temperature": 1.5, "messages": {"$contains": {"role": "user", "content": "p1"}}}},
+        {"body": {"temperature": 2, "messages": {"$contains": {"role": "user", "content": "p2"}}}},
+        {"body": {"temperature": 0, "messages": {"$contains": {"role": "user", "content": "p3"}}}},
+        {"body": {"temperature": 0.3, "messages": {"$contains": {"role": "user", "content": "p4"}}}},
+        {"body": {"temperature": 0.8, "messages": {"$contains": {"role": "user", "content": "q0"}}}},
+        {"body": {"temperature": 0.8, "messages": {"$contains": {"role": "user", "content": "q1"}}}},
+        {"body": {"temperature": 0.8, "messages": {"$contains": {"role": "user", "content": "q2"}}}},
+        {"body": {"temperature": 0.8, "messages": {"$contains": {"role": "user", "content": "q3"}}}},
+        {"body": {"temperature": 0.8, "messages": {"$contains": {"role": "user", "content": "q4"}}}},
+        {"body": {"temperature": 1.5, "messages": {"$contains": {"role": "user", "content": "chatty"}}}}
+      ]
+    }
+  },
+  {
+    "name": "temperature-in-words",
+    "note": "a text without a number stops the run",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "warm"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "temperature"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Temperature got “warm” from its wire. Use one number from 0 to 2."}},
+      "refused": "a"
+    }
+  },
+  {
+    "name": "size-of-a-picture",
+    "note": "a text sets the width and height of a resize in whole pixels, at least 1",
+    "apiKey": null,
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "about 40 px"}},
+        {"id": "h", "type": "text", "fields": {"text": "20.5"}},
+        {"id": "z", "type": "text", "fields": {"text": "-3"}},
+        {"id": "r", "type": "resize", "name": "R", "fields": {"mode": "exact", "width": "9", "height": "9"}},
+        {"id": "s", "type": "resize", "name": "S", "fields": {"mode": "exact", "width": "9", "height": "9"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "s", "port": "image"}},
+        {"from": {"node": "w", "port": "text"}, "to": {"node": "r", "port": "width"}},
+        {"from": {"node": "h", "port": "text"}, "to": {"node": "r", "port": "height"}},
+        {"from": {"node": "z", "port": "text"}, "to": {"node": "s", "port": "width"}}
+      ]
+    },
+    "expect": {"outputs": {"R": {"$media": "image/png", "width": 40, "height": 21}, "S": {"$media": "image/png", "width": 1, "height": 9}}}
+  },
+  {
+    "name": "size-in-words",
+    "note": "one without a number stops the run",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "wide"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "r", "type": "resize", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"from": {"node": "w", "port": "text"}, "to": {"node": "r", "port": "width"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Width (px) got “wide” from its wire. Use one number."}}, "refused": "r"}
+  },
+  {
+    "name": "option-of-a-picture-model",
+    "note": "a picture model has switches too. What is on may cost more, such as a web search",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"resolutions": ["1k"], "enable_web_search": {"type": "boolean", "default": false}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "Yes."}},
+        {"id": "a", "type": "image", "fields": {"model": "m1", "prompt": "a"}},
+        {"id": "t2", "type": "text", "fields": {"text": "off"}},
+        {"id": "b", "type": "image", "fields": {"model": "m1", "prompt": "b", "modelOpts": {"enable_web_search": true}}},
+        {"id": "c", "type": "edit", "fields": {"model": "m1", "prompt": "c"}},
+        {
+          "id": "u",
+          "type": "upload",
+          "fields": {"image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}
+        }
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "a", "port": "modelOpts.enable_web_search"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "b", "port": "modelOpts.enable_web_search"}},
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c", "port": "modelOpts.enable_web_search"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "c", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/images/generations$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {
+      "exit": 1,
+      "requests": [
+        {"body": {"prompt": "a", "enable_web_search": true}},
+        {"body": {"prompt": "b", "enable_web_search": false}},
+        {"body": {"prompt": "c", "enable_web_search": true}}
+      ]
+    }
+  },
+  {
+    "name": "answer-at-a-picture-model",
+    "note": "the yes or no of a step cannot turn that one either",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"resolutions": ["1k"], "enable_web_search": {"type": "boolean", "default": false}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "x"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "x"}},
+        {"id": "a", "type": "image", "fields": {"model": "m1", "prompt": "a"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "modelOpts.enable_web_search"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "so it can’t turn “Enable web search” on or off."}}, "refused": "a"}
+  }
+]

@@ -283,8 +283,8 @@
     }
   },
   {
-    "name": "mesh-ignored-by-generators",
-    "note": "a mesh wired to a model that builds from scratch is not sent. The report warns about what was left out",
+    "name": "mesh-for-a-model-that-takes-none",
+    "note": "a model that builds from scratch would be paid for a result without the wired file, so the run is refused",
     "graph": {
       "nodes": [
         {"id": "s", "type": "mupload", "fields": {"model": "https://cdn.example/in.glb"}},
@@ -296,30 +296,10 @@
         {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}
       ]
     },
-    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
-    "routes": [
-      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
-      {
-        "path": "^/api/video/status",
-        "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}
-      },
-      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
-    ],
     "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
-      "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "auth": true,
-          "bodyExact": {"model": "tripo3d/v2.5", "imageDataUrl": "https://cdn.example/i.png"}
-        },
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}},
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "Choose a model that accepts a 3D file."}},
+      "refused": "v"
     }
   },
   {

@@ -309,22 +309,13 @@
   },
   {
     "name": "keyframe-not-supported",
-    "note": "a model without keyframes gets neither the wire nor a stored list. The report warns about what was left out",
+    "note": "a model without keyframes does not get a stored list",
     "graph": {
       "nodes": [
         {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
-        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
-        {
-          "id": "v",
-          "type": "vedit",
-          "name": "Clip",
-          "fields": {"model": "m1", "prompt": "p", "modelOpts": {"keyframes": [{"time": 9, "image_url": "https://cdn.example/i.png"}]}}
-        }
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"keyframes": [{"time": 9, "image_url": "https://cdn.example/i.png"}]}}}
       ],
-      "links": [
-        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
-        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "keyframe"}}
-      ]
+      "links": [{"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}}]
     },
     "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}}]},
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
@@ -338,15 +329,36 @@
       "costUsd": 0.5,
       "costExact": true,
       "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "auth": true,
-          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4"}
-        },
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/in.mp4"}},
         {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
+      ]
+    }
+  },
+  {
+    "name": "keyframe-wire-not-supported",
+    "note": "a picture wired to the keyframe port of a model without keyframes is refused before anything is sent",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "v", "type": "vedit", "name": "Clip", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"keyframes": [{"time": 9, "image_url": "https://cdn.example/i.png"}]}, "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
       ],
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+      "links": [
+        {"id": "l1", "from": {"node": "s", "port": "text"}, "to": {"node": "v", "port": "video"}},
+        {"id": "l2", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "keyframe"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {}}}]},
+    "expect": {
+      "nodes": {
+        "v": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “keyframe” to m1. Remove that wire or pick another model."}}
+      },
+      "errors": [{"nodeId": "v", "code": "unsupported-model-input"}],
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
     }
   },
   {

@@ -1,0 +1,102 @@
+[
+  {
+    "name": "outputs",
+    "note": "every picture of a set has an output of its own, up to 99",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "image", "type": "image", "fields": {}},
+        {"id": "edit", "type": "edit", "fields": {}},
+        {"id": "inpaint", "type": "inpaint", "fields": {}},
+        {"id": "j0", "type": "join", "fields": {}},
+        {"id": "j1", "type": "join", "fields": {}},
+        {"id": "j2", "type": "join", "fields": {}},
+        {"id": "j3", "type": "join", "fields": {}},
+        {"id": "j4", "type": "join", "fields": {}},
+        {"id": "j5", "type": "join", "fields": {}},
+        {"id": "j6", "type": "join", "fields": {}},
+        {"id": "j7", "type": "join", "fields": {}},
+        {"id": "j8", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "image", "port": "picture1"}, "to": {"node": "j0", "port": "a"}},
+        {"id": "2", "from": {"node": "image", "port": "picture10"}, "to": {"node": "j1", "port": "a"}},
+        {"id": "3", "from": {"node": "image", "port": "picture99"}, "to": {"node": "j2", "port": "a"}},
+        {"id": "4", "from": {"node": "edit", "port": "picture1"}, "to": {"node": "j3", "port": "a"}},
+        {"id": "5", "from": {"node": "edit", "port": "picture10"}, "to": {"node": "j4", "port": "a"}},
+        {"id": "6", "from": {"node": "edit", "port": "picture99"}, "to": {"node": "j5", "port": "a"}},
+        {"id": "7", "from": {"node": "inpaint", "port": "picture1"}, "to": {"node": "j6", "port": "a"}},
+        {"id": "8", "from": {"node": "inpaint", "port": "picture10"}, "to": {"node": "j7", "port": "a"}},
+        {"id": "9", "from": {"node": "inpaint", "port": "picture99"}, "to": {"node": "j8", "port": "a"}}
+      ]
+    },
+    "expect": {"warnings": []}
+  },
+  {
+    "name": "no-such-outputs",
+    "note": "names that look like one are refused, and so are steps that make a single picture",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "image", "type": "image", "fields": {}},
+        {"id": "edit", "type": "edit", "fields": {}},
+        {"id": "inpaint", "type": "inpaint", "fields": {}},
+        {"id": "upload", "type": "upload", "fields": {}},
+        {"id": "j0", "type": "join", "fields": {}},
+        {"id": "j1", "type": "join", "fields": {}},
+        {"id": "j2", "type": "join", "fields": {}},
+        {"id": "j3", "type": "join", "fields": {}},
+        {"id": "j4", "type": "join", "fields": {}},
+        {"id": "j5", "type": "join", "fields": {}},
+        {"id": "j6", "type": "join", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "image", "port": "picture0"}, "to": {"node": "j0", "port": "a"}},
+        {"id": "2", "from": {"node": "image", "port": "picture100"}, "to": {"node": "j1", "port": "a"}},
+        {"id": "3", "from": {"node": "edit", "port": "picture01"}, "to": {"node": "j2", "port": "a"}},
+        {"id": "4", "from": {"node": "inpaint", "port": "picture"}, "to": {"node": "j3", "port": "a"}},
+        {"id": "5", "from": {"node": "edit", "port": "Picture1"}, "to": {"node": "j4", "port": "a"}},
+        {"id": "6", "from": {"node": "inpaint", "port": "images1"}, "to": {"node": "j5", "port": "a"}},
+        {"id": "7", "from": {"node": "upload", "port": "picture1"}, "to": {"node": "j6", "port": "a"}}
+      ]
+    },
+    "expect": {
+      "warnings": [
+        "invalid-source-port",
+        "invalid-source-port",
+        "invalid-source-port",
+        "invalid-source-port",
+        "invalid-source-port",
+        "invalid-source-port",
+        "invalid-source-port"
+      ]
+    }
+  },
+  {
+    "name": "new-inputs",
+    "note": "variations of Edit and Inpaint, the ground and shape of Lettering, and the sides of a QR code take wires",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "src", "type": "text", "fields": {"text": "x"}},
+        {"id": "edit", "type": "edit", "fields": {}},
+        {"id": "inpaint", "type": "inpaint", "fields": {}},
+        {"id": "lettering", "type": "lettering", "fields": {}},
+        {"id": "qr", "type": "qr", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "src", "port": "text"}, "to": {"node": "edit", "port": "variations"}},
+        {"id": "2", "from": {"node": "src", "port": "text"}, "to": {"node": "inpaint", "port": "variations"}},
+        {"id": "3", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "backing"}},
+        {"id": "4", "from": {"node": "src", "port": "text"}, "to": {"node": "lettering", "port": "shape"}},
+        {"id": "5", "from": {"node": "src", "port": "text"}, "to": {"node": "qr", "port": "codeTexture"}},
+        {"id": "6", "from": {"node": "src", "port": "text"}, "to": {"node": "qr", "port": "codeColor"}},
+        {"id": "7", "from": {"node": "src", "port": "text"}, "to": {"node": "qr", "port": "backTexture"}},
+        {"id": "8", "from": {"node": "src", "port": "text"}, "to": {"node": "qr", "port": "backColor"}},
+        {"id": "9", "from": {"node": "src", "port": "text"}, "to": {"node": "qr", "port": "material"}},
+        {"id": "10", "from": {"node": "src", "port": "text"}, "to": {"node": "qr", "port": "background"}}
+      ]
+    },
+    "expect": {"warnings": []}
+  }
+]

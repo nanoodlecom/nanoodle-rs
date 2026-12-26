@@ -2,6 +2,7 @@
   {
     "name": "edit-sends-all",
     "note": "Edit sends every picture of a list, in order, before the next port's",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         { "id": "i", "type": "image", "fields": { "model": "m1", "prompt": "p", "variations": 2 } },
@@ -49,6 +50,7 @@
   {
     "name": "endpoint-gets-the-list",
     "note": "a custom endpoint gets the list as it is",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         { "id": "i", "type": "image", "fields": { "model": "m1", "prompt": "p", "variations": 2 } },
@@ -86,6 +88,7 @@
   {
     "name": "other-steps-use-the-first",
     "note": "a step that takes one picture uses the first",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "graph": {
       "nodes": [
         { "id": "i", "type": "image", "fields": { "model": "m1", "prompt": "p", "variations": 2 } },

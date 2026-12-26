@@ -822,23 +822,8 @@
     "expect": {"statuses": {"s": "skipped"}, "errors": [{"nodeId": "s", "code": "invalid-setting"}], "requests": []}
   },
   {
-    "name": "switch",
-    "note": "a switch takes no wire, whatever the text will be. That is known before the text is paid for",
-    "catalog": {
-      "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
-    },
-    "graph": {
-      "nodes": [
-        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "how long?"}},
-        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
-      ],
-      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "modelOpts.sound"}}]
-    },
-    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "A wire can’t set “Sound” on this model. Remove that wire from the workflow."}}, "refused": "s"}
-  },
-  {
     "name": "free-text-option",
-    "note": "nor does a free text of the model",
+    "note": "a free text of the model takes no wire, whatever the text will be. That is known before the text is paid for",
     "catalog": {
       "video": [{"id": "film", "supported_parameters": {"parameters": {"resolution": {"type": "select", "label": "Resolution", "default": "480p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]}, "aspect_ratio": {"type": "select", "label": "Aspect", "default": "16:9", "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]}, "duration": {"type": "select", "label": "Duration", "default": "4", "options": [{"value": "4", "label": "4 seconds"}, {"value": "6", "label": "6 seconds"}, {"value": "8", "label": "8 seconds"}]}, "guidance": {"type": "number", "label": "Guidance", "min": 0, "max": 1, "default": 0.5}, "steps": {"type": "integer", "label": "Steps", "min": 1, "max": 50}, "sound": {"type": "switch", "label": "Sound", "default": true}, "camera": {"type": "select", "label": "Camera", "default": "still", "options": [{"value": "still", "label": "still"}, {"value": "moving", "label": "moving"}]}, "speed": {"type": "select", "label": "Camera speed", "default": "slow", "options": [{"value": "slow", "label": "slow"}, {"value": "fast", "label": "fast"}], "showWhen": {"camera": "moving"}}, "words": {"type": "text", "label": "Words"}}}}]
     },
@@ -1460,6 +1445,47 @@
       "runError": {"code": "missing-input", "message": {"$contains": "This model needs “audio”."}},
       "costUsd": 0.01,
       "requests": [{"path": "/api/v1/chat/completions"}]
+    }
+  },
+  {
+    "name": "bare-answer-where-nothing-is-saved",
+    "note": "it is none either where the step has nothing of its own, so the model decides",
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "film",
+          "supported_parameters": {
+            "parameters": {
+              "aspect_ratio": {
+                "type": "select",
+                "label": "Aspect",
+                "default": "16:9",
+                "options": [{"value": "16:9", "label": "16:9"}, {"value": "9:16", "label": "9:16"}]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "decide", "fields": {"model": "judge", "question": "tall?", "branch": true}},
+        {"id": "s", "type": "tvideo", "fields": {"model": "film", "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "yes"}, "to": {"node": "s", "port": "aspect"}}
+      ]
+    },
+    "routes": [
+      {"path": "decision", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.4}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"s": "done"},
+      "requests": [{"path": {"$contains": "decision"}}, {"path": "/api/generate-video", "body": {"aspect_ratio": {"$any": true}}}]
     }
   }
 ]

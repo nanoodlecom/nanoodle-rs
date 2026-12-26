@@ -1,0 +1,391 @@
+[
+  {
+    "name": "one-sound",
+    "note": "a text over the model's limit is spoken in parts, cut after a sentence, one request after the other, and the matching files become one",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "name": "Story", "fields": { "text": "The first one is here. The second one follows. Then comes a third." } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "m1", "voice": "nova" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "s", "port": "prompt" } }]
+    },
+    "catalog": { "audio": [{ "id": "m1", "supported_parameters": { "max_chars": 30, "voices": ["nova"] } }] },
+    "assets": { "one": { "wav": { "seconds": 1, "level": [1000] } }, "two": { "wav": { "seconds": 0.5, "level": [2000] } }, "three": { "wav": { "seconds": 0.25, "level": [3000] } } },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "match": "The first", "asset": "one", "headers": { "x-cost": "0.01" } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "match": "The second", "asset": "two", "headers": { "x-cost": "0.01" } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "match": "a third", "asset": "three", "headers": { "x-cost": "0.01" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done" },
+      "outputs": { "Voice": { "$media": "audio/wav", "seconds": 1.75, "tol": 0.001, "rate": 8000, "channels": 1, "samples": [[0.9, 0, 1000], [1.1, 0, 2000], [1.6, 0, 3000]] } },
+      "costUsd": 0.03,
+      "costExact": true,
+      "promptTrims": [],
+      "maxInFlight": 1,
+      "ordered": true,
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "m1", "voice": "nova", "input": "The first one is here." } },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "m1", "voice": "nova", "input": "The second one follows." } },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "m1", "voice": "nova", "input": "Then comes a third." } }
+      ],
+      "files": [{ "$media": "audio/wav", "seconds": 1.75, "tol": 0.001 }]
+    }
+  },
+  {
+    "name": "links-and-jobs",
+    "note": "a part can be a link or a job. The files behind the links are fetched without the key and joined",
+    "graph": { "nodes": [{ "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "m1", "prompt": "One two three four. Five six seven." } }], "links": [] },
+    "catalog": { "audio": [{ "id": "m1", "supported_parameters": { "max_chars": 20 } }] },
+    "assets": { "one": { "wav": { "seconds": 1 } }, "two": { "wav": { "seconds": 0.5 } } },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "json": { "audioUrl": "{{other}}/one.wav", "cost": 0.01 } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "json": { "runId": "r2", "status": "pending", "cost": 0.02 }, "status": 202 },
+      { "method": "GET", "path": "^/api/tts/status", "json": { "status": "pending" }, "times": 1 },
+      { "method": "GET", "path": "^/api/tts/status", "json": { "status": "completed", "audioUrl": "{{other}}/two.wav" } },
+      { "method": "GET", "origin": "other", "path": "^/one.wav$", "asset": "one" },
+      { "method": "GET", "origin": "other", "path": "^/two.wav$", "asset": "two" }
+    ],
+    "expect": {
+      "nodes": { "s": { "status": "done", "runId": "r2" } },
+      "outputs": { "Voice": { "$media": "audio/wav", "seconds": 1.5, "tol": 0.001 } },
+      "costUsd": 0.03,
+      "costExact": true,
+      "noCredentialsAtOther": true,
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "times": 2 },
+        { "method": "GET", "path": { "$re": "^/api/tts/status\\?" }, "times": 2 },
+        { "method": "GET", "origin": "other", "path": "/one.wav", "auth": false },
+        { "method": "GET", "origin": "other", "path": "/two.wav", "auth": false }
+      ]
+    }
+  },
+  {
+    "name": "places-to-cut",
+    "note": "the best place is after a sentence or a line, then after a comma, then between words. A place in the first 40% of the limit does not count, and a word that is too long is cut",
+    "graph": { "nodes": [{ "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "m1", "prompt": "Oh. She went out, and did not say so\nshe comes back abcdefghijklmnopqrstuvwxyz." } }], "links": [] },
+    "catalog": { "audio": [{ "id": "m1", "supported_parameters": { "max_chars": 20 } }] },
+    "assets": { "one": { "wav": { "seconds": 0.1 } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "one", "headers": { "x-cost": "0" } }],
+    "expect": {
+      "statuses": { "s": "done" },
+      "ordered": true,
+      "requests": [
+        { "method": "POST", "body": { "input": "Oh. She went out," } },
+        { "method": "POST", "body": { "input": "and did not say so" } },
+        { "method": "POST", "body": { "input": "she comes back" } },
+        { "method": "POST", "body": { "input": "abcdefghijklmnopqrst" } },
+        { "method": "POST", "body": { "input": "uvwxyz." } }
+      ]
+    }
+  },
+  {
+    "name": "too-many-parts",
+    "note": "a text that would take more than 40 requests is refused before the run, and so is anything that would cost money before it",
+    "graph": {
+      "nodes": [
+        { "id": "w", "type": "llm", "name": "Title", "fields": { "model": "c1", "prompt": "hi" } },
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "m1" } }
+      ],
+      "links": []
+    },
+    "inputs": { "Voice": "@{{file:long}}" },
+    "assets": { "long": { "text": "One two three four. ", "repeat": 41 } },
+    "catalog": { "audio": [{ "id": "m1", "supported_parameters": { "max_chars": 20 } }] },
+    "expect": { "exit": 1, "runError": "unsupported-model-input", "refused": "s" }
+  },
+  {
+    "name": "limit-from-the-provider",
+    "note": "without a catalog, the public list says what the limit is. It is asked for without the key, once, and only because the text is long",
+    "graph": {
+      "nodes": [
+        { "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "m1" } },
+        { "id": "u", "type": "tts", "name": "Short", "fields": { "model": "m1", "prompt": "Hello." } }
+      ],
+      "links": []
+    },
+    "inputs": { "Voice": "@{{file:long}}" },
+    "assets": { "long": { "text": "All of this is said twice. ", "repeat": 10 }, "one": { "wav": { "seconds": 0.5 } } },
+    "routes": [
+      { "method": "GET", "path": "^/api/v1/audio-models$", "json": { "data": [{ "id": "m1", "supported_parameters": { "max_chars": 200 } }] } },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "one", "headers": { "x-cost": "0.01" } }
+    ],
+    "expect": {
+      "statuses": { "s": "done", "u": "done" },
+      "outputs": { "Voice": { "$media": "audio/wav", "seconds": 1, "tol": 0.001 } },
+      "requests": [
+        { "method": "GET", "path": "/api/v1/audio-models", "auth": false },
+        { "method": "POST", "body": { "input": { "$len": 188 } } },
+        { "method": "POST", "body": { "input": { "$len": 80 } } },
+        { "method": "POST", "body": { "input": "Hello." } }
+      ]
+    }
+  },
+  {
+    "name": "designs-a-voice",
+    "note": "a model that designs a voice would make another one for every part, so its text is shortened as before",
+    "graph": { "nodes": [{ "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "maker/voice-design", "prompt": "One two three four. Five six seven." } }], "links": [] },
+    "catalog": { "audio": [{ "id": "maker/voice-design", "supported_parameters": { "max_chars": 20 } }] },
+    "assets": { "one": { "wav": { "seconds": 0.5 } } },
+    "routes": [{ "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "one", "headers": { "x-cost": "0.01" } }],
+    "expect": { "promptTrims": ["s"], "requests": [{ "method": "POST", "body": { "input": "One two three four." } }] }
+  },
+  {
+    "name": "blank-text-before-a-long-one",
+    "note": "an optional text that is blank leaves the text of the step, which is too long here: the list is asked for and nothing is paid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "x"}},
+        {"id": "t", "type": "text", "fields": {"text": " ", "optional": true}},
+        {"id": "s", "type": "tts", "fields": {"model": "m1", "prompt": "{{text:long}}"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "prompt"}}]
+    },
+    "assets": {"long": {"text": "All of this is said again. ", "repeat": 200}},
+    "routes": [
+      {"method": "GET", "path": "^/api/v1/audio-models$", "json": {"data": [{"id": "m1", "supported_parameters": {"max_chars": 100}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "unsupported-model-input",
+      "errors": [{"nodeId": "s"}],
+      "requests": [{"method": "GET", "path": "/api/v1/audio-models"}]
+    }
+  },
+  {
+    "name": "every-kind-of-place",
+    "note": "closing marks belong to a sentence. Chinese and Japanese marks need no space behind them, a point in a number is no end. A place that leaves exactly 40% counts, the space behind the limit may follow a sentence, and no emoji is split",
+    "graph": {
+      "nodes": [
+        {"id": "s0", "type": "tts", "fields": {"model": "m24", "prompt": "He said \"Stop it.\" I am not so sure now."}},
+        {"id": "s1", "type": "tts", "fields": {"model": "m12", "prompt": "今日は晴れです。「そう？」と彼は言った。明日も、きっと晴れるでしょう。"}},
+        {"id": "s2", "type": "tts", "fields": {"model": "m20", "prompt": "one two three\nfour five six seven"}},
+        {"id": "s3", "type": "tts", "fields": {"model": "m20", "prompt": "red two, three four five six"}},
+        {"id": "s4", "type": "tts", "fields": {"model": "m20", "prompt": "six two — three four five six"}},
+        {"id": "s5", "type": "tts", "fields": {"model": "m12", "prompt": "一二三四五、六七八九十一二三四五六七"}},
+        {"id": "s6", "type": "tts", "fields": {"model": "m14", "prompt": "ten two three. four nine"}},
+        {"id": "s7", "type": "tts", "fields": {"model": "m10", "prompt": "abcdefghi😀klmnop"}},
+        {"id": "s8", "type": "tts", "fields": {"model": "m20", "prompt": "It cost 3.5 dollars at noon, or 4:30 maybe later"}}
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {"id": "m10", "supported_parameters": {"max_chars": 10}},
+        {"id": "m12", "supported_parameters": {"max_chars": 12}},
+        {"id": "m14", "supported_parameters": {"max_chars": 14}},
+        {"id": "m20", "supported_parameters": {"max_chars": 20}},
+        {"id": "m24", "supported_parameters": {"max_chars": 24}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 0.1}}},
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "a", "headers": {"x-cost": "0.01"}}],
+    "expect": {
+      "statuses": {"s0": "done", "s1": "done", "s2": "done", "s3": "done", "s4": "done", "s5": "done", "s6": "done", "s7": "done", "s8": "done"},
+      "requests": [
+        {"path": "/api/v1/audio/speech", "body": {"input": "He said \"Stop it.\""}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "I am not so sure now."}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "今日は晴れです。"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "「そう？」と彼は言った。"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "明日も、きっと晴れるでし"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "ょう。"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "one two three"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "four five six seven"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "red two,"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "three four five six"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "six two —"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "three four five six"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "一二三四五、"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "六七八九十一二三四五六七"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "ten two three."}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "four nine"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "abcdefghi"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "😀klmnop"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "It cost 3.5 dollars"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "at noon,"}},
+        {"path": "/api/v1/audio/speech", "body": {"input": "or 4:30 maybe later"}}
+      ]
+    }
+  },
+  {
+    "name": "mp3s-become-one",
+    "note": "MP3s that are alike keep their frames and become one MP3. The frame in front of each that only describes it is no sound",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "name": "Voice", "fields": {"model": "m1", "prompt": "One two three four. Five six seven."}}
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {
+      "a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=f=300:d=1:r=44100", "-ac", "1", "-b:a", "64k"], "ext": "mp3"},
+      "b": {"ffmpeg": ["-f", "lavfi", "-i", "sine=f=500:d=2:r=44100", "-ac", "1", "-b:a", "64k"], "ext": "mp3"}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "asset": "a", "headers": {"x-cost": "0.01"}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "asset": "b", "headers": {"x-cost": "0.01"}}
+    ],
+    "expect": {"outputs": {"Voice": {"$media": "audio/mpeg", "seconds": 3.0825, "tol": 0.02, "rate": 44100, "channels": 1}}, "requestCount": 2}
+  },
+  {
+    "name": "mp3s-of-two-rates",
+    "note": "MP3s with different rates become a WAV at 48 kHz",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "name": "Voice", "fields": {"model": "m1", "prompt": "One two three four. Five six seven."}}
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {
+      "a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=f=300:d=1:r=44100", "-ac", "1", "-b:a", "64k"], "ext": "mp3"},
+      "b": {"ffmpeg": ["-f", "lavfi", "-i", "sine=f=500:d=2:r=48000", "-ac", "1", "-b:a", "64k"], "ext": "mp3"}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "asset": "a", "headers": {"x-cost": "0.01"}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "asset": "b", "headers": {"x-cost": "0.01"}}
+    ],
+    "expect": {"outputs": {"Voice": {"$media": "audio/wav", "seconds": 3, "tol": 0.06, "rate": 48000, "channels": 1}}, "requestCount": 2}
+  },
+  {
+    "name": "one-side-and-two",
+    "note": "a part with one channel beside one with two sounds on both sides, at its full level",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "name": "Voice", "fields": {"model": "m1", "prompt": "One two three four. Five six seven."}}
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {"a": {"wav": {"seconds": 1, "level": [1000]}}, "b": {"wav": {"seconds": 1, "level": [2000, 3000]}}},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "asset": "a", "headers": {"x-cost": "0.01"}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "asset": "b", "headers": {"x-cost": "0.01"}}
+    ],
+    "expect": {
+      "outputs": {
+        "Voice": {
+          "$media": "audio/wav",
+          "seconds": 2,
+          "tol": 0.01,
+          "rate": 48000,
+          "channels": 2,
+          "samples": [[0.5, 0, 1000], [0.5, 1, 1000], [1.5, 0, 2000], [1.5, 1, 3000]]
+        }
+      },
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "sounds-that-nothing-reads",
+    "note": "files that nothing here can read are put one behind the other",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "name": "Voice", "fields": {"model": "m1", "prompt": "One two three four. Five six seven."}}
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {"a": {"text": "first part|", "mime": "audio/x-odd"}, "b": {"text": "second part", "mime": "audio/x-odd"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "asset": "a", "headers": {"x-cost": "0.01"}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "asset": "b", "headers": {"x-cost": "0.01"}}
+    ],
+    "expect": {"outputs": {"Voice": {"$media": "*", "bytes": 22}}, "requestCount": 2}
+  },
+  {
+    "name": "part-that-cannot-be-opened",
+    "note": "nothing more is paid for when a part can't be joined. The parts before it are the sound",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "name": "Voice", "fields": {"model": "m1", "prompt": "One two three four. Five six seven. Eight nine ten."}}
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {"a": {"wav": {"seconds": 1, "level": [1000]}}, "b": {"wav": {"seconds": 0.5}}},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "asset": "a", "headers": {"x-cost": "0.01"}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "json": {"audioUrl": "{{other}}/gone.wav", "cost": 0.01}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Eight", "asset": "b", "headers": {"x-cost": "0.01"}},
+      {"origin": "other", "path": "^/gone", "status": 404, "json": {"error": "gone"}, "record": false}
+    ],
+    "expect": {
+      "outputs": {"Voice": {"$media": "audio/wav", "seconds": 1, "tol": 0.001}},
+      "costUsd": 0.02,
+      "warnings": [{"code": "text-cut", "nodeId": "s", "message": {"$contains": "only the first 19 of 51 characters are read out"}}],
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "first-part-that-cannot-be-opened",
+    "note": "when it is the first, its link is the sound",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "tts", "name": "Voice", "fields": {"model": "m1", "prompt": "One two three four. Five six seven. Eight nine ten."}}
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 20}}]},
+    "assets": {"a": {"wav": {"seconds": 1, "level": [1000]}}, "b": {"wav": {"seconds": 0.5}}},
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "One two", "json": {"audioUrl": "{{other}}/gone.wav", "cost": 0.01}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Five six", "asset": "b", "headers": {"x-cost": "0.01"}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "match": "Eight", "asset": "b", "headers": {"x-cost": "0.01"}},
+      {"origin": "other", "path": "^/gone", "status": 404, "json": {"error": "gone"}, "record": false}
+    ],
+    "expect": {
+      "exit": 1,
+      "costUsd": 0.01,
+      "report": {"warnings": {"$contains": {"code": "text-cut", "message": {"$contains": "only the first 19 of 51 characters are read out"}}}},
+      "errors": [{"nodeId": "s", "code": "output-save-failed", "url": "{{other}}/gone.wav"}],
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "two-hundred-characters",
+    "note": "a text of 200 characters is not long, so the list is not asked for. One more, and it is",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "tts",
+          "fields": {
+            "model": "m1",
+            "prompt": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": {"a": {"wav": {"seconds": 0.1}}},
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "a", "headers": {"x-cost": "0.01"}}],
+    "expect": {"statuses": {"a": "done"}, "requests": [{"method": "POST"}]}
+  },
+  {
+    "name": "forty-parts",
+    "note": "forty requests for one text are the most, and they are made",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "tts",
+          "name": "Voice",
+          "fields": {
+            "model": "m1",
+            "prompt": "four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four four"
+          }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 4}}]},
+    "assets": {"a": {"wav": {"seconds": 0.1}}},
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "a", "headers": {"x-cost": "0.01"}}],
+    "expect": {"outputs": {"Voice": {"$media": "audio/wav", "seconds": 4, "tol": 0.001}}, "costUsd": 0.4, "requestCount": 40}
+  }
+]

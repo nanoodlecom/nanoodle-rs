@@ -227,40 +227,6 @@
     }
   },
   {
-    "name": "speech-catalog-limit",
-    "note": "speech text is cut the same way",
-    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
-    "catalog": {"audio": [{"id": "m", "supported_parameters": {"max_chars": 100}}]},
-    "graph": {
-      "nodes": [
-        {
-          "id": "n",
-          "type": "tts",
-          "name": "Out",
-          "fields": {
-            "model": "m",
-            "prompt": "one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three. one two three."
-          }
-        }
-      ],
-      "links": []
-    },
-    "routes": [
-      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.03}},
-      {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
-    ],
-    "expect": {
-      "statuses": {"n": "done"},
-      "promptTrims": [{"nodeId": "n", "from": 299, "to": 89, "cap": 100}],
-      "requests": [
-        {
-          "path": "/api/v1/audio/speech",
-          "body": {"input": "one two three. one two three. one two three. one two three. one two three. one two three."}
-        }
-      ]
-    }
-  },
-  {
     "name": "learned-from-rejection",
     "note": "a rejected prompt says that running again should work",
     "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "cat"}}], "links": []},

@@ -1,0 +1,295 @@
+[
+  {
+    "name": "six-sounds",
+    "note": "a song by link is taken apart by a job. Its length is measured first, because the whole seconds are billed. Each part has an output of its own, by its name in the answer, and a file of its own",
+    "graph": {
+      "nodes": [{ "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.wav" } }, { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "assets": {
+      "song": { "wav": { "seconds": 2.5 } },
+      "vocals": { "wav": { "seconds": 0.2, "level": [1000] } },
+      "drums": { "wav": { "seconds": 0.2, "level": [2000] } },
+      "bass": { "wav": { "seconds": 0.2, "level": [3000] } },
+      "guitar": { "wav": { "seconds": 0.2, "level": [4000] } },
+      "piano": { "wav": { "seconds": 0.2, "level": [5000] } },
+      "other": { "wav": { "seconds": 0.2, "level": [6000] } }
+    },
+    "routes": [
+      { "origin": "other", "path": "^/song.wav$", "asset": "song" },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "runId": "r1", "status": "pending", "cost": 0.00231 }, "status": 202 },
+      { "method": "GET", "path": "^/api/tts/status\\?", "json": { "status": "pending" }, "times": 1 },
+      {
+        "method": "GET",
+        "path": "^/api/tts/status\\?",
+        "json": {
+          "status": "completed",
+          "audioUrl": "{{other}}/drums.wav",
+          "audioOutputs": [
+            { "stem": "drums", "url": "{{other}}/drums.wav" },
+            { "stem": "vocals", "url": "{{other}}/vocals.wav" },
+            { "stem": "bass", "url": "{{other}}/bass.wav" },
+            { "stem": "other", "url": "{{other}}/other.wav" },
+            { "stem": "guitar", "url": "{{other}}/guitar.wav" },
+            { "stem": "piano", "url": "{{other}}/piano.wav" }
+          ]
+        }
+      },
+      { "origin": "other", "path": "^/vocals.wav$", "asset": "vocals", "record": false },
+      { "origin": "other", "path": "^/drums.wav$", "asset": "drums", "record": false },
+      { "origin": "other", "path": "^/bass.wav$", "asset": "bass", "record": false },
+      { "origin": "other", "path": "^/guitar.wav$", "asset": "guitar", "record": false },
+      { "origin": "other", "path": "^/piano.wav$", "asset": "piano", "record": false },
+      { "origin": "other", "path": "^/other.wav$", "asset": "other", "record": false }
+    ],
+    "expect": {
+      "nodes": { "n": { "status": "done", "runId": "r1" } },
+      "outputs": { "Out": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 1000]] } },
+      "costUsd": 0.00231,
+      "costExact": true,
+      "report": {
+        "extraOutputs": {
+          "$exact": {
+            "n": {
+              "drums": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 2000]], "filename": { "$re": "/Out_drums\\.wav$" } },
+              "bass": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 3000]], "filename": { "$re": "/Out_bass\\.wav$" } },
+              "guitar": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 4000]], "filename": { "$re": "/Out_guitar\\.wav$" } },
+              "piano": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 5000]], "filename": { "$re": "/Out_piano\\.wav$" } },
+              "other": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 6000]], "filename": { "$re": "/Out_other\\.wav$" } }
+            }
+          }
+        }
+      },
+      "noCredentialsAtOther": true,
+      "requests": [
+        { "origin": "other", "path": "/song.wav", "auth": false },
+        { "method": "POST", "path": "/api/v1/audio/speech", "auth": true, "bodyExact": { "model": "demucs", "input": "", "audio": "{{other}}/song.wav", "duration": 3 } },
+        { "method": "GET", "path": { "$re": "^/api/tts/status\\?runId=r1&model=demucs" }, "times": 2 }
+      ],
+      "files": [
+        { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 1000]] },
+        { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 2000]] },
+        { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 3000]] },
+        { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 4000]] },
+        { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 5000]] },
+        { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 6000]] }
+      ]
+    }
+  },
+  {
+    "name": "into-other-steps",
+    "note": "each output goes where it is wired",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.wav" } },
+        { "id": "n", "type": "splitsong", "name": "Out", "fields": {} },
+        { "id": "d", "type": "trim", "name": "Beat", "fields": {} },
+        { "id": "v", "type": "trim", "name": "Voice", "fields": {} }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } },
+        { "id": "2", "from": { "node": "n", "port": "drums" }, "to": { "node": "d", "port": "audio" } },
+        { "id": "3", "from": { "node": "n", "port": "vocals" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "song": { "wav": { "seconds": 2.5 } },
+      "vocals": { "wav": { "seconds": 0.2, "level": [1000] } },
+      "drums": { "wav": { "seconds": 0.2, "level": [2000] } },
+      "bass": { "wav": { "seconds": 0.2, "level": [3000] } },
+      "guitar": { "wav": { "seconds": 0.2, "level": [4000] } },
+      "piano": { "wav": { "seconds": 0.2, "level": [5000] } },
+      "other": { "wav": { "seconds": 0.2, "level": [6000] } }
+    },
+    "routes": [
+      { "origin": "other", "path": "^/song.wav$", "asset": "song", "record": false },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "runId": "r1", "status": "pending", "cost": 0.00231 }, "status": 202 },
+      {
+        "method": "GET",
+        "path": "^/api/tts/status\\?",
+        "json": {
+          "status": "completed",
+          "audioUrl": "{{other}}/drums.wav",
+          "audioOutputs": [
+            { "stem": "drums", "url": "{{other}}/drums.wav" },
+            { "stem": "vocals", "url": "{{other}}/vocals.wav" },
+            { "stem": "bass", "url": "{{other}}/bass.wav" },
+            { "stem": "other", "url": "{{other}}/other.wav" },
+            { "stem": "guitar", "url": "{{other}}/guitar.wav" },
+            { "stem": "piano", "url": "{{other}}/piano.wav" }
+          ]
+        },
+        "record": false
+      },
+      { "origin": "other", "path": "^/vocals.wav$", "asset": "vocals", "record": false },
+      { "origin": "other", "path": "^/drums.wav$", "asset": "drums", "record": false },
+      { "origin": "other", "path": "^/bass.wav$", "asset": "bass", "record": false },
+      { "origin": "other", "path": "^/guitar.wav$", "asset": "guitar", "record": false },
+      { "origin": "other", "path": "^/piano.wav$", "asset": "piano", "record": false },
+      { "origin": "other", "path": "^/other.wav$", "asset": "other", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Beat": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 2000]] }, "Voice": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 1000]] } },
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "only-the-voice",
+    "note": "a job without a list has the voice. A step that is wired to another part says so and runs no further",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.wav" } },
+        { "id": "n", "type": "splitsong", "name": "Out", "fields": {} },
+        { "id": "d", "type": "trim", "name": "Beat", "fields": { "onError": "skip" } },
+        { "id": "v", "type": "trim", "name": "Voice", "fields": {} }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } },
+        { "id": "2", "from": { "node": "n", "port": "drums" }, "to": { "node": "d", "port": "audio" } },
+        { "id": "3", "from": { "node": "n", "port": "vocals" }, "to": { "node": "v", "port": "audio" } }
+      ]
+    },
+    "assets": {
+      "song": { "wav": { "seconds": 2.5 } },
+      "vocals": { "wav": { "seconds": 0.2, "level": [1000] } },
+      "drums": { "wav": { "seconds": 0.2, "level": [2000] } },
+      "bass": { "wav": { "seconds": 0.2, "level": [3000] } },
+      "guitar": { "wav": { "seconds": 0.2, "level": [4000] } },
+      "piano": { "wav": { "seconds": 0.2, "level": [5000] } },
+      "other": { "wav": { "seconds": 0.2, "level": [6000] } }
+    },
+    "routes": [
+      { "origin": "other", "path": "^/song.wav$", "asset": "song", "record": false },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "runId": "r1", "status": "pending", "cost": 0.00231 }, "status": 202 },
+      { "method": "GET", "path": "^/api/tts/status\\?", "json": { "status": "completed", "audioUrl": "{{other}}/vocals.wav" }, "record": false },
+      { "origin": "other", "path": "^/vocals.wav$", "asset": "vocals", "record": false },
+      { "origin": "other", "path": "^/drums.wav$", "asset": "drums", "record": false },
+      { "origin": "other", "path": "^/bass.wav$", "asset": "bass", "record": false },
+      { "origin": "other", "path": "^/guitar.wav$", "asset": "guitar", "record": false },
+      { "origin": "other", "path": "^/piano.wav$", "asset": "piano", "record": false },
+      { "origin": "other", "path": "^/other.wav$", "asset": "other", "record": false }
+    ],
+    "expect": {
+      "statuses": { "n": "done", "d": "skipped", "v": "done" },
+      "outputs": { "Voice": { "$media": "audio/wav", "seconds": 0.2, "samples": [[0.1, 0, 1000]] } },
+      "errors": [{ "nodeId": "d", "code": "missing-input" }],
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "whole-seconds",
+    "note": "an MP3 of two seconds plays for two. What its encoder put around the sound is not billed",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.mp3" } },
+        { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "assets": {
+      "song": { "ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=2:r=44100", "-b:a", "64k"], "ext": "mp3" },
+      "vocals": { "wav": { "seconds": 0.2, "level": [1000] } }
+    },
+    "routes": [
+      { "origin": "other", "path": "^/song.mp3$", "asset": "song", "record": false },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "runId": "r1", "status": "pending", "cost": 0.00154 }, "status": 202 },
+      { "method": "GET", "path": "^/api/tts/status\\?", "json": { "status": "completed", "audioUrl": "{{other}}/vocals.wav" }, "record": false },
+      { "origin": "other", "path": "^/vocals.wav$", "asset": "vocals", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "audio/wav", "seconds": 0.2 } },
+      "requests": [
+        { "method": "POST", "path": "/api/v1/audio/speech", "bodyExact": { "model": "demucs", "input": "", "audio": "{{other}}/song.mp3", "duration": 2 } }
+      ]
+    }
+  },
+  {
+    "name": "a-file",
+    "note": "NanoGPT opens the song itself, so a file is refused before anything is paid",
+    "graph": {
+      "nodes": [{ "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{data:song}}" } }, { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "assets": { "song": { "wav": { "seconds": 2.5 } } },
+    "expect": { "exit": 1, "runError": "invalid-input", "refused": "n" }
+  },
+  {
+    "name": "a-cut-song",
+    "note": "a cut or mixed sound is a file too, whatever makes it",
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "music", "fields": { "model": "m1", "prompt": "a tune" } },
+        { "id": "c", "type": "trim", "fields": {} },
+        { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "audio" }, "to": { "node": "c", "port": "audio" } },
+        { "id": "2", "from": { "node": "c", "port": "audio" }, "to": { "node": "n", "port": "audio" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "invalid-input", "refused": "n" }
+  },
+  {
+    "name": "no-song",
+    "note": "nothing is wired",
+    "graph": { "nodes": [{ "id": "n", "type": "splitsong", "name": "Out", "fields": {} }], "links": [] },
+    "expect": { "exit": 1, "runError": "missing-input", "refused": "n" }
+  },
+  {
+    "name": "no-length",
+    "note": "a song whose length nobody can read is not sent",
+    "graph": {
+      "nodes": [{ "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.mp3" } }, { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "assets": { "song": { "text": "no sound at all", "mime": "audio/mpeg" } },
+    "routes": [{ "origin": "other", "path": "^/song.mp3$", "asset": "song" }],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "n", "code": "invalid-input", "message": { "$re": "length of this song" } }], "costUsd": 0, "costExact": true, "requestCount": 1 }
+  },
+  {
+    "name": "gone",
+    "note": "nor is one that is not there",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.mp3?sig=1" } },
+        { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "routes": [{ "origin": "other", "path": "^/song.mp3", "status": 404, "text": "gone" }],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "n", "code": "download", "url": "{{other}}/song.mp3?sig=1" }], "costUsd": 0, "costExact": true, "requestCount": 1 }
+  },
+  {
+    "name": "too-long",
+    "note": "a song of more than an hour is not sent. This FLAC says that it plays for 61 minutes",
+    "graph": {
+      "nodes": [{ "id": "a", "type": "aupload", "name": "Source", "fields": { "audio": "{{other}}/song.flac" } }, { "id": "n", "type": "splitsong", "name": "Out", "fields": {} }],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "n", "port": "audio" } }]
+    },
+    "assets": { "song": { "base64": "ZkxhQ4AAACIQABAAAAAAAAAACsRC8Ame3DAAAAAAAAAAAAAAAAAAAAAA", "mime": "audio/flac", "ext": "flac" } },
+    "routes": [{ "origin": "other", "path": "^/song.flac$", "asset": "song" }],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "n", "code": "invalid-input", "message": { "$re": "60 minutes" } }], "costUsd": 0, "requestCount": 1 }
+  },
+  {
+    "name": "a-little-longer",
+    "note": "any part of a second is billed as a whole one",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "name": "Source", "fields": {"audio": "{{other}}/song.wav"}},
+        {"id": "n", "type": "splitsong", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "assets": {"song": {"wav": {"seconds": 2.2}}, "vocals": {"wav": {"seconds": 0.2, "level": [1000]}}},
+    "routes": [
+      {"origin": "other", "path": "^/song.wav$", "asset": "song", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"runId": "r1", "status": "pending", "cost": 0.00154}, "status": 202},
+      {"method": "GET", "path": "^/api/tts/status\\?", "json": {"status": "completed", "audioUrl": "{{other}}/vocals.wav"}, "record": false},
+      {"origin": "other", "path": "^/vocals.wav$", "asset": "vocals", "record": false}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"duration": 3}}]}
+  }
+]

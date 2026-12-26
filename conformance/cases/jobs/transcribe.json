@@ -709,5 +709,127 @@
         }
       ]
     }
+  },
+  {
+    "name": "times-of-its-words",
+    "note": "Elevenlabs-STT lists no times, and its finished job has those of each word. Nothing extra is asked for",
+    "graph": {
+      "nodes": [{ "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "Elevenlabs-STT", "url": "https://files.example/interview.mp3", "output": "times" } }],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "Elevenlabs-STT",
+          "category": "audio_stt",
+          "capabilities": { "diarization": true },
+          "supported_parameters": { "response_formats": ["json"], "supports_remote_url": true }
+        }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "status": "pending", "run_id": "run-1" }, "status": 202 },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": {
+      "outputs": { "Words": "[0:00] Hello everyone.\n[0:02] Hi there!" },
+      "costUsd": 0.0043,
+      "warnings": 0,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/transcriptions",
+          "bodyExact": { "model": "Elevenlabs-STT", "language": "auto", "file_url": "https://files.example/interview.mp3" }
+        },
+        { "method": "POST", "path": "/api/transcribe/status", "bodyExact": { "runId": "run-1" } }
+      ]
+    }
+  },
+  {
+    "name": "subtitles-of-its-words",
+    "note": "the same for subtitles",
+    "graph": {
+      "nodes": [{ "id": "t", "type": "transcribe", "name": "Words", "fields": { "model": "Elevenlabs-STT", "url": "https://files.example/interview.mp3", "output": "srt" } }],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "Elevenlabs-STT",
+          "category": "audio_stt",
+          "capabilities": { "diarization": true },
+          "supported_parameters": { "response_formats": ["json"], "supports_remote_url": true }
+        }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": { "status": "pending", "run_id": "run-1" }, "status": 202 },
+      {
+        "method": "POST",
+        "path": "^/api/transcribe/status$",
+        "json": {
+          "status": "completed",
+          "transcription": "Hello everyone. Hi there!",
+          "metadata": {
+            "cost": 0.0043,
+            "words": [
+              { "text": "Hello", "start": 0.5, "end": 0.9, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 0.9, "end": 0.9, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "everyone.", "start": 1, "end": 1.5, "type": "word", "speaker_id": "speaker_0" },
+              { "text": " ", "start": 1.5, "end": 1.5, "type": "spacing", "speaker_id": "speaker_0" },
+              { "text": "Hi", "start": 2, "end": 2.3, "type": "word", "speaker_id": "speaker_1" },
+              { "text": " ", "start": 2.3, "end": 2.3, "type": "spacing", "speaker_id": "speaker_1" },
+              { "text": "there!", "start": 2.4, "end": 3, "type": "word", "speaker_id": "speaker_1" }
+            ]
+          }
+        }
+      }
+    ],
+    "expect": { "outputs": { "Words": "1\n00:00:00,500 --> 00:00:01,500\nHello everyone.\n\n2\n00:00:02,000 --> 00:00:03,000\nHi there!\n" }, "requestCount": 2 }
+  },
+  {
+    "name": "times-of-another-model",
+    "note": "no other model that lists no times has them, so nothing is sent",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "transcribe",
+          "name": "Words",
+          "fields": { "model": "Elevenlabs-Scribe-V2", "url": "https://files.example/interview.mp3", "output": "times" }
+        }
+      ],
+      "links": []
+    },
+    "catalog": {
+      "audio": [
+        {
+          "id": "Elevenlabs-Scribe-V2",
+          "category": "audio_stt",
+          "capabilities": { "diarization": true },
+          "supported_parameters": { "response_formats": ["json"], "supports_remote_url": true }
+        }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "t" }
   }
 ]

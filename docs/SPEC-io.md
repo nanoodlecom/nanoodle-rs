@@ -34,7 +34,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `model3d` | `prompt` or `image` or both, depending on the model. The picture is optional when the model also takes a prompt or a mesh, the prompt when it also takes a picture. |
 | `endpoint` | `prompt`. Optional when `text`, `image`, `audio` or `video` is wired, in every mode. |
 
-An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. The [public link](SPEC-format.md#public-links) in the `url` of an `upload`, `aupload` or `vupload` is a saved value too, and so is a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in an `upload`. A required input with no value stops the run with `missing-input` before anything is sent.
+An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. The [public link](SPEC-format.md#public-links) in the `url` of an `upload`, `aupload` or `vupload` is a saved value too, and so is a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in an `upload`. A required input with no value stops the run with `missing-input` before anything is sent, unless its step [may not run](SPEC-engine.md#checks-before-a-run). Such a step fails when its turn comes.
 
 ## Input names
 
@@ -71,7 +71,7 @@ The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An inpu
 
 ## How values are read
 
-These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting of a model](SPEC-engine.md#text-wires-into-settings), or into the `start` or `length` of a cut, is read in another way.
+These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize` or the `temperature` of an `llm`, is read in another way.
 
 | Kind | Rule |
 | --- | --- |
@@ -122,11 +122,11 @@ A missing file has the code `file-not-found`. A folder or an unreadable file has
 
 ## Outputs
 
-An output is a step with output ports and no outgoing wire. A comment is never an output.
+An output is a step with output ports whose result nothing uses: no wire starts there, or all of them lead to [`runIf`](SPEC-engine.md#run-only-if) and none is the `yes` or `no` of a step that [answers](SPEC-engine.md#gates-and-routes). A comment is never an output.
 
 - Its key is the step's custom name, or the title of its type: `Greeting`, `Image`. Equal keys get a number, in the order of the run.
 - The library also finds an output by step id.
-- The value is the step's first output port. Text is always a string. Everything else that the step returned, such as more pictures, a matte, the frames of `vframes` or the other names of `split`, is reported beside it. See [all results of a step](SPEC-report.md#all-results-of-a-step).
+- The value is the step's first output port. For some steps, such as `compare`, it is [the one that was filled](SPEC-report.md#all-results-of-a-step). Text is always a string. Everything else that the step returned, such as more pictures, a matte, the frames of `vframes` or the other names of `split`, is reported beside it. See [all results of a step](SPEC-report.md#all-results-of-a-step).
 - For the results of a step in the middle of the workflow, use `--save-step ID`.
 - An output behind a closed gate or on a route that was not taken has no value. That is not an error.
 
@@ -136,7 +136,7 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 
 The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidance`, `promptExpansion`, `resolution`, `fps`, `num_samples`, `language` of `tts` and the mode, strength and repainting range of `remix` go out only to a model that is known to take them. The catalog also holds their real defaults and limits. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). `promptExpansion` is read as yes/no wherever it comes from, so a wired `false` turns it off, although the editor ignores a wired text there.
 
-`model` has no default, except `tripo3d/v2.5` for `model3d`, `elevenlabs/audio-isolation` for `cleanvoice` and `local` for `endpoint`.
+`model` has no default, except `tripo3d/v2.5` for `model3d`, `elevenlabs/audio-isolation` for `cleanvoice`, `demucs` for `splitsong`, `mmaudio-v2` for `videosound` and `local` for `endpoint`.
 
 | Step | Setting | Kind | Default | Allowed |
 | --- | --- | --- | --- | --- |
@@ -144,6 +144,8 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |
 | `combine` | dedup | boolean | `true` | true, false |
+| `compare` | op | select | `at least` | at least, at most, equals, contains |
+| `compare` | value | text | — | — |
 | `composite` | layout | select | `over` | layer, over, row, grid |
 | `composite` | scale | number | `50` | — (when layout is layer) |
 | `composite` | x | number | `50` | — (when layout is layer) |
@@ -164,6 +166,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `edit` | prompt | textarea | — | — |
 | `edit` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
 | `edit` | aspect | select | blank | — |
+| `edit` | variations | number | `1` | — |
 | `edit` | seed | number | — | — |
 | `endpoint` | url | text | `http://127.0.0.1:8787/v1/chat/completions` | — |
 | `endpoint` | mode | select | `chat` | suggested: chat, image, video, audio, json |
@@ -184,6 +187,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `image` | customCivitaiAir | text | blank | — (when model is custom-civitai) |
 | `inpaint` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
 | `inpaint` | aspect | select | blank | — |
+| `inpaint` | variations | number | `1` | — |
 | `inpaint` | seed | number | — | — |
 | `ivideo` | prompt | textarea | — | — |
 | `ivideo` | size | select | blank | — |
@@ -196,7 +200,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `lettering` | font | select | `rounded` | rounded, varsity, slab, serif, script, western, blackletter, retro |
 | `lettering` | finish | select | `patch` | patch, thread, inlay |
 | `lettering` | color | color | `#efe6d2` | — |
-| `lettering` | backgroundColor | color | `#27456b` | — |
+| `lettering` | backing | select | `color` | color, transparent |
+| `lettering` | backgroundColor | color | `#27456b` | — (when backing is color) |
+| `lettering` | shape | select | `square` | background, square |
 | `lipsync` | prompt | textarea | — | — |
 | `lipsync` | resolution | select | blank | — |
 | `lipsync` | fps | select | blank | — |
@@ -220,6 +226,10 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `music` | negative_prompt | textarea | — | — |
 | `music` | seed | number | — | — |
 | `qr` | look | select | `snow` | snow, lawn, marble, walnut, velvet, cotton, plain |
+| `qr` | codeTexture | select | blank | plain, hedge, grass, moss, snow, ice, sand, slate, blackMarble, whiteMarble, paving, concrete, brick, terracotta, plaster, walnut, oak, paleWood, cork, velvet, linen, cotton, denim, wool, leather, rust |
+| `qr` | codeColor | color | blank | — |
+| `qr` | backTexture | select | blank | plain, hedge, grass, moss, snow, ice, sand, slate, blackMarble, whiteMarble, paving, concrete, brick, terracotta, plaster, walnut, oak, paleWood, cork, velvet, linen, cotton, denim, wool, leather, rust |
+| `qr` | backColor | color | blank | — |
 | `qr` | place | select | `bottom right` | bottom right, bottom left, top right, top left, center |
 | `remix` | lyrics | textarea | — | — |
 | `remix` | duration | number | — | — |

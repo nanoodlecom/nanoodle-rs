@@ -34,7 +34,10 @@
       const { letter } = await import("./lettering/lettering.mjs");
       return letter({ ...fields, material: picked("material") || fields.material, background: picked("background") || fields.background });
     },
-    async qr(fields) { return (await import("./qr/qr.mjs")).code({ ...fields, toData: dataUrl }); },
+    async qr(fields) {
+      const { code } = await import("./qr/qr.mjs"), said = {};
+      return { picture: await code({ ...fields, toData: dataUrl, onNote: note => { said.note = note; } }), ...said };
+    },
     async texture(recipe) { return (await import("./texture/recipe.mjs")).recipePicture(recipe); },
     async vlettering(input) { return (await import("./vlettering.mjs")).makeFilm(input); },
     async vletteringCheck(input) { return (await import("./vlettering.mjs")).checkCard(input); },

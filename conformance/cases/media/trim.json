@@ -328,5 +328,16 @@
     "assets": {"a": {"wav": {"seconds": 1, "rate": 16000, "channels": 1, "level": [1000]}}},
     "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
     "expect": {"outputs": {"Heard": "ok"}, "requests": [{"bodyText": {"$re": "(?:6APoA\\+gD){150}"}}]}
+  },
+  {
+    "name": "an-mp3-begins-with-its-sound",
+    "note": "the frames of an MP3 need the ones before them. A cut that begins to decode at its start is silent for up to a tenth of a second",
+    "requires": ["ffmpeg"],
+    "assets": { "a": { "ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=6:r=24000", "-b:a", "64k"], "ext": "mp3" } },
+    "graph": {
+      "nodes": [{ "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } }, { "id": "t", "type": "trim", "name": "Out", "fields": { "start": 3.1, "length": 0.06 } }],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "expect": { "outputs": { "Out": { "$media": "audio/wav", "seconds": 0.06, "tol": 0.01, "rate": 24000, "peak": -18 } } }
   }
 ]

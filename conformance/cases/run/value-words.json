@@ -1,7 +1,8 @@
 [
   {
     "name": "yes-and-no",
-    "note": "a switch is read alike from the file and from a wire: true, 1, yes and on, with spaces and in any case. A blank one is not set, and a word that says neither is no",
+    "note": "a switch is read alike from the file and from a wire: true, 1, yes and on, with spaces and in any case. A blank one is not set, and a saved word that says neither is no",
+    "catalog": { "audio": [{ "id": "m", "supported_parameters": {} }] },
     "graph": {
       "nodes": [
         { "id": "a", "type": "music", "fields": { "model": "m", "prompt": "one", "instrumental": "yes" } },

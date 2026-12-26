@@ -2,6 +2,7 @@
   {
     "name": "one-of-several-pictures",
     "note": "a picture that cannot be fetched is left out with a warning that keeps its link",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p", "variations": 3, "sel": 2 } }], "links": [] },
     "assets": { "red": { "png": [8, 6, "#ff0000"] }, "blue": { "png": [8, 6, "#0000ff"] } },
     "routes": [
@@ -27,6 +28,7 @@
   {
     "name": "the-chosen-picture",
     "note": "when the chosen picture is lost, the first that arrived stands in",
+    "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]},
     "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Pic", "fields": { "model": "m1", "prompt": "p", "variations": 3, "sel": 1 } }], "links": [] },
     "assets": { "red": { "png": [8, 6, "#ff0000"] }, "blue": { "png": [8, 6, "#0000ff"] } },
     "routes": [
