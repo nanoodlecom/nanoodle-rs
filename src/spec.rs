@@ -211,6 +211,7 @@ impl NodeSpec {
                 "inpaint" => &["prompt", "negativePrompt"],
                 "endpoint" => &["system"],
                 "split" => &["names"],
+                "upload" | "aupload" | "vupload" => &["url"],
                 _ => &[],
             },
             input_ports: texts(node, "inputPorts"),
