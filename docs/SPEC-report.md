@@ -540,6 +540,7 @@ This is the only list. Anything else that differs is a bug.
 | The pictures of `depthshift` | — | a color value may differ by one before the film is encoded, and the encoder makes more of it | the same |
 | Slice 3D: the last digits of the sizes in the `layout`, and single points on the edge of a layer in the sheet, mostly for a model that moves | — | may differ | may differ |
 | `--input` with a value that is no picture, for the `image` of a `model3d` whose model takes no picture, which the list of inputs leaves out | `unknown-input` | `invalid-input` | `unknown-input` |
+| The `image` of a `model3d` that the list of inputs leaves out, named without its step, as in `--input image=@a.png` | `unknown-input` | taken, when no input in the list has that name | `unknown-input` |
 | A local step with a good link on one port, and on another a link that cannot be one, such as `http://` | it may download the first before it fails | it may fail at once | it may fail at once |
 | A picture without see-through pixels that is made smaller to fit into a request | a JPEG. A PNG stays one when the optional package `sharp` is missing | a JPEG | a JPEG |
 | A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render` | its first picture is used | `media-failed` | its first picture is used |

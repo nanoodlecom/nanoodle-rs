@@ -557,9 +557,14 @@ pub(super) fn slice_model(
         let scene = gltf::Scene::open(raw, decode, clip, count)?;
         (Model::Mesh(scene.pose(0)?), Some(scene), "mesh", "y")
     };
-    let axis = match fields.get("upAxis").and_then(Value::as_str) {
-        None | Some("auto" | "") => default_axis,
-        Some(axis) => axis,
+    let axis = match fields.get("upAxis") {
+        None | Some(Value::Null | Value::Bool(false)) => default_axis,
+        Some(value) => match value.as_str() {
+            Some("auto" | "") => default_axis,
+            Some(axis) => axis,
+            None if value.as_f64() == Some(0.) => default_axis,
+            None => "not an axis", // the grid refuses it
+        },
     };
     // One bounding pass fixes the ground plane for every pose without storing the entire clip.
     let mut bounds = Bounds {
