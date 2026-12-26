@@ -1,5 +1,121 @@
 # Changelog
 
+## 0.5.0 (2026-12-26)
+
+### New
+- **The steps `game`, `draw2d` and `build3d` run.** A chat model writes a browser game, a drawing with a sprite sheet or a 3D model as code. The step runs that in Chromium, shows the model what went wrong, and applies its repairs. Wire in pictures, and for a game also 3D models, videos and a sound. Wire a finished one into another step of its kind to change it. The prompts, checks and repairs are the code of nanoodle-js itself, which runs in a closed page. What a model wrote gets its own Chromium, with the sandbox on and without a network. When the sandbox cannot start, the step ends with `missing-tool` before its model is asked; `NANOODLE_CHROME_NO_SANDBOX=1` turns it off, for a container.
+- **`Event::NodeLive` tells how such a step is coming along**: its stage, how many lines are written, the last few of them, and what a playtest sees. The answers are streamed for that. The command prints a line every 15 seconds.
+- **The Lettering step runs.** `lettering` cuts words from cloth or from a wired picture and sews them onto cloth or another picture. It is free and local, and needs Chromium like `render3d`. Its pictures are the editor's, because the editor's own module draws them.
+- **The Video lettering step runs.** `vlettering` makes a film of your words, alone or over a wired clip or picture, with all 22 finishes and with the beat of a wired song. It is free and local, and needs Chromium and ffmpeg. The pictures are the editor's, because its own modules draw them. Blank words, an unknown finish and words that start after the end are refused before anything is paid. It draws without a graphics chip, which takes time: 5 seconds of cloth letters 10 to 20 seconds, of glowing ones 40 seconds to 2 minutes.
+- **An image input can hold a Texture maker recipe in place of a picture.** Such a graph used to end with `missing-input`, for example one from a share link, which carries only the recipe. Now the step draws the picture when it runs. That is free, needs Chromium, and happens once for equal recipes in one run. A saved picture, `--input` and a wire win over the recipe. `inspect` shows the recipe as the input's `def`, and the library as `Input::default`, which is then an object.
+- **The Mask step runs.** `mask` makes a black and white picture of what is solid or bright in another one, for `inpaint`. It can swap the colors and grow or narrow the white. It is free and local. A picture that is sure to have no see-through parts is refused before anything is paid.
+- **The QR code step runs.** `qr` makes a code from a link or a text, alone or on a picture. Black and white needs no other program, except FFmpeg on a picture that is not a PNG. Six looks such as `snow` and `marble` need Chromium and about half a minute. A picture that is too small for the code is refused before anything is paid when its size is known.
+- **The Mix audio step runs.** `mixaudio` puts several sounds together or one after the other, each with its own volume and start.
+- **The Trim video step runs.** `trimvideo` takes a part of a clip and makes it small enough to send (at most 3 MB), or fits it into a size you choose. A clip that already fits comes back unchanged. The same clip and settings give the same file every time, so a paid step after it finds a job that is already running.
+- **`soundtrack` can keep the video's own sound** with `keepSound`, and has a volume for each of the two. A repeated sound then goes on without a gap. Without `keepSound` the result is the same as before.
+- `composite` has a new layout, `layer`: it lays the other pictures on the first one, with `scale`, `x` and `y` in percent.
+- **Image, audio and video inputs can hold a public `https` link in `url`**, as the editor saves it. It is used when no file is saved or given. A link that only your own computer or network can open is refused before the run.
+- Some settings matter only while another one has a certain value. `inspect` says so with `when: [field, value]`, and the library in `Setting::when`.
+- **An SVG works in `resize`, `composite`, `depthshift` and every step that sends a picture to a model.** It is drawn by Chromium, as in the editor. Scripts in it do not run, and nothing is fetched for it.
+- **`matchSource: true` on `edit` and `inpaint` keeps the shape of the source picture.** The model gets its automatic shape, or else the listed one that is nearest to the picture.
+- **An LLM and a Decide step get every picture of a list wired from `images`.** They used to see only the first.
+- **A video can be wired into an LLM step.** An `https` link goes out as it is, any other clip inline, up to about 4 MB. With `--catalog`, a model that cannot watch video is refused before anything is paid.
+- **Transcribe takes a public `https` link to a recording**, wired or in its new field `url`. It goes to the model as a link, so it can be longer than an upload allows. If the provider refuses the link, the file is uploaded once instead.
+- **Transcribe works with models that answer later.** The job is followed until it is done, for up to `polling.transcribe_timeout`, and is never submitted twice.
+- **Transcribe has a new setting, `output`**: the text, lines with times, subtitles (`srt`) or speakers.
+- **Remix sends the track as a link to models that list `audio_url`**, together with `music_mode`, `strength` and the part to repaint. Where only a link works, a local file or the result of `trim` or `extractaudio` is refused before anything is paid.
+- **A finished 3D job counts when it returns any 3D file, picture or report.** A new output of `model3d`, `text`, holds the report.
+- **The views of a 3D model go out with their sides on models that name them**, and work together with a 3D file on models that allow it.
+- `model3d` has a new input, `reference`, for a texture, style or mask picture.
+- When a step that reads GLB follows, a 3D model is asked for as GLB if it offers that: `render3d`, `slice-3d`, `build3d` or `game`.
+- `mupload` takes a public `https` link in `url` when no file is uploaded.
+- `--catalog` takes a sixth list, `decision`. A Decide step reads its picture limits there first, then under `chat`. A text-only model in that list is refused before anything is paid.
+- **Video steps take every extra input that the model lists**: end frames, reference pictures, clips and sounds, a sound for the lips, a second voice, presenter and guest, and lists of shots, elements or keyframes. Each goes out under the name that the model's catalog entry uses, up to the number the model takes. What is left out is listed as a warning. A wire wins over a value that is saved for the same thing in `modelOpts`.
+- **More settings that only some models take reach the model, as in the editor.** Pictures send `negativePrompt`, `steps`, `guidance` and `promptExpansion` beside `aspect`. Video and Music send `num_samples`. A video model with one list of sizes, such as PixVerse v5 or Pika 2.2, gets a `size`. It used to get an `aspect_ratio` that it does not know, and made its default shape. Most need `--catalog`. `inspect` lists them, and `--set` and wires can change them. On `edit` and `inpaint` that holds for `aspect` only, and the others go out as saved.
+- **Every setting that the model does not get as chosen is reported** with the warning `setting-dropped`. In 0.4.1 only a language was. The warning names the setting and the model.
+- Settings have a new kind, `color` (`Kind::Color`): six hexadecimal digits, with or without `#`.
+
+### Changed
+- **Everything that a step returned is saved, not only its main output.** A run used to pay for four variations and keep one. The other pictures, the matte, cutout and maps that come with a video or 3D model, the layout and preview of `slice-3d`, the picture and scores of `decide` and the layer notes of `edit` are now in `extraOutputs`, also without `--json`, and with `--save-step` in `stepFiles`. One that cannot be saved fails the run with `output-save-failed` and its link.
+- **With a catalog, a value that the model does not offer goes out as one that it does**, as in the editor. For a video that is the default, for a number of samples and for the length of Music and Remix the nearest one. It used to go out as it was, `fps` too. A blank `resolution` or `fps` of a video goes out as the default. The size and the `aspect` of a picture become the first one that the model offers, `aspect` also when it is blank, and a `reasoningEffort` becomes the model's own default, `medium` or the first one offered. It never becomes `none`: such a model decides for itself.
+- **The step's own `fps` and picture `aspect` win over a copy in `modelOpts`**, as its length and resolution did before. In 0.4.1 the copy won. A warning names a copy that is not used.
+- **With Show thinking, the model's thoughts are beside the answer**: in `result.nodes[id].out["thinking"]` in the library, and in `nodes.<id>.thinking` in the JSON report. The text is the answer alone, so the next step no longer gets the thoughts.
+- **A branching Decide without text to pass on only says whether the next step runs.** A prompt that is typed there is no longer replaced by the word yes or no.
+- An optional Text step that is left empty no longer blanks the field it is wired to.
+- **When a wire names another model for an LLM, Image, Edit or Inpaint step, settings that this model does not have are left out.** Its size and aspect are held to the lists of the new model, and an effort that it does not list is left to it.
+- **A link to your own computer or network is opened for a step at NanoGPT, which gets the file itself**, when you put it into an input step, or when it comes from a custom endpoint that is on your computer or network too. When the file cannot be read, the step stops before it is paid for. Such a link from any other custom endpoint is never opened: a graph from a stranger could otherwise read a camera or a server on your network.
+- A graph in which two wires always compete for one input is refused before anything is paid.
+- Speech sends its `language` without a catalog too, to the model families that are known to take one. The `ar` that the editor used to fill in for HeyGen still stays out unless somebody picked it. `auto` goes out to a model that lists it and has another default.
+- **With a catalog, a LoRA goes only to a video model that lists one**, and a `reasoningEffort` only to a model that reasons, as in the editor.
+- **A song model that needs lyrics and has none stops the run before it starts**: Mureka Generate Song and Yue2, in Music and Remix. The provider used to refuse the request, after the steps before it were paid.
+- **Wired references ask for the job that uses them**, and a job that the step cannot do is no longer sent.
+- **More problems of a video step stop the run before anything is paid**: a missing sound or second voice, an end frame together with references, a file where the model needs a public link, a list that is not valid JSON, and clips and sounds in the graph that are too large together. Sounds saved in `modelOpts` count, so graphs that give them there keep working.
+- **`trim` and `extractaudio` keep the sample rate and stereo of the clip.** They write 16 kHz mono only for speech steps, or when the result would not fit in a request.
+- **A missing side, too many pictures or too few stop a 3D step before it is paid for.** So do several pictures beside a 3D file, unless the model takes both, and several pictures for a model that takes only a 3D file. Before, pictures were left out.
+- A setting of a 3D model with broken JSON is refused before it is paid for.
+- A clip that `trim` or `extractaudio` will make is refused for Clean voice before an earlier step is paid for.
+- A step that wants the video of a `render3d` set to a still picture stops before it is paid for.
+- A missing Chromium is reported in the same words for every step that needs it. One that is there but does not start has the code `missing-tool` too. It was `media-failed`.
+- `render3d` tries a busy host of a model three times. A model over 64 MiB has the code `media-failed`, as in JavaScript. It was `body-too-large` or `download`.
+- **A download that starts at a public address no longer follows a redirect to your own computer or network.** This applies to every download, also of links that were saved earlier. Downloads now follow up to 20 redirects.
+- A web page, JSON or an empty answer in place of a picture, sound or video is a clear `download` error. The step used to say that it cannot read the file. The message about a file that a local step cannot download names its address.
+- PNG pictures are smaller: a photo takes about a third less room.
+- A video that is too large to send can be given to an input that only feeds `trimvideo`, `extractaudio`, `vframes` or `vlettering`, and a large sound to one that only feeds `trim`, `mixaudio`, `vlettering` or `lipsync`. The message about any other file that is too large says which step helps.
+- A saved file that is empty or cut off is refused before anything is paid. It used to go out to the model.
+- An Image step asks for as many pictures as its model always makes, such as the four of Midjourney. It used to ask for one, and four were made and billed.
+- When the provider refuses a request, the message gives its reason in full, and no longer the start of the JSON around it.
+
+### Fixed
+- **A playlist in place of a video, picture or sound is refused with `media-failed`.** ffmpeg opened files of this computer that a DASH, HLS or ffconcat list named, and for DASH also addresses, those on the local network included. A file from an address that ends in `.avs` no longer runs as a script where ffmpeg supports AviSynth.
+- **SVG, GIF, AVIF and other pictures are turned into PNG for models, which read only PNG, JPEG and WebP.** When the PNG is too large to send, it goes out as a JPEG of the same size.
+- **Pictures larger than a model takes are made smaller before they are sent**, with the warning `image-resized`.
+- `edit` and `inpaint` run without a prompt on models that take none, such as background removers.
+- Google and Bria virtual try-on and Bria product holding are refused before payment when one of their two pictures is missing.
+- When a custom endpoint returns another kind of result than a step is wired to, the step no longer runs, and is not paid for, on its saved prompt.
+- **A picture that is made much smaller keeps its thin lines, and a cut-out gets no dark line at its edge.** Every pixel now counts in `resize`, `composite` and `inpaint`, and colors count by their opacity there and in `decide`. The pixels of such a picture differ from those of 0.4.
+- **`vframes`, `combine` and `soundtrack` read uneven clips, screen and browser recordings, and clips that do not state their length.** They used to fail, drop or repeat pictures, or take an earlier picture than the last. Counting back from the end takes the picture that is on screen at that time.
+- `vframes` and `combine` show clips with wide or narrow pixels, such as DV, in their real shape.
+- `combine`, `soundtrack` and `vframes` work with ffmpeg 4.4 to 5.0, as in Ubuntu 22.04, and with ffmpeg 9.
+- `vframes` refuses a wired number of pictures of 0 or less. It used to take one picture.
+- `trim` and `extractaudio` take a PCM WAV of any length. Above about nine minutes of stereo they used to stop with an error. They leave the samples of a 16-bit WAV as they are, where each pass used to make them a trace quieter.
+- `resize` keeps the see-through parts of a WebP, GIF, AVIF or SVG by writing a PNG, as in the editor. They used to show the colors stored under them.
+- The first picture of an animated WebP is used in `resize`, `inpaint`, `composite`, `depthshift` and `decide`.
+- PNGs with 16 bits a color and plain 32-bit BMPs are read as in a browser.
+- An SVG that starts with a document type is recognised.
+- FBX, OBJ, STL, USDZ and 3MF models, APNG and icon pictures and more kinds of sound are saved with their own ending instead of `.bin`. Without a usable type from the server, the first bytes count, then the ending of the link. An AVIF picture, MOV clip or M4A sound without a type used to become an `.mp4`.
+- An LLM step and a custom endpoint in chat mode are told the real format of a sound, also when its type is missing. The endpoint was told `wav` for every sound, and the LLM step refused a sound without a type.
+- A custom endpoint needs no prompt when a picture, sound or clip is wired into it.
+- A mesh wired to a 3D model that nobody knows is sent. `hyper3d/lowpoly` also builds from a prompt or a picture. Both were refused or lost the mesh.
+- The retired Decide model `perplexity/pplx-decider-v1.1-27b` is replaced by its successor `perplexity/pplx-decider-v1.2`, as in the editor.
+- A Lipsync step ignores a LoRA that is left in its fields. It could stop the step with an error about settings that are not shown. A model that needs two separate audio tracks is reported as such.
+- An AVIF file given as an input goes out as `image/avif`. It was called a video.
+- A `render3d` video with a `transparent` background has soft edges on black. They were jagged.
+- `slice-3d` reports animation settings that a Gaussian PLY cannot have with the code `invalid-setting`. It was `media-failed`.
+- **Mirelo SFX makes the number of samples that is saved in the step.** Music and video steps used to make, and bill, two. The file type goes out under the name the model knows, and sound effect models no longer get lyrics or `instrumental`.
+- `yes`, `on`, `no` and `off`, and a choice in another case such as `END`, now work in every step when they are saved or arrive by wire. Only `--set` read them. A blank one is the default.
+- `modelOpts` and `loras` take a wire: the text is read as JSON. It used to be ignored. Text that does not fit ends the step before its request.
+- Reference pictures of a video are made smaller when the request would be too large. The step was refused before.
+- **3D files whose link does not say what they are, such as NanoGPT's own links, reach the right output.** Before, a depth map or a mesh could be left out without a word.
+- A file of a 3D model that cannot be downloaded no longer costs you the others. A step that needs it stops before it is paid for.
+- **A NanoGPT link to a finished file works in an image, audio, video or 3D input.** It is opened once, with your key. Saving it used to fail with 401, and each step that used it downloaded it again. One that a custom endpoint wrote is never opened with your key.
+- A link to a file may have spaces, umlauts and other letters in it. Such a file could not be opened. A text with a file or a link may have white space around it.
+- Text that only starts like a link, such as `http://`, is refused with `invalid-input` before a step sends its request, like other text in place of a file. It was a failed download.
+- **A 3D file from your computer works with the Meshy models.** They refused it, because the request named its type.
+- An error answer that states your balance and says something else is no longer reported as "out of balance".
+- A file whose base64 text is damaged has the code `invalid-input`. It was `media-failed`.
+- A `timeoutMs` that is `false` or an empty list is refused with `invalid-timeout`, as every other value that is no time. It used to mean no limit.
+- A Decide step in `score` mode reads the chances of its levels also when the answer lists them without names. They all showed as 0. A `pick` whose answers have no chances fails with `empty-result`. It used to choose the first picture.
+- An Image step takes pictures only from `data` in the answer, as the other executors do, and no longer hands on `layers`.
+- When a request is too large, the message names what takes the room: the 3D file, video, sound, pictures or text.
+- Signed links to finished files are used as they are, without your key, and without a download when it is known what they are.
+- `render3d` and `slice-3d` say what kind of file they were given and which kinds they open, and say when the file behind a link cannot be read.
+- A hosted file over the upload limit is refused by Transcribe without downloading all of it.
+- `remaining_balance` is the last balance that the provider told. While a video was being made, it could miss what other steps had spent.
+- A result that is no web link is named in `url` of the error, and several bad settings of one step name that step.
+- On Linux, a stopped `render3d` with full Chrome could leave a folder named `org.chromium.Chromium.*` or `com.google.Chrome.*` when the path of the temporary folder had more than about 15 characters. Now it takes more than 38.
+- `render3d` with full Chrome no longer connects to Google. Chrome did so by itself when it started.
+- A `NANOODLE_CHROME` that names a folder, or a file that is not a program, is reported before the run with `missing-tool`. The run used to start, and could pay for other steps first.
+
 ## 0.4.1 (2026-12-25)
 
 ### Fixed

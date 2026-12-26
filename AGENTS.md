@@ -15,7 +15,7 @@ What may differ is only what [this table](docs/SPEC-report.md#known-differences)
 ## Hard rules
 
 - **Running a workflow can spend real money.** Never run a model step against the real provider, and never use a real key, unless the person you work for asked for that run.
-- Tests use a mock on `127.0.0.1` (`tests/common/mod.rs`) and made-up keys. Start the command with its `cli()`, which drops your own key and address.
+- Tests use a mock on `127.0.0.1` (`tests/common/provider.rs`) and made-up keys. Start the command with `common::cli()`, which drops your own key and address.
 - Never send a request that can bill twice. Only status checks and downloads may be repeated.
 - Never lose something that was paid for: job ids, finished outputs and prices stay in the result, also after a failure.
 - When a price is unknown, `cost_exact` is `false`. Never guess a bill.
@@ -26,7 +26,7 @@ What may differ is only what [this table](docs/SPEC-report.md#known-differences)
 
 ## Set up and test
 
-Rust 1.95 or newer and a C compiler, for the image decoders. For all tests also `ffmpeg` and `ffprobe` with an H.264 encoder, and Chromium on `PATH` or in `NANOODLE_CHROME`. The conformance kit needs Node.js 22 or newer.
+Rust 1.95 or newer and a C compiler, for the image decoders. For all tests also `ffmpeg` and `ffprobe` with an H.264 encoder, and Chromium on `PATH` or in `NANOODLE_CHROME`. Where its sandbox cannot start, set `NANOODLE_CHROME_NO_SANDBOX=1`: the pages in the tests are ours. The conformance kit needs Node.js 22 or newer.
 
 ```sh
 cargo test --locked
@@ -52,11 +52,13 @@ cargo run --locked -- run examples/greeting.json --json
 | `src/workflow.rs`, `src/preflight.rs`, `src/engine.rs` | Prepare a run, refuse what must fail, schedule steps |
 | `src/spec.rs` | Step types: ports, fields, defaults. Reads `conformance/nodes.json` at compile time |
 | `src/requirements.rs` | What a step must have before anything is paid for |
-| `src/nodes/`, `src/audio.rs`, `src/video.rs`, `src/endpoint.rs` | What each step sends |
-| `src/local_media/`, `src/render3d.rs` | Steps that work on this computer |
+| `src/nodes/`, `src/audio.rs`, `src/transcribe.rs`, `src/video.rs`, `src/model3d.rs`, `src/endpoint.rs` | What each step sends |
+| `src/local_media/`, `src/render3d.rs`, `src/page_drawing.rs` | Steps that work on this computer |
+| `src/makers.rs`, `src/makers/` | Game, Draw 2D and Build 3D: answers the page that holds their loop |
 | `src/step.rs`, `src/client.rs` | Billed requests, polling, prices, redirects |
 | `src/cli/` | The command line. `src/cli/plain.rs` is the older report without `--json` |
 | `docs/DESIGN.md` | How this crate works, all modules, library options |
+| `src/render3d-assets/`, `src/page-assets/` | What runs in Chromium. Copies, checked like the specs |
 | `docs/SPEC-*.md`, `docs/report.schema.json`, `conformance/` | Copies of the shared specs and cases. [How to use the kit](conformance/README.md) |
 
 ## Add a step type
@@ -69,7 +71,7 @@ cargo run --locked -- run examples/greeting.json --json
 
 ## Change shared behaviour
 
-The originals of `docs/SPEC-*.md`, `docs/report.schema.json` and `conformance/` are in nanoodle-js. **Never edit the copies here.** The next sync overwrites them, and the check fails.
+The originals of `docs/SPEC-*.md`, `docs/report.schema.json`, `conformance/`, `src/render3d-assets/` and `src/page-assets/` are in nanoodle-js. **Never edit the copies here.** The next sync overwrites them, and the check fails.
 
 1. In nanoodle-js: change the spec, add a case, fix JavaScript, run `node conformance/sync.mjs`.
 2. Also there: `node conformance/sync.mjs --to ../nanoodle-rs`.

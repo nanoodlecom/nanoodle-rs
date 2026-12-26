@@ -3,11 +3,14 @@
 
 use super::ffmpeg::is_final;
 use super::jpeg::encode_jpeg;
-use super::picture::{open_picture, resize_plan};
+use super::picture::{js_round, open_picture, resize_plan, SVG};
+use super::picture_size::{header_size, PictureLimit, Size};
 use super::png::{encode_png_rgba, PngImage};
 use super::MAX_IMAGE_DIM;
-use crate::media::{bytes_to_data_url, MEDIA_INLINE_MAX};
+use crate::media::{bytes_to_data_url, sniff_mime, url_bytes, MEDIA_INLINE_MAX};
+use crate::page_drawing::draw_svg;
 use crate::stop;
+use crate::values::has_prefix;
 use crate::{ErrorCode, NanoodleError, Result};
 use std::borrow::Cow;
 use std::collections::VecDeque;
@@ -19,8 +22,6 @@ pub(crate) const INLINE_IMAGE_BUDGET: usize = MEDIA_INLINE_MAX - 128 * 1024;
 const SIDES: [u32; 7] = [4096, 2896, 2048, 1448, 1024, 724, 512];
 /// JPEG qualities to try at each size.
 const QUALITIES: [u32; 2] = [92, 80];
-
-type Size = (u32, u32);
 
 /// A picture made to fit, with its size before and after.
 pub(crate) struct Fitted {
@@ -90,6 +91,99 @@ pub(crate) fn fit_image_inline(url: &str, budget: usize) -> Result<Option<Fitted
         }
     }
     Ok(None)
+}
+
+/// The kinds that models read.
+const READ_BY_MODELS: [&str; 3] = ["image/png", "image/jpeg", "image/webp"];
+/// A picture of another kind is drawn with at most this long a side, a
+/// vector drawing also with at least that.
+const DRAWN_MOST: f64 = 4096.0;
+const DRAWN_LEAST: f64 = 1024.0;
+
+/// The picture type that a `data:` URL says it has.
+fn stated_type(url: &str) -> Option<&str> {
+    let mime = &url[5..].split([';', ',']).next().filter(|_| has_prefix(url, "data:image/"))?;
+    let is_name = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '+' | '-');
+    let end = mime[6..].find(|c| !is_name(c)).map_or(mime.len(), |end| end + 6);
+    Some(&mime[..end]).filter(|mime| mime.len() > 6)
+}
+
+/// A picture given as data, as a model takes it: one that is no PNG, JPEG or
+/// WebP is drawn to a PNG, and one over the model's limit is made smaller.
+/// None for one that needs no change, and for every link.
+pub(crate) fn model_image(url: &str, limit: Option<&PictureLimit>) -> Result<Option<Fitted>> {
+    let Some(kind) = stated_type(url) else { return Ok(None) };
+    let is_readable = READ_BY_MODELS.contains(&kind.to_ascii_lowercase().replace("/jpg", "/jpeg").as_str());
+    if is_readable && limit.is_none() {
+        return Ok(None);
+    }
+    let bytes = url_bytes(url)?;
+    let is_larger = |size| limit.is_some_and(|limit| limit.fit(size) != size);
+    if is_readable && !header_size(&bytes).is_some_and(is_larger) {
+        return Ok(None);
+    }
+    let is_vector = sniff_mime(&bytes) == SVG || has_prefix(kind, SVG);
+    let sizes = |own: Size| {
+        let from = if is_readable { own } else { drawn_size(own, is_vector) };
+        (from, limit.map_or(from, |limit| limit.fit(from)))
+    };
+    let made = if is_vector {
+        // Drawn once, at the size that goes out.
+        let mut drawn = Size::default();
+        draw_svg(&bytes, Some("image/png"), |own| {
+            let (from, to) = sizes(own);
+            drawn = from;
+            Ok((to, [0.0, 0.0, to.0.into(), to.1.into()]))
+        }).map(|url| Fitted { url, from: drawn, to: sizes(drawn).1 })
+    } else {
+        Picture::open(url).and_then(|picture| {
+            let (from, to) = sizes(picture.size);
+            let pixels = picture.scaled(to)?;
+            let url = if is_readable && picture.opaque { jpeg(&pixels, QUALITIES[0]) } else { png(&pixels) };
+            Ok(Fitted { url, from, to })
+        })
+    };
+    stop::current().check()?;
+    match made {
+        Ok(made) => Ok(Some(made)),
+        // The model may still take one that is only too large.
+        Err(_) if is_readable => Ok(None),
+        Err(e) => Err(NanoodleError::with_code(
+            e.code.filter(|code| *code == ErrorCode::MissingTool).unwrap_or(ErrorCode::MediaFailed),
+            format!("models read PNG, JPEG and WebP pictures, and this one ({kind}) could not be turned into a PNG ({}) — save it as a PNG first", e.message),
+        )),
+    }
+}
+
+/// The size at which a picture of another kind is drawn.
+fn drawn_size((width, height): Size, is_vector: bool) -> Size {
+    let long = f64::from(width.max(height));
+    let scale = DRAWN_MOST.min(if is_vector { long.max(DRAWN_LEAST) } else { long }) / long;
+    let side = |length: u32| js_round(f64::from(length) * scale).max(1.0) as u32;
+    (side(width), side(height))
+}
+
+/// Upright size of the picture behind a link or in a `data:` URL. None when
+/// it cannot be read.
+pub(crate) fn picture_size(url: &str) -> Result<Option<Size>> {
+    let read = || {
+        let bytes = url_bytes(url)?;
+        if let Some(size) = header_size(&bytes) {
+            return Ok(size);
+        }
+        if sniff_mime(&bytes) == SVG {
+            let mut size = Size::default();
+            draw_svg(&bytes, Some("image/png"), |own| {
+                size = own;
+                Ok(((1, 1), [0.0, 0.0, 1.0, 1.0]))
+            })?;
+            return Ok(size);
+        }
+        open_picture(&bytes_to_data_url(&bytes, Some(sniff_mime(&bytes)))).map(|(size, _)| size)
+    };
+    let size: Result<Size> = read();
+    stop::current().check()?;
+    Ok(size.ok())
 }
 
 /// The length of the smallest version that [`fit_image_inline`] can make. A
@@ -211,6 +305,22 @@ mod tests {
         let error = fit_image_inline(broken, 5).err().unwrap();
         assert!(error.message.contains("couldn't be resized down"), "{error}");
         assert_eq!(smallest_inline(broken).unwrap(), broken.len());
+    }
+
+    #[test]
+    fn a_picture_that_is_only_too_large_goes_out_as_it_is_when_it_cannot_be_redrawn() {
+        let limit = PictureLimit::most_wide(30.0);
+        let whole = noise(300, 200, 255);
+        let made = model_image(&whole, Some(&limit)).unwrap().unwrap();
+        assert_eq!((made.from, made.to), ((300, 200), (30, 20)));
+        assert!(made.url.starts_with("data:image/jpeg;base64,"));
+        // Its size can be read, and no more.
+        assert!(model_image(&whole[..102], Some(&limit)).unwrap().is_none());
+        assert!(model_image(&whole, None).unwrap().is_none());
+        assert!(model_image("https://pictures.example/a.gif", Some(&limit)).unwrap().is_none());
+        // A kind that no model reads has to be drawn.
+        let error = model_image("data:image/x-odd;base64,AAAA", None).err().unwrap();
+        assert!(error.message.starts_with("models read PNG, JPEG and WebP pictures, and this one (image/x-odd) could not"), "{error}");
     }
 
     #[test]

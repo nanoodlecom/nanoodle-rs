@@ -1,14 +1,17 @@
 //! The inputs, settings and outputs a graph offers, and the names they go by.
 
+use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
-use crate::spec::{Kind, MAX_FRAMES};
-use crate::values::{lines, value_text, whole_number};
-use crate::video::model3d_input_mods;
+use crate::spec::{port_number, Kind, MAX_FRAMES};
+use crate::texture_recipe::saved_file;
+use crate::unset::js_trim;
+use crate::values::{hex_color, is_word, lines, value_text, whole_number, yes_no_word};
+use crate::model3d::model3d_input_mods;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::hash::Hash;
 
 pub use crate::spec::Port;
@@ -28,7 +31,8 @@ pub struct Input {
     pub label: String,
     /// The run goes ahead without it.
     pub optional: bool,
-    /// Used when the caller supplies nothing.
+    /// Used when the caller supplies nothing. A Texture maker recipe is an
+    /// object, and the step draws its picture.
     pub default: Option<Value>,
     /// The choices, for [`Kind::Choice`]. Empty when they arrive on a wire.
     pub options: Vec<String>,
@@ -72,6 +76,9 @@ pub struct Setting {
     pub min: Option<f64>,
     /// The largest number allowed.
     pub max: Option<f64>,
+    /// It counts only while this field of the step has this value. A form can
+    /// hide it otherwise.
+    pub when: Option<(String, Value)>,
     /// The name of the step it belongs to.
     pub title: String,
     /// The author locked the step: listed for reading, but a run refuses to override it.
@@ -153,6 +160,11 @@ pub(crate) struct InputEntry<'g> {
     pub options: Vec<String>,
 }
 
+/// What a saved graph holds in a field. An empty text or list is nothing.
+fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
+    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !value.as_array().is_some_and(Vec::is_empty))
+}
+
 pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
     let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
     let mut entries: Vec<InputEntry> = Vec::new();
@@ -160,7 +172,8 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
         let Some(spec) = node.spec().filter(|_| !node.locked()) else { continue };
         let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
         let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
-            let stored = node.fields.get(field).filter(|v| !v.is_null() && *v != "");
+            // The public link of a 3D input stands in for the file.
+            let link = node.field_str("url").filter(|_| node.ty == "mupload").map(|url| js_trim(&url).to_owned()).filter(|url| !url.is_empty());
             entries.push(InputEntry {
                 node: index,
                 field,
@@ -168,11 +181,11 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 label,
                 kind,
                 optional: optional || node.optional(),
-                default: match stored {
+                default: saved_file(node).map(|(_, value)| Cow::Owned(value)).or(match stored(node, field) {
                     Some(v @ (Value::Number(_) | Value::Bool(_))) => Some(Cow::Owned(value_text(v).into())),
                     Some(v) => Some(Cow::Borrowed(v)),
-                    None => fallback.map(Cow::Borrowed),
-                },
+                    None => link.map(|link| Cow::Owned(link.into())).or(fallback.map(Cow::Borrowed)),
+                }),
                 options: Vec::new(),
             });
         };
@@ -180,7 +193,8 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
             "model3d" => {
                 let (image, text, mesh) = model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default());
                 // A text-or-image model lists its picture only when there is a reason to expect one.
-                let expected = mesh || !text || catalog.is_some() || node.fields.get("image").is_some_and(|v| !v.is_null() && v != "");
+                let mesh = mesh == Some(true);
+                let expected = mesh || !text || catalog.is_some() || stored(node, "image").is_some();
                 if image && expected && !fed("image") {
                     offer("image", "Image", Kind::Image, text || mesh, None);
                 }
@@ -206,7 +220,11 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
             ty => {
                 for input in spec.inputs.iter().filter(|input| !fed(input.field)) {
                     let label = if ty == "inpaint" && input.field == "image" && fed("mask") { "Image" } else { input.label };
-                    let optional = input.optional || (ty == "endpoint" && input.field == "prompt" && fed("text"));
+                    // An endpoint can be asked about a file alone.
+                    let asked = ty == "endpoint" && input.field == "prompt" && ["text", "image", "audio", "video"].into_iter().any(fed);
+                    let alone = ty == "inpaint" && input.field == "prompt" && !fed("model")
+                        && takes_no_prompt(catalog, &node.field_str("model").unwrap_or_default());
+                    let optional = input.optional || asked || alone;
                     offer(input.field, label, input.kind, optional, input.default);
                 }
             }
@@ -241,8 +259,11 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
     }
 }
 
+/// The lines to choose from. A list or an object holds none, and neither does
+/// false or zero, as in JavaScript.
 pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
-    lines(&field.map(value_text).unwrap_or_default())
+    let holds_some = |field: &&Value| !field.is_array() && !field.is_object() && **field != false && field.as_f64() != Some(0.0);
+    lines(&field.filter(holds_some).map(value_text).unwrap_or_default())
 }
 
 pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {
@@ -326,7 +347,7 @@ fn output_ports(node: &Node, least_frames: i64) -> Vec<Port> {
             (1..=stored.max(least_frames)).map(|n| Port { name: format!("frame{n}"), kind: Kind::Image }).collect()
         }
         "endpoint" => vec![endpoint::stored_output_port(node)],
-        "render3d" if node.fields.get("mode").and_then(Value::as_str) == Some("video") => spec.outputs.iter().rev().cloned().collect(),
+        "render3d" if node.field_str("mode").is_some_and(|mode| is_word(&mode, "video")) => spec.outputs.iter().rev().cloned().collect(),
         _ => spec.outputs.clone(),
     }
 }
@@ -337,6 +358,12 @@ impl Node {
     pub fn outputs(&self) -> Vec<Port> {
         output_ports(self, 1)
     }
+}
+
+/// The ports of a Mix audio step among these, in the order their sounds play.
+pub(crate) fn sound_ports<'p>(ports: impl Iterator<Item = &'p str>) -> impl Iterator<Item = &'p str> {
+    let sounds: BTreeSet<_> = ports.filter_map(|port| Some((port_number(port, "audio")?, port.len(), port))).collect();
+    sounds.into_iter().map(|(_, _, port)| port)
 }
 
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
@@ -356,12 +383,15 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             open: false,
             min: None,
             max: None,
+            when: None,
             title: node.display_name(),
             locked: node.locked(),
         };
-        let stored = |field: &str| node.fields.get(field).filter(|v| !v.is_null() && *v != "").cloned();
-        let preset = node.fields.get("preset").and_then(Value::as_str);
-        for item in spec.settings.iter().filter(|item| !wired.contains(&(node.id.as_str(), item.field))) {
+        let stored = |field: &str| stored(node, field).cloned();
+        // A wired setting is decided upstream.
+        let is_wired = |field: &str| wired.contains(&(node.id.as_str(), field));
+        let preset = node.field_str("preset");
+        for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
             // The number of stills may not drop below the highest wired one.
             let min = if node.ty == "vframes" && item.field == "frames" {
                 Some(item.min.unwrap_or(1.0).max(wiring.frame_floor(graph, index) as f64))
@@ -373,8 +403,23 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 open: item.open,
                 min,
                 max: item.max,
-                ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset)))
+                when: item.when.map(|(field, value)| (field.to_owned(), value.clone())),
+                ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
+        }
+        if node.ty == "mixaudio" {
+            for number in sound_ports(wiring.inbound[index].iter().map(|&link| graph.links[link].to_port.as_str())).map(|port| &port["audio".len()..]) {
+                let nth = if number.is_empty() { "1" } else { number };
+                let mut offer = |name: &str, label: String, default: &str, when| {
+                    let field = format!("{name}{number}");
+                    if !is_wired(&field) {
+                        let default = stored(&field).unwrap_or_else(|| default.into());
+                        settings.push(Setting { when, ..setting(&field, Kind::Number, &label, Some(default)) });
+                    }
+                };
+                offer("volume", format!("Volume {nth} (%)"), "100", None);
+                offer("start", format!("Start {nth} (s)"), "0", Some(("mode".to_owned(), "together".into())));
+            }
         }
         if node.ty == "image" && node.fields.get("model").and_then(Value::as_str) == Some("custom-civitai") {
             let default = stored("customCivitaiAir").unwrap_or_else(|| "".into());
@@ -540,8 +585,12 @@ fn locked_target<'g>(graph: &'g Graph, given: &str) -> Option<&'g Node> {
         return None;
     }
     let entries = input_entries(&unlocked, None);
-    let index = InputNames::new(&unlocked, &entries).find(given).ok()?;
-    let id = &unlocked.nodes[entries[index].node].id;
+    let names = InputNames::new(&unlocked, &entries);
+    let node = match names.unlisted_image(given, None) {
+        Some(entry) => entry.node,
+        None => entries[names.find(given).ok()?].node,
+    };
+    let id = &unlocked.nodes[node].id;
     graph.nodes.iter().find(|node| node.id == *id)
 }
 
@@ -609,14 +658,6 @@ impl<'a> SettingNames<'a> {
 
 // ---------------------------------------------------------------- values the caller supplies
 
-fn boolean_word(text: &str) -> Option<&'static str> {
-    match text.trim().to_ascii_lowercase().as_str() {
-        "true" | "1" | "yes" | "on" => Some("true"),
-        "false" | "0" | "no" | "off" => Some("false"),
-        _ => None,
-    }
-}
-
 /// An override in the form the graph stores it, or why it cannot run. Only
 /// what is knowable offline is refused: model ids and lists that depend on
 /// the model are left to the provider. The stored value is always accepted.
@@ -642,9 +683,10 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
             Some(number) if setting.max.is_some_and(|max| number > max) => refuse(format!("at most {}", setting.max.unwrap_or_default())),
             Some(_) => Ok(text.into()),
         },
-        Kind::Boolean => boolean_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
+        Kind::Color if hex_color(value).is_none() => refuse("a color such as #efe6d2".into()),
+        Kind::Boolean => yes_no_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
         Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
-            .find(|option| option.to_lowercase() == trimmed.to_lowercase())
+            .find(|option| is_word(trimmed, option))
             .map_or_else(|| refuse(format!("one of {}", setting.options.join(", "))), |option| Ok(option.as_str().into())),
         _ => Ok(text.into()),
     }

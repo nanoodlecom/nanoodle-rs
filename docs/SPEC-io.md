@@ -19,20 +19,21 @@ The second command gives `Hello — reader!`. Overrides last for one run. The fi
 
 ## Which inputs there are
 
-A field is an input when callers are meant to fill it and no wire feeds it. Steps marked `locked` have no inputs.
+A field is an input when callers are meant to fill it and no wire feeds it. A wire to or from a step that does not exist counts too, here and for the outputs: `inspect` warns about it, and the graph does not run. Steps marked `locked` have no inputs.
 
 | Step | Inputs |
 | --- | --- |
-| `text` | `text` |
-| `choice` | `selected`: one of the lines in `options` |
-| `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model` |
+| `text`, `lettering`, `vlettering`, `qr` | `text` |
+| `choice` | `selected`: one of the lines in `options`. When a wire brings the lines, they are not known yet: the input is optional, lists none and shows the saved choice. |
+| `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `llm` | `prompt`, and `system`, which is optional |
-| `image`, `tvideo`, `music`, `remix`, `tts` | `prompt` |
-| `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. |
-| `model3d` | `prompt` or `image` or both, depending on the model |
-| `endpoint` | `prompt`. Optional when the `text` port is wired. |
+| `image`, `tvideo`, `music`, `remix`, `tts`, `draw2d`, `build3d` | `prompt` |
+| `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
+| `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. `prompt` is optional when the catalog says that the model takes none. |
+| `model3d` | `prompt` or `image` or both, depending on the model. The picture is optional when the model also takes a prompt or a mesh, the prompt when it also takes a picture. |
+| `endpoint` | `prompt`. Optional when `text`, `image`, `audio` or `video` is wired, in every mode. |
 
-An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. A required input with no value stops the run with `missing-input` before anything is sent.
+An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. The [public link](SPEC-format.md#public-links) in the `url` of an `upload`, `aupload` or `vupload` is a saved value too, and so is a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in an `upload`. A required input with no value stops the run with `missing-input` before anything is sent.
 
 ## Input names
 
@@ -63,7 +64,7 @@ If one input is given twice, the last one counts.
 
 ## Setting names
 
-Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. A locked step's settings are listed with `locked: true` and cannot be changed.
+Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
 The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An input cannot be set with `--set`.
 
@@ -75,26 +76,34 @@ These rules hold for saved values, for `--input` and `--set`, and for values tha
 | --- | --- |
 | Text | Kept exactly, with spaces and line breaks. A saved number or yes/no value is written as JavaScript does: `0` is `"0"`, `5.0` is `"5"`, `true` is `"true"`. A saved or supplied list or object is refused with `invalid-input`. One that arrives by wire becomes compact JSON. |
 | Number | JavaScript number syntax. Outer spaces are fine. `0.5`, `.5`, `1e-1` and `0x10` are numbers. `50px`, `0,5`, `1_000`, `Infinity` and `NaN` are not. |
-| Yes/no | `true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, in any case. |
-| Choice from a fixed list | One of the options, in any case. Lists marked "suggested" accept other values too. |
+| Color | `#` and six hexadecimal digits, as in `#efe6d2`, in any case. The `#` may be missing, and outer spaces are fine. |
+| Yes/no | `true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, in any case. Outer spaces are fine. The [`gate`](SPEC-engine.md#gates-and-routes) of a `decide` step is stricter in the file and on a wire. |
+| Choice from a fixed list | One of the options, in any case. Outer spaces are fine. The step gets the option as the list spells it. Lists marked "suggested" accept other values too, and nothing is changed about them. |
+| `modelOpts`, `loras` | A JSON object, and a list. By wire they arrive as JSON text, and blank text means not set. In the file, text in their place sends nothing. |
 | Option of a `choice` step | Exactly one of its lines. Case and spaces count. |
 | File | A `data:` URL, an `http(s)` URL, or a file read with `@`. Other text is refused with `invalid-input`. |
 
 What happens to a value that cannot be used:
 
-| Where it comes from | Number, yes/no or choice that cannot be read | Number outside its limits |
+| Where it comes from | Number, color, yes/no or choice that cannot be read | Number outside its limits |
 | --- | --- | --- |
-| Saved in the file | A number counts as not set, and the default applies | Refused with `invalid-setting` |
+| Saved in the file | A number or color counts as not set, and the default applies. A word that is neither yes nor no is a no. A choice that is not in the list stays as it is, see below. | Refused with `invalid-setting` |
 | `--set` or the library | Refused with `invalid-setting` before anything is sent | The same |
-| A wire | A number fails the step with `invalid-setting` before it sends anything | The same |
+| A wire | A number, a color, `modelOpts` or `loras` fails the step with `invalid-setting` before it sends anything. A yes/no or a choice is treated as if it were saved. | The same |
+
+A choice that is not in the list goes to the step unchanged, whether it was saved or wired. `clipAxis` of `render3d`, `upAxis` of `slice-3d` and `output` of `transcribe` are then refused with `invalid-setting`. `background` of `render3d` and `composite` can be a color such as `#ff8800`. An unknown `mode` of `decide` is `pick`, and with an unknown `dir` a `vframes` step begins at the start.
+
+A wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
 
 `--set` always accepts the value that is already saved.
 
+`inspect` shows a saved value as it is written. What depends on it follows these rules: the outputs of a `render3d` step with the `mode` `VIDEO`, the defaults of a `slice-3d` step with the `preset` `Character`, and the check for [two wires into one input](SPEC-format.md#a-wire) behind a `decide` step with the `mode` `YesNo`.
+
 ### Blank values
 
-- A blank setting means "not set". The default applies.
+- A blank setting means "not set". The default applies. That holds for a yes/no and a choice too: a blank `outline` of `slice-3d` is a yes, because that is its default.
 - A blank value for a required input keeps the saved one. A blank value for an optional input clears it.
-- A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message.
+- A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message, unless the wire comes from an [optional Text step](SPEC-engine.md#wires-that-leave-a-field-alone).
 - For lengths, sizes and token limits, zero also means "not set": the empty text, `false`, `0`, `"0"`, and anything that is not text or a number. The step then uses its default or sends nothing. See [requests](SPEC-engine.md#empty-lengths-and-sizes).
 
 ### Files and the `@` sign
@@ -105,7 +114,7 @@ What happens to a value that cannot be used:
 | `--input Text=@notes.txt` | Read the file as UTF-8 text. |
 | `--input "Text=@@home"` | The text `@home`. |
 
-The input decides how the file is read, not the file's name: text for a text input, bytes for a picture, sound, video or 3D input. The type of a file is recognised by its first bytes. `--set` reads files in the same way.
+The input decides how the file is read, not the file's name: text for a text input, bytes for a picture, sound, video or 3D input. A name with the ending of a picture, sound, video or 3D file says which type it is. Otherwise its first bytes do. The lists are the ones for [saved files](SPEC-report.md#file-endings). `--set` reads files in the same way.
 
 A missing file has the code `file-not-found`. A folder or an unreadable file has `file-unreadable`. A file for a text input that is not UTF-8 has `invalid-input`, and for a text setting `invalid-setting`.
 
@@ -115,21 +124,28 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 
 - Its key is the step's custom name, or the title of its type: `Greeting`, `Image`. Equal keys get a number, in the order of the run.
 - The library also finds an output by step id.
-- The value is the step's first output port. Text is always a string. Other ports, such as the frames of `vframes` or the video of an animated sprite, are reported beside it. See [the report](SPEC-report.md#files).
-- For the result of a step in the middle of the workflow, use `--save-step ID`.
+- The value is the step's first output port. Text is always a string. Everything else that the step returned, such as more pictures, a matte or the frames of `vframes`, is reported beside it. See [all results of a step](SPEC-report.md#all-results-of-a-step).
+- For the results of a step in the middle of the workflow, use `--save-step ID`.
 - An output behind a closed gate or on a route that was not taken has no value. That is not an error.
 
 ## Defaults and limits
 
 `blank` is an empty text. "Suggested" lists are open: the model decides which values work. A `—` under Default means that nothing is set.
 
+The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidance`, `promptExpansion`, `resolution`, `fps`, `num_samples`, `language` of `tts` and the mode, strength and repainting range of `remix` go out only to a model that is known to take them. The catalog also holds their real defaults and limits. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). `promptExpansion` is read as yes/no wherever it comes from, so a wired `false` turns it off, although the editor ignores a wired text there.
+
 `model` has no default, except `tripo3d/v2.5` for `model3d`, `elevenlabs/audio-isolation` for `cleanvoice` and `local` for `endpoint`.
 
 | Step | Setting | Kind | Default | Allowed |
 | --- | --- | --- | --- | --- |
+| `build3d` | rounds | number | `2` | — |
+| `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |
 | `combine` | dedup | boolean | `true` | true, false |
-| `composite` | layout | select | `over` | over, row, grid |
+| `composite` | layout | select | `over` | layer, over, row, grid |
+| `composite` | scale | number | `50` | — (when layout is layer) |
+| `composite` | x | number | `50` | — (when layout is layer) |
+| `composite` | y | number | `50` | — (when layout is layer) |
 | `composite` | gap | number | `0` | — |
 | `composite` | background | select | `transparent` | transparent, dark, light |
 | `decide` | mode | select | `pick` | pick, choose, score, yesno |
@@ -141,8 +157,11 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 | `depthshift` | shiftY | number | `0` | — |
 | `depthshift` | frames | number | `24` | — |
 | `depthshift` | fps | number | `24` | — |
+| `draw2d` | rounds | number | `2` | — |
+| `draw2d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `edit` | prompt | textarea | — | — |
 | `edit` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
+| `edit` | aspect | select | blank | — |
 | `edit` | seed | number | — | — |
 | `endpoint` | url | text | `http://127.0.0.1:8787/v1/chat/completions` | — |
 | `endpoint` | mode | select | `chat` | suggested: chat, image, video, audio, json |
@@ -150,31 +169,62 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 | `endpoint` | auth | text | blank | — |
 | `extractaudio` | start | number | `0` | — |
 | `extractaudio` | length | number | — | — |
+| `game` | rounds | number | `3` | — |
+| `game` | reasoningEffort | select | `default` | suggested: default, low, medium, high |
 | `image` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
+| `image` | aspect | select | blank | — |
 | `image` | variations | number | `1` | — |
 | `image` | seed | number | — | — |
+| `image` | negativePrompt | textarea | — | — |
+| `image` | steps | number | — | — |
+| `image` | guidance | number | — | — |
+| `image` | promptExpansion | boolean | — | true, false |
 | `image` | customCivitaiAir | text | blank | — (when model is custom-civitai) |
 | `inpaint` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
+| `inpaint` | aspect | select | blank | — |
 | `inpaint` | seed | number | — | — |
 | `ivideo` | prompt | textarea | — | — |
+| `ivideo` | size | select | blank | — |
 | `ivideo` | resolution | select | blank | — |
 | `ivideo` | aspect | select | `16:9` | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
 | `ivideo` | duration | select | `5` | suggested: 5, 10 |
+| `ivideo` | fps | select | blank | — |
+| `ivideo` | num_samples | number | — | — |
 | `join` | sep | text | ` ` | — |
+| `lettering` | font | select | `rounded` | rounded, varsity, slab, serif, script, western, blackletter, retro |
+| `lettering` | finish | select | `patch` | patch, thread, inlay |
+| `lettering` | color | color | `#efe6d2` | — |
+| `lettering` | backgroundColor | color | `#27456b` | — |
 | `lipsync` | prompt | textarea | — | — |
 | `lipsync` | resolution | select | blank | — |
+| `lipsync` | fps | select | blank | — |
+| `lipsync` | num_samples | number | — | — |
 | `llm` | temperature | number | `0.8` | — |
 | `llm` | maxTokens | number | — | — |
 | `llm` | format | select | `Text` | Text, JSON |
 | `llm` | reasoningEffort | select | `default` | suggested: default, low, medium, high |
 | `llm` | showThinking | boolean | — | true, false |
+| `mask` | from | select | `transparency` | transparency, brightness |
+| `mask` | level | number | `50` | — |
+| `mask` | grow | number | `0` | — |
+| `mask` | invert | boolean | `false` | true, false |
+| `mixaudio` | mode | select | `together` | together, sequence |
+| `mixaudio` | volume* | number | `100` | — (when the audio port with that number is wired) |
+| `mixaudio` | start* | number | `0` | — (when the audio port with that number is wired, and listed with when: [mode, together]) |
 | `music` | lyrics | textarea | — | — |
 | `music` | instrumental | boolean | — | true, false |
 | `music` | duration | number | — | — |
+| `music` | num_samples | number | — | — |
 | `music` | negative_prompt | textarea | — | — |
 | `music` | seed | number | — | — |
+| `qr` | look | select | `snow` | snow, lawn, marble, walnut, velvet, cotton, plain |
+| `qr` | place | select | `bottom right` | bottom right, bottom left, top right, top left, center |
 | `remix` | lyrics | textarea | — | — |
 | `remix` | duration | number | — | — |
+| `remix` | music_mode | select | blank | — |
+| `remix` | strength | number | — | — |
+| `remix` | repainting_start | number | — | — |
+| `remix` | repainting_end | number | — | — |
 | `render3d` | mode | select | `image` | image, video |
 | `render3d` | azimuth | number | `35` | — |
 | `render3d` | elevation | number | `18` | — |
@@ -204,6 +254,9 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 | `slice-3d` | outline | boolean | `true` | true, false |
 | `slice-3d` | upAxis | select | `auto` | auto, x, y, z |
 | `soundtrack` | loop | boolean | `false` | true, false |
+| `soundtrack` | keepSound | boolean | `false` | true, false |
+| `soundtrack` | videoVolume | number | `100` | — (when keepSound is true) |
+| `soundtrack` | audioVolume | number | `100` | — (when keepSound is true) |
 | `sprite-stack-render` | yaw | number | `35` | — |
 | `sprite-stack-render` | pitch | number | `30` | 0 to 90 |
 | `sprite-stack-render` | spacing | number | `1` | 0 to 4 |
@@ -214,16 +267,27 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 | `sprite-stack-render` | yawStart | number | `0` | — |
 | `sprite-stack-render` | yawEnd | number | `360` | — |
 | `transcribe` | language | text | `auto` | — |
+| `transcribe` | output | select | `text` | text, times, srt, speakers |
+| `transcribe` | url | text | — | — |
 | `trim` | start | number | `0` | — |
 | `trim` | length | number | `30` | — |
+| `trimvideo` | start | number | `0` | — |
+| `trimvideo` | length | number | — | — |
+| `trimvideo` | size | select | `send` | send, keep, 1920, 1280, 854, 640 |
 | `tts` | voice | text | — | — |
+| `tts` | language | text | — | — |
 | `tts` | speed | number | `1` | — |
 | `tts` | instructions | textarea | — | — |
+| `tvideo` | size | select | blank | — |
 | `tvideo` | resolution | select | blank | — |
 | `tvideo` | aspect | select | `16:9` | suggested: 16:9, 9:16, 1:1, 4:3, 3:4 |
 | `tvideo` | duration | select | `5` | suggested: 5, 10 |
+| `tvideo` | fps | select | blank | — |
+| `tvideo` | num_samples | number | — | — |
 | `vedit` | prompt | textarea | — | — |
 | `vedit` | resolution | select | blank | — |
+| `vedit` | fps | select | blank | — |
+| `vedit` | num_samples | number | — | — |
 | `vframes` | dir | select | `end` | end, start |
 | `vframes` | frames | number | `1` | 1 to 48 |
 | `vframes` | gap | number | `0.5` | — |
@@ -231,6 +295,16 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 | `vframes` | startSec | number | — | — |
 | `vframes` | endSec | number | — | — |
 | `vision` | q | textarea | `Describe this image.` | — |
+| `vlettering` | finish | select | `patch` | suggested: patch, thread, inlay, neon, marquee, lightpen, fireflies, fire, fireworks, stardust, aurora, cloud, snow, koi, petals, train, candycane, swings, tiles, chrome, gold, glitch |
+| `vlettering` | font | select | blank | rounded, varsity, slab, serif, script, western, blackletter, retro |
+| `vlettering` | place | select | `middle` | top, middle, bottom |
+| `vlettering` | ending | select | `leave` | leave, stay, loop |
+| `vlettering` | size | select | `medium` | large, medium, small |
+| `vlettering` | start | select | `arrive` | arrive, there |
+| `vlettering` | aspect | select | blank | 16:9, 9:16, 1:1, 4:5 |
+| `vlettering` | duration | number | — | — |
+| `vlettering` | color | color | `#efe6d2` | — |
+| `vlettering` | backgroundColor | color | `#101522` | — |
 
 With `preset` set to `character`, `slice-3d` uses resolution 128, 80 slices, palette 0 (all source colours) and an outline. Values that you set still win over the preset.
 

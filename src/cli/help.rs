@@ -34,7 +34,8 @@ what to run:
   --catalog file
                 a saved model list, so that a step uses what its model supports, such as resolution,
                 duration and reference images. Either a saved /api/v1/video-models response, or the lists
-                you have as {{ \"chat\": [...], \"image\": [...], \"video\": [...], \"audio\": [...], \"model3d\": [...] }}
+                you have as {{ \"chat\": [...], \"image\": [...], \"video\": [...], \"audio\": [...], \"model3d\": [...],
+                \"decision\": [...] }}
   --video-models file   the same as --catalog
 
 results:

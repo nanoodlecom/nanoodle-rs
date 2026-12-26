@@ -1,0 +1,57 @@
+[
+  {
+    "name": "llm-sound",
+    "note": "a sound that a chat model should hear is fetched first. When its link has expired, nothing is paid for",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/f?sig=1"}}, {"id": "n", "type": "llm", "fields": {"model": "m", "prompt": "hear"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/f\\?", "status": 403, "text": "<h1>expired</h1>", "headers": {"content-type": "text/html"}}],
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "errors": [{"nodeId": "n", "code": "download", "url": "{{other}}/f?sig=1"}],
+      "requests": [{"method": "GET", "origin": "other", "path": "/f?sig=1", "auth": false}],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "transcribe",
+    "note": "the same for a sound to transcribe: the error page is never sent",
+    "graph": {
+      "nodes": [{"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/f?sig=1"}}, {"id": "n", "type": "transcribe", "fields": {"model": "m"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/f\\?", "status": 403, "text": "<h1>expired</h1>", "headers": {"content-type": "text/html"}}],
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "errors": [{"nodeId": "n", "code": "download", "url": "{{other}}/f?sig=1"}],
+      "requests": [{"method": "GET", "origin": "other", "path": "/f?sig=1", "auth": false}],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "inpaint-source",
+    "note": "and for a picture to repaint, whose size the mask needs",
+    "assets": {"mask": {"png": [4, 4, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{other}}/f?sig=1"}},
+        {"id": "n", "type": "inpaint", "fields": {"model": "m", "prompt": "a hat", "mask": "{{data:mask}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/f\\?", "status": 403, "text": "<h1>expired</h1>", "headers": {"content-type": "text/html"}}],
+    "expect": {
+      "exit": 1,
+      "runError": "download",
+      "errors": [{"nodeId": "n", "code": "download", "url": "{{other}}/f?sig=1"}],
+      "requests": [{"method": "GET", "origin": "other", "path": "/f?sig=1", "auth": false}],
+      "costUsd": 0,
+      "costExact": true
+    }
+  }
+]

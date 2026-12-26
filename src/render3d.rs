@@ -5,44 +5,32 @@
 //! a GLB with the node's fields: camera azimuth/elevation/distance, a
 //! clip plane (slice-3D), explode over the GLB's scene-graph parts, part
 //! isolation, animation stepping, turntable. Like the JS executor, this
-//! drives a single Chromium scene over CDP for all frames. Chromium
-//! discovery mirrors the ffmpeg contract: NANOODLE_CHROME
-//! / CHROME_PATH, the Playwright browser cache, then PATH. Video mode
-//! assembles frames with ffmpeg, same as the other local steps.
+//! drives a single Chromium scene ([`crate::chromium`]) for all frames.
+//! Video mode assembles frames with ffmpeg, same as the other local steps.
 
-use crate::client::{media_agents, Request};
+use crate::chromium::{assets, with_chromium, Page, Session, Site};
 use crate::inputs::Inputs;
-use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Encode};
+use crate::local_media::ffmpeg::{ffmpeg_within, h264_args, read_output, Args, Bits, Encode};
 use crate::local_media::TempDir;
-use crate::media::{b64_decode, bytes_to_data_url, data_url_bytes};
+use crate::media::{b64_decode, bytes_to_data_url, url_bytes_within};
+use crate::mesh_file::open_mesh;
 use crate::nodes::NodeOutcome;
-use crate::values::{has_prefix, is_hosted, is_true, number, object};
-use crate::{stop, ErrorCode, NanoodleError, Node, Result};
+use crate::values::{has_prefix, is_true, number, object};
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
-use std::io::{Read, Write};
-use std::net::TcpListener;
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
 
-mod cdp;
-use cdp::Chromium;
-
-const SCENE_HTML: &str = include_str!("render3d-assets/scene.html");
-const THREE_JS: &[u8] = include_bytes!("render3d-assets/three.module.js");
-const GLTF_LOADER: &[u8] = include_bytes!("render3d-assets/addons/loaders/GLTFLoader.js");
-const ROOM_ENV: &[u8] = include_bytes!("render3d-assets/addons/environments/RoomEnvironment.js");
-const BG_UTILS: &[u8] = include_bytes!("render3d-assets/addons/utils/BufferGeometryUtils.js");
-const MAX_MODEL_BYTES: usize = 64 * 1024 * 1024;
-const RENDER_TIMEOUT: Duration = Duration::from_secs(120);
-const TIMEOUT_MESSAGE: &str = "render3d exceeded the two-minute limit";
+static SCENE: Site = Site {
+    assets: assets!("render3d-assets":
+        "scene.html", "three.module.js", "addons/loaders/GLTFLoader.js",
+        "addons/environments/RoomEnvironment.js", "addons/utils/BufferGeometryUtils.js",
+    ),
+    page: "/scene.html",
+    api: "__render3d",
+    failure: "scene did not produce a frame",
+};
 
 fn err(msg: impl Into<String>) -> NanoodleError {
-    let msg = msg.into();
-    let code = if msg == TIMEOUT_MESSAGE { ErrorCode::Timeout } else { ErrorCode::MediaFailed };
-    NanoodleError::with_code(code, msg)
+    NanoodleError::with_code(ErrorCode::MediaFailed, msg)
 }
 
 fn bad_setting(msg: &str) -> NanoodleError {
@@ -88,12 +76,12 @@ impl Plan {
         }
         scene.insert("background".into(), json!(text("background").unwrap_or_else(|| "dark".into())));
         match text("clipAxis").as_deref() {
-            None | Some("none") => {}
+            None | Some("none") if !node.fields.get("clipAxis").is_some_and(Value::is_object) => {}
             Some(axis @ ("x" | "y" | "z")) => {
                 scene.insert("clipAxis".into(), json!(axis));
                 scene.insert("clipPos".into(), json!(field("clipPos", 0.0)));
             }
-            Some(_) => return Err(bad_setting("render3d clipAxis must be none, x, y or z")),
+            _ => return Err(bad_setting("render3d clipAxis must be none, x, y or z")),
         }
         // A part or clip goes by number or by name.
         for key in ["isolate", "animClip"] {
@@ -109,6 +97,11 @@ impl Plan {
         scene.insert("height".into(), json!(size.1));
         if !makes_video(node) {
             return Ok(Plan { scene, size, video: None });
+        }
+        // A video has no transparency. Drawn on black, soft edges blend.
+        // Dropped later, they would keep their full colour.
+        if scene["background"] == "transparent" {
+            scene.insert("background".into(), json!("#000000"));
         }
         let (fps, seconds) = ((field("fps", 24.0) + 0.5).floor(), field("duration", 2.0));
         let frames = (fps * seconds + 0.5).floor();
@@ -145,104 +138,11 @@ impl Plan {
     }
 }
 
-pub(crate) fn find_chromium() -> Option<PathBuf> {
-    find_chromium_with(&|name| std::env::var_os(name).filter(|value| !value.is_empty()).map(PathBuf::from))
-}
-
-/// Where Playwright's builds, old and new, keep the program.
-const PLAYWRIGHT_PROGRAMS: [&str; 15] = [
-    "chrome-headless-shell-linux64/chrome-headless-shell",
-    "chrome-linux64/chrome",
-    "chrome-linux/headless_shell",
-    "chrome-linux/chrome",
-    "chrome-headless-shell-mac-arm64/chrome-headless-shell",
-    "chrome-headless-shell-mac-x64/chrome-headless-shell",
-    "chrome-mac/headless_shell",
-    "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-    "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
-    "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
-    "chrome-headless-shell-win64/chrome-headless-shell.exe",
-    "chrome-win64/chrome.exe",
-    "chrome-win/headless_shell.exe",
-    "chrome-win/chrome.exe",
-    "chrome-win32/chrome.exe",
-];
-
-fn find_chromium_with(var: &dyn Fn(&str) -> Option<PathBuf>) -> Option<PathBuf> {
-    if let Some(named) = ["NANOODLE_CHROME", "CHROME_PATH"].into_iter().filter_map(var).find(|path| path.exists()) {
-        return Some(named);
-    }
-    let caches = [
-        var("PLAYWRIGHT_BROWSERS_PATH"),
-        var("HOME").map(|home| home.join(".cache/ms-playwright")),
-        var("HOME").map(|home| home.join("Library/Caches/ms-playwright")),
-        var("LOCALAPPDATA").map(|data| data.join("ms-playwright")),
-    ];
-    for cache in caches.into_iter().flatten() {
-        let mut builds: Vec<PathBuf> = std::fs::read_dir(cache).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
-        builds.sort();
-        let found = builds.iter().rev().flat_map(|build| PLAYWRIGHT_PROGRAMS.map(|program| build.join(program))).find(|path| path.exists());
-        if found.is_some() {
-            return found;
-        }
-    }
-    let on_path = var("PATH").into_iter().flat_map(|path| std::env::split_paths(&path).collect::<Vec<_>>())
-        .flat_map(|folder| ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable", "chrome.exe"].map(|name| folder.join(name)));
-    // Installers for Windows and macOS put nothing on PATH.
-    let windows = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"].into_iter().filter_map(var)
-        .flat_map(|root| ["Google/Chrome/Application/chrome.exe", "Chromium/Application/chrome.exe"].map(|program| root.join(program)));
-    let mac = ["Google Chrome.app/Contents/MacOS/Google Chrome", "Chromium.app/Contents/MacOS/Chromium"].into_iter()
-        .filter(|_| cfg!(target_os = "macos")).map(|program| PathBuf::from("/Applications").join(program));
-    on_path.chain(windows).chain(mac).find(|path| path.exists())
-}
-
-fn no_chromium_error() -> NanoodleError {
-    NanoodleError::with_code(ErrorCode::MissingTool, "render3d needs a Chromium binary (not found). Set NANOODLE_CHROME to one, \
-         install Playwright's Chromium (npx playwright install chromium), or run this graph in the nanoodle browser app.")
-}
-
-/// Serve the scene assets + the GLB on 127.0.0.1 until `stop` is set.
-fn serve_scene(glb: Vec<u8>, stop: Arc<AtomicBool>) -> Result<(u16, JoinHandle<()>)> {
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| err(format!("render3d: bind failed: {e}")))?;
-    let port = listener.local_addr().map_err(|e| err(format!("render3d: {e}")))?.port();
-    listener.set_nonblocking(true).map_err(|e| err(format!("render3d: {e}")))?;
-    let worker = std::thread::spawn(move || {
-        while !stop.load(Ordering::Relaxed) {
-            match listener.accept() {
-                Ok((mut stream, _)) => {
-                    let timeout = Some(Duration::from_secs(2));
-                    let _ = stream.set_read_timeout(timeout);
-                    let _ = stream.set_write_timeout(timeout);
-                    let mut buf = [0u8; 4096];
-                    let n = stream.read(&mut buf).unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]);
-                    let mut first_line = req.lines().next().unwrap_or_default().split_whitespace();
-                    let (status, ctype, body): (&str, &str, &[u8]) = match (first_line.next(), first_line.next()) {
-                        (Some("GET"), Some("/model.glb")) => ("200 OK", "model/gltf-binary", &glb),
-                        (Some("GET"), Some("/" | "/scene.html")) => ("200 OK", "text/html; charset=utf-8", SCENE_HTML.as_bytes()),
-                        (Some("GET"), Some("/three.module.js")) => ("200 OK", "text/javascript", THREE_JS),
-                        (Some("GET"), Some("/addons/loaders/GLTFLoader.js")) => ("200 OK", "text/javascript", GLTF_LOADER),
-                        (Some("GET"), Some("/addons/environments/RoomEnvironment.js")) => ("200 OK", "text/javascript", ROOM_ENV),
-                        (Some("GET"), Some("/addons/utils/BufferGeometryUtils.js")) => ("200 OK", "text/javascript", BG_UTILS),
-                        _ => ("404 Not Found", "text/plain", b""),
-                    };
-                    let head = format!("HTTP/1.1 {status}\r\ncontent-type: {ctype}\r\ncontent-length: {}\r\nx-content-type-options: nosniff\r\ncache-control: no-store\r\nconnection: close\r\n\r\n", body.len());
-                    let _ = stream.write_all(head.as_bytes());
-                    let _ = stream.write_all(body);
-                    let _ = stream.flush();
-                }
-                Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(10));
-                }
-                Err(_) => break,
-            }
-        }
-    });
-    Ok((port, worker))
-}
-
-fn canvas_png(browser: &mut Chromium, scene: Map<String, Value>, (width, height): (u32, u32)) -> Result<Vec<u8>> {
-    let data = browser.frame(&Value::Object(scene))?;
+fn canvas_png(page: &mut Page, scene: Map<String, Value>, (width, height): (u32, u32)) -> Result<Vec<u8>> {
+    let frame = page.evaluate(&format!(
+        "(() => {{ window.__render3d.apply({}); return document.getElementById('c').toDataURL('image/png'); }})()", Value::Object(scene)
+    ))?;
+    let data = frame.as_str().ok_or_else(|| err("render3d: scene did not produce a frame"))?;
     let base64 = data.strip_prefix("data:image/png;base64,")
         .ok_or_else(|| err("render3d: scene did not produce a PNG frame"))?;
     let png = b64_decode(base64)?;
@@ -251,33 +151,6 @@ fn canvas_png(browser: &mut Chromium, scene: Map<String, Value>, (width, height)
         return Err(err("render3d: invalid rendered PNG or unexpected dimensions"));
     }
     Ok(png)
-}
-
-fn model_bytes(src: &str) -> Result<Vec<u8>> {
-    let too_large = || NanoodleError::with_code(ErrorCode::BodyTooLarge, "render3d model exceeds 64 MiB");
-    if has_prefix(src, "data:") {
-        let limit = if src.split_once(',').is_some_and(|(head, _)| head.contains(";base64")) { MAX_MODEL_BYTES.div_ceil(3) * 4 } else { MAX_MODEL_BYTES };
-        if src.split_once(',').is_some_and(|(_, body)| body.len() > limit) {
-            return Err(too_large());
-        }
-        let (bytes, _) = data_url_bytes(src)?;
-        return if bytes.len() <= MAX_MODEL_BYTES { Ok(bytes) } else { Err(too_large()) };
-    }
-    if !is_hosted(src) {
-        return Err(err("render3d model must be a data: or HTTP(S) URL"));
-    }
-    let mut request = Request::get(src);
-    request.timeout = Some(RENDER_TIMEOUT);
-    request.max_bytes = MAX_MODEL_BYTES as u64;
-    let failed = |message: &str| NanoodleError::with_code(ErrorCode::Download, message);
-    let response = request.send(media_agents())?.ok().filter(|response| response.ok())
-        .ok_or_else(|| failed("render3d: could not download the model"))?;
-    response.body.map_err(|_| failed("render3d: could not read the model within the 64 MiB limit"))
-}
-
-/// The error a render is certain to hit without a browser.
-pub(crate) fn missing_chromium() -> Option<NanoodleError> {
-    find_chromium().is_none().then(no_chromium_error)
 }
 
 /// Chromium would fetch what the model links to, and only say that it
@@ -297,48 +170,42 @@ fn check_assets(model: &[u8]) -> Result<()> {
 
 pub(crate) fn run_render3d(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let plan = Plan::from_node(node)?;
-    let exe = find_chromium().ok_or_else(no_chromium_error)?;
-    let deadline = Instant::now() + RENDER_TIMEOUT;
-    let glb = model_bytes(inputs.text("model").unwrap_or_default())?;
-    check_assets(&glb)?;
-    let done = Arc::new(AtomicBool::new(false));
-    let (port, worker) = serve_scene(glb, done.clone())?;
-    let result = render(&plan, &exe, port, deadline);
-    done.store(true, Ordering::Relaxed);
-    let _ = worker.join();
-    // Being stopped looks like a dozen failures further down. Say it once.
-    let (port_name, data_url) = result.map_err(|error| match stop::current().check() {
-        Err(stopped) => stopped,
-        Ok(()) if Instant::now() >= deadline => err(TIMEOUT_MESSAGE),
-        Ok(()) => error,
+    let (port, data_url) = with_chromium("render3d", |session| {
+        let read = |url: &str| url_bytes_within(url, "render3d model", session.time_left());
+        open_mesh(inputs.text("model").unwrap_or_default(), &["glb", "gltf"], read, |model| {
+            check_assets(&model)?;
+            render(&plan, session, model)
+        })
     })?;
-    Ok(NodeOutcome::Done(object(port_name, data_url)))
+    Ok(NodeOutcome::Done(object(port, data_url)))
 }
 
-fn render(plan: &Plan, exe: &Path, port: u16, deadline: Instant) -> Result<(&'static str, String)> {
+fn render(plan: &Plan, session: &Session, model: Vec<u8>) -> Result<(&'static str, String)> {
     let dir = TempDir::new()?;
-    let mut browser = Chromium::open(exe, &dir.path("chrome-profile"), port, deadline)?;
+    let mut page = session.open(&dir, &SCENE, vec![("/model.glb".into(), "model/gltf-binary", model)], None)?;
     let Some(video) = &plan.video else {
-        let png = canvas_png(&mut browser, plan.scene.clone(), plan.size)?;
+        let png = canvas_png(&mut page, plan.scene.clone(), plan.size)?;
         return Ok(("image", bytes_to_data_url(&png, Some("image/png"))));
     };
     for index in 0..video.frames {
-        let png = canvas_png(&mut browser, plan.frame(video, index), plan.size)?;
+        let png = canvas_png(&mut page, plan.frame(video, index), plan.size)?;
         std::fs::write(dir.path(&format!("frame-{index:03}.png")), png).map_err(|e| err(format!("render3d: {e}")))?;
     }
-    drop(browser);
-    let encoder = h264_args(&Encode { crf: 20, preset: None, size: plan.size, fps: video.fps.into() })?;
+    drop(page);
+    let encoder = h264_args(&Encode { crf: 20, preset: None, size: plan.size, fps: video.fps.into(), bits: Bits::Free })?;
     let out = dir.path("out.mp4");
     let args = Args::new("-framerate").arg(video.fps.to_string()).opts("-i").arg(dir.path("frame-%03d.png"))
         .args(encoder).opts("-pix_fmt yuv420p").arg(&out);
-    ffmpeg_within(args, deadline.saturating_duration_since(Instant::now()))?;
+    ffmpeg_within(args, session.time_left())?;
     Ok(("video", bytes_to_data_url(&read_output(&out)?, Some("video/mp4"))))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::chromium;
     use crate::media::b64_encode;
+    use std::net::TcpListener;
     use std::process::Command;
 
     fn plan(fields: Value) -> Result<Plan> {
@@ -356,8 +223,10 @@ mod tests {
         }
         let scene = plan(json!({"clipAxis": "none", "width": 3})).unwrap().scene;
         assert_eq!((scene.get("clipAxis"), scene.get("isolate"), &scene["width"]), (None, None, &json!(16)));
-        let error = plan(json!({"clipAxis": "w"})).err().unwrap();
-        assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::InvalidSetting), "render3d clipAxis must be none, x, y or z"));
+        for axis in [json!("w"), json!({})] {
+            let error = plan(json!({"clipAxis": axis})).err().unwrap();
+            assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::InvalidSetting), "render3d clipAxis must be none, x, y or z"));
+        }
 
         // A blank turntable goes around once, and 0 keeps the camera still.
         for (turntable, last) in [(json!(""), 395.0), (json!(0), 35.0), (json!("90"), 125.0)] {
@@ -405,26 +274,8 @@ mod tests {
     }
 
     #[test]
-    fn a_browser_is_found_where_playwright_and_installers_put_it() {
-        let dir = TempDir::new().unwrap();
-        for (variable, folder, program) in [
-            ("HOME", "home", ".cache/ms-playwright/chromium-1100/chrome-linux/chrome"),
-            ("HOME", "mac", "Library/Caches/ms-playwright/chromium-1300/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"),
-            ("LOCALAPPDATA", "local", "ms-playwright/chromium-1200/chrome-win/chrome.exe"),
-            ("ProgramFiles", "programs", "Google/Chrome/Application/chrome.exe"),
-            ("PLAYWRIGHT_BROWSERS_PATH", "browsers", "chromium_headless_shell-1300/chrome-headless-shell-linux64/chrome-headless-shell"),
-        ] {
-            let root = dir.path(folder);
-            let expected = root.join(program);
-            std::fs::create_dir_all(expected.parent().unwrap()).unwrap();
-            std::fs::write(&expected, "").unwrap();
-            assert_eq!(find_chromium_with(&|name| (name == variable).then(|| root.clone())), Some(expected));
-        }
-    }
-
-    #[test]
     fn chromium_refuses_a_frame_without_a_completed_canvas() {
-        if find_chromium().is_none() { return; }
+        if chromium::missing().is_some() { return; }
         let node = Node { id: "r".into(), ty: "render3d".into(), name: None, fields: Map::new(), unknown: false };
         let bad = std::collections::HashMap::from([("model".into(), json!("data:model/gltf-binary;base64,YmFk"))]).into();
         match run_render3d(&node, &bad) {
@@ -524,7 +375,7 @@ mod tests {
     }
 
     fn render(fields: Map<String, Value>, port: &str) -> Option<Vec<u8>> {
-        if find_chromium().is_none() {
+        if chromium::missing().is_some() {
             return None; // skip: no chromium discoverable
         }
         let glb_url = format!("data:model/gltf-binary;base64,{}", b64_encode(&two_cube_glb()));

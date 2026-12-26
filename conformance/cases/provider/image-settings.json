@@ -1,0 +1,683 @@
+[
+  {
+    "name": "sent",
+    "note": "a negative prompt, steps, guidance and prompt expansion go out under the names the catalog lists, steps and guidance as numbers",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a", "negativePrompt": " blurry ", "steps": "12", "guidance": "5.5", "promptExpansion": false}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "negative_prompt": "blurry", "num_inference_steps": 12, "guidance_scale": 5.5, "enable_prompt_expansion": false}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "blank",
+    "note": "blank settings are left out, so the model's own defaults apply. A guidance of 0 is a value",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a", "negativePrompt": "  ", "steps": "", "guidance": "", "promptExpansion": ""}},
+        {"id": "b", "type": "image", "fields": {"model": "moss-image", "prompt": "b", "guidance": 0, "promptExpansion": true}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json", "guidance_scale": 0, "enable_prompt_expansion": true}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "held-to-the-range",
+    "note": "steps and guidance are held to the range in the catalog, and steps are a whole number. The report says what was changed",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a", "steps": 140, "guidance": "-2"}},
+        {"id": "b", "type": "image", "fields": {"model": "moss-image", "prompt": "b", "steps": "12.5", "guidance": 10}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 100, "guidance_scale": 0}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 13, "guidance_scale": 10}}
+      ],
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "steps"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "guidance"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "steps"}}]}}
+    }
+  },
+  {
+    "name": "wired",
+    "note": "all four can be wired. The words yes and no are read as for --set",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "12"}},
+        {"id": "g", "type": "text", "fields": {"text": " 5.5 "}},
+        {"id": "x", "type": "text", "fields": {"text": "false"}},
+        {"id": "neg", "type": "text", "fields": {"text": "blurry"}},
+        {"id": "no", "type": "text", "fields": {"text": "No"}},
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a", "steps": "80", "promptExpansion": true}},
+        {"id": "b", "type": "image", "fields": {"model": "moss-image", "prompt": "b"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "steps"}},
+        {"id": "2", "from": {"node": "g", "port": "text"}, "to": {"node": "a", "port": "guidance"}},
+        {"id": "3", "from": {"node": "x", "port": "text"}, "to": {"node": "a", "port": "promptExpansion"}},
+        {"id": "4", "from": {"node": "neg", "port": "text"}, "to": {"node": "a", "port": "negativePrompt"}},
+        {"id": "5", "from": {"node": "no", "port": "text"}, "to": {"node": "b", "port": "promptExpansion"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "negative_prompt": "blurry", "num_inference_steps": 12, "guidance_scale": 5.5, "enable_prompt_expansion": false}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json", "enable_prompt_expansion": false}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "wired-not-a-number",
+    "note": "words on the steps wire fail the step before the paid request",
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "many"}},
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "steps"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "error"},
+      "errors": [
+        {"nodeId": "a", "code": "invalid-setting"}
+      ],
+      "requests": [],
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "set",
+    "note": "all of them are settings of the picture step",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "settings": {"a.steps": "30", "a.guidance": "0.5", "a.promptExpansion": "no", "a.negativePrompt": "fog"},
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "negative_prompt": "fog", "num_inference_steps": 30, "guidance_scale": 0.5, "enable_prompt_expansion": false}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "edit-and-inpaint",
+    "note": "an edit and an inpaint step send them too, and a listed shape",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "moss-image", "prompt": "e", "steps": "20", "aspect": "3:4"}},
+        {"id": "p", "type": "inpaint", "fields": {"model": "moss-image", "prompt": "p", "negativePrompt": "fog", "mask": "{{data:pic}}"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "p", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}, "aspect_ratio": ["1:1", "3:4"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"e": "done", "p": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "e", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/png"}, "num_inference_steps": 20, "aspect_ratio": "3:4"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "p", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/png"}, "maskDataUrl": {"$media": "image/png"}, "negative_prompt": "fog", "aspect_ratio": "1:1"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "not-listed",
+    "note": "a model whose row lists none of them gets none. That is no news, because the editor does not show them there either",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "plain", "prompt": "a", "aspect": "16:9", "negativePrompt": "fog", "steps": "20", "guidance": "4", "promptExpansion": true}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "plain", "supported_parameters": {"resolutions": ["1024x1024"], "negative_prompt": false, "num_inference_steps": {"default": 30}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "plain", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "without-a-catalog",
+    "note": "without a catalog nothing says that the model takes them, so none goes out and each is named in a warning that points to --catalog",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a", "aspect": "16:9", "negativePrompt": "fog", "steps": "20", "guidance": "4", "promptExpansion": false}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}
+      ],
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect.*moss-image.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "negativePrompt.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "steps.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "guidance.*--catalog"}}, {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "promptExpansion.*--catalog"}}]}}
+    }
+  },
+  {
+    "name": "model-not-in-the-catalog",
+    "note": "a model that the catalog does not hold is unknown as well. Blank settings need no warning",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "new-model", "prompt": "a", "aspect": "16:9", "steps": "", "negativePrompt": " ", "promptExpansion": null}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "new-model", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}
+      ],
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect.*new-model"}}]}
+    }
+  },
+  {
+    "name": "model-options-win",
+    "note": "a key that modelOpts already holds is not replaced",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "moss-image", "prompt": "a", "steps": "12", "negativePrompt": "fog", "modelOpts": {"num_inference_steps": 20, "negative_prompt": "rain"}}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "moss-image", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 20, "negative_prompt": "rain"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "flux-air-takes-no-negative",
+    "note": "a negative prompt has no effect on a FLUX model, so leaving it out needs no warning",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "custom-civitai", "prompt": "a", "customCivitaiAir": "runware:101@1", "negativePrompt": "fog"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "custom-civitai", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json", "customCivitaiAir": "runware:101@1"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "aspect",
+    "note": "a listed aspect goes out as aspect_ratio beside the size. A blank one is the first in the list",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "ratios", "prompt": "a", "aspect": "3:4"}},
+        {"id": "b", "type": "image", "fields": {"model": "ratios", "prompt": "b", "aspect": ""}},
+        {"id": "c", "type": "image", "fields": {"model": "ratios", "prompt": "c", "aspect": " 16:9 "}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "3:4", "16:9"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "a", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "3:4"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "b", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "1:1"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "c", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "16:9"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "aspect-not-offered",
+    "note": "an aspect the model does not offer becomes the first in its list, with a warning. When that is auto, pixels of a listed shape keep their shape",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "ratios", "prompt": "a", "aspect": "7:5"}},
+        {"id": "b", "type": "image", "fields": {"model": "auto-ratios", "prompt": "b", "aspect": "1536x1024"}},
+        {"id": "c", "type": "image", "fields": {"model": "auto-ratios", "prompt": "c", "aspect": "1000x333"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "3:4", "16:9"]}},
+        {"id": "auto-ratios", "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "3:2", "2:3"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "a", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "1:1"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "auto-ratios", "prompt": "b", "size": "auto", "n": 1, "response_format": "b64_json", "aspect_ratio": "3:2"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "auto-ratios", "prompt": "c", "size": "auto", "n": 1, "response_format": "b64_json", "aspect_ratio": "auto"}}
+      ],
+      "report": {"warnings": {"$unordered": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect.*7:5.*ratios.*1:1"}}, {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "aspect"}}, {"nodeId": "c", "code": "setting-dropped", "message": {"$re": "aspect"}}]}}
+    }
+  },
+  {
+    "name": "aspect-is-the-size",
+    "note": "ratios that only repeat the sizes, fewer than two of them, and a range are no list of shapes: nothing goes out",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "repeats", "prompt": "a", "aspect": "16:9"}},
+        {"id": "b", "type": "image", "fields": {"model": "single", "prompt": "b", "aspect": "16:9"}},
+        {"id": "c", "type": "image", "fields": {"model": "range", "prompt": "c", "aspect": "16:9"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "repeats", "supported_parameters": {"resolutions": ["auto", "1:1", "16:9"], "aspect_ratio": ["", "auto", "1:1", "16:9"]}},
+        {"id": "single", "supported_parameters": {"aspect_ratio": ["", "16:9"]}},
+        {"id": "range", "supported_parameters": {"aspect_ratio": {"min": 0.4, "max": 2.5}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "repeats", "prompt": "a", "size": "auto", "n": 1, "response_format": "b64_json"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "single", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "range", "prompt": "c", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "aspect-and-model-options",
+    "note": "a chosen aspect wins over a copy in modelOpts. A warning names the copy. A blank one leaves it alone",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "ratios", "prompt": "a", "aspect": "3:4", "modelOpts": {"aspect_ratio": "16:9"}}},
+        {"id": "b", "type": "image", "fields": {"model": "ratios", "prompt": "b", "modelOpts": {"aspect_ratio": "16:9"}}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "3:4", "16:9"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "a", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "3:4"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ratios", "prompt": "b", "size": "1k", "n": 1, "response_format": "b64_json", "aspect_ratio": "16:9"}}
+      ],
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "aspect_ratio.*16:9.*modelOpts.*3:4"}}]}
+    }
+  },
+  {
+    "name": "unlisted-aspect-and-model-options",
+    "note": "an aspect that the model does not offer gives way to a listed copy in modelOpts, where older graphs keep their shape",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "ratios", "prompt": "a", "aspect": "7:3", "modelOpts": {"aspect_ratio": "16:9"}}},
+        {"id": "b", "type": "image", "fields": {"model": "ratios", "prompt": "b", "aspect": "7:3", "modelOpts": {"aspect_ratio": "9:2"}}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "ratios", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "3:4", "16:9"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "aspect_ratio": "16:9"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "aspect_ratio": "1:1"}}
+      ],
+      "report": {"warnings": [
+        {"nodeId": "a", "code": "setting-dropped", "message": {"$re": "7:3.*16:9"}},
+        {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "7:3.*1:1"}},
+        {"nodeId": "b", "code": "setting-dropped", "message": {"$re": "9:2.*modelOpts.*1:1"}}
+      ]}
+    }
+  },
+  {
+    "name": "fibo-in-the-catalog",
+    "note": "for FIBO 1.5 too the row decides when there is one",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "bria/fibo-generate-1.5/text-to-image", "prompt": "a", "aspect": "1:1"}},
+        {"id": "b", "type": "image", "fields": {"model": "bria/fibo-generate-1.5/text-to-image", "prompt": "b"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "bria/fibo-generate-1.5/text-to-image", "supported_parameters": {"resolutions": ["1mp"], "aspect_ratio": ["4:3", "1:1"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "bria/fibo-generate-1.5/text-to-image", "prompt": "a", "size": "1mp", "n": 1, "response_format": "b64_json", "aspect_ratio": "1:1"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "bria/fibo-generate-1.5/text-to-image", "prompt": "b", "size": "1mp", "n": 1, "response_format": "b64_json", "aspect_ratio": "4:3"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "row-that-says-nothing",
+    "note": "a row without supported_parameters counts as no row. There is no warning for a shape that modelOpts sends, nor for a prompt expansion that is neither yes nor no",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "bare", "prompt": "a", "steps": "20", "promptExpansion": "maybe"}},
+        {"id": "b", "type": "image", "fields": {"model": "bare", "prompt": "b", "aspect": "16:9", "modelOpts": {"aspect_ratio": "4:3"}}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {"image": [{"id": "bare", "name": "Bare"}]},
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "bare", "prompt": "a", "size": "1024x1024", "n": 1, "response_format": "b64_json"}},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "bare", "prompt": "b", "size": "1024x1024", "n": 1, "response_format": "b64_json", "aspect_ratio": "4:3"}}
+      ],
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "steps.*bare.*--catalog"}}]}
+    }
+  },
+  {
+    "name": "size",
+    "note": "the size is one of the row's resolutions, on all three steps. One the model does not offer becomes the first of them. When that is auto, pixels of a listed shape keep their shape. A blank one is 1024x1024 when that is listed, else the first too",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "a", "type": "image", "fields": {"model": "tiers", "prompt": "a", "size": "2k"}},
+        {"id": "b", "type": "image", "fields": {"model": "tiers", "prompt": "b"}},
+        {"id": "c", "type": "image", "fields": {"model": "tiers", "prompt": "c", "size": "1536x1024"}},
+        {"id": "d", "type": "edit", "fields": {"model": "shapes", "prompt": "d", "size": "1536x1024"}},
+        {"id": "e", "type": "inpaint", "fields": {"model": "shapes", "prompt": "e", "size": "1000x333", "mask": "{{data:pic}}"}},
+        {"id": "f", "type": "image", "fields": {"model": "pixels", "prompt": "f", "size": " "}},
+        {"id": "g", "type": "image", "fields": {"model": "pixels", "prompt": "g", "size": "2k"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "d", "port": "image"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "tiers", "supported_parameters": {"resolutions": ["1k", "2k"]}},
+        {"id": "shapes", "supported_parameters": {"resolutions": ["auto", "1:1", "3:2", "2:3"]}},
+        {"id": "pixels", "supported_parameters": {"resolutions": ["512x512", "1024x1024"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done", "e": "done", "f": "done", "g": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "size": "2k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "size": "1k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "c", "size": "1k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "d", "size": "3:2"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "e", "size": "auto"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "f", "size": "1024x1024"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "g", "size": "512x512"}}
+      ],
+      "report": {"warnings": {"$unordered": [{"nodeId": "c", "code": "setting-dropped", "message": {"$re": "size.*1536x1024.*tiers.*1k"}}, {"nodeId": "d", "code": "setting-dropped", "message": {"$re": "size"}}, {"nodeId": "e", "code": "setting-dropped", "message": {"$re": "size"}}, {"nodeId": "g", "code": "setting-dropped", "message": {"$re": "size"}}]}}
+    }
+  },
+  {
+    "name": "size-with-spaces",
+    "note": "spaces around a size are no difference. They go out where nothing lists the sizes, and there is no warning in either case",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "new-model", "prompt": "a", "size": " 1536x1024 "}},
+        {"id": "b", "type": "image", "fields": {"model": "tiers", "prompt": "b", "size": " 2k "}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {"image": [{"id": "tiers", "supported_parameters": {"resolutions": ["1k", "2k"]}}]},
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "size": " 1536x1024 "}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "size": "2k"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "size-list-with-an-empty-one",
+    "note": "0 and a blank are no size, also when the row lists them. The first real one goes out, and the warning names it",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "inpaint", "fields": {"model": "odd", "prompt": "a", "size": "7:3", "image": "{{data:pic}}", "mask": "{{data:pic}}"}},
+        {"id": "b", "type": "image", "fields": {"model": "odd", "prompt": "b", "size": "0"}},
+        {"id": "c", "type": "image", "fields": {"model": "none", "prompt": "c", "size": "7:3"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "odd", "supported_parameters": {"resolutions": ["0", " ", "1k", "2k"]}},
+        {"id": "none", "supported_parameters": {"resolutions": ["0"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "size": "1k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "size": "1k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "c", "size": "7:3"}}
+      ],
+      "report": {"warnings": [{"nodeId": "a", "code": "setting-dropped", "message": {"$re": "size.*7:3.*odd.*1k"}}]}
+    }
+  },
+  {
+    "name": "size-nobody-lists",
+    "note": "without a row, or with one that lists no resolutions, a size goes out as it was saved and a blank one is 1024x1024. gpt-image-2.6 also takes 960x960, which its row does not list",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "unknown", "prompt": "a", "size": "7k"}},
+        {"id": "b", "type": "image", "fields": {"model": "no-sizes", "prompt": "b", "size": "7k"}},
+        {"id": "c", "type": "image", "fields": {"model": "no-sizes", "prompt": "c", "size": "0"}},
+        {"id": "d", "type": "image", "fields": {"model": "gpt-image-2.6-flare", "prompt": "d", "size": "960x960"}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
+    ],
+    "catalog": {
+      "image": [
+        {"id": "no-sizes", "supported_parameters": {"resolutions": [], "negative_prompt": true}},
+        {"id": "gpt-image-2.6-flare", "supported_parameters": {"resolutions": ["auto", "1024x1024"]}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "a", "size": "7k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "b", "size": "7k"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "c", "size": "1024x1024"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "d", "size": "960x960"}}
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "negative-prompt-list",
+    "note": "a list in place of the negative prompt of an edit step is refused before anything is sent, like any other text",
+    "graph": {
+      "nodes": [
+        {"id": "e", "type": "edit", "fields": {"model": "m1", "prompt": "e", "image": "{{data:pic}}", "negativePrompt": ["fog", "rain"]}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "e", "requests": []}
+  }
+]

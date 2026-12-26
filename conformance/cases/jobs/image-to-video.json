@@ -171,8 +171,8 @@
     "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
   },
   {
-    "name": "reference-wire-is-refused",
-    "note": "image-to-video has no reference port, so a wire to it stops the run",
+    "name": "wire-without-a-port-is-refused",
+    "note": "image-to-video takes one start picture, so a wire to a second one stops the run",
     "graph": {
       "nodes": [
         {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
@@ -181,7 +181,7 @@
       ],
       "links": [
         {"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}},
-        {"id": "l2", "from": {"node": "r", "port": "text"}, "to": {"node": "v", "port": "ref"}}
+        {"id": "l2", "from": {"node": "r", "port": "text"}, "to": {"node": "v", "port": "image2"}}
       ]
     },
     "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}

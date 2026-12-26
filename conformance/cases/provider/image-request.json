@@ -416,7 +416,7 @@
   },
   {
     "name": "aspect-empty",
-    "note": "a step without a shape sends none, and not the first of the list either",
+    "note": "a step without a shape sends the first of the list",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "size": "2k", "aspect": "" } }], "links": [] },
@@ -425,7 +425,7 @@
       "statuses": { "n": "done" },
       "warnings": 0,
       "requests": [
-        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json" } }
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "auto" } }
       ]
     }
   },
@@ -467,7 +467,7 @@
   },
   {
     "name": "aspect-as-a-range",
-    "note": "a range of ratios is no list, so no shape is sent",
+    "note": "a range of ratios is no list, so no shape is sent. The size has a list",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["auto", "16:9"], "aspect_ratio": { "min": "1:4", "max": "4:1" } } }] },
     "graph": {
@@ -477,15 +477,16 @@
     "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
     "expect": {
       "statuses": { "n": "done" },
-      "warnings": 0,
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "n", "code": "setting-dropped", "message": { "$re": "size.*2k.*auto" } }] },
       "requests": [
-        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json" } }
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "auto", "n": 1, "response_format": "b64_json" } }
       ]
     }
   },
   {
     "name": "aspect-in-model-options",
-    "note": "an aspect_ratio in modelOpts wins over the step's own",
+    "note": "the step's own shape wins over an aspect_ratio in modelOpts, with a warning",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
     "graph": {
@@ -502,18 +503,19 @@
     "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
     "expect": {
       "statuses": { "n": "done" },
-      "warnings": 0,
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "n", "code": "setting-dropped", "message": { "$re": "aspect_ratio.*1:1.*modelOpts.*9:16" } }] },
       "requests": [
         {
           "path": "/v1/images/generations",
-          "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "1:1" }
+          "bodyExact": { "model": "m", "prompt": "cat", "size": "2k", "n": 1, "response_format": "b64_json", "aspect_ratio": "9:16" }
         }
       ]
     }
   },
   {
     "name": "aspect-blank-in-model-options",
-    "note": "a blank one does not",
+    "note": "also when that one is blank",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "catalog": { "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1k", "2k"], "aspect_ratio": ["auto", "1:1", "16:9", "9:16"] } }] },
     "graph": {
@@ -541,7 +543,7 @@
   },
   {
     "name": "fibo-aspect-in-model-options",
-    "note": "the same for FIBO 1.5, which has a shape of its own when nothing is set",
+    "note": "without an aspect in the step the one in modelOpts goes out, also for FIBO 1.5, which has a shape of its own when nothing is set",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "graph": {
       "nodes": [
@@ -572,5 +574,28 @@
         }
       ]
     }
-  }
+  },
+  {
+    "name": "fixed-number",
+    "note": "some models make, and bill, the same number of pictures whatever they are asked for, so that number is asked for",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "four", "supported_parameters": {"fixed_image_count": 4}}, {"id": "one", "supported_parameters": {"fixed_image_count": 1, "max_output_images": 3}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "four", "prompt": "cat"}},
+        {"id": "b", "type": "image", "fields": {"model": "four", "prompt": "dog", "variations": 2}},
+        {"id": "c", "type": "image", "fields": {"model": "one", "prompt": "cow", "variations": 2}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "cat", "n": 4}},
+        {"path": "/v1/images/generations", "body": {"prompt": "dog", "n": 4}},
+        {"path": "/v1/images/generations", "body": {"prompt": "cow", "n": 2}}
+      ]
+    }
+  },
+  {"name": "size-with-spaces", "note": "without a catalog a size goes out as it was written", "assets": {"pic": {"png": [8, 6, "#ff0000"]}}, "graph": {"nodes": [{"id": "n", "type": "image", "fields": {"model": "m", "prompt": "cat", "size": " 5 "}}], "links": []}, "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}], "expect": {"statuses": {"n": "done"}, "requests": [{"path": "/v1/images/generations", "body": {"size": " 5 "}}]}}
 ]

@@ -1,0 +1,68 @@
+[
+  {
+    "name": "image-model-that-edits",
+    "note": "a model that only edits, on a step without a picture: the request goes out as it is, and the provider decides",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "m",
+          "capabilities": {"text_to_image": false, "image_to_image": true},
+          "architecture": {"input_modalities": ["image"]},
+          "supported_parameters": {"max_input_images": 1}
+        }
+      ]
+    },
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}], "links": []},
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "m", "prompt": "a hat", "imageDataUrl": {"$absent": true}}}]}
+  },
+  {
+    "name": "edit-model-that-inpaints",
+    "note": "nor is an edit refused for want of a mask",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "m", "capabilities": {"inpainting": true, "image_to_image": false}, "supported_parameters": {"max_input_images": 1}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "a hat"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "m", "imageDataUrl": "{{data:pic}}", "maskDataUrl": {"$absent": true}}}]}
+  },
+  {
+    "name": "video-model-that-animates",
+    "note": "a video from text, with a model that animates a picture",
+    "catalog": {"video": [{"id": "m", "capabilities": {"text_to_video": false, "image_to_video": true}, "supported_parameters": {"parameters": {}}}]},
+    "graph": {"nodes": [{"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "waves"}}], "links": []},
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"path": "/api/generate-video", "body": {"model": "m", "prompt": "waves", "imageDataUrl": {"$absent": true}}}]
+    }
+  },
+  {
+    "name": "video-model-that-speaks",
+    "note": "a picture to animate, with a model that needs a sound too",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"video": [{"id": "m", "capabilities": {"image_to_video": true, "audio_input": true}, "supported_parameters": {"parameters": {}}}]},
+    "graph": {
+      "nodes": [{"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "n", "type": "ivideo", "name": "Out", "fields": {"model": "m", "prompt": "talk"}}],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
+      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"path": "/api/generate-video", "body": {"model": "m", "imageDataUrl": "{{data:pic}}", "audioUrl": {"$absent": true}, "audioDataUrl": {"$absent": true}}}]
+    }
+  }
+]

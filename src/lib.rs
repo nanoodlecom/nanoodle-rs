@@ -51,36 +51,62 @@
 
 mod air;
 mod audio;
+mod audio_params;
 mod branches;
+mod chat_stream;
+mod chromium;
 mod client;
 mod endpoint;
 mod engine;
 mod errors;
 mod graph;
+mod image_options;
 mod inputs;
 mod io;
 mod job_status;
 mod json_text;
+mod known_picture;
+mod lettering;
+mod local_links;
 mod local_media;
 mod lora;
+mod makers;
 mod media;
+mod mesh_file;
+mod missing_outputs;
+mod model3d;
+mod model3d_result;
 mod model_rules;
+mod model_settings;
 mod nodes;
+mod once;
+mod page_drawing;
 mod preflight;
 mod progress;
 mod prompt_caps;
 mod provider_media;
+mod public_link;
+mod qr_code;
+mod quiet_wires;
 mod render3d;
 mod requirements;
 mod result;
+mod result_files;
 mod share;
+mod source_shape;
 mod spec;
 mod step;
 mod stop;
+mod texture_recipe;
+mod transcribe;
+mod transcript;
 mod unset;
 mod values;
 mod video;
+mod video_reference;
+mod wired_model;
 mod wires;
+mod wording;
 mod workflow;
 
 pub use client::{Ctx, Polling, DEFAULT_BASE_URL};
@@ -89,7 +115,7 @@ pub use errors::{ErrorCode, NanoodleError, Result, RunFailure};
 pub use graph::{materialize, topo_sort, Graph, Link, Node, Warning};
 pub use io::{Input, Output, Port, Setting};
 pub use media::{media_from_file, MediaFile, MediaRef};
-pub use progress::{Event, Progress, SkipReason};
+pub use progress::{Event, Live, Progress, SkipReason};
 pub use result::{Gate, GatedStep, NodeRecord, Outputs, PromptTrim, RunResult, Status, StepError};
 pub use spec::{node_type_names, Kind};
 pub use stop::CancelToken;
@@ -99,5 +125,11 @@ pub use workflow::{run, RunOptions, Workflow};
 #[doc(hidden)]
 pub use {client::{cat_item, poll_loop, PollStep}, graph::is_input_port, values::value_text};
 
+#[cfg(test)]
+extern crate self as nanoodle;
+#[cfg(test)]
+#[allow(dead_code)] // the other tests use the rest
+#[path = "../tests/common/provider.rs"]
+mod mock;
 #[cfg(test)]
 mod provider_tests;

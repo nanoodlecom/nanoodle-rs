@@ -44,6 +44,8 @@ fn a_step_that_cannot_work_stops_the_run() {
         (step("decide", json!({ "model": "m", "question": "q" })), &["pic.image > broken.img1"], ErrorCode::MissingInput),
         (step("decide", json!({ "model": "m", "mode": "choose", "question": "q", "options": "a\na" })), &["paid.text > broken.text"], ErrorCode::MissingInput),
         (step("llm", json!({ "model": "m", "prompt": "p", "timeoutMs": -1 })), &[], ErrorCode::InvalidTimeout),
+        (step("llm", json!({ "model": "m", "prompt": "p", "timeoutMs": false })), &[], ErrorCode::InvalidTimeout),
+        (step("llm", json!({ "model": "m", "prompt": "p", "timeoutMs": [] })), &[], ErrorCode::InvalidTimeout),
         (step("join", json!({ "sep": ["a", "b"] })), &["paid.text > broken.a"], ErrorCode::InvalidInput),
         (step("mystery", json!({})), &[], ErrorCode::UnknownNodeType),
     ];

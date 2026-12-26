@@ -1,0 +1,1376 @@
+[
+  {
+    "name": "plain",
+    "note": "black and white needs no program. The squares are as large as whole pixels allow, with four empty ones on every side",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "q", "type": "qr", "name": "Code", "fields": {"text": " nanoodle.com\n", "look": "plain"}}], "links": []},
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "version": 3, "level": "H", "mask": 6},
+          "pixels": [
+            [0, 0, "#ffffffff", 0],
+            [119, 120, "#ffffffff", 0],
+            [120, 120, "#000000ff", 0],
+            [308, 120, "#000000ff", 0],
+            [309, 120, "#ffffffff", 0],
+            [146, 146, "#000000ff", 0],
+            [147, 147, "#ffffffff", 0],
+            [1023, 1023, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "contents",
+    "note": "a bare domain gets its https:// when its ending is well known, when it starts with www., or when a path follows and the host is in small letters. Everything else goes in as it is",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t0", "type": "qr", "name": "t0", "fields": {"text": "https://a.co/x?y=1#z", "look": "plain"}},
+        {"id": "t1", "type": "qr", "name": "t1", "fields": {"text": "HTTP://Nanoodle.Com", "look": "plain"}},
+        {"id": "t2", "type": "qr", "name": "t2", "fields": {"text": "Shop.Example.com", "look": "plain"}},
+        {"id": "t3", "type": "qr", "name": "t3", "fields": {"text": "shop.example.CAFE", "look": "plain"}},
+        {"id": "t4", "type": "qr", "name": "t4", "fields": {"text": "WWW.EXAMPLE.MUSEUM", "look": "plain"}},
+        {"id": "t5", "type": "qr", "name": "t5", "fields": {"text": "www.example.museum", "look": "plain"}},
+        {"id": "t6", "type": "qr", "name": "t6", "fields": {"text": "WWW.Example.Museum", "look": "plain"}},
+        {"id": "t7", "type": "qr", "name": "t7", "fields": {"text": "example.museum", "look": "plain"}},
+        {"id": "t8", "type": "qr", "name": "t8", "fields": {"text": "example.museum/hall", "look": "plain"}},
+        {"id": "t9", "type": "qr", "name": "t9", "fields": {"text": "Example.museum/hall", "look": "plain"}},
+        {"id": "t10", "type": "qr", "name": "t10", "fields": {"text": "a-b.example.io:8080?x=1", "look": "plain"}},
+        {"id": "t11", "type": "qr", "name": "t11", "fields": {"text": "a-.example.io", "look": "plain"}},
+        {"id": "t12", "type": "qr", "name": "t12", "fields": {"text": "node.js", "look": "plain"}},
+        {"id": "t13", "type": "qr", "name": "t13", "fields": {"text": "end.Then", "look": "plain"}},
+        {"id": "t14", "type": "qr", "name": "t14", "fields": {"text": "Read this.Then go", "look": "plain"}},
+        {"id": "t15", "type": "qr", "name": "t15", "fields": {"text": "me@home.com", "look": "plain"}},
+        {"id": "t16", "type": "qr", "name": "t16", "fields": {"text": "nano:nano_1abc?amount=1", "look": "plain"}},
+        {"id": "t17", "type": "qr", "name": "t17", "fields": {"text": "WIFI:T:WPA;S:Home;P:secret;;", "look": "plain"}},
+        {"id": "t18", "type": "qr", "name": "t18", "fields": {"text": "192.168.0.1", "look": "plain"}},
+        {"id": "t19", "type": "qr", "name": "t19", "fields": {"text": "example.com and more", "look": "plain"}},
+        {"id": "t20", "type": "qr", "name": "t20", "fields": {"text": "﻿ example.com ", "look": "plain"}},
+        {"id": "t21", "type": "qr", "name": "t21", "fields": {"text": "bücher.de", "look": "plain"}},
+        {"id": "t22", "type": "qr", "name": "t22", "fields": {"text": "Blåbær 🍓", "look": "plain"}},
+        {"id": "t23", "type": "qr", "name": "t23", "fields": {"text": "HTTPS://", "look": "plain"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "t0": {"$media": "image/png", "qr": {"text": "https://a.co/x?y=1#z", "at": [120, 120], "cell": 27, "size": 29}},
+        "t1": {"$media": "image/png", "qr": {"text": "HTTP://Nanoodle.Com", "at": [120, 120], "cell": 27, "size": 29}},
+        "t2": {"$media": "image/png", "qr": {"text": "Shop.Example.com", "at": [120, 120], "cell": 27, "size": 29}},
+        "t3": {"$media": "image/png", "qr": {"text": "https://shop.example.CAFE", "at": [120, 120], "cell": 27, "size": 29}},
+        "t4": {"$media": "image/png", "qr": {"text": "https://WWW.EXAMPLE.MUSEUM", "at": [120, 120], "cell": 27, "size": 29}},
+        "t5": {"$media": "image/png", "qr": {"text": "https://www.example.museum", "at": [120, 120], "cell": 27, "size": 29}},
+        "t6": {"$media": "image/png", "qr": {"text": "WWW.Example.Museum", "at": [120, 120], "cell": 27, "size": 29}},
+        "t7": {"$media": "image/png", "qr": {"text": "example.museum", "at": [120, 120], "cell": 27, "size": 29}},
+        "t8": {"$media": "image/png", "qr": {"text": "https://example.museum/hall", "at": [120, 120], "cell": 27, "size": 29}},
+        "t9": {"$media": "image/png", "qr": {"text": "Example.museum/hall", "at": [120, 120], "cell": 27, "size": 29}},
+        "t10": {"$media": "image/png", "qr": {"text": "https://a-b.example.io:8080?x=1", "at": [120, 120], "cell": 27, "size": 29}},
+        "t11": {"$media": "image/png", "qr": {"text": "a-.example.io", "at": [120, 120], "cell": 27, "size": 29}},
+        "t12": {"$media": "image/png", "qr": {"text": "node.js", "at": [120, 120], "cell": 27, "size": 29}},
+        "t13": {"$media": "image/png", "qr": {"text": "end.Then", "at": [120, 120], "cell": 27, "size": 29}},
+        "t14": {"$media": "image/png", "qr": {"text": "Read this.Then go", "at": [120, 120], "cell": 27, "size": 29}},
+        "t15": {"$media": "image/png", "qr": {"text": "me@home.com", "at": [120, 120], "cell": 27, "size": 29}},
+        "t16": {"$media": "image/png", "qr": {"text": "nano:nano_1abc?amount=1", "at": [120, 120], "cell": 27, "size": 29}},
+        "t17": {"$media": "image/png", "qr": {"text": "WIFI:T:WPA;S:Home;P:secret;;", "at": [120, 120], "cell": 27, "size": 29}},
+        "t18": {"$media": "image/png", "qr": {"text": "192.168.0.1", "at": [120, 120], "cell": 27, "size": 29}},
+        "t19": {"$media": "image/png", "qr": {"text": "example.com and more", "at": [120, 120], "cell": 27, "size": 29}},
+        "t20": {"$media": "image/png", "qr": {"text": "https://example.com", "at": [120, 120], "cell": 27, "size": 29}},
+        "t21": {"$media": "image/png", "qr": {"text": "bücher.de", "at": [120, 120], "cell": 27, "size": 29}},
+        "t22": {"$media": "image/png", "qr": {"text": "Blåbær 🍓", "at": [120, 120], "cell": 27, "size": 29}},
+        "t23": {"$media": "image/png", "qr": {"text": "HTTPS://", "at": [120, 120], "cell": 27, "size": 29}}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sizes",
+    "note": "the smallest size from version 3 on that fits with level M, and then the highest level that still fits. The first mask with the lowest penalty is used",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "killAfterMs": 60000,
+    "graph": {
+      "nodes": [
+        {"id": "b1", "type": "qr", "name": "b1", "fields": {"text": "x", "look": "plain"}},
+        {"id": "b24", "type": "qr", "name": "b24", "fields": {"text": "https://nanoodle.com/aZ9", "look": "plain"}},
+        {"id": "b25", "type": "qr", "name": "b25", "fields": {"text": "https://nanoodle.com/aZ9-", "look": "plain"}},
+        {"id": "b32", "type": "qr", "name": "b32", "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9", "look": "plain"}},
+        {"id": "b33", "type": "qr", "name": "b33", "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-", "look": "plain"}},
+        {
+          "id": "b42",
+          "type": "qr",
+          "name": "b42",
+          "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-a", "look": "plain"}
+        },
+        {
+          "id": "b43",
+          "type": "qr",
+          "name": "b43",
+          "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ", "look": "plain"}
+        },
+        {
+          "id": "b60",
+          "type": "qr",
+          "name": "b60",
+          "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9", "look": "plain"}
+        },
+        {
+          "id": "b84",
+          "type": "qr",
+          "name": "b84",
+          "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9", "look": "plain"}
+        },
+        {
+          "id": "b106",
+          "type": "qr",
+          "name": "b106",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b107",
+          "type": "qr",
+          "name": "b107",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b152",
+          "type": "qr",
+          "name": "b152",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b180",
+          "type": "qr",
+          "name": "b180",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b181",
+          "type": "qr",
+          "name": "b181",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b230",
+          "type": "qr",
+          "name": "b230",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b362",
+          "type": "qr",
+          "name": "b362",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b504",
+          "type": "qr",
+          "name": "b504",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "look": "plain"
+          }
+        },
+        {
+          "id": "b666",
+          "type": "qr",
+          "name": "b666",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "b1": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "x", "at": [120, 120], "cell": 27, "size": 29, "version": 3, "level": "H", "mask": 3}
+        },
+        "b24": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com/aZ9", "at": [120, 120], "cell": 27, "size": 29, "version": 3, "level": "H", "mask": 1}
+        },
+        "b25": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com/aZ9-", "at": [120, 120], "cell": 27, "size": 29, "version": 3, "level": "Q", "mask": 7}
+        },
+        "b32": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9",
+            "at": [120, 120],
+            "cell": 27,
+            "size": 29,
+            "version": 3,
+            "level": "Q",
+            "mask": 0
+          }
+        },
+        "b33": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-",
+            "at": [120, 120],
+            "cell": 27,
+            "size": 29,
+            "version": 3,
+            "level": "M",
+            "mask": 0
+          }
+        },
+        "b42": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "at": [120, 120],
+            "cell": 27,
+            "size": 29,
+            "version": 3,
+            "level": "M",
+            "mask": 2
+          }
+        },
+        "b43": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ",
+            "at": [116, 116],
+            "cell": 24,
+            "size": 33,
+            "version": 4,
+            "level": "Q",
+            "mask": 7
+          }
+        },
+        "b60": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "at": [116, 116],
+            "cell": 24,
+            "size": 33,
+            "version": 4,
+            "level": "M",
+            "mask": 2
+          }
+        },
+        "b84": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "at": [105, 105],
+            "cell": 22,
+            "size": 37,
+            "version": 5,
+            "level": "M",
+            "mask": 3
+          }
+        },
+        "b106": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "at": [102, 102],
+            "cell": 20,
+            "size": 41,
+            "version": 6,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b107": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ",
+            "at": [84, 84],
+            "cell": 19,
+            "size": 45,
+            "version": 7,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b152": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "at": [95, 95],
+            "cell": 17,
+            "size": 49,
+            "version": 8,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b180": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "at": [88, 88],
+            "cell": 16,
+            "size": 53,
+            "version": 9,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b181": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-",
+            "at": [84, 84],
+            "cell": 15,
+            "size": 57,
+            "version": 10,
+            "level": "M",
+            "mask": 7
+          }
+        },
+        "b230": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "at": [85, 85],
+            "cell": 14,
+            "size": 61,
+            "version": 11,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b362": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "at": [74, 74],
+            "cell": 12,
+            "size": 73,
+            "version": 14,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b504": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9",
+            "at": [44, 44],
+            "cell": 11,
+            "size": 85,
+            "version": 17,
+            "level": "M",
+            "mask": 1
+          }
+        },
+        "b666": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "at": [75, 75],
+            "cell": 9,
+            "size": 97,
+            "version": 20,
+            "level": "M",
+            "mask": 1
+          }
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "too-long",
+    "note": "667 bytes do not fit, and the other step is not paid for",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {
+          "id": "q",
+          "type": "qr",
+          "name": "q",
+          "fields": {
+            "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "That’s too long for a QR code. Use a shorter link."}},
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-long-with-https",
+    "note": "a bare link counts with the https:// it gets: 659 and 8",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {
+          "id": "q",
+          "type": "qr",
+          "name": "q",
+          "fields": {
+            "text": "example.com/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "That’s too long for a QR code. Use a shorter link."}},
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-long-in-bytes",
+    "note": "letters outside ASCII take more than one byte",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {
+          "id": "q",
+          "type": "qr",
+          "name": "q",
+          "fields": {
+            "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "That’s too long for a QR code. Use a shorter link."}},
+      "refused": "q"
+    }
+  },
+  {
+    "name": "empty",
+    "note": "there is nothing to hold",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "q", "type": "qr", "fields": {"text": " \n﻿", "look": "plain"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Type a link or some text for the QR code."}},
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-long-by-wire",
+    "note": "a text that only comes out of a paid step is judged then, and its price stays in the report",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ],
+          "x_nanogpt_pricing": {"cost": 0.01}
+        }
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "q", "type": "qr", "name": "q", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "paid", "port": "text"}, "to": {"node": "q", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "errors": [{"nodeId": "q", "code": "invalid-input"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "for-one-run",
+    "note": "the text is an input, look and place are settings, and a wire can bring any of them. An unknown place is the default one",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "qr", "name": "A", "fields": {}},
+        {"id": "t", "type": "text", "fields": {"text": "example.org"}},
+        {"id": "l", "type": "text", "fields": {"text": "Plain"}},
+        {"id": "w", "type": "text", "fields": {"text": "in the middle"}},
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "qr", "name": "B", "fields": {"text": "not this", "look": "lawn"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "text"}},
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "b", "port": "look"}},
+        {"from": {"node": "w", "port": "text"}, "to": {"node": "b", "port": "place"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "b", "port": "image"}}
+      ]
+    },
+    "assets": {"pic": {"png": [400, 400, "#808080"]}},
+    "inputs": {"A.text": "nanoodle.com"},
+    "settings": {"A.look": "PLAIN"},
+    "expect": {
+      "outputs": {
+        "A": {
+          "$media": "image/png",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "version": 3, "level": "H", "mask": 6}
+        },
+        "B": {
+          "$media": "image/png",
+          "width": 400,
+          "height": 400,
+          "qr": {"text": "https://example.org", "at": [184, 184], "cell": 6, "size": 29}
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "on-a-picture",
+    "note": "a white tile with round corners and a soft shadow, 30 % of the short side, near the corner that is asked for. The picture keeps its size",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "assets": {"pic": {"png": [1000, 740, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {
+          "id": "q0",
+          "type": "qr",
+          "name": "Bottom right",
+          "fields": {"text": "nanoodle.com", "look": "plain", "place": "bottom right"}
+        },
+        {
+          "id": "q1",
+          "type": "qr",
+          "name": "Bottom left",
+          "fields": {"text": "nanoodle.com", "look": "plain", "place": "bottom left"}
+        },
+        {"id": "q2", "type": "qr", "name": "Top right", "fields": {"text": "nanoodle.com", "look": "plain", "place": "top right"}},
+        {"id": "q3", "type": "qr", "name": "Top left", "fields": {"text": "nanoodle.com", "look": "plain", "place": "top left"}},
+        {"id": "q4", "type": "qr", "name": "Center", "fields": {"text": "nanoodle.com", "look": "plain", "place": "center"}}
+      ],
+      "links": [
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "q0", "port": "image"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "q1", "port": "image"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "q2", "port": "image"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "q3", "port": "image"}},
+        {"from": {"node": "p", "port": "image"}, "to": {"node": "q4", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Bottom right": {
+          "$media": "image/png",
+          "width": 1000,
+          "height": 740,
+          "qr": {"text": "https://nanoodle.com", "at": [769, 509], "cell": 6, "size": 29},
+          "pixels": [
+            [500, 3, "#336699ff"],
+            [745, 485, "#2f5e8dff"],
+            [747, 487, "#6d8cabff"],
+            [748, 489, "#ffffffff"],
+            [964, 704, "#6a85a0ff"],
+            [856, 484, "#2d5986ff"],
+            [856, 707, "#24476bff"],
+            [856, 719, "#306191ff"],
+            [743, 596, "#29537cff"],
+            [970, 596, "#2c5884ff"]
+          ]
+        },
+        "Bottom left": {
+          "$media": "image/png",
+          "width": 1000,
+          "height": 740,
+          "qr": {"text": "https://nanoodle.com", "at": [57, 509], "cell": 6, "size": 29},
+          "pixels": [
+            [500, 3, "#336699ff"],
+            [33, 485, "#2f5e8dff"],
+            [35, 487, "#6d8cabff"],
+            [36, 489, "#ffffffff"],
+            [252, 704, "#6a85a0ff"],
+            [144, 484, "#2d5986ff"],
+            [144, 707, "#24476bff"],
+            [144, 719, "#306191ff"],
+            [31, 596, "#29537cff"],
+            [258, 596, "#2c5884ff"]
+          ]
+        },
+        "Top right": {
+          "$media": "image/png",
+          "width": 1000,
+          "height": 740,
+          "qr": {"text": "https://nanoodle.com", "at": [769, 57], "cell": 6, "size": 29},
+          "pixels": [
+            [500, 3, "#336699ff"],
+            [745, 33, "#2f5e8dff"],
+            [747, 35, "#6d8cabff"],
+            [748, 37, "#ffffffff"],
+            [964, 252, "#6a85a0ff"],
+            [856, 32, "#2d5986ff"],
+            [856, 255, "#24476bff"],
+            [856, 267, "#306191ff"],
+            [743, 144, "#29537cff"],
+            [970, 144, "#2c5884ff"]
+          ]
+        },
+        "Top left": {
+          "$media": "image/png",
+          "width": 1000,
+          "height": 740,
+          "qr": {"text": "https://nanoodle.com", "at": [57, 57], "cell": 6, "size": 29},
+          "pixels": [
+            [500, 3, "#336699ff"],
+            [33, 33, "#2f5e8dff"],
+            [35, 35, "#6d8cabff"],
+            [36, 37, "#ffffffff"],
+            [252, 252, "#6a85a0ff"],
+            [144, 32, "#2d5986ff"],
+            [144, 255, "#24476bff"],
+            [144, 267, "#306191ff"],
+            [31, 144, "#29537cff"],
+            [258, 144, "#2c5884ff"]
+          ]
+        },
+        "Center": {
+          "$media": "image/png",
+          "width": 1000,
+          "height": 740,
+          "qr": {"text": "https://nanoodle.com", "at": [413, 283], "cell": 6, "size": 29},
+          "pixels": [
+            [2, 3, "#336699ff"],
+            [389, 259, "#2f5e8dff"],
+            [391, 261, "#6d8cabff"],
+            [392, 263, "#ffffffff"],
+            [608, 478, "#6a85a0ff"],
+            [500, 258, "#2d5986ff"],
+            [500, 481, "#24476bff"],
+            [500, 493, "#306191ff"],
+            [387, 370, "#29537cff"],
+            [614, 370, "#2c5884ff"]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "center-of-odd-sizes",
+    "note": "in the center the room at the left and the top is rounded down",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "assets": {"pic": {"png": [501, 401, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "plain", "place": "center"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/png",
+          "width": 501,
+          "height": 401,
+          "qr": {"text": "https://nanoodle.com", "at": [163, 113], "cell": 6, "size": 29},
+          "pixels": [[139, 200, "#ffffffff", 0], [360, 200, "#ffffffff", 0], [250, 89, "#ffffffff", 0], [250, 310, "#ffffffff", 0]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "shadow",
+    "note": "the shadow follows the formula to within one level. It is 0.6 of a square further down than the tile, and gone 6 squares away",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "assets": {"pic": {"png": [600, 500, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/png",
+          "width": 600,
+          "height": 500,
+          "pixels": [
+            [466, 251, "#ecececff", 1],
+            [348, 366, "#eaeaeaff", 1],
+            [466, 488, "#efefefff", 1],
+            [350, 481, "#f1f1f1ff", 1],
+            [466, 230, "#ffffffff", 1],
+            [318, 366, "#ffffffff", 0]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "on-a-jpeg",
+    "note": "on a picture that is neither a PNG nor an SVG the result is a JPEG, which is several times smaller for a photo. It is as large as the picture, and opaque",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "photo": {"ffmpeg": ["-f", "lavfi", "-i", "color=0x336699:s=502x402", "-vf", "format=yuvj444p,crop=501:401", "-frames:v", "1", "-q:v", "2"], "ext": "jpg"},
+      "drawing": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=400x400", "-vf", "format=rgb8", "-frames:v", "1"], "ext": "gif"}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:drawing}}"}},
+        {"id": "q1", "type": "qr", "name": "Photo", "fields": {"text": "nanoodle.com", "look": "plain", "place": "top left"}},
+        {"id": "q2", "type": "qr", "name": "Drawing", "fields": {"text": "nanoodle.com", "look": "plain", "place": "center"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "q1", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "q2", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Photo": {
+          "$media": "image/jpeg",
+          "width": 501,
+          "height": 401,
+          "qr": {"text": "https://nanoodle.com", "at": [42, 42], "cell": 6, "size": 29},
+          "pixels": [[490, 390, "#336699ff", 6], [30, 129, "#ffffffff", 6]]
+        },
+        "Drawing": {
+          "$media": "image/jpeg",
+          "width": 400,
+          "height": 400,
+          "qr": {"text": "https://nanoodle.com", "at": [113, 113], "cell": 6, "size": 29},
+          "pixels": [[5, 5, "#ff0000ff", 6]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "on-an-svg",
+    "note": "on an SVG, which Chromium draws, it is a PNG like one on a PNG",
+    "requires": ["chrome"],
+    "hide": ["ffmpeg"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='500' height='400'><rect width='500' height='400' fill='#336699'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/png",
+          "width": 500,
+          "height": 400,
+          "qr": {"text": "https://nanoodle.com", "at": [284, 184], "cell": 6, "size": 29},
+          "pixels": [[3, 3, "#336699ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "on-a-see-through-picture",
+    "note": "the result is opaque, on black, as in the editor. The smallest square is 6 pixels, so a code of 37 squares fits on 380 pixels",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "assets": {"half": {"png": [420, 380, "#ff000080"]}, "clear": {"png": [420, 380, "#ffffff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "h", "type": "upload", "fields": {"image": "{{data:half}}"}},
+        {"id": "c", "type": "upload", "fields": {"image": "{{data:clear}}"}},
+        {"id": "q1", "type": "qr", "name": "Half", "fields": {"text": "nanoodle.com", "look": "plain"}},
+        {"id": "q2", "type": "qr", "name": "Clear", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [
+        {"from": {"node": "h", "port": "image"}, "to": {"node": "q1", "port": "image"}},
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "q2", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Half": {
+          "$media": "image/png",
+          "width": 420,
+          "height": 380,
+          "qr": {"text": "https://nanoodle.com", "at": [205, 165], "cell": 6, "size": 29},
+          "pixels": [[0, 0, "#800000ff"], [271, 363, "#590000ff"]]
+        },
+        "Clear": {
+          "$media": "image/png",
+          "width": 420,
+          "height": 380,
+          "qr": {"text": "https://nanoodle.com", "at": [205, 165], "cell": 6, "size": 29},
+          "pixels": [[0, 0, "#000000ff"], [179, 201, "#000000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "picture-too-small",
+    "note": "a tile never takes more than 60 % of the short side: 222 pixels fit on 370 and not on 369",
+    "hide": ["ffmpeg", "chrome"],
+    "apiKey": null,
+    "assets": {"fits": {"png": [370, 500, "#336699"]}, "small": {"png": [500, 369, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "f", "type": "upload", "fields": {"image": "{{data:fits}}"}},
+        {"id": "s", "type": "upload", "fields": {"image": "{{data:small}}"}},
+        {"id": "c", "type": "composite", "fields": {"layout": "layer"}},
+        {"id": "q1", "type": "qr", "name": "Fits", "fields": {"text": "nanoodle.com", "look": "plain"}},
+        {"id": "q2", "type": "qr", "name": "Small", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [
+        {"from": {"node": "f", "port": "image"}, "to": {"node": "q1", "port": "image"}},
+        {"from": {"node": "s", "port": "image"}, "to": {"node": "c", "port": "image"}},
+        {"from": {"node": "f", "port": "image"}, "to": {"node": "c", "port": "image2"}},
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "q2", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "media-failed",
+      "outputs": {
+        "Fits": {
+          "$media": "image/png",
+          "width": 370,
+          "height": 500,
+          "qr": {"text": "https://nanoodle.com", "at": [155, 285], "cell": 6, "size": 29}
+        }
+      },
+      "errors": [
+        {
+          "nodeId": "q2",
+          "code": "media-failed",
+          "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+        }
+      ],
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "too-small-before-the-run",
+    "note": "when the graph holds the text and the picture, it is known before the other step is paid",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {"pic": {"png": [500, 369, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-for-this-text",
+    "note": "one letter more asks for the next size: 43 letters need 246 pixels, and 370 have room for 222",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {"pic": {"png": [370, 500, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-jpeg-before-the-run",
+    "note": "a JPEG states its size too, and the rule holds for every look. What the Exif data of this one holds is not its size",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "/9j/4AAQSkZJRgABAQAAAQABAAD/4QAvRXhpZgAASUkqAAgAAAABABIBAwABAAAABgAAAAAAAAD/wAALCA+gD6ABAREA/9sAQwAoHB4jHhkoIyEjLSsoMDxkQTw3Nzx7WF1JZJGAmZaPgIyKoLTmw6Cq2q2KjMj/y9ru9f///5vB////+v/m/f/4/8AACwgBaAH0AQERAP/EABQAAQAAAAAAAAAAAAAAAAAAAAD/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oACAEBAAA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/2Q==",
+        "mime": "image/jpeg",
+        "ext": "jpg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "fields": {"text": "nanoodle.com"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-webp-before-the-run",
+    "note": "so does a plain lossy WebP",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {
+      "pic": {
+        "base64": "UklGRlYBAABXRUJQVlA4IEoBAADQHQCdASr0AcgAP3G42WW0ryunICgCkC4JaQDYCwfS+QBPYB77ZOQ99snIe+2TkN6IhkREREMiIiIhkREREMiikIiIiIhkREREMiIiIhkRE9xmIiIhkREREMiIiIhkRERNJERDIiIiIZERERDIiIiIZUuiIiIZERERDIiIiIZERERLZEQyIiIiGREREQyIiIiGRRSERFjREREQyIiIiGREREQ5xEQi2wiIiIhkREREMiIiIlsiIZdYhERERDIiIiIZERETSREQ/sQyIiIiGREREQyIiJxIiIiGREREQyIiIiGRERES2REMiIiIhkREREMiIiIhkRAAAP67t/Vu/2wVn+Mc1b1bebsQiIAABJQgY9eUAACOEAzavAU2rww9Ylw0uGlw0uGmKivqQJPtnUd5YgAAAPhBnp6enkeiMew/lPGfykpoQAAAAAA=",
+        "mime": "image/webp",
+        "ext": "webp"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-recipe-before-the-run",
+    "note": "a Texture maker recipe becomes 512 pixels a side unless it asks for 1024",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "", "texture": {"v": 1, "a": 361, "b": 273, "mix": 0.5, "seed": 7, "size": 256}}},
+        {
+          "id": "q",
+          "type": "qr",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-lettering-before-the-run",
+    "note": "Lettering makes 1024 pixels a side, where the largest code takes 630",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "lettering", "fields": {"text": "Hi"}},
+        {
+          "id": "q",
+          "type": "qr",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-code-before-the-run",
+    "note": "so does a QR code by itself",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "qr", "fields": {"text": "nanoodle.com", "look": "plain"}},
+        {
+          "id": "q",
+          "type": "qr",
+          "fields": {
+            "text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-aZ9-a",
+            "look": "plain"
+          }
+        }
+      ],
+      "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "too-small-in-a-row",
+    "note": "a mask and a QR code on a picture are as large as that picture: 400 pixels have room for 240, not for 246",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "assets": {"pic": {"png": [400, 500, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "c", "type": "qr", "fields": {"text": "nanoodle.com", "look": "plain"}},
+        {"id": "m", "type": "mask", "fields": {"from": "brightness"}},
+        {"id": "q", "type": "qr", "fields": {"text": "https://nanoodle.com/aZ9-aZ9-aZ9-aZ9-aZ9-aZ", "look": "plain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "c", "port": "image"}},
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "m", "port": "image"}},
+        {"from": {"node": "m", "port": "image"}, "to": {"node": "q", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "media-failed",
+        "message": {"$contains": "The picture is too small for this QR code. Use a larger picture or a shorter link."}
+      },
+      "refused": "q"
+    }
+  },
+  {
+    "name": "look-without-chromium",
+    "note": "the other looks, also the one that a blank step has, need Chromium, and that is known before anything is paid. The message names the look that does without",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "q", "type": "qr", "fields": {"text": "nanoodle.com"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom.*plain"}}, "refused": "q"}
+  },
+  {
+    "name": "look-without-chromium-by-wire",
+    "note": "the same when the look only comes by wire and the step finds out itself",
+    "hide": ["chrome", "ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "text", "fields": {"text": "Lawn"}},
+        {"id": "q", "type": "qr", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "l", "port": "text"}, "to": {"node": "q", "port": "look"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "missing-tool",
+      "errors": [{"nodeId": "q", "code": "missing-tool", "message": {"$re": "[Cc]hrom.*plain"}}],
+      "costUsd": 0
+    }
+  },
+  {
+    "name": "svg-without-chromium",
+    "note": "so does an SVG to set the code on",
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "json": {"choices": [{"message": {"content": "ok"}}], "x_nanogpt_pricing": {"cost": 0.01}}
+      }
+    ],
+    "hide": ["chrome"],
+    "assets": {
+      "svg": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='500' height='400'><rect width='500' height='400' fill='#336699'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "s", "type": "upload", "fields": {"image": "{{data:svg}}"}},
+        {"id": "q", "type": "qr", "name": "q", "fields": {"text": "nanoodle.com", "look": "plain"}}
+      ],
+      "links": [{"from": {"node": "s", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "q"}
+  },
+  {
+    "name": "grown",
+    "note": "the network of the Texture maker draws the code in two materials, and it can still be read",
+    "requires": ["chrome"],
+    "hide": ["ffmpeg"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com"}}], "links": []},
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}}
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "grown-on-a-picture",
+    "note": "set on a picture, here an SVG, at the place that is asked for",
+    "requires": ["chrome"],
+    "hide": ["ffmpeg"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "assets": {
+      "pic": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='500' height='400'><rect width='500' height='400' fill='#336699'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "q", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "look": "Marble", "place": "Top left"}}
+      ],
+      "links": [{"from": {"node": "p", "port": "image"}, "to": {"node": "q", "port": "image"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Code": {
+          "$media": "image/jpeg",
+          "width": 500,
+          "height": 400,
+          "qr": {"text": "https://nanoodle.com", "at": [42, 42], "cell": 6, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[3, 3, "#336699ff", 6]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  }
+]

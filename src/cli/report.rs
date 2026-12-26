@@ -52,6 +52,9 @@ fn node_entry(record: &NodeRecord) -> Value {
     if let Some(gate) = &record.gated_by {
         entry["gatedBy"] = json!(gate);
     }
+    if let Some(thinking) = record.out.get("thinking") {
+        entry["thinking"] = thinking.clone();
+    }
     entry
 }
 
@@ -152,6 +155,9 @@ fn setting_entry(setting: Setting) -> Value {
         if let Some(limit) = limit {
             entry[key] = number(limit);
         }
+    }
+    if let Some((field, value)) = setting.when {
+        entry["when"] = json!([field, value]);
     }
     entry["title"] = json!(setting.title);
     if setting.locked {

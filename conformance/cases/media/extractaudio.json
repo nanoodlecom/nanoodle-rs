@@ -1,7 +1,7 @@
 [
   {
     "name": "whole-track",
-    "note": "no settings: the whole sound as 16 kHz mono WAV",
+    "note": "no settings: the whole sound as WAV, at its own rate",
     "requires": ["ffmpeg"],
     "apiKey": null,
     "graph": {
@@ -9,7 +9,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
     },
     "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 48000, "channels": 1, "seconds": 1, "tol": 0.05}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "start-and-length",
@@ -24,7 +24,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
     },
     "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 48000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "zero-length",
@@ -39,7 +39,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
     },
     "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.05}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 48000, "channels": 1, "seconds": 0.5, "tol": 0.05}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "negative-start",
@@ -54,7 +54,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
     },
     "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 48000, "channels": 1, "seconds": 1, "tol": 0.05}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "silent-video",
@@ -66,7 +66,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
     },
     "assets": {"v": {"fixture": "fixtures/ramp.mp4"}},
-    "expect": {"exit": 1, "runError": "media-failed", "costUsd": 0, "requests": []}
+    "expect": {"exit": 1, "runError": {"code": "media-failed", "message": {"$re": "no sound"}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "past-the-end",

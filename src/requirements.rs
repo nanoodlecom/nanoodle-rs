@@ -2,31 +2,39 @@
 //! twice: by the preflight, before a run sends anything, and by the engine
 //! once the step's wires have delivered.
 
-use crate::client::chat_model_can;
+use crate::audio_params::{extra_json, remix_track};
+use crate::client::{chat_model_can, takes_no_prompt};
+use crate::known_picture::KnownPicture;
 use crate::lora::lora_params;
-use crate::model_rules::{lookup, IMG_INPUT_ROLES};
-use crate::nodes::decide::{image_limits, question_for};
+use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
+use crate::nodes::model_of;
+use crate::nodes::decide::{image_limits, list_of, question_for};
 use crate::nodes::pictures::inline_length;
+use crate::public_link::input_media;
 use crate::spec::{port_number, Kind, Runs};
-use crate::media::MEDIA_INLINE_MAX;
-use crate::values::{has_prefix, is_blank, number, number_text, value_text};
-use crate::video::{model3d_input_mods, model3d_model, video_input_mods};
+use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
+use crate::transcribe::check_upload;
+use crate::transcript::{public_link, Output};
+use crate::unset::js_trim;
+use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
+use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, plan_pictures, Wired};
+use crate::video::{model_opts, video_input_mods};
+use crate::video_reference::VideoModel;
 use crate::air::air_params;
-use crate::{audio, endpoint, local_media, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
+use crate::{audio, endpoint, lettering, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
 const IMAGE: &str = "no image input";
 const VIDEO: &str = "no video input";
 const AUDIO: &str = "no audio input";
-const CANNOT_SEE: &str = "cannot see images — pick a model that can, or remove the image wire";
 
 /// Ports that must carry a value, with the message when one does not.
 fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
     match ty {
-        "resize" | "vision" | "ivideo" => &[("image", IMAGE)],
-        "vedit" | "vframes" | "extractaudio" => &[("video", VIDEO)],
+        "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
+        "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
         "soundtrack" => &[("video", VIDEO), ("audio", AUDIO)],
-        "trim" | "transcribe" | "lipsync" => &[("audio", AUDIO)],
+        "trim" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
         "depthshift" => &[("image", IMAGE), ("depth", "no depth input — wire a depth map (e.g. model3d's depth port from MoGe)")],
@@ -51,17 +59,37 @@ pub(crate) fn held_media(ty: &str) -> Option<(&'static str, &'static str)> {
         "upload" => ("image", "no image — this Image input has no image"),
         "aupload" => ("audio", "no audio — this Audio input has no clip"),
         "vupload" => ("video", "no video — this Video input has no clip"),
-        "mupload" => ("model", "no 3D file — drop a .glb first"),
+        "mupload" => ("model", "no 3D file — add one, or a public link to it"),
         _ => return None,
     })
+}
+
+/// The file of a 3D input: the uploaded one, else its public link, else "".
+/// Whether the link works shows when a step opens it.
+pub(crate) fn mesh_source(model: Option<&Value>, url: Option<&Value>) -> Result<String> {
+    if !is_blank(model) {
+        return Ok(value_text(model.unwrap_or_default()));
+    }
+    let link = url.map(value_text).unwrap_or_default();
+    let link = js_trim(&link);
+    if !link.is_empty() && !has_prefix(link, "https://") {
+        return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "the link to the 3D file must start with https://"));
+    }
+    Ok(link.to_owned())
 }
 
 /// What is known about a step's surroundings.
 pub(crate) struct Given<'a> {
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
-    /// What a port will carry, where the graph already holds it.
+    /// The ports that bring a list of pictures, with their number, or 0 as
+    /// long as nobody knows it.
+    pub lists: &'a [(&'a str, usize)],
+    /// The file or the list that a port will carry, where the graph already
+    /// holds it.
     pub media: &'a [(&'a str, &'a str)],
+    /// What is known of the picture on the port `image`.
+    pub picture: &'a dyn Fn() -> KnownPicture,
     /// Fields a wire decides later, so nothing about them is known yet.
     pub pending: &'a [&'a str],
     pub catalog: Option<&'a Value>,
@@ -76,8 +104,27 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         return Err(NanoodleError::with_code(ErrorCode::NoModel, format!("pick a model first (node {})", node.id)));
     }
     if let Some((field, message)) = held_media(ty) {
-        if check.known("optional") && check.known(field) && check.is_empty(field) && !node.optional() {
-            return Err(missing(message));
+        if check.known("optional") && check.known(field) && !node.optional() {
+            let link = if ty == "mupload" { mesh_source(node.fields.get("model"), node.fields.get("url"))? } else { String::new() };
+            if link.is_empty() && check.is_empty(field) {
+                return Err(missing(message));
+            }
+        }
+        if check.known(field) {
+            input_media(node, field)?;
+            let file = node.fields.get(field).and_then(Value::as_str).filter(|file| has_prefix(js_trim(file), "data:"));
+            if file.is_some_and(|file| file.split_once(',').is_none_or(|(_, content)| js_trim(content).is_empty())) {
+                return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "the saved file is cut off — choose it again"));
+            }
+        }
+    }
+    if ty == "game" && check.known("game") && !check.has("game") && !check.is_empty("game") {
+        let kept = node.field_str("game").unwrap_or_default();
+        let start = js_trim(&kept);
+        if !start.starts_with('<') && !["data:", "http:", "https:"].iter().any(|prefix| has_prefix(start, prefix)) {
+            return Err(NanoodleError::with_code(
+                ErrorCode::InvalidInput, "the saved game is neither a page nor a link to one — choose the .html file again",
+            ));
         }
     }
     if check.known("model") && check.has("image") {
@@ -102,7 +149,12 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         return Err(missing(*message));
     }
     match ty {
+        "tvideo" | "ivideo" | "vedit" | "lipsync" if check.known("model") && check.known("modelOpts") => check.video_wires()?,
         "combine" if check.count("clip") + check.count("vid") < 2 => return Err(missing("wire at least two clips to combine")),
+        "mixaudio" => {
+            let sure = given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port);
+            local_media::check_mix(node, sure, check.known("mode"))?;
+        }
         "composite" if check.count("image") < 2 => return Err(missing("composite: wire at least two images")),
         "inpaint" if !check.has_port_or_field("image") => return Err(missing("no image — supply the image to repaint")),
         "inpaint" if !check.has_port_or_field("mask") => return Err(missing("no mask — supply a B/W mask (white = repaint)")),
@@ -118,34 +170,55 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             }
             None => {}
         },
-        // A wired address is checked when it arrives.
-        "endpoint" if ["url", "mode"].iter().all(|field| check.known(field) && check.port(field).is_none()) => endpoint::check_stored(node)?,
-        "llm" if check.known("model") => {
-            if check.has("audio") {
-                check.chat_model("audio_input", "cannot hear audio — pick a model that can, or remove the audio wire")?;
+        "transcribe" => {
+            if !check.has("audio") && check.known("url") {
+                public_link(&node.field_str("url").unwrap_or_default())?;
             }
-            if check.count("img") > 0 {
-                check.chat_model("vision", CANNOT_SEE)?;
+            if check.known("model") && check.known("output") {
+                let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
+                Output::of(node.fields.get("output"))?.fields(row)?;
             }
         }
-        "vision" if check.known("model") => check.chat_model("vision", CANNOT_SEE)?,
+        // A wired address is checked when it arrives.
+        "endpoint" if ["url", "mode"].iter().all(|field| check.known(field) && check.port(field).is_none()) => endpoint::check_stored(node)?,
         "decide" => check.decide()?,
         "model3d" if check.known("model") => check.model3d()?,
+        "vlettering" => {
+            if check.known("text") {
+                lettering::check_film_words(&node.field_str("text").unwrap_or_default())?;
+            }
+            if check.known("finish") {
+                lettering::check_finish(&node.field_str("finish").unwrap_or_default())?;
+            }
+        }
         _ => {}
     }
     check.held_media()?;
-    check.limits()?;
-    check.request_settings()?;
-    local_media::check_settings(node, |field| check.known(field))?;
+    if ty == "mask" && check.known("from") {
+        local_media::check_mask_source(node, &(given.picture)())?;
+    }
     let no_prompt = match ty {
         "llm" | "image" | "tvideo" => "no prompt",
         "inpaint" => "no prompt — say what to paint into the masked area",
         "music" => "no prompt — describe the track",
         "tts" => "no text — give the Speech node something to say",
         "remix" => "no prompt — describe the cover / extension first",
-        _ => return Ok(()),
+        "game" => "no game idea — describe the game to build, or the change to make",
+        "draw2d" => "nothing to draw — describe the drawing, or the change to make",
+        "build3d" => "nothing to build — describe the 3D model, or the change to make",
+        _ => "",
     };
-    if check.has_port_or_field("prompt") { Ok(()) } else { Err(missing(no_prompt)) }
+    let works_alone = ty == "inpaint" && check.known("model") && takes_no_prompt(given.catalog, &check.model());
+    if !no_prompt.is_empty() && !works_alone && !check.has_port_or_field("prompt") {
+        return Err(missing(no_prompt));
+    }
+    if matches!(ty, "llm" | "vision" | "game" | "draw2d" | "build3d") && check.known("model") {
+        check.chat_model()?;
+    }
+    check.request_settings()?;
+    check.limits()?;
+    local_media::check_settings(node, |field| check.known(field))?;
+    if ty == "qr" && check.known("text") { qr_code::check_picture(node, &(given.picture)()) } else { Ok(()) }
 }
 
 /// Does this lip-sync model need a portrait? True unless the catalog says
@@ -161,7 +234,7 @@ pub(crate) fn needs_portrait(catalog: Option<&Value>, model: &str) -> bool {
 /// nothing about it does not.
 fn refuses_portrait(catalog: Option<&Value>, model: &str) -> bool {
     !needs_portrait(catalog, model) && catalog.and_then(|catalog| cat_item(catalog, "video", model))
-        .is_some_and(|item| item.get("capabilities").is_some_and(|listed| !listed.is_null()) || item.get("i2v") == Some(&Value::Bool(false)))
+        .is_some_and(|item| item["capabilities"].as_object().is_some_and(|listed| !listed.is_empty()) || item["i2v"] == false)
 }
 
 /// Characters of a request that are kept free for an avatar's picture. Enough
@@ -222,7 +295,7 @@ impl Check<'_> {
     }
 
     fn model(&self) -> String {
-        self.node.field_str("model").unwrap_or_default().trim().to_owned()
+        model_of(self.node)
     }
 
     fn port(&self, port: &str) -> Option<bool> {
@@ -238,14 +311,17 @@ impl Check<'_> {
     /// paid for.
     fn held_media(&self) -> Result<()> {
         let inline = |port: &str| self.media(port).filter(|media| has_prefix(media, "data:"));
-        let too_long = |port: &str| inline(port).is_some_and(|media| media.len() > MEDIA_INLINE_MAX);
         match self.node.ty.as_str() {
-            "remix" if too_long("audio") && self.known("model") && self.known("extraJson") => {
-                let sends_link = audio::takes_audio_url(&self.model()) && !is_blank(audio::extra_json(self.node)?.get("audio_url"));
-                if sends_link { Ok(()) } else { Err(audio::source_too_large()) }
-            }
-            "llm" if too_long("audio") => Err(audio::clip_too_large()),
-            "transcribe" => inline("audio").map_or(Ok(()), audio::check_transcribable),
+            "remix" if self.known("model") && self.known("extraJson") => match inline("audio") {
+                Some(track) => {
+                    let row = self.given.catalog.and_then(|catalog| cat_item(catalog, "audio", &self.model()));
+                    remix_track(self.node, track, row).map(drop)
+                }
+                None => Ok(()),
+            },
+            "llm" => ["audio", "video"].into_iter().filter_map(|port| Some((port, inline(port)?)))
+                .try_for_each(|(port, clip)| check_inline_clip(clip, port)),
+            "transcribe" => inline("audio").map_or(Ok(()), check_upload),
             // Other steps make a picture smaller. This one's has to keep
             // the size of its mask.
             "inpaint" => {
@@ -260,6 +336,12 @@ impl Check<'_> {
             }
             _ => Ok(()),
         }
+    }
+
+    /// The inputs that only some video models take.
+    fn video_wires(&self) -> Result<()> {
+        let wired: Vec<_> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| (*port, self.media(port))).collect();
+        VideoModel::new(&self.node.ty, self.given.catalog, &self.model()).check(model_opts(self.node), &wired)
     }
 
     fn has(&self, port: &str) -> bool {
@@ -278,12 +360,23 @@ impl Check<'_> {
 
     /// A chat model that cannot see or hear would be paid for an answer
     /// about nothing.
-    fn chat_model(&self, ability: &str, why: &str) -> Result<()> {
-        let model = self.model();
-        if chat_model_can(self.given.catalog, &model, ability) {
-            return Ok(());
+    fn chat_model(&self) -> Result<()> {
+        let (model, ty) = (self.model(), self.node.ty.as_str());
+        // The other steps play the sounds and clips themselves.
+        let sees = match ty {
+            "vision" => true,
+            "llm" => self.count("img") > 0,
+            _ => self.count("image") > 0,
+        };
+        let needs = [
+            (sees, "vision", "cannot see images — pick a model that can, or remove the image wire"),
+            (ty == "llm" && self.has("audio"), "audio_input", "cannot hear audio — pick a model that can, or remove the audio wire"),
+            (ty == "llm" && self.has("video"), "video_input", "cannot watch video — pick a model that can, or remove the video wire"),
+        ];
+        match needs.iter().find(|(needed, ability, _)| *needed && !chat_model_can(self.given.catalog, &model, ability)) {
+            Some((_, _, why)) => Err(unsupported(format!("{model} {why}"))),
+            None => Ok(()),
         }
-        Err(unsupported(format!("{model} {why}")))
     }
 
     /// The limits every reader of the node table is told about.
@@ -306,15 +399,18 @@ impl Check<'_> {
     fn request_settings(&self) -> Result<()> {
         let known = |fields: &[&str]| fields.iter().all(|field| self.known(field));
         let ty = self.node.ty.as_str();
-        let is_picture = matches!(ty, "image" | "edit" | "inpaint");
-        if (is_picture || matches!(ty, "tvideo" | "ivideo" | "vedit")) && known(&["model", "loras", "loraUrl", "loraStrength"]) {
-            lora_params(self.node)?;
+        if known(&["model", "loras", "loraUrl", "loraStrength"]) {
+            lora_params(self.node, self.given.catalog)?;
         }
-        if is_picture && known(&["model", "customCivitaiAir"]) {
+        if matches!(ty, "image" | "edit" | "inpaint") && known(&["model", "customCivitaiAir"]) {
             air_params(self.node)?;
         }
         if matches!(ty, "tts" | "music" | "remix") && known(&["extraJson"]) {
-            audio::extra_json(self.node)?;
+            let extra = extra_json(self.node)?;
+            let lyrics = extra.get("lyrics").or(self.node.fields.get("lyrics"));
+            if ty != "tts" && known(&["model", "lyrics"]) && is_blank(lyrics) && needs_lyrics(&self.model()) {
+                return Err(missing(format!("{} needs Lyrics — fill the Lyrics field of this step", self.model())));
+            }
         }
         Ok(())
     }
@@ -333,24 +429,37 @@ impl Check<'_> {
                 roles.len(), slots.join(", "), roles.len() - holes.len(), holes.join(", ")
             )));
         }
+        // A list would push the pictures after it into the wrong place.
+        let crowded = |(index, role): (usize, &&str)| {
+            let port = port(index);
+            let brings = self.given.lists.iter().find(|(name, count)| *name == port && *count > 1)?.1;
+            Some(format!("{model} takes one picture as the {role} ({port}), but its wire brings {brings} — wire a single picture there"))
+        };
+        if let Some(message) = roles.iter().enumerate().find_map(crowded) {
+            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, message));
+        }
         if self.count("image") == 0 {
             return Err(missing(IMAGE));
         }
-        // Upscalers and vector conversion work without an instruction.
+        // Upscalers, vector conversion and models that work from the picture
+        // alone need no instruction.
         let converts = || model == "ideogram/vector"
             && self.node.fields.get("modelOpts").and_then(|options| options.get("vector_operation")).is_some_and(|op| op == "convert");
         let known = ["model", "modelOpts", "prompt"].iter().all(|field| self.known(field));
-        if known && self.is_empty("prompt") && !model.to_lowercase().contains("upscal") && !converts() {
+        if known && self.is_empty("prompt") && !model.to_lowercase().contains("upscal") && !converts()
+            && !takes_no_prompt(self.given.catalog, &model)
+        {
             return Err(missing("no edit instruction"));
         }
         Ok(())
     }
 
     fn decide(&self) -> Result<()> {
-        let images = self.count("img");
+        let lists = self.given.lists;
+        let images = self.count("img") + lists.iter().map(|(_, count)| count.saturating_sub(1)).sum::<usize>();
         if images > 0 && self.known("model") {
             match image_limits(self.given.catalog, &self.model()) {
-                None => return Err(unsupported("this decision model can't see images — pick one that can (e.g. PPLX Decider or Clef)")),
+                None => return Err(unsupported("this decision model can’t see images — pick one that can (e.g. PPLX Decider or Clef)")),
                 Some(limits) if images > limits.max_images => {
                     return Err(unsupported(format!("this decision model takes at most {} images — unwire the extras", limits.max_images)));
                 }
@@ -358,8 +467,9 @@ impl Check<'_> {
             }
         }
         // The question builder already knows which setups cannot be asked.
-        if ["mode", "options", "levels"].iter().all(|field| self.known(field)) {
-            question_for(self.node, images)?;
+        if ["mode", "branch"].into_iter().chain(list_of(self.node)).all(|field| self.known(field)) {
+            let is_open = lists.iter().any(|(_, count)| *count == 0);
+            question_for(self.node, if is_open { images.max(2) } else { images })?;
         }
         if self.known("question") && !self.has("text") && images == 0 && self.is_empty("question") {
             return Err(missing("nothing to judge — wire text or an image into Decide"));
@@ -368,38 +478,71 @@ impl Check<'_> {
     }
 
     fn model3d(&self) -> Result<()> {
-        let (takes_image, takes_text, takes_mesh) = model3d_input_mods(self.given.catalog, &model3d_model(self.node));
-        if takes_mesh {
-            return if self.has("model") { Ok(()) } else { Err(missing("Connect a model first.")) };
-        }
-        if !takes_image && self.count("image") > 0 {
+        let (catalog, model) = (self.given.catalog, model3d_model(self.node));
+        let (takes_image, takes_text, takes_mesh) = model3d_input_mods(catalog, &model);
+        if !takes_image && takes_mesh != Some(true) && self.count("image") > 0 {
             return Err(unsupported("this 3D model takes text only — remove the image wire, or pick a model that takes pictures"));
         }
-        let image = takes_image && self.has_port_or_field("image");
-        let prompt = takes_text && self.has_port_or_field("prompt");
-        if !image && !prompt {
+        let mut pictures: Vec<usize> = self.given.ports.iter().filter(|(_, usable)| *usable)
+            .filter_map(|(port, _)| port_number(port, "image")).map(|number| number.max(1) as usize).collect();
+        if self.port("image").is_none() && !self.is_empty("image") {
+            pictures.push(1);
+        }
+        pictures.sort_unstable();
+        let has_picture = takes_image && !pictures.is_empty();
+        let plan = plan_pictures(catalog, &model, &Wired { pictures, mesh: self.has("model"), reference: self.has("reference") })?;
+        let options = model_opts(self.node);
+        if self.known("modelOpts") {
+            check_json_settings(&options, &plan, catalog, &model)?;
+        }
+        if takes_mesh != Some(false) && self.has("model") {
+            return Ok(());
+        }
+        let is_set_to_mesh = self.known("modelOpts") && options.get("input_mode").is_some_and(|mode| mode == "mesh");
+        if takes_mesh == Some(true) && (is_set_to_mesh || !MESH_MODE_MODELS.contains(&&*model)) {
+            return Err(missing("Connect a model first."));
+        }
+        if !has_picture && !(takes_text && self.has_port_or_field("prompt")) {
             return Err(missing(match (takes_image, takes_text) {
                 (_, false) => "Connect an image first.",
                 (false, true) => "Add a prompt first.",
                 (true, true) => "Add a prompt or connect an image first.",
             }));
         }
-        if takes_image && !image && self.count("image") > 0 {
-            return Err(missing("connect the first view to the image port before adding other views"));
-        }
         Ok(())
     }
 }
 
+/// How many pictures the `images` port of a step will bring, 0 as long as
+/// nobody knows. A list of one is only certain when the catalog knows the
+/// model.
+pub(crate) fn planned_pictures(node: &Node, pending: &[&str], catalog: Option<&Value>) -> usize {
+    let is_known = node.ty == "image" && !pending.contains(&"model") && !pending.contains(&"variations");
+    let row = catalog.filter(|_| is_known).and_then(|catalog| cat_item(catalog, "image", &model_of(node)));
+    let Some(makes) = row.and_then(|row| row.get("supported_parameters")).filter(|listed| listed.is_object()) else { return 0 };
+    let count = |key: &str| makes.get(key).and_then(number).unwrap_or(0.0);
+    let asks_one = whole_number(node.fields.get("variations"), 1) <= 1;
+    usize::from(count("fixed_image_count") <= 1.0 && (asks_one || matches!(count("max_output_images"), 0.0 | 1.0)))
+}
+
 /// Bring one stored field to the type its step reads: `Ok(None)` when it is
 /// right as it stands, else the value to use, where None means unset. A
-/// number that does not parse counts as unset. A list or object where text
-/// belongs has no single meaning, so it is refused.
-pub(crate) fn normal_field(node: &str, field: &str, is_number: bool, value: &Value) -> Result<Option<Option<Value>>> {
-    if is_number {
-        return Ok(if value.is_number() { None } else { Some(crate::values::number(value).map(crate::values::json_number)) });
+/// number or color that cannot be read counts as unset, as does a blank yes/no
+/// or choice. A word that is not in the list stays as it is. A list or object
+/// where text belongs has no single meaning, so it is refused.
+pub(crate) fn normal_field(node: &str, field: &str, reading: Reading, value: &Value) -> Result<Option<Option<Value>>> {
+    if let Some((read, _)) = reader(reading) {
+        return Ok(if matches!(reading, Reading::Number) && value.is_number() { None } else { Some(read(value)) });
     }
-    if let Some(shape) = crate::values::not_scalar(value) {
+    let shape = not_scalar(value);
+    if let Reading::YesNo | Reading::OneOf(_) = reading {
+        if is_blank(Some(value)) {
+            return Ok(Some(None));
+        }
+        let word = reading.word(&value_text(value)).filter(|word| shape.is_none() && !value.is_boolean() && value != word);
+        return Ok(word.map(|word| Some(word.into())));
+    }
+    if let Some(shape) = shape {
         return Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("node {node}: fields.{field} expects text — got {shape}")).blaming(node));
     }
     Ok(if value.is_string() || value.is_null() { None } else { Some(Some(value_text(value).into())) })
@@ -415,8 +558,8 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
     let read = if field == "timeoutMs" {
         crate::preflight::step_limit(node).is_err().then_some(None)
     } else {
-        match spec.scalar_fields().find(|(name, _)| *name == field).zip(stored) {
-            Some(((_, is_number), value)) => normal_field(&node.id, field, is_number, value).unwrap_or(Some(None)),
+        match spec.reading(field).zip(stored) {
+            Some((reading, value)) => normal_field(&node.id, field, reading, value).unwrap_or(Some(None)),
             None => None,
         }
     };
@@ -430,20 +573,20 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
 }
 
 /// A value arriving on a wire that sets `field`; None when it sets nothing.
-/// Unlike a stored value, a number that does not parse is an error: something
-/// upstream made it, and dropping it would bill for another setting.
+/// Unlike a stored value, a number, a color or JSON that cannot be read is an
+/// error: something upstream made it, and dropping it would bill for another
+/// setting.
 pub(crate) fn wired_field(node: &Node, field: &str, value: &Value) -> Result<Option<Value>> {
-    let kind = node.spec().and_then(|spec| spec.scalar_fields().find(|(name, _)| *name == field));
-    let Some((_, is_number)) = kind else { return Ok(Some(value.clone())) };
+    let reading = node.spec().and_then(|spec| spec.reading(field));
+    let reader = reading.map_or_else(|| json_reader(field), reader);
     let text = value_text(value);
-    if !is_number {
-        return Ok(Some(text.into()));
+    match (reading, reader) {
+        (None, None) => Ok(Some(value.clone())),
+        (Some(Reading::Text), _) => Ok(Some(text.into())),
+        _ if js_trim(&text).is_empty() => Ok(None),
+        (_, Some((read, what))) => read(&Value::from(text.as_str())).map(Some).ok_or_else(|| {
+            NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{field} expects {what} — got {}", quoted_start(&text)))
+        }),
+        (Some(reading), None) => Ok(Some(reading.word(&text).map_or_else(|| text.into(), Value::from))),
     }
-    if text.trim().is_empty() {
-        return Ok(None);
-    }
-    crate::values::number(&Value::from(text.as_str())).map(|number| Some(crate::values::json_number(number))).ok_or_else(|| {
-        let shown: String = text.chars().take(60).collect();
-        NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{field} expects a number — got {}", Value::from(shown)))
-    })
 }

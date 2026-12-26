@@ -1,0 +1,369 @@
+[
+  {
+    "name": "last-of-uneven",
+    "note": "Screen: a picture a second for 4 s, then 30 a second. frame1 is the last picture, and gap counts back from it. Late: the last picture comes after the length that the file states",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:w}}"}},
+        {"id": "x", "type": "vframes", "name": "Screen", "fields": {}},
+        {"id": "y", "type": "vframes", "fields": {"frames": 3, "gap": 0.1}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}},
+        {"id": "z", "type": "vframes", "name": "Late", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "y", "port": "video"}},
+        {"id": "3", "from": {"node": "y", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "4", "from": {"node": "y", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "5", "from": {"node": "y", "port": "frame3"}, "to": {"node": "f3", "port": "image"}},
+        {"id": "6", "from": {"node": "w", "port": "video"}, "to": {"node": "z", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/screen.mp4"},
+      "w": {"fixture": "fixtures/slow-end.mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "Screen": {"$media": "image/jpeg", "pixels": [[16, 16, "#ffffffff", 9]]},
+        "F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#ffffffff", 9]]},
+        "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#808080ff", 9]]},
+        "F3": {"$media": "image/jpeg", "pixels": [[16, 16, "#000000ff", 9]]},
+        "Late": {"$media": "image/jpeg", "pixels": [[16, 16, "#ffffffff", 9]]}
+      }
+    }
+  },
+  {
+    "name": "back-between-pictures",
+    "note": "from the end: the picture on screen at 0.9, 0.65 and 0.4 s, not the next one",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "vframes", "fields": {"frames": 3, "gap": 0.25}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "frame3"}, "to": {"node": "f3", "port": "image"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/ramp.mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#ddddddff", 9]]},
+        "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#979797ff", 9]]},
+        "F3": {"$media": "image/jpeg", "pixels": [[16, 16, "#696969ff", 9]]}
+      }
+    }
+  },
+  {
+    "name": "last-of-a-recording",
+    "note": "a recording by Chrome names no frame rate",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/recorded.webm"}
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "pixels": [[16, 16, "#ddddddff", 9]]}}}
+  },
+  {
+    "name": "last-of-a-cut-clip",
+    "note": "a clip cut on a phone still holds the pictures after the cut. They are not shown, so they do not count",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/ramp-cut.mp4"}
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "pixels": [[16, 16, "#696969ff", 9]]}}}
+  },
+  {
+    "name": "last-of-a-stream",
+    "note": "a file written to a stream does not say how long it is",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/stream.mkv"}
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/jpeg", "pixels": [[16, 16, "#ffffffff", 9]]}}}
+  },
+  {
+    "name": "frames-of-other-pixel-shapes",
+    "note": "pictures come out as shown: the narrow side grows, to the nearest whole pixel (78.7 is 79, 37.3 is 37)",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:w}}"}},
+        {"id": "x", "type": "vframes", "name": "Wide", "fields": {"frames": 3}},
+        {"id": "y", "type": "vframes", "name": "Narrow", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "video"}, "to": {"node": "y", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=72x54:r=10:d=1,setsar=59/54", "-pix_fmt", "yuv420p"], "ext": "mp4"},
+      "w": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=36x28:r=10:d=1,setsar=3/4", "-pix_fmt", "yuv420p"], "ext": "mp4"}
+    },
+    "expect": {"outputs": {"Wide": {"$media": "image/jpeg", "width": 79, "height": 54}, "Narrow": {"$media": "image/jpeg", "width": 36, "height": 37}}}
+  },
+  {
+    "name": "join-other-pixel-shapes",
+    "note": "the first clip counts as it is shown, and a later one that is shown at 16:9 fills a 16:9 frame without black bars",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:w}}"}},
+        {"id": "x", "type": "combine", "name": "First", "fields": {}},
+        {"id": "y", "type": "combine", "fields": {}},
+        {"id": "l", "type": "vframes", "name": "Last", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "w", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "w", "port": "video"}, "to": {"node": "y", "port": "vid1"}},
+        {"id": "4", "from": {"node": "u", "port": "video"}, "to": {"node": "y", "port": "vid2"}},
+        {"id": "5", "from": {"node": "y", "port": "video"}, "to": {"node": "l", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=72x54:r=10:d=1,setsar=4/3", "-pix_fmt", "yuv420p"], "ext": "mp4"},
+      "w": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=96x54:r=10:d=1,setsar=1", "-pix_fmt", "yuv420p"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "First": {"$media": "video/mp4", "width": 96, "height": 54},
+        "Last": {"$media": "image/jpeg", "width": 96, "height": 54, "pixels": [[3, 27, "#fe0000ff", 12], [92, 27, "#fe0000ff", 12]]}
+      }
+    }
+  },
+  {
+    "name": "join-streams",
+    "note": "clips that do not say how long they are, with sound. The seam picture is left out here too",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "vid2"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/stream.mkv"}
+    },
+    "expect": {"outputs": {"Out": {"$media": "video/mp4", "frames": 19, "seconds": 1.9, "audio": true}}}
+  },
+  {
+    "name": "join-uneven",
+    "note": "two clips with the same average rate, both uneven: every picture stays, at its own time. Before ffmpeg 5.1 the last one may come twice",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "x", "type": "combine", "name": "Out", "fields": {}},
+        {"id": "y", "type": "combine", "fields": {}},
+        {"id": "l", "type": "vframes", "name": "Last", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "vid1"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "vid2"}},
+        {"id": "3", "from": {"node": "u", "port": "video"}, "to": {"node": "y", "port": "vid1"}},
+        {"id": "4", "from": {"node": "u", "port": "video"}, "to": {"node": "y", "port": "vid2"}},
+        {"id": "5", "from": {"node": "y", "port": "video"}, "to": {"node": "l", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/ramp-vfr.mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "frames": {"min": 15, "max": 16}, "seconds": {"min": 2.8, "max": 3.1}},
+        "Last": {"$media": "image/jpeg", "pixels": [[16, 16, "#afafafff", 12]]}
+      }
+    }
+  },
+  {
+    "name": "score-a-recording",
+    "note": "VP8 has to be encoded for MP4. The 10 pictures keep their times and do not become 900",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:s}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/recorded.webm"},
+      "s": {"wav": {"seconds": 0.3}}
+    },
+    "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "frames": 10, "seconds": {"min": 0.85, "max": 1.05}, "audio": true}}}
+  },
+  {
+    "name": "score-to-the-last-picture",
+    "note": "an uneven MP4 with B-frames can state a length (3.1 s) that ends before its last picture (at 5 s). The new sound goes on to the real end",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:s}}"}},
+        {"id": "x", "type": "soundtrack", "fields": {"loop": true}},
+        {"id": "e", "type": "extractaudio", "name": "Heard", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "e", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/slow-end.mp4"},
+      "s": {"wav": {"seconds": 0.3}}
+    },
+    "expect": {"outputs": {"Heard": {"$media": "audio/wav", "seconds": {"min": 5}}}}
+  },
+  {
+    "name": "ffmpeg-before-5.1",
+    "note": "ffmpeg from 4.4 on will do: -fps_mode is called -vsync there, setts sets no lengths, and ffprobe has no stream_side_data",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "programs": {
+      "ffmpeg": "#!/bin/sh\n# ffmpeg 4.4 to 5.0: -fps_mode is called -vsync, and setts cannot set lengths\nno() { echo \"$1\" >&2; exit 1; }\nfor a do case \"$a\" in\n  -fps_mode*) no \"Unrecognized option '${a#-}'. Error splitting the argument list: Option not found\";;\n  setts=*duration*) no \"[setts_bsf] Option 'duration' not found\";;\nesac; done\n\"{{real:ffmpeg}}\" -hide_banner -h long 2>/dev/null | grep -q '^-fps_mode' &&\n  for a do shift; [ \"$a\" = -vsync ] && a=-fps_mode; set -- \"$@\" \"$a\"; done\nexec \"{{real:ffmpeg}}\" \"$@\"\n",
+      "ffprobe": "#!/bin/sh\ncase \"$*\" in *stream_side_data=*) echo \"No match for section 'stream_side_data'\" >&2; exit 1;; esac\nexec \"{{real:ffprobe}}\" \"$@\"\n"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:w}}"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:s}}"}},
+        {"id": "x1", "type": "vframes", "name": "Frames", "fields": {"frames": 3, "gap": 0.3}},
+        {"id": "x2", "type": "combine", "name": "Joined", "fields": {}},
+        {"id": "y", "type": "combine", "fields": {}},
+        {"id": "x3", "type": "soundtrack", "name": "Scored", "fields": {}},
+        {"id": "l", "type": "vframes", "name": "Last", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x1", "port": "video"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "x2", "port": "vid1"}},
+        {"id": "3", "from": {"node": "w", "port": "video"}, "to": {"node": "x2", "port": "vid2"}},
+        {"id": "4", "from": {"node": "u", "port": "video"}, "to": {"node": "y", "port": "vid1"}},
+        {"id": "5", "from": {"node": "w", "port": "video"}, "to": {"node": "y", "port": "vid2"}},
+        {"id": "6", "from": {"node": "w", "port": "video"}, "to": {"node": "x3", "port": "video"}},
+        {"id": "7", "from": {"node": "s", "port": "audio"}, "to": {"node": "x3", "port": "audio"}},
+        {"id": "8", "from": {"node": "y", "port": "video"}, "to": {"node": "l", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/ramp.mp4"},
+      "w": {"fixture": "fixtures/recorded.webm"},
+      "s": {"wav": {"seconds": 0.3}}
+    },
+    "expect": {
+      "outputs": {
+        "Frames": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#ddddddff", 9]]},
+        "Joined": {"$media": "video/mp4", "codec": "h264", "frames": {"min": 19, "max": 20}, "seconds": {"min": 1.6, "max": 2}},
+        "Last": {"$media": "image/jpeg", "pixels": [[16, 16, "#ddddddff", 12]]},
+        "Scored": {"$media": "video/mp4", "codec": "h264", "frames": 10, "audio": true}
+      }
+    }
+  },
+  {
+    "name": "ffmpeg-from-9",
+    "note": "-vsync is gone there, so -fps_mode comes first",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "programs": {
+      "ffmpeg": "#!/bin/sh\n# ffmpeg 9: -vsync is gone\ncase \" $* \" in *\" -vsync \"*)\n  \"{{real:ffmpeg}}\" -hide_banner -h long 2>/dev/null | grep -q '^-fps_mode' && { echo \"Unrecognized option 'vsync'.\" >&2; exit 8; };;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:w}}"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:s}}"}},
+        {"id": "x1", "type": "vframes", "name": "Frames", "fields": {"frames": 3, "gap": 0.3}},
+        {"id": "x2", "type": "combine", "name": "Joined", "fields": {}},
+        {"id": "y", "type": "combine", "fields": {}},
+        {"id": "x3", "type": "soundtrack", "name": "Scored", "fields": {}},
+        {"id": "l", "type": "vframes", "name": "Last", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x1", "port": "video"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "x2", "port": "vid1"}},
+        {"id": "3", "from": {"node": "w", "port": "video"}, "to": {"node": "x2", "port": "vid2"}},
+        {"id": "4", "from": {"node": "u", "port": "video"}, "to": {"node": "y", "port": "vid1"}},
+        {"id": "5", "from": {"node": "w", "port": "video"}, "to": {"node": "y", "port": "vid2"}},
+        {"id": "6", "from": {"node": "w", "port": "video"}, "to": {"node": "x3", "port": "video"}},
+        {"id": "7", "from": {"node": "s", "port": "audio"}, "to": {"node": "x3", "port": "audio"}},
+        {"id": "8", "from": {"node": "y", "port": "video"}, "to": {"node": "l", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {"fixture": "fixtures/ramp.mp4"},
+      "w": {"fixture": "fixtures/recorded.webm"},
+      "s": {"wav": {"seconds": 0.3}}
+    },
+    "expect": {
+      "outputs": {
+        "Frames": {"$media": "image/jpeg", "width": 32, "height": 32, "pixels": [[16, 16, "#ddddddff", 9]]},
+        "Joined": {"$media": "video/mp4", "codec": "h264", "frames": {"min": 19, "max": 20}, "seconds": {"min": 1.6, "max": 2}},
+        "Last": {"$media": "image/jpeg", "pixels": [[16, 16, "#ddddddff", 12]]},
+        "Scored": {"$media": "video/mp4", "codec": "h264", "frames": 10, "audio": true}
+      }
+    }
+  }
+]

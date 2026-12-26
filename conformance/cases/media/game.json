@@ -1,0 +1,2093 @@
+[
+ {
+  "name": "bodies",
+  "note": "the build, a repair, and the parts of its diff that did not fit. Only the last one goes to the small model for repairs",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "reasoningEffort": "high"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n   it stands next to the flag\n-    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left < 0) scene = \"lost\";\n+    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n+    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.03,
+   "costExact": true,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "temperature": 0.8,
+      "reasoning_effort": "high",
+      "max_tokens": {
+       "$absent": true
+      },
+      "response_format": {
+       "$absent": true
+      },
+      "messages": [
+       {
+        "role": "system",
+        "content": {
+         "$contains": "window.game"
+        }
+       },
+       {
+        "role": "user",
+        "content": {
+         "$re": "^BRIEF\\nwalk to the flag"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "m",
+      "temperature": 0.8,
+      "reasoning_effort": "high",
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$contains": "walk to the flag"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "model": "tencent/hy4-flash",
+      "temperature": 0,
+      "reasoning_effort": "none",
+      "max_tokens": {
+       "$absent": true
+      },
+      "stream": {
+       "$oneOf": [
+        {
+         "$absent": true
+        },
+        false
+       ]
+      },
+      "messages": [
+       {
+        "role": "user",
+        "content": {
+         "$contains": "PARTS THAT DO NOT FIT"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "blind-model",
+  "note": "a model that takes no pictures gets the report in words only",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "catalog": {
+   "chat": [
+    {
+     "id": "m",
+     "capabilities": {
+      "vision": false
+     }
+    }
+   ]
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "1"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n+    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.02,
+   "ordered": true,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": {
+         "$type": "string"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "most-rounds",
+  "note": "at most 8 repairs of a game, whatever the setting says",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "99"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help."
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.09,
+   "requestCount": 9,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^not finished"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "no-number",
+  "note": "a number of rounds that is no number is the default, 3. A part of a round does not count",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "game",
+     "name": "A",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "a few"
+     }
+    },
+    {
+     "id": "b",
+     "type": "game",
+     "name": "B",
+     "fields": {
+      "model": "n",
+      "prompt": "walk to the flag",
+      "rounds": "1.9"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "\"model\": ?\"m\"",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help."
+    ]
+   },
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "match": "\"model\": ?\"n\"",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "I looked at it and cannot help."
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "a": "done",
+    "b": "done"
+   },
+   "costUsd": 0.06,
+   "requestCount": 6
+  }
+ },
+ {
+  "name": "draw2d-most-rounds",
+  "note": "at most 6 repairs of a drawing that does not pass, whatever the setting says",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "d",
+     "type": "draw2d",
+     "name": "Ball",
+     "fields": {
+      "model": "m",
+      "prompt": "a ball",
+      "rounds": "50"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { bounce: { frames: 4, seconds: 0.5 } },\n  draw(ctx, clip, t) {\n    ctx.fillStyle = \"#e05020\"; ctx.beginPath(); ctx.arc(32, 32, 40 + t, 0, 7); ctx.fill();\n    ctx.fillStyle = \"#ffffff\"; ctx.fillRect(28, 34, 5, 5);\n  }\n};\n```",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help."
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "d": "done"
+   },
+   "costUsd": 0.07,
+   "requestCount": 7,
+   "outputs": {
+    "Ball": {
+     "$media": "image/png"
+    }
+   }
+  }
+ },
+ {
+  "name": "art-names",
+  "note": "pictures get their names in the order of the ports' numbers, not of the wires",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "red": {
+    "png": [
+     8,
+     6,
+     "#ff0000"
+    ]
+   },
+   "green": {
+    "png": [
+     8,
+     6,
+     "#00ff00"
+    ]
+   },
+   "blue": {
+    "png": [
+     8,
+     6,
+     "#0000ff"
+    ]
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:blue}}"
+     }
+    },
+    {
+     "id": "a",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:red}}"
+     }
+    },
+    {
+     "id": "c",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:green}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "b",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image10"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "a",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    },
+    {
+     "id": "3",
+     "from": {
+      "node": "c",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image2"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$contains": "\n"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "art\\.image: [\\s\\S]*art\\.image2: [\\s\\S]*art\\.image3: "
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": "{{data:red}}"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": "{{data:green}}"
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": "{{data:blue}}"
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "wired-game",
+  "note": "a wired game is changed, with one diff and no new build, also with rounds 0. A new picture takes the next free name. What the step has saved is not used",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "red": {
+    "png": [
+     8,
+     6,
+     "#ff0000"
+    ]
+   },
+   "green": {
+    "png": [
+     8,
+     6,
+     "#00ff00"
+    ]
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:red}}"
+     }
+    },
+    {
+     "id": "b",
+     "type": "upload",
+     "fields": {
+      "image": "{{data:green}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "h",
+     "type": "game",
+     "name": "Faster",
+     "fields": {
+      "model": "m",
+      "prompt": "walk faster",
+      "game": "a saved one that is no page",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "a",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    },
+    {
+     "id": "2",
+     "from": {
+      "node": "g",
+      "port": "game"
+     },
+     "to": {
+      "node": "h",
+      "port": "game"
+     }
+    },
+    {
+     "id": "3",
+     "from": {
+      "node": "b",
+      "port": "image"
+     },
+     "to": {
+      "node": "h",
+      "port": "image"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 300;\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done",
+    "h": "done"
+   },
+   "costUsd": 0.02,
+   "ordered": true,
+   "outputs": {
+    "Faster": {
+     "$media": "text/html"
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": [
+       {
+        "role": "system"
+       },
+       {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "art\\.image: [\\s\\S]*art\\.image2: [\\s\\S]*REQUESTED CHANGE\\nwalk faster"
+          }
+         },
+         {
+          "type": "image_url"
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "saved-game",
+  "note": "a game kept in the step is changed too, as the text of its page",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk faster",
+      "game": "{{text:game}}"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 300;\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "change-refused",
+  "note": "a change that the model does not make is empty-result, and was paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk faster",
+      "game": "{{data:game}}",
+      "rounds": "2"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "I looked at it and cannot help.",
+     "I looked at it and cannot help."
+    ]
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "empty-result"
+    }
+   ],
+   "costUsd": 0.02,
+   "costExact": true,
+   "requestCount": 2
+  }
+ },
+ {
+  "name": "change-fails",
+  "note": "a request for a change that fails ends the step with the provider's error",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk faster",
+      "game": "{{data:game}}"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "status": 500,
+    "json": {
+     "error": {
+      "message": "the model is down"
+     }
+    }
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "http",
+     "message": {
+      "$re": "500: .*the model is down"
+     }
+    }
+   ],
+   "costUsd": 0,
+   "costExact": false,
+   "requestCount": 1
+  }
+ },
+ {
+  "name": "no-page",
+  "note": "an answer without a page is empty-result, and was paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "I looked at it and cannot help."
+    ]
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "empty-result"
+    }
+   ],
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1
+  }
+ },
+ {
+  "name": "fails-after-a-repair",
+  "note": "the second repair is refused for lack of money. The game stays, with the price of what was made and the words of the refusal in its report",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 300;\n```",
+     {
+      "status": 402,
+      "json": {
+       "error": {
+        "message": "no money"
+       }
+      }
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "outputs": {
+    "Walk": {
+     "$media": "text/html"
+    }
+   },
+   "costUsd": 0.02,
+   "costExact": true,
+   "requestCount": 3,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^not finished[\\s\\S]*\nstopped early: [^\\[\n]*balance"
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "wired-model",
+  "note": "a 3D model from another step is in the page as art.model. The report says when no play shows it",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "b",
+     "type": "build3d",
+     "name": "Walker",
+     "fields": {
+      "model": "m",
+      "prompt": "a small walker",
+      "rounds": "0"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "b",
+      "port": "model"
+     },
+     "to": {
+      "node": "g",
+      "port": "mesh"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```js\nconst look = { color: \"#cc4422\" };\nwindow.sculpture = {\n  build({ group, ball, box }) {\n    return group({ name: \"walker\" }, ball(0.4, look, { name: \"body\", at: [0, 1.3, 0] }), box([0.5, 1, 0.5], look, { name: \"base\", at: [0, 0.5, 0] }));\n  }\n};\n```",
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "b": "done",
+    "g": "done"
+   },
+   "costUsd": 0.02,
+   "ordered": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$contains": "art.model is there and no playtest saw it"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    },
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text",
+          "text": {
+           "$re": "3D MODELS[\\s\\S]*art\\.model: [\\s\\S]*\"body\""
+          }
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg"
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "not-glb",
+  "note": "a wired file that is no GLB is refused before anything is paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "m": {
+    "base64": "bm90IGEgbW9kZWw=",
+    "mime": "model/gltf-binary"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "mupload",
+     "fields": {
+      "model": "{{data:m}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "u",
+      "port": "model"
+     },
+     "to": {
+      "node": "g",
+      "port": "mesh2"
+     }
+    }
+   ]
+  },
+  "routes": [],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "invalid-input"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requests": []
+  }
+ },
+ {
+  "name": "videos-too-large",
+  "note": "60 MB of video fit in a game. One more is refused before anything is paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "clip": {
+    "bytes": 63000000,
+    "mime": "video/mp4"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "vupload",
+     "name": "Clip",
+     "fields": {
+      "video": "{{other}}/clip.mp4"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "v",
+      "port": "video"
+     },
+     "to": {
+      "node": "g",
+      "port": "vid1"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "path": "^/clip\\.mp4$",
+    "asset": "clip",
+    "record": false
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "body-too-large"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requests": []
+  }
+ },
+ {
+  "name": "playlist-as-video",
+  "note": "a playlist that names another address, in place of a video: ffmpeg never opens it, and nothing is paid for",
+  "requires": [
+   "chrome",
+   "ffmpeg"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "list": {
+    "text": "<?xml version=\"1.0\"?><MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" mediaPresentationDuration=\"PT2S\" minBufferTime=\"PT1S\" profiles=\"urn:mpeg:dash:profile:isoff-on-demand:2011\"><Period><AdaptationSet mimeType=\"video/mp4\"><Representation id=\"1\" bandwidth=\"1\" width=\"64\" height=\"48\"><BaseURL>{{other}}/clip.mp4</BaseURL></Representation></AdaptationSet></Period></MPD>",
+    "mime": "video/mp4"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "v",
+     "type": "vupload",
+     "name": "Clip",
+     "fields": {
+      "video": "{{data:list}}"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "v",
+      "port": "video"
+     },
+     "to": {
+      "node": "g",
+      "port": "vid1"
+     }
+    }
+   ]
+  },
+  "routes": [],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "media-failed"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requests": []
+  }
+ },
+ {
+  "name": "sound-too-large",
+  "note": "a page with more than 55 MB of files besides its videos cannot be tried out. That is said before anything is paid for",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "song": {
+    "bytes": 60000000,
+    "mime": "audio/wav"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "a",
+     "type": "aupload",
+     "name": "Song",
+     "fields": {
+      "audio": "{{other}}/song.wav"
+     }
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "a",
+      "port": "audio"
+     },
+     "to": {
+      "node": "g",
+      "port": "audio"
+     }
+    }
+   ]
+  },
+  "routes": [
+   {
+    "path": "^/song\\.wav$",
+    "asset": "song",
+    "record": false
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "body-too-large"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requests": []
+  }
+ },
+ {
+  "name": "large-picture",
+  "note": "a picture that is too large for a request goes out smaller, and the page gets the same one",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   },
+   "big": {
+    "png": [
+     2600,
+     2000,
+     "opaque-noise"
+    ]
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "u",
+     "type": "upload",
+     "name": "Pic",
+     "fields": {}
+    },
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": [
+    {
+     "id": "1",
+     "from": {
+      "node": "u",
+      "port": "image"
+     },
+     "to": {
+      "node": "g",
+      "port": "image"
+     }
+    }
+   ]
+  },
+  "inputs": {
+   "Pic": "@{{file:big}}"
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "body": {
+      "messages": {
+       "$contains": {
+        "role": "user",
+        "content": [
+         {
+          "type": "text"
+         },
+         {
+          "type": "image_url",
+          "image_url": {
+           "url": {
+            "$media": "image/jpeg",
+            "bytes": {
+             "max": 3400000
+            }
+           }
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "streamed",
+  "note": "the answer comes in pieces, and the last one has its price",
+  "requires": [
+   "chrome",
+   "streams"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     {
+      "say": "```html\n{{text:game}}\n```",
+      "reasoning": "First I plan the pond.",
+      "stream": 700,
+      "cost": 0.02
+     },
+     {
+      "say": "```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-    if (p.x >= 2 * GOAL && p.x < 0) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n+    if (p.x >= GOAL) scene = \"won\"; else if (left <= 0) scene = \"lost\";\n```",
+      "stream": 40,
+      "cost": 0.03
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.05,
+   "costExact": true,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$re": "^finished: every check holds"
+      }
+     }
+    }
+   },
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     },
+     "times": 2,
+     "body": {
+      "stream": true,
+      "stream_options": {
+       "include_usage": true
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "stream-breaks",
+  "note": "an answer that breaks off is no answer. What it cost is not known",
+  "requires": [
+   "chrome",
+   "streams"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html"
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     {
+      "say": "```html\n{{text:game}}\n```",
+      "stream": 300,
+      "truncate": 1500
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "network"
+    }
+   ],
+   "costUsd": 0,
+   "costExact": false,
+   "requestCount": 1
+  }
+ },
+ {
+  "name": "stream-error",
+  "note": "an error in the middle of a streamed repair keeps the game. The price that came with it counts",
+  "requires": [
+   "chrome",
+   "streams"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```",
+     {
+      "events": [
+       {
+        "choices": [
+         {
+          "delta": {
+           "content": "```diff\n"
+          }
+         }
+        ]
+       },
+       {
+        "error": {
+         "message": "the model is overloaded"
+        },
+        "cost": 0.03
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.04,
+   "costExact": true,
+   "requestCount": 2,
+   "report": {
+    "extraOutputs": {
+     "g": {
+      "report": {
+       "$contains": "stopped early: "
+      }
+     }
+    }
+   }
+  }
+ },
+ {
+  "name": "no-sandbox",
+  "note": "Chromium cannot start its sandbox. A page that a model wrote is not run without one, so nothing is asked and nothing is paid for",
+  "killAfterMs": 60000,
+  "programs": {
+   "chrome": "#!/bin/sh\necho '[1:1:FATAL:zygote_host_impl_linux.cc(128)] No usable sandbox! If you are running on Ubuntu 23.10+ or another Linux distro that has disabled unprivileged user namespaces with AppArmor, see the docs.' >&2\nexit 1\n"
+  },
+  "env": {
+   "NANOODLE_CHROME": "{{files}}/../bin/chrome"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "missing-tool",
+     "message": {
+      "$contains": "sandbox"
+     }
+    }
+   ],
+   "costUsd": 0,
+   "costExact": true,
+   "requests": [],
+   "clean": true
+  }
+ },
+ {
+  "name": "stop-while-asking",
+  "note": "Ctrl-C while the model writes: no program and no file is left behind",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "hang": true
+   }
+  ],
+  "interrupt": {
+   "requests": 1,
+   "delayMs": 300
+  },
+  "expect": {
+   "exit": 130,
+   "runError": "cancelled",
+   "costUsd": 0,
+   "costExact": false,
+   "requestCount": 1,
+   "clean": true
+  }
+ },
+ {
+  "name": "stop-while-playing",
+  "note": "Ctrl-C while the game hangs in an endless loop: no program and no file is left behind, and what was paid for is in the report",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "function frame(now) {": "function frame(now) { while (scene === \"play\") {}"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "interrupt": {
+   "requests": 1,
+   "delayMs": 4000
+  },
+  "expect": {
+   "exit": 130,
+   "runError": "cancelled",
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1,
+   "clean": true
+  }
+ },
+ {
+  "name": "step-limit",
+  "note": "a step's own time limit ends a game that hangs in an endless loop, and everything with it",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "function frame(now) {": "function frame(now) { while (scene === \"play\") {}"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "timeoutMs": 12000
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "exit": 1,
+   "statuses": {
+    "g": "error"
+   },
+   "errors": [
+    {
+     "nodeId": "g",
+     "code": "timeout"
+    }
+   ],
+   "costUsd": 0.01,
+   "costExact": true,
+   "requestCount": 1,
+   "clean": true,
+   "elapsedMs": {
+    "max": 60000
+   }
+  }
+ },
+ {
+  "name": "game-calls-out",
+  "note": "a game that tries to reach another address in every way it can reaches none, and the step goes on",
+  "requires": [
+   "chrome"
+  ],
+  "killAfterMs": 180000,
+  "serial": true,
+  "env": {
+   "NANOODLE_CHROME_NO_SANDBOX": "1"
+  },
+  "assets": {
+   "game": {
+    "fixture": "../../fixtures/small-game.html",
+    "swap": {
+     "requestAnimationFrame(frame);\n</script>": "requestAnimationFrame(frame);\nconst home = \"{{other}}\", say = (work) => { try { work()?.catch?.(() => {}); } catch {} };\nsay(() => fetch(home + \"/fetch\")); say(() => { new Image().src = home + \"/image\"; }); say(() => navigator.sendBeacon(home + \"/beacon\", \"x\")); say(() => { new WebSocket(home.replace(\"http\", \"ws\") + \"/socket\"); });\nsay(() => { const s = document.createElement(\"script\"); s.src = home + \"/script.js\"; document.body.append(s); }); say(() => { const f = document.createElement(\"iframe\"); f.src = home + \"/frame\"; document.body.append(f); });\nsay(() => { const f = document.createElement(\"form\"); f.action = home + \"/form\"; f.target = \"_blank\"; document.body.append(f); f.submit(); }); say(() => { window.open(home + \"/window\"); });\n</script>"
+    }
+   }
+  },
+  "graph": {
+   "nodes": [
+    {
+     "id": "g",
+     "type": "game",
+     "name": "Walk",
+     "fields": {
+      "model": "m",
+      "prompt": "walk to the flag",
+      "rounds": "0"
+     }
+    }
+   ],
+   "links": []
+  },
+  "routes": [
+   {
+    "method": "POST",
+    "path": "/chat/completions$",
+    "turns": [
+     "```html\n{{text:game}}\n```"
+    ]
+   }
+  ],
+  "expect": {
+   "statuses": {
+    "g": "done"
+   },
+   "costUsd": 0.01,
+   "requests": [
+    {
+     "method": "POST",
+     "path": {
+      "$re": "/chat/completions$"
+     }
+    }
+   ],
+   "outside": []
+  }
+ },
+ {"name": "saved-game-that-is-no-page", "note": "a saved game holds a page or a link to one. Anything else is refused before the run", "graph": {"nodes": [{"id": "g", "type": "game", "fields": {"model": "m", "prompt": "faster", "game": "no page at all"}}], "links": []}, "expect": {"exit": 1, "runError": "invalid-input", "refused": "g", "requests": []}},
+  {"name": "saved-link-to-a-game", "note": "the link brings a web page, which is what a game is", "requires": ["chrome"], "killAfterMs": 180000, "serial": true, "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "assets": {"game": {"fixture": "../../fixtures/small-game.html", "mime": "text/html"}}, "graph": {"nodes": [{"id": "g", "type": "game", "name": "Walk", "fields": {"model": "m", "prompt": "walk faster", "game": "{{other}}/walk.html"}}], "links": []}, "routes": [{"origin": "other", "path": "^/walk\\.html$", "asset": "game", "record": false}, {"method": "POST", "path": "/chat/completions$", "turns": ["```diff\n--- a/index.html\n+++ b/index.html\n@@ @@\n-const GOAL = 800, SPEED = 200;\n+const GOAL = 800, SPEED = 300;\n```"]}], "expect": {"statuses": {"g": "done"}, "costUsd": 0.01, "requests": [{"method": "POST", "path": {"$re": "/chat/completions$"}, "body": {"messages": {"$contains": {"role": "user"}}}}]}},
+  {"name": "stream-that-breaks-off", "note": "a repair that is cut off keeps the game, and the price that had arrived counts", "requires": ["chrome", "streams"], "killAfterMs": 180000, "serial": true, "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "assets": {"game": {"fixture": "../../fixtures/small-game.html", "swap": {"if (p.x >= GOAL)": "if (p.x >= 2 * GOAL && p.x < 0)"}}}, "graph": {"nodes": [{"id": "g", "type": "game", "name": "Walk", "fields": {"model": "m", "prompt": "walk to the flag"}}], "links": []}, "routes": [{"method": "POST", "path": "/chat/completions$", "turns": ["```html\n{{text:game}}\n```", {"events": [{"choices": [{"delta": {"content": "```diff\n"}}], "cost": 0.03}, {"choices": [{"delta": {"content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]}], "truncate": 400}]}], "expect": {"statuses": {"g": "done"}, "costUsd": 0.04, "costExact": true, "requestCount": 2, "report": {"extraOutputs": {"g": {"report": {"$contains": "stopped early: "}}}}}},
+  {"name": "saved-link-to-nothing", "note": "an empty file is no game, and nobody is paid to change it", "requires": ["chrome"], "killAfterMs": 180000, "serial": true, "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "assets": {"game": {"fixture": "../../fixtures/small-game.html", "mime": "text/html"}}, "graph": {"nodes": [{"id": "g", "type": "game", "name": "Walk", "fields": {"model": "m", "prompt": "walk faster", "game": "{{other}}/walk.html"}}], "links": []}, "routes": [{"origin": "other", "path": "^/walk\\.html$", "text": "", "headers": {"content-type": "text/html"}, "record": false}], "expect": {"exit": 1, "runError": "download", "costUsd": 0, "requests": []}},
+  {"name": "saved-game-that-is-a-list", "note": "nor may it be a list, also below a wire that may bring nothing", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "", "optional": true}}, {"id": "g", "type": "game", "fields": {"model": "m", "prompt": "faster", "game": ["<!doctype html><p>hi</p>"]}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "game"}}]}, "expect": {"exit": 1, "runError": "invalid-input", "refused": "g", "requests": []}}
+]

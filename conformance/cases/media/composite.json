@@ -237,6 +237,31 @@
     }
   },
   {
+    "name": "jpeg-colors",
+    "note": "a JPEG with half as many colors as pixels has them blended at an edge, as browsers do, not repeated",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "x", "type": "composite", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}},
+        {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "image2"}}
+      ]
+    },
+    "assets": {
+      "a": {"mime": "image/jpeg", "base64": "/9j/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAAYABgDASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAAAAMFCP/EACAQAAECBQUAAAAAAAAAAAAAAAABAgMGNXSyBAVEgsL/xAAWAQEBAQAAAAAAAAAAAAAAAAAICQf/xAAfEQAABQUBAQAAAAAAAAAAAAAAAgMFcwQGNji0srP/2gAMAwEAAhEDEQA/AOLJypcO4TFxCSeV09F5ypcO4TFxCSeV09GrtGnDhMXqQClet4m2A3HUDI3Wqam4fkoG61TU3D8lA6LXxmhhS8FE97uytwnV+hhvTlS4dwmLiEk8rp6AAu0acOExepAUIet4m2A3HUDI3Wqam4fkoAHRa+M0MKXgonvd2VuE6v0MP//Z"},
+      "b": {"png": [24, 4, "#0000ff"]}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "width": 24, "height": 28, "pixels": [[2, 12, "#dd131fff", 6], [3, 12, "#c51b38ff", 6], [4, 12, "#97286aff", 6], [5, 12, "#57278dff", 6], [6, 12, "#2a35c2ff", 6], [7, 12, "#123cdcff", 6]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
     "name": "too-tall",
     "note": "a result over 8192 pixels a side is refused",
     "apiKey": null,

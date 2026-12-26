@@ -441,5 +441,50 @@
     },
     "routes": [{ "path": "^/api/v1/decisions$", "json": { "answers": { "answer": "yes" }, "usage": { "cost": 0.1 } } }],
     "expect": { "exit": 1, "errors": [{ "nodeId": "d", "code": "decide-branch" }], "costUsd": 0.1, "costExact": true }
-  }
+  },
+  {
+    "name": "choose-too-many-labels",
+    "note": "a choice has at most 255 labels: refused before paying",
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "x" } },
+        { "id": "n", "type": "decide", "name": "Out", "fields": { "model": "d", "mode": "choose", "options": "k0\nk1\nk2\nk3\nk4\nk5\nk6\nk7\nk8\nk9\nk10\nk11\nk12\nk13\nk14\nk15\nk16\nk17\nk18\nk19\nk20\nk21\nk22\nk23\nk24\nk25\nk26\nk27\nk28\nk29\nk30\nk31\nk32\nk33\nk34\nk35\nk36\nk37\nk38\nk39\nk40\nk41\nk42\nk43\nk44\nk45\nk46\nk47\nk48\nk49\nk50\nk51\nk52\nk53\nk54\nk55\nk56\nk57\nk58\nk59\nk60\nk61\nk62\nk63\nk64\nk65\nk66\nk67\nk68\nk69\nk70\nk71\nk72\nk73\nk74\nk75\nk76\nk77\nk78\nk79\nk80\nk81\nk82\nk83\nk84\nk85\nk86\nk87\nk88\nk89\nk90\nk91\nk92\nk93\nk94\nk95\nk96\nk97\nk98\nk99\nk100\nk101\nk102\nk103\nk104\nk105\nk106\nk107\nk108\nk109\nk110\nk111\nk112\nk113\nk114\nk115\nk116\nk117\nk118\nk119\nk120\nk121\nk122\nk123\nk124\nk125\nk126\nk127\nk128\nk129\nk130\nk131\nk132\nk133\nk134\nk135\nk136\nk137\nk138\nk139\nk140\nk141\nk142\nk143\nk144\nk145\nk146\nk147\nk148\nk149\nk150\nk151\nk152\nk153\nk154\nk155\nk156\nk157\nk158\nk159\nk160\nk161\nk162\nk163\nk164\nk165\nk166\nk167\nk168\nk169\nk170\nk171\nk172\nk173\nk174\nk175\nk176\nk177\nk178\nk179\nk180\nk181\nk182\nk183\nk184\nk185\nk186\nk187\nk188\nk189\nk190\nk191\nk192\nk193\nk194\nk195\nk196\nk197\nk198\nk199\nk200\nk201\nk202\nk203\nk204\nk205\nk206\nk207\nk208\nk209\nk210\nk211\nk212\nk213\nk214\nk215\nk216\nk217\nk218\nk219\nk220\nk221\nk222\nk223\nk224\nk225\nk226\nk227\nk228\nk229\nk230\nk231\nk232\nk233\nk234\nk235\nk236\nk237\nk238\nk239\nk240\nk241\nk242\nk243\nk244\nk245\nk246\nk247\nk248\nk249\nk250\nk251\nk252\nk253\nk254\nk255" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "text" } }]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "n" }
+  },
+  {
+    "name": "retired-model-on-load",
+    "note": "a retired model is replaced by its successor when the graph is loaded, so inspect shows the one that will be used",
+    "command": "inspect",
+    "graph": { "nodes": [{ "id": "n", "type": "decide", "fields": { "model": " perplexity/pplx-decider-v1.1-27b " } }], "links": [] },
+    "expect": { "warnings": 0, "report": { "settings": { "$contains": { "key": "n.model", "def": "perplexity/pplx-decider-v1.2" } } } }
+  },
+  {
+    "name": "retired-model-from-outside",
+    "note": "the same for a retired model that comes from a wire or from --set. A step of another type keeps the id as it is",
+    "graph": {
+      "nodes": [
+        { "id": "c", "type": "choice", "fields": { "options": "perplexity/pplx-decider-v1.1-27b", "selected": "perplexity/pplx-decider-v1.1-27b" } },
+        { "id": "w", "type": "decide", "name": "Wired", "fields": { "model": "d", "mode": "yesno", "question": "wired?" } },
+        { "id": "s", "type": "decide", "name": "Set", "fields": { "model": "d", "mode": "yesno", "question": "set?" } },
+        { "id": "l", "type": "llm", "name": "Other", "fields": { "model": "perplexity/pplx-decider-v1.1-27b", "prompt": "p" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "c", "port": "text" }, "to": { "node": "w", "port": "model" } }]
+    },
+    "settings": { "s.model": "perplexity/pplx-decider-v1.1-27b" },
+    "routes": [
+      { "path": "^/api/v1/decisions$", "json": { "answers": { "answer": { "type": "noul", "noul": 0.9 } }, "usage": { "cost": 0.001 } } },
+      { "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.01 } }
+    ],
+    "expect": {
+      "requests": [
+        { "body": { "model": "perplexity/pplx-decider-v1.2", "questions": { "answer": { "instructions": "wired?" } } } },
+        { "body": { "model": "perplexity/pplx-decider-v1.2", "questions": { "answer": { "instructions": "set?" } } } },
+        { "path": "/api/v1/chat/completions", "body": { "model": "perplexity/pplx-decider-v1.1-27b" } }
+      ]
+    }
+  },
+  {"name": "score-with-a-list-of-probabilities", "note": "the chance of each level may come as a list or by number", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": " judge "}}, {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "score"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]}, "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "score", "score": 1, "probabilities": [0.1, "0.7", null, 0.2]}}, "usage": {"cost": 0.001}}}], "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": {"$any": true}}, "requests": [{"path": "/api/v1/decisions", "bodyExact": {"model": "d", "state": "judge", "questions": {"answer": {"type": "score", "instructions": "How good is it?", "criteria": ["poor", "okay", "good", "great"]}}}}], "report": {"extraOutputs": {"n": {"decision": {"$json": {"rows": [{"p": 0.1}, {"p": 0.7}, {"p": 0}, {"p": 0.2}]}}}}}}}
 ]

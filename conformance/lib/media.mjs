@@ -10,7 +10,7 @@ export const EXT = {
   "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp", "image/svg+xml": "svg", "image/avif": "avif",
   "audio/wav": "wav", "audio/mpeg": "mp3", "audio/flac": "flac", "audio/ogg": "ogg", "audio/opus": "opus", "audio/aac": "aac", "audio/mp4": "m4a",
   "video/mp4": "mp4", "video/webm": "webm",
-  "model/gltf-binary": "glb", "application/json": "json", "text/plain": "txt",
+  "model/gltf-binary": "glb", "application/json": "json", "text/plain": "txt", "text/html": "html",
 };
 
 /** Run a program and collect its output. Rejects when it is missing or exits non-zero. */
@@ -67,8 +67,8 @@ export function makePng(width, height, color = "#ff0000") {
     chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 
-/** 16-bit PCM WAV with a sine tone. */
-export function makeWav({ seconds = 1, rate = 8000, channels = 1, hz = 440 } = {}) {
+/** 16-bit PCM WAV with a sine tone, or with one level for each channel all the way. */
+export function makeWav({ seconds = 1, rate = 8000, level, channels = level?.length ?? 1, hz = 440 } = {}) {
   const frames = Math.round(seconds * rate), size = frames * channels * 2;
   const b = Buffer.alloc(44 + size);
   b.write("RIFF", 0); b.writeUInt32LE(36 + size, 4); b.write("WAVEfmt ", 8);
@@ -77,7 +77,7 @@ export function makeWav({ seconds = 1, rate = 8000, channels = 1, hz = 440 } = {
   b.writeUInt16LE(channels * 2, 32); b.writeUInt16LE(16, 34); b.write("data", 36); b.writeUInt32LE(size, 40);
   for (let i = 0; i < frames; i++) {
     const v = Math.round(Math.sin(i / rate * hz * 2 * Math.PI) * 12000);
-    for (let c = 0; c < channels; c++) b.writeInt16LE(v, 44 + (i * channels + c) * 2);
+    for (let c = 0; c < channels; c++) b.writeInt16LE(level?.[c] ?? v, 44 + (i * channels + c) * 2);
   }
   return b;
 }
@@ -166,7 +166,7 @@ function wavInfo(b) {
   for (let i = 12; i + 8 <= b.length;) {
     const id = b.toString("latin1", i, i + 4), size = b.readUInt32LE(i + 4);
     if (id === "fmt ") { channels = b.readUInt16LE(i + 10); rate = b.readUInt32LE(i + 12); bytesPerSecond = b.readUInt32LE(i + 16); }
-    if (id === "data") return { rate, channels, seconds: Math.min(size, b.length - i - 8) / bytesPerSecond };
+    if (id === "data") return { rate, channels, seconds: Math.min(size, b.length - i - 8) / bytesPerSecond, data: i + 8 };
     i += 8 + size + (size & 1);
   }
   return { rate, channels, seconds: 0 };
@@ -189,6 +189,17 @@ async function peakLevel(bytes, kind) {
   return 20 * Math.log10(Math.max(top, 1) / 32768);
 }
 
+/** A function (second, channel) => the 16-bit sample there, or NaN past the end. */
+export async function sampleReader(bytes) {
+  const kind = sniff(bytes), direct = kind === "audio/wav" && bytes.readUInt16LE(34) === 16;
+  const { rate, channels } = await mediaInfo(bytes, kind);
+  const raw = direct ? bytes.subarray(wavInfo(bytes).data) : await withFile(bytes, EXT[kind] || "bin", (file) => exec("ffmpeg", ["-v", "error", "-i", file, "-vn", "-f", "s16le", "-"]));
+  return (second, channel) => {
+    const at = (Math.round(second * rate) * channels + channel) * 2;
+    return channel < channels && at + 2 <= raw.length ? raw.readInt16LE(at) : NaN;
+  };
+}
+
 // What ffprobe calls the color types of an 8-bit PNG. "rgba" and "ya8" have an alpha channel.
 const PNG_COLORS = { 0: "gray", 2: "rgb24", 3: "pal8", 4: "ya8", 6: "rgba" };
 
@@ -196,7 +207,7 @@ const PNG_COLORS = { 0: "gray", 2: "rgb24", 3: "pal8", 4: "ya8", 6: "rgba" };
 export async function mediaInfo(bytes, mime, level = false) {
   const kind = sniff(bytes) || mime;
   if (level) return { ...await mediaInfo(bytes, mime), peak: await peakLevel(bytes, kind) };
-  if (kind === "audio/wav") return wavInfo(bytes);
+  if (kind === "audio/wav") { const { rate, channels, seconds } = wavInfo(bytes); return { rate, channels, seconds }; }
   const size = /^image\//.test(kind) ? imageSize(bytes, kind) : null;
   if (size) return { width: size[0], height: size[1], ...(kind === "image/png" ? { pixfmt: PNG_COLORS[bytes[25]] } : {}) };
   const probe = JSON.parse(await withFile(bytes, EXT[kind] || "bin", (file) => exec("ffprobe",

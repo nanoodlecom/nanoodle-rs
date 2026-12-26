@@ -161,6 +161,23 @@
     "expect": {"outputs": {"Answer": "yes"}}
   },
   {
+    "name": "pick-with-a-wired-question",
+    "note": "a wire into another setting does not hide that a picture is missing",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "p", "type": "text", "fields": {"text": "https://cdn.example/a.png"}},
+        {"id": "broken", "type": "decide", "name": "Broken", "fields": {"model": "d", "mode": "pick"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "text"}, "to": {"node": "broken", "port": "img1"}},
+        {"id": "2", "from": {"node": "paid", "port": "text"}, "to": {"node": "broken", "port": "options"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
+  },
+  {
     "name": "on-error-skip-is-left-alone",
     "note": "a Decide with onError skip may lack labels. It fails alone, without a request",
     "graph": {
@@ -178,5 +195,7 @@
       "costUsd": 0.01,
       "requests": [{"body": {"model": "m-paid"}}]
     }
-  }
+  },
+  {"name": "choice-without-options-that-may-fail", "note": "nobody can pick, so the run stops here too", "graph": {"nodes": [{"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}}, {"id": "broken", "type": "choice", "name": "Broken", "fields": {"options": "", "onError": "skip"}}], "links": []}, "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}], "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}},
+  {"name": "choice-with-false-as-options", "note": "a value that is no text holds no options", "graph": {"nodes": [{"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}}, {"id": "broken", "type": "choice", "name": "Broken", "fields": {"options": false}}], "links": []}, "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}], "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}}
 ]

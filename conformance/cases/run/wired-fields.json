@@ -51,7 +51,7 @@
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "a", "type": "llm", "fields": {"model": "m1"}}
       ],
       "links": [
@@ -67,7 +67,7 @@
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "a", "type": "llm", "fields": {"model": "m1", "system": "SYS"}}
       ],
       "links": [
@@ -101,7 +101,7 @@
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "a", "type": "llm", "fields": {"model": "m1", "temperature": 0.2}}
       ],
       "links": [
@@ -176,7 +176,7 @@
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "a", "type": "llm", "fields": {"model": "m1", "maxTokens": 10}}
       ],
       "links": [
@@ -255,7 +255,7 @@
     "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
     "graph": {
       "nodes": [
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "i", "type": "image", "fields": {"model": "im", "prompt": "a fox", "size": "256x256"}}
       ],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "size"}}]
@@ -323,7 +323,7 @@
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "graph": {
       "nodes": [
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "v", "type": "tvideo", "fields": {"model": "vm", "prompt": "p", "duration": "8"}}
       ],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "v", "port": "duration"}}]
@@ -383,7 +383,7 @@
     "graph": {
       "nodes": [
         {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "v", "type": "vision", "fields": {"model": "m1", "q": "What?"}}
       ],
       "links": [
@@ -400,7 +400,7 @@
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
-        {"id": "w", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "w", "type": "join", "fields": {}},
         {"id": "d", "type": "decide", "fields": {"mode": "yesno", "model": "dm", "question": "Good?"}}
       ],
       "links": [

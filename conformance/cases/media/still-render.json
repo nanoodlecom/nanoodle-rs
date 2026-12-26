@@ -1,0 +1,88 @@
+[
+  {
+    "name": "video-of-a-still",
+    "note": "a step cannot take the video of a render that makes a picture. That is noticed before anything is paid",
+    "assets": { "m": { "fixture": "fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "graph": {
+      "nodes": [
+        { "id": "p", "type": "llm", "fields": { "model": "c1", "prompt": "a style" } },
+        { "id": "m", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "r", "type": "render3d", "fields": { "width": 160, "height": 120 } },
+        { "id": "n", "type": "vedit", "name": "Out", "fields": { "model": "m1" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "p", "port": "text" }, "to": { "node": "n", "port": "prompt" } },
+        { "id": "2", "from": { "node": "m", "port": "model" }, "to": { "node": "r", "port": "model" } },
+        { "id": "3", "from": { "node": "r", "port": "video" }, "to": { "node": "n", "port": "video" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "Still image" } }, "refused": "n" }
+  },
+  {
+    "name": "mode-from-a-wire",
+    "note": "when a wire sets the output to a picture, the step stops before its request",
+    "assets": { "m": { "fixture": "fixtures/tower.gltf", "mime": "model/gltf+json" } },
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "image" } },
+        { "id": "m", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "r", "type": "render3d", "fields": { "mode": "video", "fps": 2, "duration": 1, "width": 160, "height": 120 } },
+        { "id": "n", "type": "vedit", "name": "Out", "fields": { "model": "m1", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "r", "port": "mode" } },
+        { "id": "2", "from": { "node": "m", "port": "model" }, "to": { "node": "r", "port": "model" } },
+        { "id": "3", "from": { "node": "r", "port": "video" }, "to": { "node": "n", "port": "video" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": { "r": "done", "n": "error" },
+      "errors": [{ "nodeId": "n", "code": "missing-input", "message": { "$re": "Still image" } }],
+      "costUsd": 0,
+      "costExact": true,
+      "requests": []
+    }
+  },
+  {
+    "name": "picture-and-video-into-one-step",
+    "note": "a step that gets both runs with the picture",
+    "assets": {
+      "m": { "fixture": "fixtures/tower.gltf", "mime": "model/gltf+json" },
+      "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" }
+    },
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        { "id": "m", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "r", "type": "render3d", "fields": { "width": 160, "height": 120 } },
+        { "id": "n", "type": "endpoint", "name": "Out", "fields": { "url": "{{other}}/x", "prompt": "p", "mode": "video" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "r", "port": "model" } },
+        { "id": "2", "from": { "node": "r", "port": "image" }, "to": { "node": "n", "port": "image" } },
+        { "id": "3", "from": { "node": "r", "port": "video" }, "to": { "node": "n", "port": "video" } }
+      ]
+    },
+    "routes": [
+      { "origin": "other", "path": "^/x$", "json": { "url": "{{other}}/v.mp4" } },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": { "$media": "video/mp4" } },
+      "requests": [
+        {
+          "method": "POST",
+          "origin": "other",
+          "path": "/x",
+          "bodyExact": { "model": "local", "prompt": "p", "imageDataUrl": { "$media": "image/png", "width": 160, "height": 120 } }
+        }
+      ]
+    }
+  }
+]

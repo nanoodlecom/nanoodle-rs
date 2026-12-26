@@ -1,5 +1,5 @@
 // A private pretend provider for one case: {{base}}, a second origin {{other}}, and a
-// trap proxy that notices requests to the real internet.
+// trap proxy that notices requests to the real internet and can play a host of it.
 import { createServer } from "node:http";
 import { setTimeout as sleep } from "node:timers/promises";
 import { match } from "./match.mjs";
@@ -14,7 +14,7 @@ const listen = (server) => new Promise((resolve, reject) => {
   server.listen({ port: 0, host: "127.0.0.1", backlog: 4096 }, () => resolve(server.address().port));
 });
 
-/** Form fields: text as strings, files as { formFile, filename, mime, bytes }. */
+/** Form fields: text as strings, files as { formFile, filename, mime, bytes }. A name that is sent more than once has a list. */
 function parseForm(raw, type) {
   const boundary = /boundary="?([^";]+)"?/i.exec(type)?.[1];
   if (!boundary) return null;
@@ -26,10 +26,22 @@ function parseForm(raw, type) {
     const head = part.subarray(0, gap).toString(), bytes = part.subarray(gap + 4);
     const name = /[; ]name="([^"]*)"/i.exec(head)?.[1], filename = /filename="([^"]*)"/i.exec(head)?.[1];
     const mime = /content-type:\s*([^\s;]+)/i.exec(head)?.[1]?.toLowerCase();
-    if (name != null) form[name] = filename == null ? bytes.toString() : { formFile: true, filename, mime: mime || "", bytes };
+    const value = filename == null ? bytes.toString() : { formFile: true, filename, mime: mime || "", bytes };
+    if (name != null) form[name] = Object.hasOwn(form, name) ? [form[name], value].flat() : value;
     at = next;
   }
   return form;
+}
+
+const events = (list) => Buffer.from(list.map((piece) => `data: ${typeof piece === "string" ? piece : JSON.stringify(piece)}\n\n`).join(""));
+
+/** A chat model's answer. In pieces of `stream` characters, when the request asks for a stream and the route can. */
+function chatAnswer({ say, reasoning, stream, cost = 0.01 }, request) {
+  const price = cost === null ? {} : { cost };
+  if (!stream || !request?.stream) return { json: { choices: [{ message: { content: say, ...(reasoning && { reasoning }) } }], ...price } };
+  const pieces = Array.from({ length: Math.ceil(say.length / stream) }, (_, i) => say.slice(i * stream, (i + 1) * stream));
+  return { events: [...(reasoning ? [{ choices: [{ delta: { reasoning } }] }] : []), ...pieces.map((content) => ({ choices: [{ delta: { content } }] })),
+    { choices: [{ delta: {}, finish_reason: "stop" }] }, { choices: [], usage: { completion_tokens: 9 }, ...price }, "[DONE]"] };
 }
 
 export async function startMock() {
@@ -56,7 +68,7 @@ export async function startMock() {
     let route;
     for (const r of routes) {
       if (!fits(r) || ("body" in r && (await match(entry.body, expand(r.body), "body")).length)) continue;
-      if ((uses.get(r) || 0) < (r.times ?? Infinity)) { route = r; break; }
+      if ((uses.get(r) || 0) < (r.times ?? r.turns?.length ?? Infinity)) { route = r; break; }
     }
     if (route) uses.set(route, (uses.get(route) || 0) + 1);
     else state.unrouted.push(entry);
@@ -67,7 +79,9 @@ export async function startMock() {
       state.maxLive = Math.max(state.maxLive, state.live);
       state.seen++;
     }
-    const r = route || { status: 404, json: { error: { message: "no mock route" } } };
+    let r = route || { status: 404, json: { error: { message: "no mock route" } } };
+    if (r.turns) { const turn = r.turns[uses.get(r) - 1]; r = { ...r, ...(typeof turn === "string" ? { say: turn } : turn) }; }
+    if (r.say != null) r = { ...r, ...chatAnswer(expand(r), entry.body) };
     // Wait for other requests rather than for a time, so a busy computer cannot change the outcome.
     if (r.holdFor) for (const end = Date.now() + HOLD_MS; state.seen < r.holdFor && Date.now() < end && !res.destroyed;) await sleep(5);
     if (r.delayMs) await sleep(r.delayMs);
@@ -79,6 +93,7 @@ export async function startMock() {
     if (r.asset) { const a = assets[r.asset]; data = a.bytes; headers["content-type"] = a.mime; }
     else if (r.base64 != null) { data = Buffer.from(r.base64, "base64"); headers["content-type"] = "application/octet-stream"; }
     else if (r.text != null) { data = Buffer.from(expand(r.text)); headers["content-type"] = "text/plain; charset=utf-8"; }
+    else if (r.events) { data = events(expand(r.events)); headers["content-type"] = "text/event-stream"; }
     else if (r.redirect) { data = Buffer.alloc(0); headers.location = expand(r.redirect); }
     else { data = Buffer.from(JSON.stringify(expand("json" in r ? r.json : {}))); headers["content-type"] = "application/json"; }
     if (r.slice) data = data.subarray(...r.slice);
@@ -105,10 +120,25 @@ export async function startMock() {
     return server;
   };
   const base = make("base"), other = make("other");
-  const refuse = (req, res) => { state.outside.push(new URL(req.url).host); res.writeHead(403).end(); };
-  const trap = createServer(refuse).on("connect", (req, socket) => {
-    state.outside.push(req.url);
+  // A route whose origin is a host name plays that host for plain http requests, which come here through the proxy variables.
+  const played = (host) => routes.some((r) => r.origin === host), stages = [];
+  const trap = createServer((req, res) => {
+    if (!URL.canParse(req.url)) { res.writeHead(400).end(); return; } // not through a proxy: another program tried this port
+    const { host, pathname, search } = new URL(req.url);
+    if (!played(host)) { state.outside.push(host); res.writeHead(403).end(); return; }
+    req.url = pathname + search;
+    handle(host)(req, res);
+  }).on("connect", (req, socket) => {
+    const host = req.url.replace(/:80$/, "");
     socket.on("error", () => {});
+    if (played(host)) {
+      const stage = make(host);
+      stages.push(stage);
+      socket.write("HTTP/1.1 200 Connection established\r\n\r\n");
+      stage.emit("connection", socket);
+      return;
+    }
+    state.outside.push(host); // some versions of Node open a tunnel for plain http too
     socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
   });
   const [basePort, otherPort, trapPort] = await Promise.all([base, other, trap].map(listen));
@@ -118,6 +148,6 @@ export async function startMock() {
     vars: { base: `http://127.0.0.1:${basePort}`, other: `http://127.0.0.1:${otherPort}`, closed: `http://127.0.0.1:${CLOSED_PORT}`, basePort, otherPort },
     trapUrl: `http://127.0.0.1:${trapPort}`,
     serve(list, expandFn, assetMap) { routes = list; expand = expandFn; assets = assetMap; },
-    close() { for (const s of [base, other, trap]) { s.close(); s.closeAllConnections(); } },
+    close() { for (const s of [base, other, trap, ...stages]) { s.close(); s.closeAllConnections(); } },
   };
 }

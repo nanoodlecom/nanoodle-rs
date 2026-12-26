@@ -1,5 +1,4 @@
-//! What each type of step does. The engine has checked by then that a step
-//! has what it needs (see [`crate::requirements`]).
+//! What each type of step does.
 
 pub(crate) mod basic;
 pub(crate) mod decide;
@@ -8,9 +7,14 @@ pub(crate) mod llm;
 pub(crate) mod pictures;
 
 use crate::inputs::Inputs;
+use crate::known_picture::KnownPicture;
+use crate::makers::{self, Maker};
+use crate::requirements::{check_requirements, Given};
 use crate::step::Step;
 use crate::unset::js_trim;
-use crate::{audio, endpoint, local_media, prompt_caps, provider_media, render3d, video};
+use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
+use crate::result_files::ResultFiles;
+use crate::{audio, endpoint, local_media, model3d, page_drawing, prompt_caps, provider_media, qr_code, render3d, transcribe, video};
 use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -31,6 +35,10 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         }
         None => node,
     };
+    let given = Given {
+        ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
+    };
+    check_requirements(node, &given)?;
     dispatch(node, inputs, step).map_err(|mut error| {
         if prompt_caps::learn(node, step, &error.message) {
             error.message.push_str(" — noted: nanoodle keeps this model's prompt inside that limit from now on, so running again should succeed");
@@ -40,9 +48,9 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 }
 
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let inputs = &*provider_media::resolve_inputs(step, inputs)?;
+    let files = ResultFiles::new(step);
     let mut outcome = match node.ty.as_str() {
-        "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs),
+        "text" | "upload" | "aupload" | "vupload" | "mupload" | "choice" | "join" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
         "vision" => llm::run_vision(node, inputs, step),
         "decide" => decide::run_decide(node, inputs, step),
@@ -51,21 +59,29 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "tvideo" => video::run_tvideo(node, inputs, step),
         "ivideo" => video::run_ivideo(node, inputs, step),
         "vedit" => video::run_vedit(node, inputs, step),
-        "model3d" => video::run_model3d(node, inputs, step),
+        "model3d" => model3d::run_model3d(node, inputs, step, &files),
         "music" | "tts" => audio::run_speech(node, step),
         "remix" => audio::run_remix(node, inputs, step),
-        "transcribe" => audio::run_transcribe(node, inputs, step),
+        "transcribe" => transcribe::run_transcribe(node, inputs, step),
         "cleanvoice" => audio::run_cleanvoice(node, inputs, step),
         "endpoint" => endpoint::run_endpoint(node, inputs, step),
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
-        "resize" | "composite" | "vframes" | "combine" | "soundtrack" | "trim" | "extractaudio" | "depthshift" => local_media::run(node, inputs),
+        "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "mixaudio" | "trim" | "trimvideo" | "extractaudio" | "depthshift" => {
+            local_media::run(node, inputs, step)
+        }
         "render3d" => render3d::run_render3d(node, inputs),
+        "lettering" => page_drawing::run_lettering(node, inputs),
+        "vlettering" => local_media::vlettering::run(node, inputs, step),
+        "qr" => qr_code::run_qr(node, inputs),
         "inpaint" => image::run_inpaint(node, inputs, step),
+        "game" => makers::run(Maker::Game, node, inputs, step),
+        "draw2d" => makers::run(Maker::Draw2d, node, inputs, step),
+        "build3d" => makers::run(Maker::Build3d, node, inputs, step),
         "lipsync" => video::run_lipsync(node, inputs, step),
         other => Err(NanoodleError::new(format!("node type '{other}' is not implemented in nanoodle-rs"))),
     }?;
     if let NodeOutcome::Done(out) = &mut outcome {
-        provider_media::resolve_outputs(step, &node.ty, out)?;
+        provider_media::resolve_outputs(&files, &node.ty, out)?;
     }
     Ok(outcome)
 }
@@ -73,7 +89,12 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
 /// The node's model. The engine refuses to run a step whose model is blank
 /// unless its type has a default.
 pub(crate) fn model_of(node: &Node) -> String {
-    trimmed(node, "model")
+    successor(node).map_or_else(|| trimmed(node, "model"), str::to_owned)
+}
+
+/// What took over from a retired model of a Decide step.
+pub(crate) fn successor(node: &Node) -> Option<&'static str> {
+    lookup(RETIRED_DECIDE_MODELS, &trimmed(node, "model")).filter(|_| node.ty == "decide")
 }
 
 /// The prompt to send. A wired prompt has replaced the stored one by now.

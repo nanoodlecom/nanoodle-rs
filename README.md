@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.4.1. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.5.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -90,10 +90,10 @@ Without `--json` it prints an older report, with files as `data:` URLs inside it
 | `--set KEY=VALUE` | Change a setting, such as `n3.model=flux-pro`. |
 | `--json` | Print the shared report, and no progress lines. |
 | `--out DIR` | Where files go. With `--json` the default is `./noodle-out`. Nothing is ever overwritten. |
-| `--save-step ID` | Also keep the result of a step in the middle. |
+| `--save-step ID` | Also keep the results of a step in the middle. |
 | `--env-file FILE` | Read `NANOGPT_API_KEY` from a `.env` file. |
 | `--timeout-ms N` | Stop after this time. |
-| `--catalog FILE` | A saved list of models, for better checks. |
+| `--catalog FILE` | A saved list of models, for better checks and for settings that only some models take. |
 
 Exit codes: `0` success, `1` failed, `2` typed wrong, `130` stopped with Ctrl-C. After
 Ctrl-C the report still has every finished output and the ids of accepted jobs, which
@@ -125,8 +125,8 @@ nanoodle-rs inspect workflow.json
 Each video model has its own names for length, resolution and frame rate. Save
 [NanoGPT’s list](https://nano-gpt.com/api/v1/video-models) as `video-models.json` and
 pass it along. Without it the resolution and the frame rate are left out, and the provider
-may use a more expensive one. The shape of a picture (`aspect`) and the language of speech
-need the image and the audio list in the same way. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
+may use a more expensive one. Most settings of pictures and sound, such as `aspect` and the
+language of speech, need the image and the audio list in the same way. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
 
 **The next command pays for every model step, each time you run it.** It takes the key from
 `NANOGPT_API_KEY`. In Bash, the first line reads it without showing it.
@@ -142,28 +142,77 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), choice, join, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
-| local media† | resize, vframes, combine, soundtrack, trim, extractaudio |
-| NanoGPT | llm (incl. vision + audio input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§ |
+| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, soundtrack, trim, extractaudio, mixaudio |
+| NanoGPT | llm (incl. picture, sound and video input), image, edit, inpaint*, vision, decide‖, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts, transcribe, cleanvoice§, game¶, draw2d¶, build3d¶ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
-**composite** (several pictures into one) and **depthshift** (a picture with a depth map
-into a moving video) are local too. They need no key.
+**composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
+**depthshift** makes a moving video from a picture and its depth map. **qr**, **lettering** and
+**vlettering** draw codes and words, as shown below.
 
 Files travel inside the request, which holds about 4.4 MB (3.5 MB for Transcribe). Larger
 pictures are compressed, and made smaller only when that is not enough. The report then has a
-warning with both sizes. Other files are refused before paying.
+warning with both sizes. Other files are refused before paying. A Trim video step makes a video
+small enough. A public `https` link to a recording goes to Transcribe as a link, so it can be
+longer.
+
+A saved graph can name a file that is online in the `url` of an image, audio or video input.
+The link has to start with `https://`, and it must not lead to your own computer or network.
 
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
-- † **Local media:** PNG resizing, trimming of PCM WAV and joining of matching MP4 files
-  with `dedup: false` work without FFmpeg. Everything else needs `ffmpeg` and `ffprobe` on your `PATH`.
+- † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
+  with `dedup: false` work without FFmpeg. Other files, and steps that make a film or mix
+  sounds, need `ffmpeg` and `ffprobe` on your `PATH`. An SVG needs Chromium.
 - \* **inpaint:** white in the mask is painted, black is kept.
-- † **decide:** picks a picture, chooses a label, scores, or answers yes or no.
+- ‖ **decide:** picks a picture, chooses a label, scores, or answers yes or no.
   [It can also stop or route a workflow](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#gates-and-routes).
-- ‡ **model3d:** turns a picture or a prompt into a GLB. The output port is `model`.
+- ‡ **model3d:** turns pictures or a prompt into a 3D file, or works on a file you have.
+  The output port is `model`, and models that also give depth, masks, points or a report
+  have [ports for those](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#what-a-3d-job-returns).
 - § **cleanvoice:** needs a public `http(s)` link to the sound or video.
+- ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
+  The step runs it in Chromium and lets the model improve it. See below.
 
-**render3d** also needs Chromium. Set `NANOODLE_CHROME` when it is not found.
+**render3d**, **lettering**, **vlettering**, **qr** in another `look` than `plain`, **game**,
+**draw2d**, **build3d** and an image input that holds a recipe of the editor's Texture maker need
+Chromium. Set `NANOODLE_CHROME` when it is not found.
+
+### Build a game
+
+The `game` step asks a chat model for a whole browser game. Then it plays the game in
+Chromium, shows the model what went wrong, and applies the repairs. It stops when every
+check holds. Save this as `game.json`:
+
+```json
+{
+  "nodes": [{ "id": "game", "type": "game", "fields": { "model": "google/gemini-4-helium", "prompt": "" } }],
+  "links": []
+}
+```
+
+```sh
+nanoodle-rs run game.json --input "Game idea=A frog crosses a pond at night" --out ./frog --json
+```
+
+This costs money, about 0.10 to 2 USD, and few models can do it. `frog/Game.html` is the finished
+game, one file that plays in any browser. Beside it are pictures of the start, the whole map and
+every character. The report is in `extraOutputs`, and says on its first line whether the game is
+finished. To change a game, wire it into another `game` step, or give a saved one to the same step:
+
+```sh
+nanoodle-rs run game.json --input "Game to change=@./frog/Game.html" --input "Game idea=Add ice" --out ./frog2 --json
+```
+
+Wire pictures into `image`, `image2` and so on, 3D models (GLB files) into `mesh`, `mesh2`, and a
+sound into `audio`. Videos go into `vid1`, `vid2`, and need FFmpeg.
+
+`draw2d` gives a picture with a see-through background and a sprite sheet with every clip.
+`build3d` gives a GLB file with named parts and animations. Both can change what they made too.
+
+What the model wrote runs in Chromium's sandbox and reaches no network. If the sandbox cannot
+start, the step ends before its model is asked. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
+container of its own.
 
 ## Local examples
 
@@ -195,6 +244,39 @@ Without `--json` and `--out`, the first picture is in `outputs.frames` and the o
 ```sh
 cargo run --locked --example four_frames > stills.html
 ```
+
+### Draw words and textures
+
+`qr` makes a code out of a link or a text. With `"look": "plain"` it is black and white and
+needs no other program, except FFmpeg to lay it on a picture that is not a PNG. The other looks,
+such as `snow` and `marble`, need Chromium and about half a minute.
+
+`lettering` sews words onto cloth. Wire a picture to `material` or `background` to make the
+letters or the ground from it. An image input can hold a recipe of the editor's Texture maker
+in place of a file, and draws it when it runs. Both need Chromium. Save this as `sign.json`:
+
+```json
+{
+  "nodes": [{ "id": "sign", "type": "lettering", "fields": { "text": "Corner Café" } }],
+  "links": []
+}
+```
+
+```sh
+nanoodle-rs run sign.json --input Words="Open late" --set sign.finish=thread --out ./sign --json
+```
+
+`vlettering` makes a film in which the words arrive, move and leave: titles over a clip that you
+wire to `video`, a lyric video for a song wired to `audio`, or a film of the words alone. It
+needs FFmpeg too. Change `lettering` to `vlettering` in `sign.json` and try
+
+```sh
+nanoodle-rs run sign.json --set sign.finish=neon --set sign.duration=3 --out ./sign --json
+```
+
+Glowing letters take their time to draw: this film about a minute. An empty line starts a new
+page, and `[0:12]` before a line shows it at that moment.
+[All settings](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#video-lettering).
 
 ### Watch a fox walk
 
@@ -231,3 +313,5 @@ In a checkout, `cargo test --locked` runs everything against a local mock. No ke
 MIT, see [LICENSE](https://github.com/nanoodlecom/nanoodle-rs/blob/main/LICENSE). Not affiliated with NanoGPT. The packaged AVIF decoder includes
 libavif, dav1d and libyuv with their own licenses. See
 [codec notices and revisions](https://github.com/nanoodlecom/nanoodle-rs/blob/main/vendor/avif/README.md).
+The pages for Chromium include [three.js](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/render3d-assets/LICENSE.three), under MIT, and
+[fonts, drawing code and Patchling with their own licenses](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/page-assets/README.md#licences).

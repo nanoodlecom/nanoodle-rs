@@ -40,6 +40,19 @@
     "expect": {"exit": 1, "runError": "missing-wire-node", "refused": true}
   },
   {
+    "name": "missing-steps-count-as-wired",
+    "note": "a wire to or from a step that is gone still counts for the lists: the prompt is no input, and the text is no output",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "n", "type": "image", "name": "Pic", "fields": {"model": "m", "prompt": "cat"}}, {"id": "t", "type": "text", "name": "Words", "fields": {"text": "hi"}}],
+      "links": [
+        {"id": "1", "from": {"node": "gone", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "gone", "port": "prompt"}}
+      ]
+    },
+    "expect": {"warnings": ["missing-wire-node", "missing-wire-node"], "report": {"inputs": [{"key": "Words"}], "outputs": [{"key": "Pic"}]}}
+  },
+  {
     "name": "bad-source-port-inspect",
     "note": "a wire from a port the type does not have: a warning",
     "command": "inspect",
@@ -94,32 +107,6 @@
     },
     "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
-  },
-  {
-    "name": "llm-video-inspect",
-    "note": "the executors cannot send a clip to an LLM: a warning",
-    "command": "inspect",
-    "graph": {
-      "nodes": [
-        {"id": "v", "type": "vupload", "fields": {"video": "https://example.invalid/a.mp4"}},
-        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}
-      ],
-      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "p", "port": "video"}}]
-    },
-    "expect": {"warnings": ["unsupported-target-port"]}
-  },
-  {
-    "name": "llm-video-run",
-    "note": "the executors cannot send a clip to an LLM: the run is refused before any request",
-    "graph": {
-      "nodes": [
-        {"id": "v", "type": "vupload", "fields": {"video": "https://example.invalid/a.mp4"}},
-        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}
-      ],
-      "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "p", "port": "video"}}]
-    },
-    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
-    "expect": {"exit": 1, "runError": "unsupported-target-port", "refused": true}
   },
   {
     "name": "port-missing",
@@ -353,5 +340,18 @@
       ]
     },
     "expect": {"warnings": 0, "report": {"nodes": {"$len": {"min": 1}}}}
+  },
+  {
+    "name": "wire-without-steps",
+    "note": "a wire that names no steps: the message has no null, undefined or None in it",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "name": "Out", "fields": {"text": "hi"}}],
+      "links": [{"from": {"port": "text"}, "to": {"port": "a"}}, {}]
+    },
+    "expect": {
+      "warnings": ["missing-wire-node", "missing-wire-node"],
+      "report": {"warnings": [{"message": {"$not": {"$re": "null|undefined|None"}}}, {"message": {"$not": {"$re": "null|undefined|None"}}}]}
+    }
   }
 ]

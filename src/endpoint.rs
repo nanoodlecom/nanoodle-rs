@@ -9,10 +9,13 @@ mod target;
 
 use crate::client::{Redirects, Request};
 use crate::inputs::Inputs;
+use crate::local_links::{is_local_link, strangers_link, Origin, Writers};
+use crate::media::sound_format;
 use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::spec::{Kind, Port};
 use crate::step::Step;
+use crate::unset::js_trim;
 use crate::values::{is_hosted, json_bytes, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -42,6 +45,25 @@ pub(crate) fn check_stored(node: &Node) -> Result<()> {
     target::allowed(&target::resolve(node, &Inputs::default()).0).map(drop)
 }
 
+/// Is the prompt of this step its text input too? Only JSON is sent beside it.
+pub(crate) fn takes_prompt(node: &Node, route: &Inputs) -> bool {
+    target::resolve(node, route).1 != Mode::Json
+}
+
+/// Is the server on this computer or its own network?
+pub(crate) fn is_at_home(node: &Node, inputs: &Inputs) -> bool {
+    is_local_link(&target::resolve(node, inputs).0)
+}
+
+/// In a chat the sound itself goes out, so it must not come from a link that
+/// stays closed. `writers` had a part in it.
+pub(crate) fn check_sound(node: &Node, inputs: &Inputs, writers: &Writers) -> Result<()> {
+    match inputs.text("audio").filter(|link| is_local_link(link) && writers.origin(link) == Origin::Stranger) {
+        Some(link) if target::resolve(node, inputs).1 == Mode::Chat => Err(strangers_link(link)),
+        _ => Ok(()),
+    }
+}
+
 /// The port a step's stored settings lead to. A wire can still change it.
 pub(crate) fn stored_output_port(node: &Node) -> Port {
     let (name, kind) = match target::resolve(node, &Inputs::default()).1 {
@@ -56,7 +78,7 @@ pub(crate) fn stored_output_port(node: &Node) -> Port {
 /// What to say with the request. Text on a wire wins over the stored prompt.
 fn prompt_of(node: &Node, inputs: &Inputs) -> String {
     match inputs.get("text").filter(|value| !value.is_null()) {
-        Some(text) => value_text(text).trim().to_owned(),
+        Some(text) => js_trim(&value_text(text)).to_owned(),
         None => trimmed(node, "prompt"),
     }
 }
@@ -84,9 +106,10 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
             if let Some(sound) = media("audio").map(value_text) {
                 // The message carries the sound itself, so a link is followed
                 // first, without anybody's login.
-                let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound)?) } else { Cow::Borrowed(&*sound) };
-                let data = sound.strip_prefix("data:").and_then(|rest| rest.split_once(',')).map_or(&*sound, |(_, data)| data);
-                parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": "wav" } }));
+                let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound, false)?) } else { Cow::Borrowed(&*sound) };
+                let data = sound.strip_prefix("data:").map_or(&*sound, |rest| rest.split_once(',').map_or("", |(_, data)| data));
+                let format = Some(sound_format(&sound)).filter(|format| !format.is_empty()).unwrap_or_else(|| "wav".into());
+                parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": format } }));
             }
             let content = if parts.is_empty() {
                 json!(prompt)

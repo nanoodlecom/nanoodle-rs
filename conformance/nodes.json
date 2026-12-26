@@ -40,7 +40,8 @@
       "audio"
      ],
      "fields": [
-      "audio"
+      "audio",
+      "url"
      ],
      "unless": "optional"
     }
@@ -54,6 +55,83 @@
     }
    ],
    "settings": []
+  },
+  "build3d": {
+   "title": "Build 3D",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "3D model",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "rounds",
+     "label": "Improvements at most",
+     "kind": "number",
+     "default": "2"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
+    }
+   ]
   },
   "choice": {
    "title": "Choice",
@@ -220,7 +298,10 @@
     "background",
     "gap",
     "layout",
-    "timeoutMs"
+    "scale",
+    "timeoutMs",
+    "x",
+    "y"
    ],
    "outputs": [
     {
@@ -239,6 +320,12 @@
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
    "inputs": [],
    "settings": [
     {
@@ -246,11 +333,42 @@
      "label": "Layout",
      "kind": "select",
      "options": [
+      "layer",
       "over",
       "row",
       "grid"
      ],
      "default": "over"
+    },
+    {
+     "field": "scale",
+     "label": "Size (%)",
+     "kind": "number",
+     "when": [
+      "layout",
+      "layer"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "x",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "when": [
+      "layout",
+      "layer"
+     ],
+     "default": "50"
+    },
+    {
+     "field": "y",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "when": [
+      "layout",
+      "layer"
+     ],
+     "default": "50"
     },
     {
      "field": "gap",
@@ -325,6 +443,12 @@
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
    "inputs": [],
    "settings": [
     {
@@ -408,6 +532,12 @@
    "needs": [
     "ffmpeg"
    ],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
    "inputs": [],
    "settings": [
     {
@@ -433,6 +563,83 @@
      "label": "FPS",
      "kind": "number",
      "default": "24"
+    }
+   ]
+  },
+  "draw2d": {
+   "title": "Draw 2D",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "drawing"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "layout",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Drawing",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "rounds",
+     "label": "Improvements at most",
+     "kind": "number",
+     "default": "2"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
     }
    ]
   },
@@ -505,6 +712,12 @@
      "default": "1024x1024"
     },
     {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "seed",
      "label": "Seed",
      "kind": "number"
@@ -547,7 +760,19 @@
     "video"
    ],
    "outputPortFamilies": [],
-   "required": [],
+   "required": [
+    {
+     "ports": [
+      "text",
+      "image",
+      "audio",
+      "video"
+     ],
+     "fields": [
+      "prompt"
+     ]
+    }
+   ],
    "needs": [],
    "inputs": [
     {
@@ -639,6 +864,96 @@
     }
    ]
   },
+  "game": {
+   "title": "Game",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "game"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$",
+    "^mesh\\d*$",
+    "^vid\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "game",
+     "type": "game"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "map",
+     "type": "image"
+    },
+    {
+     "name": "cast",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Game idea",
+     "kind": "textarea"
+    },
+    {
+     "field": "game",
+     "label": "Game to change",
+     "kind": "textarea",
+     "optional": true
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "rounds",
+     "label": "Repairs at most",
+     "kind": "number",
+     "default": "3"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "default"
+    }
+   ]
+  },
   "image": {
    "title": "Image",
    "runs": "network",
@@ -650,6 +965,7 @@
    "wireableFields": [
     "aspect",
     "customCivitaiAir",
+    "guidance",
     "loraStrength",
     "loraUrl",
     "loras",
@@ -657,9 +973,11 @@
     "modelOpts",
     "negativePrompt",
     "prompt",
+    "promptExpansion",
     "seed",
     "sel",
     "size",
+    "steps",
     "timeoutMs",
     "variations"
    ],
@@ -702,6 +1020,12 @@
      "default": "1024x1024"
     },
     {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "variations",
      "label": "Variations",
      "kind": "number",
@@ -711,6 +1035,26 @@
      "field": "seed",
      "label": "Seed",
      "kind": "number"
+    },
+    {
+     "field": "negativePrompt",
+     "label": "Negative prompt",
+     "kind": "textarea"
+    },
+    {
+     "field": "steps",
+     "label": "Steps",
+     "kind": "number"
+    },
+    {
+     "field": "guidance",
+     "label": "Guidance",
+     "kind": "number"
+    },
+    {
+     "field": "promptExpansion",
+     "label": "Prompt expansion",
+     "kind": "boolean"
     }
    ],
    "conditionalSettings": [
@@ -778,6 +1122,12 @@
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
    "inputs": [
     {
      "field": "prompt",
@@ -816,6 +1166,12 @@
      "default": "1024x1024"
     },
     {
+     "field": "aspect",
+     "label": "Aspect ratio",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "seed",
      "label": "Seed",
      "kind": "number"
@@ -828,10 +1184,17 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
+    "element_list",
     "endframe",
-    "image"
+    "image",
+    "keyframes",
+    "multi_prompt"
    ],
-   "inputPortFamilies": [],
+   "inputPortFamilies": [
+    "^ref\\d*$",
+    "^refaudio\\d*$",
+    "^refvideo\\d*$"
+   ],
    "unsupportedInputPorts": [],
    "wireableFields": [
     "aspect",
@@ -842,8 +1205,10 @@
     "loras",
     "model",
     "modelOpts",
+    "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -887,6 +1252,12 @@
      "kind": "textarea"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
@@ -916,6 +1287,17 @@
      ],
      "open": true,
      "default": "5"
+    },
+    {
+     "field": "fps",
+     "label": "Frames per second",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "num_samples",
+     "label": "Samples",
+     "kind": "number"
     }
    ]
   },
@@ -954,6 +1336,95 @@
     }
    ]
   },
+  "lettering": {
+   "title": "Lettering",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background",
+    "material"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "backgroundColor",
+    "color",
+    "finish",
+    "font",
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "fields": [
+      "text"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Words",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "font",
+     "label": "Font",
+     "kind": "select",
+     "options": [
+      "rounded",
+      "varsity",
+      "slab",
+      "serif",
+      "script",
+      "western",
+      "blackletter",
+      "retro"
+     ],
+     "default": "rounded"
+    },
+    {
+     "field": "finish",
+     "label": "Finish",
+     "kind": "select",
+     "options": [
+      "patch",
+      "thread",
+      "inlay"
+     ],
+     "default": "patch"
+    },
+    {
+     "field": "color",
+     "label": "Letter color (when no material is wired)",
+     "kind": "color",
+     "default": "#efe6d2"
+    },
+    {
+     "field": "backgroundColor",
+     "label": "Background color (when no background is wired)",
+     "kind": "color",
+     "default": "#27456b"
+    }
+   ]
+  },
   "lipsync": {
    "title": "Avatar / lipsync",
    "runs": "network",
@@ -961,6 +1432,7 @@
    "portAliases": {},
    "inputPorts": [
     "audio",
+    "audio2",
     "image"
    ],
    "inputPortFamilies": [],
@@ -971,8 +1443,10 @@
     "fps",
     "model",
     "modelOpts",
+    "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -994,6 +1468,12 @@
       "image"
      ],
      "when": "the catalog does not say the model works without a portrait"
+    },
+    {
+     "ports": [
+      "audio2"
+     ],
+     "when": "the catalog lists left_audio and right_audio, and the options do not ask for a single speaker"
     }
    ],
    "needs": [],
@@ -1014,6 +1494,17 @@
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "fps",
+     "label": "Frames per second",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "num_samples",
+     "label": "Samples",
+     "kind": "number"
     }
    ]
   },
@@ -1029,9 +1520,7 @@
    "inputPortFamilies": [
     "^img\\d*$"
    ],
-   "unsupportedInputPorts": [
-    "video"
-   ],
+   "unsupportedInputPorts": [],
    "wireableFields": [
     "format",
     "maxTokens",
@@ -1114,6 +1603,139 @@
     }
    ]
   },
+  "mask": {
+   "title": "Mask",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "from",
+    "grow",
+    "invert",
+    "level",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "image"
+     ]
+    }
+   ],
+   "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "from",
+     "label": "White is",
+     "kind": "select",
+     "options": [
+      "transparency",
+      "brightness"
+     ],
+     "default": "transparency"
+    },
+    {
+     "field": "level",
+     "label": "Cut-off (%)",
+     "kind": "number",
+     "default": "50"
+    },
+    {
+     "field": "grow",
+     "label": "Grow the white (px)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "invert",
+     "label": "Swap black and white",
+     "kind": "boolean",
+     "default": false
+    }
+   ]
+  },
+  "mixaudio": {
+   "title": "Mix audio",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [
+    "^audio\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "mode",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "audio",
+     "type": "audio"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "audio*"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "mode",
+     "label": "Play them",
+     "kind": "select",
+     "options": [
+      "together",
+      "sequence"
+     ],
+     "default": "together"
+    }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "volume*",
+     "label": "Volume * (%)",
+     "kind": "number",
+     "default": "100",
+     "when": "the audio port with that number is wired"
+    },
+    {
+     "field": "start*",
+     "label": "Start * (s)",
+     "kind": "number",
+     "default": "0",
+     "when": "the audio port with that number is wired, and listed with when: [mode, together]"
+    }
+   ]
+  },
   "model3d": {
    "title": "3D model",
    "runs": "network",
@@ -1121,7 +1743,8 @@
    "portAliases": {},
    "inputPorts": [
     "image",
-    "model"
+    "model",
+    "reference"
    ],
    "inputPortFamilies": [
     "^image(?:[2-9]|[1-9]\\d+)$"
@@ -1152,6 +1775,10 @@
     {
      "name": "points",
      "type": "model3d"
+    },
+    {
+     "name": "text",
+     "type": "text"
     },
     {
      "name": "assets",
@@ -1231,7 +1858,8 @@
       "model"
      ],
      "fields": [
-      "model"
+      "model",
+      "url"
      ],
      "unless": "optional"
     }
@@ -1263,6 +1891,7 @@
     "lyrics",
     "model",
     "negative_prompt",
+    "num_samples",
     "prompt",
     "response_format",
     "seed",
@@ -1307,6 +1936,11 @@
      "kind": "number"
     },
     {
+     "field": "num_samples",
+     "label": "Samples",
+     "kind": "number"
+    },
+    {
      "field": "negative_prompt",
      "label": "Negative prompt",
      "kind": "textarea"
@@ -1315,6 +1949,85 @@
      "field": "seed",
      "label": "Seed",
      "kind": "number"
+    }
+   ]
+  },
+  "qr": {
+   "title": "QR code",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "look",
+    "place",
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "fields": [
+      "text"
+     ]
+    }
+   ],
+   "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "look is not plain, or the picture is an SVG. The default look is not plain"
+    }
+   ],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Link or text",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "look",
+     "label": "Look",
+     "kind": "select",
+     "options": [
+      "snow",
+      "lawn",
+      "marble",
+      "walnut",
+      "velvet",
+      "cotton",
+      "plain"
+     ],
+     "default": "snow"
+    },
+    {
+     "field": "place",
+     "label": "Place on the picture",
+     "kind": "select",
+     "options": [
+      "bottom right",
+      "bottom left",
+      "top right",
+      "top left",
+      "center"
+     ],
+     "default": "bottom right"
     }
    ]
   },
@@ -1333,8 +2046,12 @@
     "extraJson",
     "lyrics",
     "model",
+    "music_mode",
     "prompt",
+    "repainting_end",
+    "repainting_start",
     "response_format",
+    "strength",
     "timeoutMs"
    ],
    "outputs": [
@@ -1374,6 +2091,27 @@
     {
      "field": "duration",
      "label": "Duration (s)",
+     "kind": "number"
+    },
+    {
+     "field": "music_mode",
+     "label": "What to do with the track",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "strength",
+     "label": "Strength",
+     "kind": "number"
+    },
+    {
+     "field": "repainting_start",
+     "label": "Repaint or extend from (s)",
+     "kind": "number"
+    },
+    {
+     "field": "repainting_end",
+     "label": "Repaint or extend to (s)",
      "kind": "number"
     }
    ]
@@ -1580,6 +2318,12 @@
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "a picture is an SVG"
+    }
+   ],
    "inputs": [],
    "settings": [
     {
@@ -1741,8 +2485,11 @@
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
+    "audioVolume",
+    "keepSound",
     "loop",
-    "timeoutMs"
+    "timeoutMs",
+    "videoVolume"
    ],
    "outputs": [
     {
@@ -1774,6 +2521,32 @@
      "label": "Loop audio to fill video",
      "kind": "boolean",
      "default": false
+    },
+    {
+     "field": "keepSound",
+     "label": "Keep the video’s own sound",
+     "kind": "boolean",
+     "default": false
+    },
+    {
+     "field": "videoVolume",
+     "label": "Video volume (%)",
+     "kind": "number",
+     "when": [
+      "keepSound",
+      true
+     ],
+     "default": "100"
+    },
+    {
+     "field": "audioVolume",
+     "label": "New audio volume (%)",
+     "kind": "number",
+     "when": [
+      "keepSound",
+      true
+     ],
+     "default": "100"
     }
    ]
   },
@@ -1931,7 +2704,9 @@
    "wireableFields": [
     "language",
     "model",
-    "timeoutMs"
+    "output",
+    "timeoutMs",
+    "url"
    ],
    "outputs": [
     {
@@ -1944,7 +2719,11 @@
    "required": [
     {
      "ports": [
-      "audio"
+      "audio",
+      "url"
+     ],
+     "fields": [
+      "url"
      ]
     }
    ],
@@ -1961,6 +2740,23 @@
      "label": "Language",
      "kind": "text",
      "default": "auto"
+    },
+    {
+     "field": "output",
+     "label": "Output",
+     "kind": "select",
+     "options": [
+      "text",
+      "times",
+      "srt",
+      "speakers"
+     ],
+     "default": "text"
+    },
+    {
+     "field": "url",
+     "label": "Public link (when nothing is wired)",
+     "kind": "text"
     }
    ]
   },
@@ -2008,6 +2804,69 @@
      "label": "Length (s)",
      "kind": "number",
      "default": "30"
+    }
+   ]
+  },
+  "trimvideo": {
+   "title": "Trim video",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "length",
+    "size",
+    "start",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "start",
+     "label": "Start (s)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "length",
+     "label": "Length (s)",
+     "kind": "number"
+    },
+    {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "options": [
+      "send",
+      "keep",
+      "1920",
+      "1280",
+      "854",
+      "640"
+     ],
+     "default": "send"
     }
    ]
   },
@@ -2065,6 +2924,11 @@
      "kind": "text"
     },
     {
+     "field": "language",
+     "label": "Language",
+     "kind": "text"
+    },
+    {
      "field": "speed",
      "label": "Speed",
      "kind": "number",
@@ -2082,9 +2946,18 @@
    "runs": "network",
    "aliases": [],
    "portAliases": {},
-   "inputPorts": [],
+   "inputPorts": [
+    "guest_audio",
+    "guest_image",
+    "keyframes",
+    "multi_prompt",
+    "presenter_audio",
+    "presenter_image"
+   ],
    "inputPortFamilies": [
-    "^ref\\d*$"
+    "^ref\\d*$",
+    "^refaudio\\d*$",
+    "^refvideo\\d*$"
    ],
    "unsupportedInputPorts": [],
    "wireableFields": [
@@ -2096,8 +2969,10 @@
     "loras",
     "model",
     "modelOpts",
+    "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -2136,6 +3011,12 @@
      "kind": "model"
     },
     {
+     "field": "size",
+     "label": "Size",
+     "kind": "select",
+     "default": ""
+    },
+    {
      "field": "resolution",
      "label": "Resolution",
      "kind": "select",
@@ -2165,6 +3046,17 @@
      ],
      "open": true,
      "default": "5"
+    },
+    {
+     "field": "fps",
+     "label": "Frames per second",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "num_samples",
+     "label": "Samples",
+     "kind": "number"
     }
    ]
   },
@@ -2195,12 +3087,20 @@
       "image"
      ],
      "fields": [
-      "image"
+      "image",
+      "url",
+      "texture"
      ],
      "unless": "optional"
     }
    ],
    "needs": [],
+   "needsWhen": [
+    {
+     "program": "chrome",
+     "when": "its picture is drawn from a Texture maker recipe, the texture field"
+    }
+   ],
    "inputs": [
     {
      "field": "image",
@@ -2216,13 +3116,21 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
+    "audio",
     "background",
+    "endframe",
+    "guest_audio",
+    "guest_image",
     "image",
     "keyframe",
+    "presenter_audio",
+    "presenter_image",
     "video"
    ],
    "inputPortFamilies": [
-    "^ref\\d*$"
+    "^ref\\d*$",
+    "^refaudio\\d*$",
+    "^refvideo\\d*$"
    ],
    "unsupportedInputPorts": [],
    "wireableFields": [
@@ -2234,8 +3142,10 @@
     "loras",
     "model",
     "modelOpts",
+    "num_samples",
     "prompt",
     "resolution",
+    "size",
     "timeoutMs"
    ],
    "outputs": [
@@ -2263,6 +3173,12 @@
      "ports": [
       "video"
      ]
+    },
+    {
+     "ports": [
+      "audio"
+     ],
+     "when": "the catalog says the model needs a sound: a lip-sync model does"
     }
    ],
    "needs": [],
@@ -2283,6 +3199,17 @@
      "label": "Resolution",
      "kind": "select",
      "default": ""
+    },
+    {
+     "field": "fps",
+     "label": "Frames per second",
+     "kind": "select",
+     "default": ""
+    },
+    {
+     "field": "num_samples",
+     "label": "Samples",
+     "kind": "number"
     }
    ]
   },
@@ -2415,6 +3342,184 @@
     }
    ]
   },
+  "vlettering": {
+   "title": "Video lettering",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "audio",
+    "background",
+    "material",
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "backgroundColor",
+    "color",
+    "duration",
+    "ending",
+    "finish",
+    "font",
+    "place",
+    "size",
+    "start",
+    "text",
+    "timeoutMs"
+   ],
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "text"
+     ],
+     "fields": [
+      "text"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [
+    {
+     "field": "text",
+     "label": "Words",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "finish",
+     "label": "Finish",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "patch",
+      "thread",
+      "inlay",
+      "neon",
+      "marquee",
+      "lightpen",
+      "fireflies",
+      "fire",
+      "fireworks",
+      "stardust",
+      "aurora",
+      "cloud",
+      "snow",
+      "koi",
+      "petals",
+      "train",
+      "candycane",
+      "swings",
+      "tiles",
+      "chrome",
+      "gold",
+      "glitch"
+     ],
+     "default": "patch"
+    },
+    {
+     "field": "font",
+     "label": "Font",
+     "kind": "select",
+     "options": [
+      "rounded",
+      "varsity",
+      "slab",
+      "serif",
+      "script",
+      "western",
+      "blackletter",
+      "retro"
+     ],
+     "default": ""
+    },
+    {
+     "field": "place",
+     "label": "Place",
+     "kind": "select",
+     "options": [
+      "top",
+      "middle",
+      "bottom"
+     ],
+     "default": "middle"
+    },
+    {
+     "field": "ending",
+     "label": "At the end",
+     "kind": "select",
+     "options": [
+      "leave",
+      "stay",
+      "loop"
+     ],
+     "default": "leave"
+    },
+    {
+     "field": "size",
+     "label": "Letter size",
+     "kind": "select",
+     "options": [
+      "large",
+      "medium",
+      "small"
+     ],
+     "default": "medium"
+    },
+    {
+     "field": "start",
+     "label": "Start",
+     "kind": "select",
+     "options": [
+      "arrive",
+      "there"
+     ],
+     "default": "arrive"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1",
+      "4:5"
+     ],
+     "default": ""
+    },
+    {
+     "field": "duration",
+     "label": "Length (s, when no video is wired)",
+     "kind": "number"
+    },
+    {
+     "field": "color",
+     "label": "Letter color (cloth finishes, when no material is wired)",
+     "kind": "color",
+     "default": "#efe6d2"
+    },
+    {
+     "field": "backgroundColor",
+     "label": "Background color (when no video or background is wired)",
+     "kind": "color",
+     "default": "#101522"
+    }
+   ]
+  },
   "vupload": {
    "title": "Video input",
    "runs": "local",
@@ -2442,7 +3547,8 @@
       "video"
      ],
      "fields": [
-      "video"
+      "video",
+      "url"
      ],
      "unless": "optional"
     }

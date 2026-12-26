@@ -762,7 +762,7 @@
         { "id": "8", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image8" } }
       ]
     },
-    "expect": { "exit": 1, "runError": "body-too-large", "costUsd": 0, "costExact": true, "warnings": 0, "requests": [] }
+    "expect": { "exit": 1, "runError": { "code": "body-too-large", "message": { "$re": "these pictures are too large" } }, "costUsd": 0, "costExact": true, "warnings": 0, "requests": [] }
   },
   {
     "name": "picture-beside-a-sound",
@@ -794,6 +794,43 @@
                   {},
                   { "type": "image_url", "image_url": { "url": { "$media": "image/jpeg", "width": { "min": 724, "max": 1999 } } } },
                   { "type": "input_audio", "input_audio": { "data": "{{b64:track}}", "format": "wav" } }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "picture-beside-a-clip",
+    "note": "a picture for a chat model gets the room that an inline clip leaves, and the clip goes out whole",
+    "assets": { "big": { "png": [1500, 1000, "opaque-noise"] }, "clip": { "bytes": 2400000, "mime": "video/mp4", "ext": "mp4" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "upload", "fields": { "image": "{{data:big}}" } },
+        { "id": "a", "type": "vupload", "fields": { "video": "{{data:clip}}" } },
+        { "id": "n", "type": "llm", "name": "Out", "fields": { "model": "m", "prompt": "see", "system": " " } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "img1" } },
+        { "id": "2", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }
+      ]
+    },
+    "routes": [{ "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok" } }], "cost": 0.01 } }],
+    "expect": {
+      "statuses": { "n": "done" },
+      "requests": [
+        {
+          "bodyText": { "$len": { "max": 4613734 } },
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [
+                  {},
+                  { "type": "image_url", "image_url": { "url": { "$media": "image/jpeg", "width": { "min": 724, "max": 1500 } } } },
+                  { "type": "video_url", "video_url": { "url": "{{data:clip}}" } }
                 ]
               }
             ]
@@ -856,6 +893,24 @@
       "runError": "body-too-large",
       "refused": "n",
       "errors": [{ "nodeId": "n", "code": "body-too-large", "message": { "$re": "\\b92 seconds" } }]
+    }
+  },
+  {
+    "name": "picture-beside-a-long-instruction",
+    "note": "a picture to edit leaves room for a long instruction too",
+    "assets": {"big": {"png": [2000, 1500, "opaque-noise"]}, "book": {"bytes": 1500000}, "pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:big}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "m", "prompt": "{{b64:book}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": ["image-resized"],
+      "requests": [{"bodyText": {"$len": {"max": 4613734}}, "body": {"prompt": "{{b64:book}}", "imageDataUrl": {"$media": "image/jpeg", "width": {"min": 724, "max": 1999}}}}]
     }
   }
 ]

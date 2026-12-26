@@ -32,7 +32,7 @@ pub(crate) fn is_unset(v: Option<&Value>) -> bool {
 /// The characters JavaScript's trim() and Number() skip around text: Unicode
 /// spaces, line breaks and the byte-order mark. Rust's trim() differs on two:
 /// it keeps U+FEFF and removes U+0085, so " 0" with either must not use it.
-fn js_space(c: char) -> bool {
+pub(crate) fn js_space(c: char) -> bool {
     matches!(c,
         '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
         | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
@@ -72,6 +72,23 @@ pub(crate) fn js_number(s: &str) -> f64 {
         return f64::NAN;
     }
     t.parse().unwrap_or(f64::NAN)
+}
+
+/// The number that the text starts with, as JavaScript's parseFloat() reads
+/// it: "5s" is 5. None when that is no finite number.
+pub(crate) fn js_parse_float(text: &str) -> Option<f64> {
+    let text = js_trim(text);
+    let count = |from: usize| text.bytes().skip(from).take_while(u8::is_ascii_digit).count();
+    let sign = |at: usize| usize::from(matches!(text.as_bytes().get(at), Some(b'+' | b'-')));
+    let mut end = sign(0) + count(sign(0));
+    if text[end..].starts_with('.') {
+        end += 1 + count(end + 1);
+    }
+    if text[end..].starts_with(['e', 'E']) {
+        let exponent = end + 1 + sign(end + 1);
+        end = if count(exponent) > 0 { exponent + count(exponent) } else { end };
+    }
+    text[..end].parse().ok().filter(|x: &f64| x.is_finite())
 }
 
 /// Hex, octal or binary digits as JavaScript reads them: one exact integer,
@@ -169,6 +186,17 @@ mod tests {
             json!("0x"), json!("inf"), json!("."), json!("\u{85}0"), json!("0s"), json!("1e-9")]
         {
             assert!(!is_unset(Some(&v)), "{v}");
+        }
+    }
+
+    #[test]
+    fn the_number_that_a_text_starts_with_is_read_as_javascript_reads_it() {
+        let numbers = [("5s", 5.0), (" -4.5abc", -4.5), ("1e2x", 100.0), ("5.e3", 5000.0), ("5.", 5.0), (".5", 0.5), ("1e", 1.0), ("1e+", 1.0), ("0x10", 0.0)];
+        for (text, number) in numbers {
+            assert_eq!(js_parse_float(text), Some(number), "{text:?}");
+        }
+        for text in ["", ".", "+.", "e5", "abc", "Infinity", "1e999"] {
+            assert_eq!(js_parse_float(text), None, "{text:?}");
         }
     }
 

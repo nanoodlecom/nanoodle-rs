@@ -177,6 +177,32 @@ fn a_pick_that_half_fails_keeps_the_price_of_the_other_half() {
     assert_eq!((result.nodes["pick"].cost, result.cost_exact), (Some(0.03), false));
 }
 
+#[test]
+fn the_balance_is_the_last_one_that_the_provider_told() {
+    let polls = Arc::new(AtomicUsize::new(0));
+    let seen = polls.clone();
+    let provider = Provider::start(move |request| match request.path.as_str() {
+        "/api/generate-video" => json!({ "runId": "job-1", "cost": 0.3, "remainingBalance": 9.0 }).into(),
+        "/api/v1/chat/completions" => {
+            // The film has been ordered by now, and is not done yet.
+            while seen.load(Ordering::SeqCst) == 0 {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            let mut answer = chat("hi", 0.01);
+            answer["remainingBalance"] = json!(8.5);
+            answer.into()
+        }
+        _ => {
+            seen.fetch_add(1, Ordering::SeqCst);
+            let film = json!({ "video": { "url": "https://files.example.test/a.mp4" } });
+            Reply { delay: Duration::from_millis(300), ..json!({ "data": { "status": "COMPLETED", "output": film } }).into() }
+        }
+    });
+    let nodes = [node("v", "tvideo", json!({ "model": "m", "prompt": "p" })), llm("m", json!({}))];
+    let result = provider.workflow(graph(&nodes, &[])).run(RunOptions::new()).unwrap();
+    assert_eq!((result.remaining_balance, polls.load(Ordering::SeqCst)), (Some(8.5), 1));
+}
+
 /// The least of three tries, because the machine may be busy.
 fn time(mut work: impl FnMut()) -> f64 {
     (0..3).map(|_| {

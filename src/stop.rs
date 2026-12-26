@@ -8,7 +8,7 @@
 use crate::{ErrorCode, NanoodleError, Result};
 use std::cell::RefCell;
 use std::sync::mpsc::{sync_channel, RecvTimeoutError};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, TryLockError};
 use std::time::{Duration, Instant};
 
 /// How soon waiting work notices a cancelled run.
@@ -76,20 +76,59 @@ impl Deadline {
     }
 }
 
+/// A time limit that starts again when the work shows that it goes on.
+#[derive(Clone, Debug)]
+pub(crate) struct Patience(Arc<Mutex<(Instant, NanoodleError)>>);
+
+impl Patience {
+    /// `reason` is the error when the time is up.
+    pub fn new(limit: Duration, reason: NanoodleError) -> Self {
+        Patience(Arc::new(Mutex::new((Instant::now() + limit, reason))))
+    }
+
+    /// Start again. Once the time is up, it stays so. With a limit of zero
+    /// that is now.
+    pub fn restart(&self, limit: Duration, reason: NanoodleError) {
+        let mut own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if own.0 > Instant::now() {
+            *own = (Instant::now() + limit, reason);
+        }
+    }
+
+    pub fn time_left(&self) -> Duration {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).0.saturating_duration_since(Instant::now())
+    }
+
+    fn reason(&self) -> Option<NanoodleError> {
+        let own = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        (own.0 <= Instant::now()).then(|| own.1.clone())
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Stop {
     token: CancelToken,
     run: Option<Deadline>,
     step: Option<Deadline>,
+    patience: Option<Patience>,
 }
 
 impl Stop {
     pub fn new(token: CancelToken, run: Option<Deadline>) -> Self {
-        Stop { token, run, step: None }
+        Stop { token, run, ..Stop::default() }
     }
 
     pub fn with_step_limit(&self, step: Option<Deadline>) -> Self {
         Stop { step, ..self.clone() }
+    }
+
+    /// The same with at most this much time.
+    pub fn at_most(&self, limit: Duration) -> Self {
+        if self.time_left() <= limit { self.clone() } else { self.with_step_limit(Deadline::after(limit, "work")) }
+    }
+
+    pub fn with_patience(&self, patience: Patience) -> Self {
+        Stop { patience: Some(patience), ..self.clone() }
     }
 
     /// Why the whole run has to stop.
@@ -102,13 +141,14 @@ impl Stop {
 
     /// Stop here when the run or this step has to.
     pub fn check(&self) -> Result<()> {
-        self.run_reason().or_else(|| expired(&self.step)).map_or(Ok(()), Err)
+        self.run_reason().or_else(|| expired(&self.step)).or_else(|| self.patience.as_ref()?.reason()).map_or(Ok(()), Err)
     }
 
     /// Time until the nearest deadline.
     pub fn time_left(&self) -> Duration {
         [&self.run, &self.step].into_iter().flatten()
             .map(|deadline| deadline.at.saturating_duration_since(Instant::now()))
+            .chain(self.patience.as_ref().map(Patience::time_left))
             .min().unwrap_or(Duration::MAX)
     }
 
@@ -124,17 +164,34 @@ impl Stop {
         }
     }
 
+    /// Wait for what another step is working on.
+    pub fn lock<'m, T>(&self, shared: &'m Mutex<T>) -> Result<MutexGuard<'m, T>> {
+        loop {
+            match shared.try_lock() {
+                Ok(guard) => return Ok(guard),
+                Err(TryLockError::Poisoned(guard)) => return Ok(guard.into_inner()),
+                Err(TryLockError::WouldBlock) => self.sleep(Duration::from_millis(5))?,
+            }
+        }
+    }
+
     /// Do blocking work that cannot be interrupted, on a thread of its own.
     /// When the step has to stop first, the thread is left to finish alone
-    /// and its result is dropped.
-    pub fn wait_for<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Result<T> {
+    /// and its result is dropped. `meanwhile` is called again and again until
+    /// the work is done, and once after it. When it fails, nobody waits any
+    /// longer.
+    pub fn wait_for<T: Send + 'static>(
+        &self, work: impl FnOnce() -> T + Send + 'static, mut meanwhile: impl FnMut() -> Result<()>,
+    ) -> Result<T> {
         self.check()?;
         let (done, result) = sync_channel(1);
         std::thread::Builder::new().name("nanoodle-io".into())
             .spawn(move || { let _ = done.send(work()); })
             .map_err(|e| NanoodleError::new(format!("couldn't start a thread: {e}")))?;
         loop {
-            match result.recv_timeout(TICK.min(self.time_left())) {
+            let result = result.recv_timeout(TICK.min(self.time_left()));
+            meanwhile()?;
+            match result {
                 Ok(value) => return Ok(value),
                 Err(RecvTimeoutError::Timeout) => self.check()?,
                 Err(RecvTimeoutError::Disconnected) => return Err(NanoodleError::new("the request stopped without a result")),
@@ -179,7 +236,7 @@ mod tests {
         let limit = Deadline::after(Duration::from_millis(30), "node");
         let stop = Stop::default().with_step_limit(limit);
         let start = Instant::now();
-        let error = stop.wait_for(|| std::thread::sleep(Duration::from_secs(5))).unwrap_err();
+        let error = stop.wait_for(|| std::thread::sleep(Duration::from_secs(5)), || Ok(())).unwrap_err();
         assert_eq!(error.message, "node timed out after 30ms");
         assert!(start.elapsed() < Duration::from_secs(3));
     }

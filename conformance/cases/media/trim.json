@@ -34,17 +34,6 @@
     "expect": {"outputs": {"Heard": "ok"}, "requests": [{"method": "POST", "path": "/api/v1/chat/completions", "bodyText": {"$re": "(?:APAA8ADw){150}"}}]}
   },
   {
-    "name": "stereo-becomes-mono",
-    "note": "any rate and channel count becomes 16 kHz mono",
-    "apiKey": null,
-    "graph": {
-      "nodes": [{"id": "u1", "type": "aupload", "fields": {"audio": "{{data:a}}"}}, {"id": "x", "type": "trim", "name": "Out", "fields": {"length": 0.5}}],
-      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
-    },
-    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "channels": 2}}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
-  },
-  {
     "name": "stops-at-the-end",
     "note": "a piece longer than what is left stops at the end",
     "apiKey": null,
@@ -67,7 +56,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
     },
     "assets": {"a": {"wav": {"seconds": 31}}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 30, "tol": 0.01}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 8000, "channels": 1, "seconds": 30, "tol": 0.01}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "zero-length",
@@ -78,7 +67,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
     },
     "assets": {"a": {"wav": {"seconds": 31}}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 30, "tol": 0.01}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 8000, "channels": 1, "seconds": 30, "tol": 0.01}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "negative-start",
@@ -164,7 +153,7 @@
     },
     "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1:r=8000", "-c:a", "pcm_f64le"], "ext": "wav"}},
     "expect": {
-      "outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05, "peak": {"min": -22, "max": -14}}},
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 8000, "channels": 1, "seconds": 1, "tol": 0.05, "peak": {"min": -22, "max": -14}}},
       "requests": []
     }
   },
@@ -219,7 +208,7 @@
     },
     "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1:r=8000", "-c:a", "pcm_alaw"], "ext": "wav"}},
     "expect": {
-      "outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 1, "tol": 0.05, "peak": {"min": -22, "max": -14}}},
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 8000, "channels": 1, "seconds": 1, "tol": 0.05, "peak": {"min": -22, "max": -14}}},
       "requests": []
     }
   },
@@ -232,7 +221,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
     },
     "assets": {"a": {"fixture": "fixtures/cut-short.wav"}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 8000, "channels": 1, "seconds": 0.25, "tol": 0.01}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "mp3",
@@ -247,7 +236,7 @@
       "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
     },
     "assets": {"a": {"fixture": "fixtures/tone.mp3"}},
-    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 0.5, "tol": 0.01}}, "costUsd": 0, "requests": []}
   },
   {
     "name": "one-download",
@@ -261,7 +250,7 @@
     },
     "assets": {"a": {"fixture": "fixtures/tone.mp3"}},
     "expect": {
-      "outputs": {"Out": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5, "tol": 0.01}},
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 0.5, "tol": 0.01}},
       "costUsd": 0,
       "requests": [{"path": "/a.mp3", "auth": false}]
     }
@@ -303,5 +292,41 @@
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "trim", "name": "Out", "fields": {}}], "links": []},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  },
+  {
+    "name": "long-wav",
+    "note": "a WAV of 18 minutes needs no other program either. The sound starts at 1000 s",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "aupload", "name": "Talk", "fields": {}},
+        {"id": "x", "type": "trim", "name": "Out", "fields": {"start": 1000, "length": 0.5}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}]
+    },
+    "inputs": {"Talk": "@{{file:a}}"},
+    "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:r=48000:d=1080,volume=enable='lt(t\\,1000)':volume=0", "-c:a", "pcm_u8"], "ext": "wav"}},
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "seconds": 0.5, "rate": 48000, "channels": 1, "peak": -18}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "cut-twice",
+    "note": "the samples of a 16-bit WAV that keeps its rate and channels stay as they are, however often it is cut",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "trim", "fields": {"start": "0", "length": "0.8"}},
+        {"id": "y", "type": "trim", "fields": {"start": "0", "length": "0.5"}},
+        {"id": "m", "type": "llm", "name": "Heard", "fields": {"model": "m1", "prompt": "listen"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "x", "port": "audio"}, "to": {"node": "y", "port": "audio"}},
+        {"id": "3", "from": {"node": "y", "port": "audio"}, "to": {"node": "m", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 16000, "channels": 1, "level": [1000]}}},
+    "routes": [{"path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.001}}],
+    "expect": {"outputs": {"Heard": "ok"}, "requests": [{"bodyText": {"$re": "(?:6APoA\\+gD){150}"}}]}
   }
 ]

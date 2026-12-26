@@ -1,0 +1,456 @@
+[
+  {
+    "name": "both",
+    "note": "the new sound is added to the video's own, which goes on after it",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 14192, 400], [0.2, 1, 14192, 400], [0.45, 0, 14192, 400], [0.55, 0, 8192, 400], [1.9, 1, 8192, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "volumes-and-loop",
+    "note": "both have a volume, and a repeated sound fills the video",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": "1", "loop": "true", "videoVolume": "50", "audioVolume": 200}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 16096, 500], [0.75, 0, 16096, 500], [1.25, 1, 16096, 500], [1.9, 0, 16096, 500]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "loop-without-a-gap",
+    "note": "a repeated sound goes on right after its last sample. AAC fills its last packet with silence, which is not repeated: here 25 waves of 0.02 s follow each other as one long tone",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true, "loop": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"fixture": "fixtures/ramp.mp4"},
+      "a": {"ffmpeg": ["-f", "lavfi", "-i", "aevalsrc=0.25*sin(2*PI*50*t):s=44100:d=0.5", "-c:a", "aac", "-b:a", "128k"], "ext": "m4a"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 10, "seconds": 1, "tol": 0.06, "audio": true, "samples": [[0.105, 0, 8192, 800], [0.505, 0, 8192, 800], [0.525, 1, 8192, 800], [0.995, 0, -8192, 800]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "loop-mp3-without-a-gap",
+    "note": "the same with an MP3 at 24 kHz, whose times have a hole at each repeat when a program reads the file over and over",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true, "loop": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"fixture": "fixtures/ramp.mp4"},
+      "a": {"fixture": "fixtures/low-tone.mp3"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 10, "seconds": 1, "tol": 0.06, "audio": true, "samples": [[0.105, 0, 8192, 800], [0.505, 0, 8192, 800], [0.525, 1, 8192, 800], [0.995, 0, -8192, 800]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "settings",
+    "note": "the three can be set from outside",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "settings": {"x.keepSound": "yes", "x.videoVolume": "0", "x.audioVolume": "50"},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 3000, 400], [1.5, 0, 0, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "off",
+    "note": "without keepSound the volumes count for nothing and the new sound is alone",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": "false", "videoVolume": 0, "audioVolume": 0}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 6000, 400], [1.5, 0, 0, 100]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "silent-video",
+    "note": "a video without sound simply gets the new one",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": "true", "audioVolume": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/ramp.mp4"}, "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 10, "seconds": 1, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 3000, 400], [0.8, 0, 0, 100]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "pictures-start-late",
+    "note": "sound that begins before the first picture counts: the result ends with the last picture, and no picture is lost",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"fixture": "fixtures/pictures-late.mp4"},
+      "a": {"wav": {"seconds": 3, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "audio": true, "lag": {"$near": 0.5, "$tol": 0.06}, "samples": [[0.2, 0, 14192, 400], [2.4, 0, 14192, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "own-sound-starts-late",
+    "note": "the video's own sound stays with its pictures: here it starts after 1 s",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-itsoffset", "1", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=1", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 6000, 400], [0.75, 0, 0, 100], [0.95, 0, 0, 100], [1.05, 0, 8192, 400], [1.9, 0, 8192, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "too-loud",
+    "note": "a sum over full scale makes both quieter by the same factor, here 1.7325",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true, "loop": true, "videoVolume": 400, "audioVolume": 400}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25|-0.125:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.5, 0, 32767, 3000], [0.5, 1, 4396, 900], [1.5, 1, 4396, 900]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sides-stay-apart",
+    "note": "left and right of the video's sound stay left and right",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true, "audioVolume": 0}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25|-0.125:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 20, "seconds": 2, "tol": 0.06, "audio": true, "samples": [[0.5, 0, 8192, 900], [0.5, 1, -4096, 900], [1.5, 1, -4096, 900]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "ends-with-the-video",
+    "note": "a longer new sound is cut where the last picture ends, and the video's own sound is there until then",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=3", "-c:v", "mpeg4", "-c:a", "alac"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 3, "rate": 16000, "level": [6000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 10, "seconds": 1, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 14192, 400], [0.9, 1, 14192, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "no-stated-length",
+    "note": "a recording that does not state its length",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true, "audioVolume": 0}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/stream.mkv"}, "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 10, "seconds": 1, "tol": 0.06, "audio": true, "peak": -18}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "own-sound-unreadable",
+    "note": "a sound track that is there but cannot be read is an error, not silence",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/strange-sound.mp4"}, "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "own-sound-unreadable-but-replaced",
+    "note": "without keepSound nobody listens to it",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"v": {"fixture": "fixtures/strange-sound.mp4"}, "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "width": 32, "height": 32, "frames": 2, "seconds": 0.4, "tol": 0.06, "audio": true, "samples": [[0.2, 0, 6000, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-new-sound",
+    "note": "a new sound without samples cannot be repeated",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true, "loop": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"fixture": "fixtures/ramp.mp4"},
+      "a": {"wav": {"seconds": 0, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "video-over-20-minutes",
+    "note": "only up to 20 minutes can be mixed",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "soundtrack", "name": "Out", "fields": {"keepSound": true}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=16x16:r=1:d=1201", "-c:v", "mpeg4"], "ext": "mp4"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [6000]}}
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "listed",
+    "note": "inspect says that the volumes count only with keepSound",
+    "command": "inspect",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {}},
+        {"id": "a", "type": "aupload", "fields": {}},
+        {"id": "x", "type": "soundtrack", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "report": {"settings": [{"key": "x.loop", "kind": "boolean", "def": false, "when": {"$absent": true}}, {"key": "x.keepSound", "kind": "boolean", "def": false, "label": "Keep the video’s own sound", "when": {"$absent": true}}, {"key": "x.videoVolume", "kind": "number", "def": "100", "label": "Video volume (%)", "when": ["keepSound", true]}, {"key": "x.audioVolume", "kind": "number", "def": "100", "label": "New audio volume (%)", "when": ["keepSound", true]}]}
+    }
+  }
+]

@@ -1,17 +1,22 @@
 //! What a running step may use: the provider, and a record of what it spent.
 
+use crate::chat_stream::{ChatStream, Hear};
 use crate::client::{
-    cost_of, header_cost, http_error, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
+    cost_of, header_cost, http_error, is_chat_stream, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
-use crate::media::MEDIA_INLINE_MAX;
+use crate::json_text::readable;
+use crate::local_links::LocalFiles;
+use crate::media::{Sizes, MEDIA_INLINE_MAX};
+use crate::page_drawing::Drawings;
 use crate::values::{json_bytes, value_text};
-use crate::{Ctx, ErrorCode, Event, NanoodleError, PollStep, Result, Warning};
+use crate::{Ctx, ErrorCode, Event, Link, NanoodleError, Node, PollStep, Result, Warning};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::ops::Deref;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
+use ureq::http::HeaderMap;
 
 /// What one step spent. Every request that can bill goes through [`Step`],
 /// so runners never handle costs, and a step that fails keeps what it paid.
@@ -21,8 +26,16 @@ pub(crate) struct Ledger {
     pub usd: Option<f64>,
     /// Requests that may have billed without telling their price.
     pub unpriced: u32,
-    pub balance: Option<f64>,
+    pub balance: Option<Balance>,
     pub run_id: Option<String>,
+}
+
+/// A balance, and when the provider told it.
+pub(crate) type Balance = (Instant, f64);
+
+/// The newer one. The step that ends last may have heard its own long before.
+pub(crate) fn latest(a: Option<Balance>, b: Option<Balance>) -> Option<Balance> {
+    a.into_iter().chain(b).max_by_key(|(told, _)| *told)
 }
 
 /// One step at work. It reads like the [`Ctx`] it runs in.
@@ -30,6 +43,13 @@ pub(crate) struct Step<'a> {
     ctx: &'a Ctx,
     pub id: &'a str,
     pub name: &'a str,
+    /// Shared by the steps of a run.
+    pub drawings: Arc<Drawings>,
+    pub local_files: Arc<LocalFiles>,
+    /// The wires that take this step's results, and the steps they lead to.
+    pub leads_to: Vec<(&'a Link, &'a Node)>,
+    /// A custom endpoint may have written what this step hands on.
+    pub foreign: bool,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
     refusal: RefCell<Refusal>,
@@ -61,6 +81,9 @@ pub(crate) struct Unfetched {
     pub links: Vec<String>,
     /// Pictures of the same answer that did arrive.
     pub salvaged: Vec<String>,
+    /// The ports that go without their file, and its link. A port is empty
+    /// when nothing tells which one the file was for.
+    pub ports: Vec<(String, String)>,
 }
 
 /// The answer to a billed request.
@@ -68,6 +91,8 @@ pub(crate) struct Answer {
     /// Lowercase, without parameters.
     pub mime: String,
     pub content: Content,
+    /// Did it say what the request cost?
+    pub priced: bool,
 }
 
 pub(crate) enum Content {
@@ -101,7 +126,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
+        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), foreign: false, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
@@ -139,13 +164,16 @@ impl<'a> Step<'a> {
     /// Say what the run went ahead without, or with something else than what
     /// was wired or set. It stays in the result.
     pub fn warn(&self, code: ErrorCode, message: String) {
+        let message = readable(&message).into_owned();
         self.warnings.borrow_mut().push(Warning::new(code, message.as_str(), Some(self.id)));
         self.report(Event::NodeProgress { message });
     }
 
-    /// Say that a file which was paid for could not be fetched.
-    pub fn lost(&self, message: String, url: Option<String>) {
+    /// Say that a file for this port, which was paid for, could not be
+    /// fetched.
+    pub fn lost(&self, port: &str, message: String, url: Option<String>) {
         self.warn(ErrorCode::Download, message);
+        self.unfetched.borrow_mut().ports.push((port.to_owned(), url.clone().unwrap_or_default()));
         if let Some(warning) = self.warnings.borrow_mut().last_mut() {
             warning.url = url;
         }
@@ -186,16 +214,24 @@ impl<'a> Step<'a> {
     }
 
     /// Send a request that can bill, once. Its price is recorded before its
-    /// body is used, so an answer that turns out unusable still counts.
-    pub fn send_billed(&self, request: Request, expect: Expect) -> Result<Answer> {
+    /// body is used, so an answer that turns out unusable still counts. `hear`
+    /// hears a chat stream grow. When that fails, the answer is given up.
+    fn send_billed(&self, request: Request, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
         let request = Request { timeout: Some(self.request_timeout), ..request };
         crate::stop::current().check()?;
         self.sending();
         self.refusal.take();
         let delivery = Arc::<Delivery>::default();
-        let answer = request.send_tracked(&self.agents, &delivery);
+        let mut stream = hear.is_some().then(ChatStream::default);
+        let answer = match hear.zip(stream.as_mut()) {
+            Some((hear, stream)) => request.send_heard(&self.agents, &delivery, |piece| {
+                if stream.push(piece) { hear(&stream.text, &stream.reasoning) } else { Ok(()) }
+            }),
+            None => request.send_tracked(&self.agents, &delivery),
+        };
         if !matches!(answer, Ok(Ok(_))) {
-            match delivery.price() {
+            // A stream tells its price before its end.
+            match delivery.price().or_else(|| stream.as_ref()?.price()) {
                 Some(usd) => self.paid(usd),
                 None if !delivery.was_sent() => self.settled(),
                 None => {}
@@ -208,11 +244,14 @@ impl<'a> Step<'a> {
             let answer = response.body.as_deref().ok().and_then(|bytes| parse_json(bytes).ok()).unwrap_or_default();
             let price = cost_of(&answer, stated).or_else(|| delivery.price());
             let redirected = delivery.was_redirected();
-            let job = ["runId", "id"].iter().filter_map(|key| answer.get(*key)?.as_str()).find(|id| !id.is_empty());
+            let job = ["runId", "run_id", "id"].iter().filter_map(|key| answer.get(*key)?.as_str()).find(|id| !id.is_empty());
             let free = !redirected && job.is_none() && !price.is_some_and(|usd| usd > 0.0);
             self.refusal.replace(Refusal { free: Some(response.status).filter(|_| free), job: job.map(str::to_owned) });
             match price {
-                Some(usd) => self.paid(usd),
+                Some(usd) => {
+                    self.told_balance(headers, Some(&answer));
+                    self.paid(usd);
+                }
                 // The provider checks these before it starts any work. After
                 // a redirect the status is about another address.
                 None if !redirected && matches!(response.status, 401..=404) => self.settled(),
@@ -220,16 +259,25 @@ impl<'a> Step<'a> {
             }
             return Err(http_error(response.status, headers, &response.body.unwrap_or_default()));
         }
-        let content = response.body.map_err(|error| match error {
+        let body = response.body.map_err(|error| match error {
             ureq::Error::Timeout(_) => SendError::while_reading(error).billable(self.request_timeout),
             _ => read_error(&error),
-        }).and_then(|bytes| {
-            if expect != Expect::Either || mime == "application/json" || mime.ends_with("+json") {
-                parse_json(&bytes).map(Content::Json).map_err(|error| empty_result(error.message))
-            } else {
-                Ok(Content::Bytes(bytes))
-            }
         });
+        let mut broken = None;
+        let content = match stream.filter(|_| is_chat_stream(headers)) {
+            Some(stream) => {
+                let (answer, error) = stream.end(body.err());
+                broken = error;
+                Ok(Content::Json(answer))
+            }
+            None => body.and_then(|bytes| {
+                if expect != Expect::Either || mime == "application/json" || mime.ends_with("+json") {
+                    parse_json(&bytes).map(Content::Json).map_err(|error| empty_result(error.message))
+                } else {
+                    Ok(Content::Bytes(bytes))
+                }
+            }),
+        };
         let answer = match &content {
             Ok(Content::Json(answer)) => Some(answer),
             _ => None,
@@ -239,14 +287,12 @@ impl<'a> Step<'a> {
             answer.pointer("/usage/cost").filter(|cost| cost.is_number()).and_then(reported_usd)
         };
         let usd = usage().or_else(|| answer.map_or(stated, |answer| cost_of(answer, stated))).or_else(|| delivery.price());
-        let balance = remaining_balance(headers, answer);
+        self.told_balance(headers, answer);
         if let Some(usd) = usd {
             self.paid(usd);
         }
-        if balance.is_some() {
-            self.ledger.borrow_mut().balance = balance;
-        }
-        Ok(Answer { mime, content: content? })
+        broken.map_or(Ok(()), Err)?;
+        Ok(Answer { mime, content: content?, priced: usd.is_some() })
     }
 
     /// POST to a host the user named, once and without the provider's key.
@@ -268,17 +314,23 @@ impl<'a> Step<'a> {
     /// POST JSON to a NanoGPT path. A body the provider would refuse for its
     /// size is not sent.
     pub fn post(&self, path: &str, body: &Value, expect: Expect) -> Result<Answer> {
+        self.post_heard(path, body, expect, None)
+    }
+
+    fn post_heard(&self, path: &str, body: &Value, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
         let bytes = json_bytes(body);
         if bytes.len() > MEDIA_INLINE_MAX {
-            return Err(NanoodleError::with_code(
-                ErrorCode::BodyTooLarge,
-                "request body is too large (~4 MB max) — nanoodle sends media inline as base64; use smaller/shorter media",
-            ));
+            return Err(Sizes::of_request(body, bytes.len()).too_large());
         }
-        let request = Request::post(format!("{}{path}", self.base_url), "application/json", bytes);
-        let answer = self.send_billed(self.authorized(request), expect);
+        self.submit(path, "application/json", bytes, expect, hear)
+    }
+
+    /// POST to a NanoGPT path, once.
+    pub fn submit(&self, path: &str, content_type: &str, body: Vec<u8>, expect: Expect, hear: Option<Hear>) -> Result<Answer> {
+        let request = Request::post(format!("{}{path}", self.base_url), content_type, body);
+        let answer = self.send_billed(self.authorized(request), expect, hear);
         // A refusal that names a job may have started it.
-        if answer.is_err() && matches!(path, "/api/generate-video" | "/api/v1/audio/speech") {
+        if answer.is_err() && matches!(path, "/api/generate-video" | "/api/v1/audio/speech" | "/api/v1/audio/transcriptions") {
             if let Some(id) = self.refusal.borrow_mut().job.take() {
                 self.accepted(&id);
             }
@@ -319,7 +371,7 @@ impl<'a> Step<'a> {
                 (a, b) => a.or(b),
             };
             ledger.unpriced += side.unpriced;
-            ledger.balance = side.balance.or(ledger.balance);
+            ledger.balance = latest(ledger.balance, side.balance);
         }
         Ok((first?, second?))
     }
@@ -329,39 +381,59 @@ impl<'a> Step<'a> {
         self.post(path, body, Expect::Json)?.json()
     }
 
+    /// Ask a chat model. `hear` hears the answer grow, when the body asks for
+    /// a stream and the provider sends one.
+    pub fn post_chat(&self, body: &Value, hear: Option<Hear>) -> Result<Value> {
+        self.post_heard("/api/v1/chat/completions", body, Expect::Json, hear)?.json()
+    }
+
     /// Wait for a job the provider accepted. `result` reads what it made.
-    pub fn poll_job<T>(
-        &self,
-        label: &str,
-        id: &str,
-        path: &str,
-        (interval, cap): (Duration, Option<Duration>),
-        result: impl Fn(&Value) -> Result<T>,
-    ) -> Result<T> {
+    pub fn poll_job<T>(&self, job: &Job, result: impl Fn(&Value) -> Result<T>) -> Result<T> {
+        let Job { label, id, .. } = *job;
         self.accepted(id);
         let start = Instant::now();
-        let job = Job { label, id };
         let mut unknown = 0;
-        self.poll_json(path, interval, cap, &job, |answer| {
-            let status = status_of(&answer);
+        self.poll_json(job, |answer, headers| {
+            // A transcription can name a status in two places, and one that
+            // is finished counts.
+            let own = answer.get("status").map(value_text).map(|status| status.trim().to_uppercase());
+            let status = own.filter(|own| job.self_paced && stage(own) == Stage::Done).unwrap_or_else(|| status_of(&answer));
             self.report(Event::Poll {
                 run_id: id.to_owned(),
                 // As each queue spells it.
-                status: if label == "audio" { status.to_lowercase() } else { status.clone() },
+                status: if matches!(label, "audio" | "transcription") { status.to_lowercase() } else { status.clone() },
                 elapsed_ms: start.elapsed().as_millis() as u64,
                 queue_position: answer.get("queuePosition").cloned(),
             });
             let stage = stage(&status);
+            if !job.priced && matches!(stage, Stage::Done | Stage::Failed) {
+                self.priced_later(&answer, headers);
+            }
             unknown = if stage == Stage::Unknown { unknown + 1 } else { 0 };
             match stage {
                 Stage::Done => result(&answer).map(PollStep::Done),
                 Stage::Failed => Ok(PollStep::Failed(format!("{label} failed: {}", failure_reason(&answer).unwrap_or(&status)))),
-                Stage::Unknown if unknown >= self.polling.max_failed_polls.max(1) => {
+                Stage::Unknown if !job.self_paced && unknown >= self.polling.max_failed_polls.max(1) => {
                     Err(job.abandoned(&format!("gave no known status {unknown} times in a row (last: {status:?})")))
                 }
                 Stage::Pending | Stage::Unknown => Ok(PollStep::Pending),
             }
         })
+    }
+
+    /// The last answer about a job says what its submit did not.
+    fn priced_later(&self, answer: &Value, headers: &HeaderMap) {
+        let own = cost_of(answer, header_cost(headers));
+        if let Some(usd) = own.or_else(|| cost_of(answer.get("data")?, None)) {
+            self.paid(usd);
+        }
+        self.told_balance(headers, Some(answer));
+    }
+
+    fn told_balance(&self, headers: &HeaderMap, answer: Option<&Value>) {
+        if let Some(usd) = remaining_balance(headers, answer) {
+            self.ledger.borrow_mut().balance = Some((Instant::now(), usd));
+        }
     }
 }
 

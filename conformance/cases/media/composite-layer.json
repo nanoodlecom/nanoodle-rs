@@ -1,0 +1,338 @@
+[
+  {
+    "name": "place",
+    "note": "the first picture keeps its size. The second one is half as large as would fit, in the middle, unless the step says otherwise",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "Middle", "type": "composite", "name": "Middle", "fields": {"layout": "layer"}},
+        {"id": "Corner", "type": "composite", "name": "Corner", "fields": {"layout": "layer", "scale": "100", "x": 0, "y": 0}},
+        {"id": "Below", "type": "composite", "name": "Below", "fields": {"layout": "layer", "scale": 25, "x": 100, "y": "100"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Middle", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Middle", "port": "image2"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Corner", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Corner", "port": "image2"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Below", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Below", "port": "image2"}}
+      ]
+    },
+    "assets": {"a": {"png": [40, 20, "#ff0000"]}, "b": {"png": [30, 30, "#0000ff"]}},
+    "expect": {
+      "outputs": {
+        "Middle": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 20,
+          "pixels": [
+            [15, 5, "#0000ffff"],
+            [24, 14, "#0000ffff"],
+            [14, 10, "#ff0000ff"],
+            [25, 10, "#ff0000ff"],
+            [20, 4, "#ff0000ff"],
+            [20, 15, "#ff0000ff"]
+          ]
+        },
+        "Corner": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 20,
+          "pixels": [[0, 0, "#0000ffff"], [19, 19, "#0000ffff"], [20, 0, "#ff0000ff"], [39, 19, "#ff0000ff"]]
+        },
+        "Below": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 20,
+          "pixels": [[35, 15, "#0000ffff"], [39, 19, "#0000ffff"], [34, 17, "#ff0000ff"], [37, 14, "#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "rounding",
+    "note": "45 pixels times 0.7 is a hair below 31.5 in floating point and becomes 31, and 13 times (30 / 13 times 0.05) one above 1.5 and becomes 2. A half goes up, also below zero: -2.5 becomes -2",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "c", "type": "upload", "fields": {"image": "{{data:c}}"}},
+        {"id": "d", "type": "upload", "fields": {"image": "{{data:d}}"}},
+        {"id": "e", "type": "upload", "fields": {"image": "{{data:e}}"}},
+        {"id": "f", "type": "upload", "fields": {"image": "{{data:f}}"}},
+        {"id": "Below", "type": "composite", "name": "Below", "fields": {"layout": "layer", "scale": 100, "x": 70}},
+        {"id": "Left", "type": "composite", "name": "Left", "fields": {"layout": "layer", "scale": 100, "x": -50}},
+        {"id": "Low", "type": "composite", "name": "Low", "fields": {"layout": "layer", "scale": 100, "y": 150}},
+        {"id": "Fraction", "type": "composite", "name": "Fraction", "fields": {"layout": "layer", "scale": 45, "x": "50.0"}},
+        {"id": "Small", "type": "composite", "name": "Small", "fields": {"layout": "layer", "scale": 5}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Below", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Below", "port": "image2"}},
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "Left", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Left", "port": "image2"}},
+        {"from": {"node": "d", "port": "image"}, "to": {"node": "Low", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Low", "port": "image2"}},
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "Fraction", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Fraction", "port": "image2"}},
+        {"from": {"node": "e", "port": "image"}, "to": {"node": "Small", "port": "image"}},
+        {"from": {"node": "f", "port": "image"}, "to": {"node": "Small", "port": "image2"}}
+      ]
+    },
+    "assets": {
+      "a": {"png": [55, 10, "#ff0000"]},
+      "b": {"png": [10, 10, "#0000ff"]},
+      "c": {"png": [15, 10, "#ff0000"]},
+      "d": {"png": [10, 15, "#ff0000"]},
+      "e": {"png": [30, 30, "#ff0000"]},
+      "f": {"png": [13, 13, "#0000ff"]}
+    },
+    "expect": {
+      "outputs": {
+        "Below": {
+          "$media": "image/png",
+          "width": 55,
+          "height": 10,
+          "pixels": [[30, 5, "#ff0000ff"], [31, 5, "#0000ffff"], [40, 5, "#0000ffff"], [41, 5, "#ff0000ff"]]
+        },
+        "Left": {
+          "$media": "image/png",
+          "width": 15,
+          "height": 10,
+          "pixels": [[0, 5, "#0000ffff"], [7, 5, "#0000ffff"], [8, 5, "#ff0000ff"]]
+        },
+        "Low": {
+          "$media": "image/png",
+          "width": 10,
+          "height": 15,
+          "pixels": [[5, 7, "#ff0000ff"], [5, 8, "#0000ffff"], [5, 14, "#0000ffff"]]
+        },
+        "Fraction": {
+          "$media": "image/png",
+          "width": 15,
+          "height": 10,
+          "pixels": [
+            [4, 5, "#ff0000ff"],
+            [5, 5, "#0000ffff"],
+            [9, 5, "#0000ffff"],
+            [10, 5, "#ff0000ff"],
+            [7, 2, "#ff0000ff"],
+            [7, 3, "#0000ffff"],
+            [7, 7, "#0000ffff"],
+            [7, 8, "#ff0000ff"]
+          ]
+        },
+        "Small": {
+          "$media": "image/png",
+          "width": 30,
+          "height": 30,
+          "pixels": [[13, 14, "#ff0000ff"], [14, 14, "#0000ffff"], [15, 15, "#0000ffff"], [16, 15, "#ff0000ff"], [15, 16, "#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "size-limits",
+    "note": "a size below 1 % counts as 1 % and one above 1000 % as 1000 %. A picture is never less than a pixel",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "Tiny", "type": "composite", "name": "Tiny", "fields": {"layout": "layer", "scale": -5}},
+        {"id": "Huge", "type": "composite", "name": "Huge", "fields": {"layout": "layer", "scale": 90000}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Tiny", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Tiny", "port": "image2"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Huge", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Huge", "port": "image2"}}
+      ]
+    },
+    "assets": {"a": {"png": [40, 40, "#ff0000"]}, "b": {"png": [1, 40, "#0000ff"]}},
+    "expect": {
+      "outputs": {
+        "Tiny": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 40,
+          "pixels": [[20, 20, "#0000ffff"], [19, 20, "#ff0000ff"], [21, 20, "#ff0000ff"], [20, 19, "#ff0000ff"], [20, 21, "#ff0000ff"]]
+        },
+        "Huge": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 40,
+          "pixels": [[14, 20, "#ff0000ff"], [15, 0, "#0000ffff"], [24, 39, "#0000ffff"], [25, 20, "#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "unreadable",
+    "note": "a saved value that is no number counts as not set, and so does a blank",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "Out", "type": "composite", "name": "Out", "fields": {"layout": "layer", "scale": "80px", "x": "", "y": "middle"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Out", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Out", "port": "image2"}}
+      ]
+    },
+    "assets": {"a": {"png": [40, 40, "#ff0000"]}, "b": {"png": [10, 10, "#0000ff"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 40,
+          "pixels": [[10, 10, "#0000ffff"], [29, 29, "#0000ffff"], [9, 20, "#ff0000ff"], [30, 20, "#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "order",
+    "note": "the number of the port decides what lies on top, and a gap in the numbers is fine. The gap setting does nothing",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "c", "type": "upload", "fields": {"image": "{{data:c}}"}},
+        {"id": "Out", "type": "composite", "name": "Out", "fields": {"layout": "layer", "gap": 7, "scale": 50}}
+      ],
+      "links": [
+        {"from": {"node": "c", "port": "image"}, "to": {"node": "Out", "port": "image10"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Out", "port": "image2"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Out", "port": "image"}}
+      ]
+    },
+    "assets": {"a": {"png": [20, 20, "#ff0000"]}, "b": {"png": [20, 20, "#0000ff"]}, "c": {"png": [20, 20, "#00ff00"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 20,
+          "height": 20,
+          "pixels": [[10, 10, "#00ff00ff"], [5, 5, "#00ff00ff"], [4, 4, "#ff0000ff"]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "see-through",
+    "note": "the background lies behind them all, and shows where both pictures are clear",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "On white", "type": "composite", "name": "On white", "fields": {"layout": "layer", "background": "#ffffff"}},
+        {"id": "Clear", "type": "composite", "name": "Clear", "fields": {"layout": "layer"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "On white", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "On white", "port": "image2"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Clear", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Clear", "port": "image2"}}
+      ]
+    },
+    "assets": {"a": {"png": [20, 20, "#ff000080"]}, "b": {"png": [20, 20, "#0000ff80"]}},
+    "expect": {
+      "outputs": {
+        "On white": {"$media": "image/png", "width": 20, "height": 20, "pixels": [[2, 2, "#ff7f7fff", 2], [10, 10, "#7f3fbfff", 3]]},
+        "Clear": {"$media": "image/png", "width": 20, "height": 20, "pixels": [[2, 2, "#ff000080", 3], [10, 10, "#5500aac0", 4]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "set-for-one-run",
+    "note": "the layout and the place can be set for one run",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "Out", "type": "composite", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Out", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Out", "port": "image2"}}
+      ]
+    },
+    "settings": {"Out.layout": "Layer", "Out.x": "0", "Out.y": "0"},
+    "assets": {"a": {"png": [40, 20, "#ff0000"]}, "b": {"png": [20, 20, "#0000ff"]}},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 20,
+          "pixels": [[0, 0, "#0000ffff"], [9, 9, "#0000ffff"], [10, 10, "#ff0000ff"]]
+        }
+      }
+    }
+  },
+  {
+    "name": "wired-place",
+    "note": "a wire can place it, and a number that cannot be read fails the step then",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "n", "type": "text", "fields": {"text": "100"}},
+        {"id": "t", "type": "text", "fields": {"text": "right"}},
+        {"id": "Out", "type": "composite", "name": "Out", "fields": {"layout": "layer"}},
+        {"id": "Bad", "type": "composite", "name": "Bad", "fields": {"layout": "layer"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Out", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Out", "port": "image2"}},
+        {"from": {"node": "n", "port": "text"}, "to": {"node": "Out", "port": "x"}},
+        {"from": {"node": "a", "port": "image"}, "to": {"node": "Bad", "port": "image"}},
+        {"from": {"node": "b", "port": "image"}, "to": {"node": "Bad", "port": "image2"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "Bad", "port": "x"}}
+      ]
+    },
+    "assets": {"a": {"png": [40, 20, "#ff0000"]}, "b": {"png": [20, 20, "#0000ff"]}},
+    "expect": {
+      "exit": 1,
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "width": 40,
+          "height": 20,
+          "pixels": [[30, 10, "#0000ffff"], [39, 10, "#0000ffff"], [29, 10, "#ff0000ff"]]
+        }
+      },
+      "errors": [{"nodeId": "Bad", "code": "invalid-setting"}],
+      "runError": "invalid-setting"
+    }
+  }
+]

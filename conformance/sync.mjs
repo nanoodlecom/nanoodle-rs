@@ -4,7 +4,8 @@
 //   node conformance/sync.mjs --to ../nanoodle-py  the same, then copy everything there (repeatable)
 //   node conformance/sync.mjs --check            exit 1 if a shared file differs from the manifest
 //   node conformance/sync.mjs --check --to DIR   check DIR against this repo as well
-// Shared: this whole folder without its hidden subfolders (tools leave those), docs/SPEC-*.md and docs/report.schema.json. nanoodle-js holds the originals.
+// Shared: this whole folder without its hidden subfolders (tools leave those), docs/SPEC-*.md, docs/report.schema.json and the
+// pages that steps draw with. nanoodle-js holds the originals.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
@@ -12,19 +13,27 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const MANIFEST = "conformance/MANIFEST.sha256";
-const LINE_ENDINGS = `git changed the line endings. Add these lines to the repo's .gitattributes, then check the files out again:
-    conformance/** -text
-    docs/SPEC-*.md -text
-    docs/report.schema.json -text`;
+const PAGES = ["src/page-assets", "src/render3d-assets"];
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
-const read = (root, p) => readFileSync(join(root, p));
+// The manifest has nanoodle-js's paths in every repo. A Python package keeps its files in src/nanoodle, and no "-" in their folder.
+const place = (root, p) => join(root, existsSync(join(root, "src/nanoodle")) ? p.replace(/^src\/(\w+)-assets/, "src/nanoodle/$1_assets") : p);
+const read = (root, p) => readFileSync(place(root, p));
+const lineEndings = (root) => `git changed the line endings. Add these lines to the repo's .gitattributes, then check the files out again:
+    ${["conformance/**", "docs/SPEC-*.md", "docs/report.schema.json", ...PAGES.map((p) => place(root, p).slice(root.length + 1).split(sep).join("/") + "/**")].join(" -text\n    ")} -text`;
+
+function filesIn(root, folder) {
+  const at = place(root, folder);
+  if (!existsSync(at)) return [];
+  return readdirSync(at, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile()).map((f) => folder + join(f.parentPath, f.name).slice(at.length).split(sep).join("/"));
+}
 
 function sharedFiles(root) {
-  const inside = readdirSync(join(root, "conformance"), { recursive: true, withFileTypes: true })
-    .filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(root.length + 1).split(sep).join("/"));
+  const inside = filesIn(root, "conformance");
   const docs = existsSync(join(root, "docs")) ? readdirSync(join(root, "docs")) : [];
-  return [...inside.filter((p) => p !== MANIFEST && !/^conformance\/\.[^/]+\//.test(p)), ...docs.filter((f) => /^SPEC-.*\.md$/.test(f) || f === "report.schema.json").map((f) => `docs/${f}`)].sort();
+  return [...inside.filter((p) => p !== MANIFEST && !/^conformance\/\.[^/]+\//.test(p)), ...docs.filter((f) => /^SPEC-.*\.md$/.test(f) || f === "report.schema.json").map((f) => `docs/${f}`),
+    ...PAGES.flatMap((folder) => filesIn(root, folder))].sort();
 }
 
 const listing = (root) => sharedFiles(root).map((p) => `${sha(read(root, p))}  ${p}\n`).join("");
@@ -40,7 +49,7 @@ export function problems(root, manifest) {
   const out = [];
   let endings = false;
   for (const [p, hash] of manifest) {
-    if (!existsSync(join(root, p))) { out.push(`missing: ${p}`); continue; }
+    if (!existsSync(place(root, p))) { out.push(`missing: ${p}`); continue; }
     const bytes = read(root, p);
     if (sha(bytes) === hash) continue;
     const unix = sha(Buffer.from(bytes.toString("latin1").replaceAll("\r\n", "\n"), "latin1")) === hash;
@@ -48,7 +57,7 @@ export function problems(root, manifest) {
     out.push(`${unix ? "line endings" : "changed"}: ${p}`);
   }
   for (const p of sharedFiles(root)) if (!manifest.has(p)) out.push(`not in the manifest: ${p}`);
-  if (endings) out.push(LINE_ENDINGS);
+  if (endings) out.push(lineEndings(root));
   return out;
 }
 
@@ -57,11 +66,11 @@ function copyTo(target) {
   if (resolve(target) === ROOT) throw new Error("--to must name another repo");
   const before = readManifest(target), now = readManifest(ROOT);
   for (const p of [...now.keys(), MANIFEST]) {
-    mkdirSync(dirname(join(target, p)), { recursive: true });
-    writeFileSync(join(target, p), read(ROOT, p));
+    mkdirSync(dirname(place(target, p)), { recursive: true });
+    writeFileSync(place(target, p), read(ROOT, p));
   }
   // Remove only files an earlier sync put there.
-  for (const p of before?.keys() ?? []) if (!now.has(p) && /^(conformance|docs)\/(?!.*\.\.)/.test(p)) rmSync(join(target, p), { force: true });
+  for (const p of before?.keys() ?? []) if (!now.has(p) && /^(conformance|docs|src\/(page|render3d)-assets)\/(?!.*\.\.)/.test(p)) rmSync(place(target, p), { force: true });
   return problems(target, now);
 }
 

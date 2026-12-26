@@ -2,10 +2,11 @@
 //! JavaScript's, because the editor that writes the graphs uses them.
 
 use crate::json_text;
-use crate::unset::{js_number, js_trim};
+use crate::unset::{js_number, js_space, js_trim};
 use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
 use serde_json::{Map, Value};
 use std::io;
+use url::Url;
 
 /// A value as the text a prompt or a text output holds: numbers and booleans
 /// in JavaScript spelling, null as nothing, a list or object as compact JSON.
@@ -86,6 +87,24 @@ pub(crate) fn compact_json(v: &Value) -> String {
     String::from_utf8(json_bytes(v)).expect("JSON is UTF-8")
 }
 
+/// JSON with an escape for all that is not ASCII, half of a surrogate pair
+/// included. It is code of the same value in JavaScript.
+pub(crate) fn ascii_json(v: &Value) -> String {
+    let json = compact_json(v);
+    if json.is_ascii() {
+        return json;
+    }
+    let mut out = String::with_capacity(json.len() * 2);
+    for c in json.chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            c.encode_utf16(&mut [0; 2]).iter().for_each(|unit| out.push_str(&format!("\\u{unit:04x}")));
+        }
+    }
+    out
+}
+
 /// JSON.stringify(v, null, 2).
 pub(crate) fn pretty_json(v: &Value) -> String {
     String::from_utf8(write_json(v, PrettyFormatter::new())).expect("JSON is UTF-8")
@@ -94,11 +113,101 @@ pub(crate) fn pretty_json(v: &Value) -> String {
 /// A number in JavaScript syntax, trimmed and finite. Blank text is not zero.
 pub(crate) fn number(v: &Value) -> Option<f64> {
     match v {
-        Value::Number(n) => n.as_f64(),
-        Value::String(s) if !js_trim(s).is_empty() => Some(js_number(s)),
+        Value::Number(n) => n.as_f64().filter(|x| x.is_finite()),
+        Value::String(s) => text_number(s),
         _ => None,
     }
-    .filter(|x| x.is_finite())
+}
+
+pub(crate) fn text_number(text: &str) -> Option<f64> {
+    Some(text).filter(|text| !js_trim(text).is_empty()).map(js_number).filter(|x| x.is_finite())
+}
+
+/// A color as `#rrggbb`. The `#` may be missing, so 336699 may have been
+/// saved as a number.
+pub(crate) fn hex_color(v: &Value) -> Option<String> {
+    let text = value_text(v);
+    let text = js_trim(&text);
+    let digits = text.strip_prefix('#').unwrap_or(text);
+    (digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_hexdigit())).then(|| format!("#{}", digits.to_ascii_lowercase()))
+}
+
+/// How a field's value is read.
+#[derive(Clone, Copy)]
+pub(crate) enum Reading<'s> {
+    Text,
+    Number,
+    Color,
+    YesNo,
+    /// One of a fixed list.
+    OneOf(&'s [&'static str]),
+}
+
+impl Reading<'_> {
+    /// The word of a yes/no value or a fixed list, in the spelling that the
+    /// steps compare. None when the text is none of them.
+    pub fn word(self, text: &str) -> Option<&'static str> {
+        match self {
+            Reading::YesNo => yes_no_word(text),
+            Reading::OneOf(options) => options.iter().copied().find(|option| is_word(text, option)),
+            _ => None,
+        }
+    }
+}
+
+type Read = fn(&Value) -> Option<Value>;
+
+/// How a value that not every text can be is read, and what messages call it.
+pub(crate) fn reader(reading: Reading) -> Option<(Read, &'static str)> {
+    match reading {
+        Reading::Number => Some((|value| number(value).map(json_number), "a number")),
+        Reading::Color => Some((|value| hex_color(value).map(Value::from), "a color such as #efe6d2")),
+        _ => None,
+    }
+}
+
+/// The fields that hold an object or a list. By wire they arrive as JSON
+/// text.
+pub(crate) fn json_reader(field: &str) -> Option<(Read, &'static str)> {
+    match field {
+        "modelOpts" => Some((|value| json_text::parse(value.as_str()?).ok().filter(Value::is_object), "a JSON object")),
+        "loras" => Some((|value| json_text::parse(value.as_str()?).ok().filter(Value::is_array), "a JSON list")),
+        _ => None,
+    }
+}
+
+/// Is the text this word? Case and spaces around it do not count.
+pub(crate) fn is_word(text: &str, word: &str) -> bool {
+    js_trim(text).to_lowercase() == word.to_lowercase()
+}
+
+/// Is one of these words in the text, in any case?
+pub(crate) fn has_word(text: &str, words: &[&str]) -> bool {
+    text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_').any(|part| words.iter().any(|word| word.eq_ignore_ascii_case(part)))
+}
+
+pub(crate) fn yes_no_word(text: &str) -> Option<&'static str> {
+    match js_trim(text).to_ascii_lowercase().as_str() {
+        "true" | "1" | "yes" | "on" => Some("true"),
+        "false" | "0" | "no" | "off" => Some("false"),
+        _ => None,
+    }
+}
+
+/// None when the value says neither yes nor no.
+pub(crate) fn yes_no(value: &Value) -> Option<bool> {
+    yes_no_word(&value_text(value)).map(|word| word == "true")
+}
+
+/// The first characters of a text. JavaScript counts an emoji as two, and can
+/// leave half of one.
+pub(crate) fn start_of(text: &str, most: usize) -> String {
+    char::decode_utf16(text.encode_utf16().take(most)).map(|c| c.unwrap_or_else(|half| json_text::stand_in(half.unpaired_surrogate()))).collect()
+}
+
+/// The first 60 characters of a text, in quotes, for a message.
+pub(crate) fn quoted_start(text: &str) -> String {
+    compact_json(&start_of(text, 60).into())
 }
 
 /// A stored count, or `fallback` when it is not a number.
@@ -120,13 +229,19 @@ pub(crate) fn is_true(v: Option<&Value>) -> bool {
     }
 }
 
-/// Nothing there: missing, null or blank text.
+/// Nothing there: missing, null, an empty list or blank text.
 pub(crate) fn is_blank(v: Option<&Value>) -> bool {
     match v {
         None | Some(Value::Null) => true,
+        Some(Value::Array(list)) => list.is_empty(),
         Some(Value::String(s)) => js_trim(s).is_empty(),
         Some(_) => false,
     }
+}
+
+/// The text with one space for each run of white space.
+pub(crate) fn one_line(text: &str) -> String {
+    text.split(js_space).filter(|word| !word.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
 /// "an array" or "an object" for a value that has no single text, else None.
@@ -146,6 +261,11 @@ pub(crate) fn has_prefix(text: &str, prefix: &str) -> bool {
 
 pub(crate) fn is_hosted(url: &str) -> bool {
     has_prefix(url, "http:") || has_prefix(url, "https:")
+}
+
+/// Can this address be opened? "http://" only starts like one.
+pub(crate) fn is_link(url: &str) -> bool {
+    is_hosted(url) && Url::parse(url).is_ok()
 }
 
 /// The lines of a list field such as Choice's options, trimmed, blanks dropped.
@@ -177,6 +297,25 @@ mod tests {
     }
 
     #[test]
+    fn json_in_ascii_is_the_same_value() {
+        let half = crate::json_text::stand_in(0xD83D);
+        let value = json!({ "a\u{2028}": ["plain", "é🐝", half.to_string()] });
+        assert_eq!(ascii_json(&value), r#"{"a\u2028":["plain","\u00e9\ud83d\udc1d","\ud83d"]}"#);
+        assert_eq!(crate::json_text::parse(&ascii_json(&value)).ok(), Some(value));
+    }
+
+    #[test]
+    fn colors_are_six_hexadecimal_digits() {
+        for (value, want) in [
+            (json!("#efe6d2"), Some("#efe6d2")), (json!(" #Ff00fF\u{feff}"), Some("#ff00ff")), (json!("00FF00"), Some("#00ff00")),
+            (json!(336699), Some("#336699")), (json!(33669), None), (json!("#fff"), None), (json!("##12345"), None), (json!("red"), None),
+            (json!("# 12345"), None), (json!(""), None), (json!(null), None), (json!(["#efe6d2"]), None),
+        ] {
+            assert_eq!(hex_color(&value).as_deref(), want, "{value}");
+        }
+    }
+
+    #[test]
     fn numbers_are_read_with_javascript_syntax_and_must_be_finite() {
         for (value, want) in [
             (json!(" 5 "), Some(5.0)), (json!("0x10"), Some(16.0)), (json!("1e3"), Some(1000.0)), (json!(2.5), Some(2.5)),
@@ -185,5 +324,14 @@ mod tests {
         ] {
             assert_eq!(number(&value), want, "{value}");
         }
+    }
+
+    #[test]
+    fn a_message_shows_sixty_characters_as_javascript_counts_them() {
+        assert_eq!(quoted_start("a \"b\"\n"), r#""a \"b\"\n""#);
+        let nines = "9".repeat(58);
+        assert_eq!(quoted_start(&format!("{nines}\u{1F355}b")), format!("\"{nines}\u{1F355}\""));
+        // The 60th is half of the emoji.
+        assert_eq!(quoted_start(&format!("{nines}a\u{1F355}")), format!(r#""{nines}a\ud83c""#));
     }
 }

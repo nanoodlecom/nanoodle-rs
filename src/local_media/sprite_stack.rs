@@ -6,7 +6,8 @@ use super::png::encode_png_rgba;
 use super::{bad_setting, err, PngImage};
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
-use crate::media::{bytes_to_data_url, url_bytes};
+use crate::media::{bytes_to_data_url, media_bytes, url_bytes};
+use crate::mesh_file::open_mesh;
 use crate::values::{compact_json, is_blank};
 use crate::{Node, Result};
 use serde_json::{json, Map, Value};
@@ -230,19 +231,20 @@ fn image_output(img: &PngImage) -> Value {
 
 pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
     let port = if node.ty == "slice-3d" { "model" } else { "sheet" };
-    let source = url_bytes(inputs.text(port).unwrap_or_default())?;
+    let url = inputs.text(port).unwrap_or_default();
     let fields = &node.fields;
     let mut ports = Map::new();
     if node.ty == "slice-3d" {
         let settings = SliceSettings::new(fields)?;
         let palette = if settings.colors != 0 {
             inputs.text("paletteImage")
-                .map(|url| decode_image(&url_bytes(url)?))
+                .map(|url| decode_image(&media_bytes(url)?))
                 .transpose()?
         } else {
             None
         };
-        let sliced = slice_model(&source, fields, &settings, palette.as_ref(), &decode_image)?;
+        let slice = |source: Vec<u8>| slice_model(&source, fields, &settings, palette.as_ref(), &decode_image);
+        let sliced = open_mesh(url, &["glb", "gltf", "ply"], url_bytes, slice)?;
         let bytes = sliced
             .animation
             .unwrap_or_else(|| encode_png_rgba(&sliced.first));
@@ -254,6 +256,7 @@ pub(crate) fn run_sprite(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
             json!(bytes_to_data_url(&bytes, Some("image/png"))),
         );
     } else {
+        let source = media_bytes(url)?;
         let sequence = read_sequence(&source)?;
         let sheet = match &sequence {
             Some(sequence) => sequence.frame(0)?,

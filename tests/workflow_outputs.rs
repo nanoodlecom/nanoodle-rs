@@ -288,7 +288,7 @@ fn target_wire_validation_uses_the_declared_controls_and_handles() {
         ("music", "text", true, "prompt"),
         ("resize", "width", true, "width"),
         ("llm", "audio", true, "audio"),
-        ("llm", "video", false, "video"),
+        ("llm", "video", true, "video"),
         ("llm", "img3", true, "img3"),
         ("llm", "system", true, "system"),
         ("llm", "model", true, "model"),

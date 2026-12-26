@@ -71,7 +71,7 @@ fn join(notes: impl IntoIterator<Item = Option<String>>) -> String {
 
 fn input_notes(input: &Input) -> String {
     let media = input.kind.is_media();
-    let default = input.default.as_ref().map(|value| if media { media_note(value) } else { format!("default: {value}") });
+    let default = input.default.as_ref().map(|value| if media { media_note(value, input.kind.as_str()) } else { format!("default: {value}") });
     let missing = media && default.is_none();
     join([
         Some(if input.optional { "optional" } else { "required" }.to_owned()),
@@ -82,11 +82,11 @@ fn input_notes(input: &Input) -> String {
 }
 
 /// A stored file can be megabytes of base64, so say only what it is.
-fn media_note(value: &Value) -> String {
-    let text = value.as_str().unwrap_or_default();
+fn media_note(value: &Value, kind: &str) -> String {
+    let Some(text) = value.as_str() else { return "prefilled: a Texture maker picture, drawn when the step runs".into() };
     match MediaRef::new(text).filter(|media| !media.is_hosted()) {
-        Some(media) if text.len() >= 1 << 20 => format!("prefilled: inline {} ({:.1} MB)", media.mime().unwrap_or("file"), text.len() as f64 / 1_048_576.0),
-        Some(media) => format!("prefilled: inline {} ({} KB)", media.mime().unwrap_or("file"), ((text.len() + 512) / 1024).max(1)),
+        Some(media) if text.len() >= 1 << 20 => format!("prefilled: inline {} ({:.1} MB)", media.mime().unwrap_or(kind), text.len() as f64 / 1_048_576.0),
+        Some(media) => format!("prefilled: inline {} ({} KB)", media.mime().unwrap_or(kind), ((text.len() + 512) / 1024).max(1)),
         None if text.chars().count() > 60 => format!("prefilled: {}…", text.chars().take(57).collect::<String>()),
         None => format!("prefilled: {text}"),
     }

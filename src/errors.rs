@@ -1,5 +1,6 @@
 //! Errors, with the codes the JavaScript, Python and Rust executors share.
 
+use crate::json_text::readable;
 use crate::RunResult;
 use std::fmt;
 
@@ -119,7 +120,8 @@ error_codes! {
     MediaPlaceholder = "media-placeholder",
     /// A warning: the chosen model takes no such input, so it was left out.
     InputDropped = "input-dropped",
-    /// A warning: a setting was left out. The message says why.
+    /// A warning: a chosen setting did not go out as it is. The message says
+    /// why.
     SettingDropped = "setting-dropped",
     /// A warning: a picture went out with fewer pixels, because it was too
     /// large to send.
@@ -127,6 +129,9 @@ error_codes! {
     /// A warning: only the first part of a sound went out, because the model
     /// takes no longer one.
     AudioTrimmed = "audio-trimmed",
+    /// A warning: the answer has no part that was asked for. The message says
+    /// what there is instead.
+    OutputMissing = "output-missing",
 }
 
 impl fmt::Display for ErrorCode {
@@ -195,6 +200,7 @@ impl NanoodleError {
     /// The same failure, saying which step it belongs to.
     pub(crate) fn at_node(mut self, id: &str) -> Self {
         let place = format!("(node {id})");
+        self.message = readable(&self.message).into_owned();
         if !self.message.contains(&place) {
             self.message = format!("{} {place}", self.message);
         }

@@ -1,0 +1,399 @@
+[
+  {
+    "name": "words-only",
+    "note": "cream cloth letters on dark cloth, there from the first picture to the last. Costs nothing and leaves nothing behind",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "duration": "0.4", "aspect": "1:1", "start": "there", "ending": "stay"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 1080, "height": 1080, "frames": 12, "seconds": 0.4, "audio": false, "pixels": [[540, 540, "#efe6d2ff", 40, 0], [540, 540, "#efe6d2ff", 40, 11], [100, 100, "#101522ff", 24, 5]]}
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "words-beside-an-empty-optional-text",
+    "note": "an optional Text step that was left empty leaves the typed words alone, also in the check before the run",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "duration": "0.2", "aspect": "1:1", "start": "there", "ending": "stay"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "video/mp4", "frames": 6, "pixels": [[540, 540, "#efe6d2ff", 40, 0]]}}, "costUsd": 0}
+  },
+  {
+    "name": "words-that-arrive-and-leave",
+    "note": "the first and the last picture have no letter, the middle has. The words come from a Text step",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "name": "Words", "fields": {"text": "I"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"duration": "1", "aspect": "1:1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "text"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 1080, "height": 1080, "frames": 30, "seconds": 1, "pixels": [[540, 540, "#101522ff", 24, 0], [540, 540, "#efe6d2ff", 40, 14], [540, 540, "#101522ff", 24, 29]]}
+      }
+    }
+  },
+  {
+    "name": "glowing-finish",
+    "note": "a finish as people read it, from a Choice step. It is drawn smaller without a graphics chip, and brings its own colours",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "pick", "type": "choice", "name": "Finish", "fields": {"options": "Candy cane\nGold", "selected": "Gold"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "duration": "0.2", "aspect": "1:1", "color": "#00ff00", "start": "there", "ending": "stay"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "pick", "port": "text"}, "to": {"node": "x", "port": "finish"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 720, "height": 720, "frames": 6, "seconds": 0.2, "audio": false, "pixels": [[360, 360, "#d8a050ff", 60, 3], [60, 60, "#101522ff", 9, 3]]}
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "over-a-clip",
+    "note": "10 pictures a second become 30: each is shown three times. A small clip gets 720 pixels on its short side, and its own sound stays",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "size": "large", "place": "bottom", "duration": "9", "backgroundColor": "#ff0000", "start": "there", "ending": "stay"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "v": {"fixture": "fixtures/ramp-sound.mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 720, "height": 720, "frames": 30, "seconds": 1, "audio": true, "pixels": [[30, 30, "#0c0c0cff", 4, 0], [30, 30, "#0c0c0cff", 4, 2], [30, 30, "#232323ff", 4, 3], [30, 30, "#ddddddff", 4, 29], [360, 487, "#efe6d2ff", 48, 15]]}
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "clips-as-they-are-shown",
+    "note": "turned by its camera; pixels that are wider than high; a recording with uneven pictures and no stated rate; an MKV, which rounds times to a millisecond. At each moment the picture on screen",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:t}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:w}}"}},
+        {"id": "r", "type": "vupload", "fields": {"video": "{{data:r}}"}},
+        {"id": "k", "type": "vupload", "fields": {"video": "{{data:k}}"}},
+        {"id": "a", "type": "vlettering", "name": "Turned", "fields": {"text": "I", "size": "small", "place": "bottom", "start": "there", "ending": "stay"}},
+        {"id": "b", "type": "vlettering", "name": "Wide", "fields": {"text": "I", "size": "small", "place": "bottom", "start": "there", "ending": "stay"}},
+        {"id": "c", "type": "vlettering", "name": "Uneven", "fields": {"text": "I", "size": "small", "place": "bottom", "start": "there", "ending": "stay"}},
+        {"id": "d", "type": "vlettering", "name": "Rounded", "fields": {"text": "I", "size": "small", "place": "bottom", "start": "there", "ending": "stay"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "video"}, "to": {"node": "a", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "video"}, "to": {"node": "b", "port": "video"}},
+        {"id": "3", "from": {"node": "r", "port": "video"}, "to": {"node": "c", "port": "video"}},
+        {"id": "4", "from": {"node": "k", "port": "video"}, "to": {"node": "d", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "t": {"fixture": "fixtures/rotated.mp4"},
+      "w": {"ffmpeg": ["-f", "lavfi", "-i", "color=0x808080:s=40x30:r=10:d=0.5,setsar=4/3", "-pix_fmt", "yuv420p"], "ext": "mp4"},
+      "r": {"fixture": "fixtures/recorded.webm"},
+      "k": {"ffmpeg": ["-f", "lavfi", "-i", "nullsrc=s=64x64:r=30:d=0.34,geq=lum=26+20*N:cb=128:cr=128", "-pix_fmt", "yuv420p", "-c:v", "ffv1"], "ext": "mkv"}
+    },
+    "expect": {
+      "outputs": {
+        "Turned": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 720, "height": 1440, "frames": 30, "seconds": 1},
+        "Wide": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 1272, "height": 720, "frames": 15, "seconds": 0.5, "audio": false, "pixels": [[30, 30, "#808080ff", 4, 7]]},
+        "Uneven": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 720, "height": 720, "frames": 29, "seconds": 0.967, "pixels": [[30, 30, "#0c0c0cff", 9, 5], [30, 30, "#232323ff", 9, 6], [30, 30, "#3a3a3aff", 9, 7], [30, 30, "#3a3a3aff", 9, 13], [30, 30, "#525252ff", 9, 14], [30, 30, "#696969ff", 9, 15], [30, 30, "#ddddddff", 9, 28]]},
+        "Rounded": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 720, "height": 720, "frames": 10, "seconds": 0.333, "pixels": [[30, 30, "#232323ff", 6, 1], [30, 30, "#3a3a3aff", 6, 2], [30, 30, "#808080ff", 6, 5], [30, 30, "#c6c6c6ff", 6, 8]]}
+      }
+    }
+  },
+  {
+    "name": "sound-that-starts-later",
+    "note": "the sound of this clip begins half a second after the picture. It is written again and still does",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "size": "small", "start": "there", "ending": "stay"}},
+        {"id": "early", "type": "extractaudio", "name": "Early", "fields": {"start": "0", "length": "0.4"}},
+        {"id": "late", "type": "extractaudio", "name": "Late", "fields": {"start": "0.6", "length": "0.3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "video"}, "to": {"node": "early", "port": "video"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "late", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "v": {"ffmpeg": ["-f", "lavfi", "-i", "color=gray:s=64x64:r=10:d=1", "-f", "lavfi", "-itsoffset", "0.5", "-i", "sine=r=48000:d=0.5", "-pix_fmt", "yuv420p", "-c:a", "aac"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "Early": {"$media": "audio/wav", "peak": {"max": -50}},
+        "Late": {"$media": "audio/wav", "peak": {"min": -30}}
+      }
+    }
+  },
+  {
+    "name": "sound-that-cannot-be-read",
+    "note": "nobody knows the format of this clip's sound. The film is made without it",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "v": {"fixture": "fixtures/unknown-sound.mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "frames": 6, "seconds": 0.2, "audio": false}
+      }
+    }
+  },
+  {
+    "name": "song",
+    "note": "a wired song sets the length. A longer one is cut, and fades out. It takes the place of the clip's own sound",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:s}}"}},
+        {"id": "long", "type": "aupload", "fields": {"audio": "{{data:long}}"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "a", "type": "vlettering", "name": "Whole", "fields": {"text": "I", "aspect": "1:1", "start": "there", "ending": "stay"}},
+        {"id": "b", "type": "vlettering", "name": "Cut", "fields": {"text": "I", "size": "small", "start": "there", "ending": "stay"}},
+        {"id": "first", "type": "extractaudio", "name": "First", "fields": {"start": "0.1", "length": "0.5"}},
+        {"id": "last", "type": "extractaudio", "name": "Last", "fields": {"start": "0.97", "length": "0.03"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "2", "from": {"node": "long", "port": "audio"}, "to": {"node": "b", "port": "audio"}},
+        {"id": "3", "from": {"node": "u", "port": "video"}, "to": {"node": "b", "port": "video"}},
+        {"id": "4", "from": {"node": "b", "port": "video"}, "to": {"node": "first", "port": "video"}},
+        {"id": "5", "from": {"node": "b", "port": "video"}, "to": {"node": "last", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "s": {"wav": {"seconds": 0.5}},
+      "long": {"wav": {"seconds": 3, "channels": 2}},
+      "v": {"fixture": "fixtures/ramp-sound.mp4"}
+    },
+    "expect": {
+      "outputs": {
+        "Whole": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 1080, "height": 1080, "frames": 15, "seconds": 0.5, "audio": true},
+        "First": {"$media": "audio/wav", "peak": -8.6},
+        "Last": {"$media": "audio/wav", "peak": {"max": -16}}
+      }
+    }
+  },
+  {
+    "name": "pictures",
+    "note": "letters cut from one picture on another, which gives the film its shape. The second is an SVG with HTML inside",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "upload", "fields": {"image": "{{data:m}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I", "duration": "0.2", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#ffffff", "start": "there", "ending": "stay"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "m", "port": "image"}, "to": {"node": "x", "port": "material"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "x", "port": "background"}}
+      ]
+    },
+    "assets": {
+      "m": {"png": [64, 64, "#ff0000"]},
+      "b": {"text": "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300'><rect width='400' height='300' fill='#10a030'/><foreignObject x='300' width='90' height='40'><p xmlns='http://www.w3.org/1999/xhtml'>hi</p></foreignObject></svg>", "mime": "image/svg+xml", "ext": "svg"}
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "width": 960, "height": 720, "frames": 6, "seconds": 0.2, "pixels": [[480, 360, "#ff0000ff", 60, 2], [60, 60, "#10a030ff", 6, 2]]}
+      }
+    }
+  },
+  {
+    "name": "not-possible",
+    "note": "a clip, a picture and a sound that cannot be read, a clip that is longer than 3 minutes, and words that all start after the clip has ended",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "vupload", "fields": {"video": "{{data:c}}"}},
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:p}}"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:s}}"}},
+        {"id": "l", "type": "vupload", "fields": {"video": "{{data:l}}"}},
+        {"id": "r", "type": "vupload", "fields": {"video": "{{data:r}}"}},
+        {"id": "clip", "type": "vlettering", "fields": {"text": "I"}},
+        {"id": "picture", "type": "vlettering", "fields": {"text": "I"}},
+        {"id": "sound", "type": "vlettering", "fields": {"text": "I"}},
+        {"id": "long", "type": "vlettering", "fields": {"text": "I"}},
+        {"id": "late", "type": "vlettering", "fields": {"text": "[0:01] I"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "video"}, "to": {"node": "clip", "port": "video"}},
+        {"id": "2", "from": {"node": "p", "port": "image"}, "to": {"node": "picture", "port": "background"}},
+        {"id": "3", "from": {"node": "s", "port": "audio"}, "to": {"node": "sound", "port": "audio"}},
+        {"id": "4", "from": {"node": "l", "port": "video"}, "to": {"node": "long", "port": "video"}},
+        {"id": "5", "from": {"node": "r", "port": "video"}, "to": {"node": "late", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "c": {"text": "not media", "mime": "video/mp4"},
+      "p": {"text": "not media", "mime": "image/png"},
+      "s": {"text": "not media", "mime": "audio/mpeg"},
+      "l": {"ffmpeg": ["-f", "lavfi", "-i", "color=gray:s=64x64:r=1:d=182", "-pix_fmt", "yuv420p"], "ext": "mp4"},
+      "r": {"fixture": "fixtures/ramp.mp4"}
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {"nodeId": "clip", "code": "media-failed"},
+        {"nodeId": "picture", "code": "media-failed"},
+        {"nodeId": "sound", "code": "media-failed"},
+        {"nodeId": "long", "code": "invalid-input"},
+        {"nodeId": "late", "code": "invalid-input"}
+      ],
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "run-limit-from-the-start",
+    "note": "the time limit of the run also covers what comes before the first step: Chromium checks when the words start",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "args": ["--timeout-ms", "400"],
+    "graph": {
+      "nodes": [
+        { "id": "x", "type": "vlettering", "fields": { "text": "[0:01] a", "duration": "9" } }
+      ],
+      "links": []
+    },
+    "expect": { "exit": 1, "runError": "timeout", "clean": true }
+  },
+  {
+    "name": "step-timeout",
+    "note": "a step's time limit stops the browser and leaves nothing behind",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "x", "type": "vlettering", "fields": {"text": "I", "duration": "60", "timeoutMs": 2500}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "timeout"}],
+      "clean": true
+    }
+  },
+  {
+    "name": "sigint-while-drawing",
+    "note": "SIGINT while pictures are on their way to ffmpeg ends both programs, cleans up and still reports",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "programs": {"ffmpeg": "#!/bin/sh\ncase \" $* \" in *\" rawvideo \"*) : > \"{{files}}/started\";; esac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"},
+    "interrupt": {"file": "{{files}}/started", "signal": "SIGINT", "delayMs": 700},
+    "graph": {
+      "nodes": [
+        {"id": "x", "type": "vlettering", "fields": {"text": "I", "duration": "60"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 130,
+      "runError": "cancelled",
+      "errors": [{"nodeId": "x", "code": "cancelled"}],
+      "costUsd": 0,
+      "clean": true
+    }
+  },
+  {
+    "name": "encoder-that-dies",
+    "note": "ffmpeg gives up in the middle of a film, as with a full disk. The step fails at once and leaves nothing behind",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "programs": {"ffmpeg": "#!/bin/sh\ncase \" $* \" in *\" rawvideo \"*) head -c 9000000 > /dev/null; echo 'No space left on device' >&2; exit 1;; esac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"},
+    "graph": {
+      "nodes": [
+        {"id": "x", "type": "vlettering", "fields": {"text": "I", "duration": "60"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed", "message": {"$re": "No space left"}}],
+      "clean": true
+    }
+  },
+  {"name": "time-limit-from-a-wire", "note": "a wired time limit that is none stops the step", "requires": ["chrome"], "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "apiKey": null, "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "16:9"}}, {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "Hi"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "timeoutMs"}}]}, "expect": {"exit": 1, "runError": "invalid-timeout", "errors": [{"nodeId": "x", "code": "invalid-timeout"}], "requests": []}}
+]

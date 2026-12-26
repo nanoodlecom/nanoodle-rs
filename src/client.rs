@@ -1,9 +1,13 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
+use crate::local_links::is_local_link;
+use crate::values::{json_bytes, one_line};
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::{self, Read};
+use std::sync::mpsc::{channel, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use ureq::http::HeaderMap;
@@ -30,7 +34,7 @@ pub fn poll_loop<T>(
     timeout: String,
     mut step: impl FnMut() -> Result<PollStep<T>>,
 ) -> Result<T> {
-    poll_with_remaining(interval, Some(cap), timeout, |_| step())
+    poll_with_remaining(&Cell::new(interval), Some(cap), timeout, |_| step())
 }
 
 /// How long one status request may take. Without a deadline for the job,
@@ -38,9 +42,9 @@ pub fn poll_loop<T>(
 const POLL_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// A `cap` of None waits until the job ends, like the JavaScript runner's
-/// default for video.
+/// default for video. Each step can change the wait before the next one.
 fn poll_with_remaining<T>(
-    interval: Duration,
+    interval: &Cell<Duration>,
     cap: Option<Duration>,
     timeout: String,
     mut step: impl FnMut(Duration) -> Result<PollStep<T>>,
@@ -50,7 +54,7 @@ fn poll_with_remaining<T>(
     let timed_out = || Err(NanoodleError::with_code(ErrorCode::PollTimeout, timeout.as_str()));
     let stop = stop::current();
     loop {
-        stop.sleep(interval.min(left()))?;
+        stop.sleep(interval.get().min(left()))?;
         let remaining = left();
         if remaining.is_zero() {
             return timed_out();
@@ -69,7 +73,7 @@ fn poll_with_remaining<T>(
 }
 
 /// Look up a model in an opt-in catalog: the raw arrays the NanoGPT catalog
-/// endpoints return, keyed chat/image/video/audio.
+/// endpoints return, keyed chat/image/video/audio/model3d/decision.
 /// Permissive: no catalog, or a model absent from it, changes nothing.
 pub fn cat_item<'a>(catalog: &'a Value, kind: &str, id: &str) -> Option<&'a Value> {
     let id = unset::js_trim(id);
@@ -87,6 +91,13 @@ pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str
     capabilities.and_then(Value::as_object).is_none_or(|listed| listed.get(ability) == Some(&Value::Bool(true)))
 }
 
+/// Does the catalog say that this image model works from the picture alone,
+/// such as one that removes the background?
+pub(crate) fn takes_no_prompt(catalog: Option<&Value>, model: &str) -> bool {
+    catalog.and_then(|catalog| cat_item(catalog, "image", model))
+        .is_some_and(|row| row["supported_parameters"]["prompt_length"]["status"] == "not_applicable")
+}
+
 /// Where and how to reach NanoGPT: URL, key and kept connections. One can
 /// serve any number of runs.
 pub struct Ctx {
@@ -94,8 +105,9 @@ pub struct Ctx {
     pub base_url: String,
     /// The NanoGPT key. Empty is no key.
     pub api_key: String,
-    /// Opt-in model catalog ({chat, image, video, audio} raw arrays), never
-    /// fetched by the library: the caller supplies it, like the JS SDK.
+    /// Opt-in model catalog ({chat, image, video, audio, model3d, decision}
+    /// raw arrays), never fetched by the library: the caller supplies it,
+    /// like the JS SDK.
     pub catalog: Option<Value>,
     /// How often to ask about provider jobs and how long to wait for them.
     pub polling: Polling,
@@ -112,8 +124,10 @@ type PromptCaps = HashMap<(&'static str, String), usize>;
 /// Status checks for long-running provider jobs. Check a video, 3D or
 /// lip-sync job every 5 seconds and stop waiting for a video after an hour
 /// and for a 3D model after 25 minutes; check audio every 3 seconds for up
-/// to 5 minutes. Stop after `max_failed_polls` status checks in a row that
-/// failed or named no known status. A job keeps running at the provider
+/// to 5 minutes. Check a transcription every 3 seconds, or as seldom as the
+/// provider asks for, for up to 30 minutes. Stop after `max_failed_polls`
+/// status checks in a row that failed or named no known status. A
+/// transcription has only the time limit. A job keeps running at the provider
 /// after the runner stops waiting, so each job's request ID is announced with
 /// [`Event::NodeRunId`](crate::Event::NodeRunId) when it is submitted, kept in
 /// the step's record, and named again in the error.
@@ -129,6 +143,10 @@ pub struct Polling {
     pub audio_interval: Duration,
     /// How long to wait for audio.
     pub audio_timeout: Duration,
+    /// The shortest wait before each check of a transcription.
+    pub transcribe_interval: Duration,
+    /// How long to wait for a transcription.
+    pub transcribe_timeout: Duration,
     /// Status checks in a row that may fail (no usable answer, or an HTTP
     /// status that could clear up, like 429 or 503), or name a status nobody
     /// knows, before the runner gives up.
@@ -143,19 +161,47 @@ impl Default for Polling {
             model3d_timeout: Duration::from_secs(25 * 60),
             audio_interval: Duration::from_secs(3),
             audio_timeout: Duration::from_secs(300),
+            transcribe_interval: Duration::from_secs(3),
+            transcribe_timeout: Duration::from_secs(30 * 60),
             max_failed_polls: 60,
         }
     }
 }
 
-/// A provider job the runner waits for: its kind ("video", "3D", "audio")
-/// and the provider's request ID.
+/// A provider job the runner waits for, and how to ask about it.
 pub(crate) struct Job<'a> {
+    /// Its kind: "video", "3D", "audio" or "transcription".
     pub label: &'a str,
+    /// The provider's request ID.
     pub id: &'a str,
+    pub path: &'a str,
+    /// For a queue that is asked with a POST.
+    pub body: Option<&'a Value>,
+    /// The wait before each check.
+    pub interval: Duration,
+    /// None waits until the job ends.
+    pub cap: Option<Duration>,
+    /// Its answers say how long to wait. Then only `cap` ends the wait.
+    pub self_paced: bool,
+    /// Is its price known, or not told by its answers?
+    pub priced: bool,
 }
 
-impl Job<'_> {
+/// The longest pause that an answer can ask for.
+const MAX_PAUSE: Duration = Duration::from_secs(60);
+
+impl<'a> Job<'a> {
+    pub fn new(label: &'a str, id: &'a str, path: &'a str, interval: Duration, cap: Option<Duration>) -> Self {
+        Job { label, id, path, body: None, interval, cap, self_paced: false, priced: true }
+    }
+
+    /// The wait after this answer.
+    fn pause(&self, answer: &Response) -> Duration {
+        let asked = ["retry-after", "x-poll-after"].iter().filter_map(|name| answer.header(name)).find(|asked| !asked.is_empty());
+        let seconds = asked.filter(|_| self.self_paced).and_then(unset::js_parse_float).unwrap_or_default();
+        self.interval.max(Duration::try_from_secs_f64(seconds.min(MAX_PAUSE.as_secs_f64())).unwrap_or_default())
+    }
+
     /// An error about a job the runner stopped waiting for.
     pub fn abandoned(&self, why: &str) -> NanoodleError {
         NanoodleError::with_code(ErrorCode::PollTimeout, format!(
@@ -183,11 +229,16 @@ const USER_AGENT: &str = concat!("nanoodle-rs/", env!("CARGO_PKG_VERSION"));
 
 /// Requests one call may take when its server keeps redirecting it.
 pub(crate) const MAX_HOPS: usize = 5;
+/// Redirects that a download follows, as many as in a browser.
+const DOWNLOAD_REDIRECTS: usize = 20;
 
 /// Which redirects a request follows.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Redirects {
-    /// All. Only for downloads, which carry no key and cannot bill.
+    /// As many as a browser follows, to other hosts too. Only for downloads,
+    /// which carry no key and cannot bill. A link to somebody else's server
+    /// may not lead to this computer or its network, where whoever wrote the
+    /// link could choose what is read.
     Any,
     /// Those within its origin: the key and the body must not reach another
     /// host. As in a browser, a POST that is answered with 301, 302 or 303
@@ -213,6 +264,11 @@ pub(crate) struct Request {
     pub stall: Option<Duration>,
     pub redirects: Redirects,
     pub max_bytes: u64,
+    /// After so many bytes the rest is left.
+    pub enough: Option<usize>,
+    /// Gets the body of a chat stream while it arrives. The answer then has
+    /// none.
+    pub pieces: Option<Sender<Vec<u8>>>,
 }
 
 /// Whether a request can have reached its server. Shared by the thread that
@@ -294,6 +350,8 @@ impl Request {
             stall: Some(STALL_LIMIT),
             redirects: Redirects::Any,
             max_bytes: MAX_RESPONSE_BYTES,
+            enough: None,
+            pieces: None,
         }
     }
 
@@ -316,9 +374,25 @@ impl Request {
 
     /// The same, for a caller that has to know whether it was sent.
     pub fn send_tracked(self, agents: &Agents, delivery: &Arc<Delivery>) -> Result<std::result::Result<Response, SendError>> {
+        self.send_waiting(agents, delivery, || Ok(()))
+    }
+
+    /// The same, for a caller that wants a chat stream while it arrives.
+    /// When `heard` fails, nobody waits for the rest.
+    pub fn send_heard(
+        mut self, agents: &Agents, delivery: &Arc<Delivery>, mut heard: impl FnMut(&[u8]) -> Result<()>,
+    ) -> Result<std::result::Result<Response, SendError>> {
+        let (pieces, arrived) = channel();
+        self.pieces = Some(pieces);
+        self.send_waiting(agents, delivery, || arrived.try_iter().try_for_each(|piece: Vec<u8>| heard(&piece)))
+    }
+
+    fn send_waiting(
+        self, agents: &Agents, delivery: &Arc<Delivery>, meanwhile: impl FnMut() -> Result<()>,
+    ) -> Result<std::result::Result<Response, SendError>> {
         let agent = agents.take();
         let (used, tracked) = (agent.clone(), delivery.clone());
-        let answer = stop::current().wait_for(move || self.send_now(&used, &tracked));
+        let answer = stop::current().wait_for(move || self.send_now(&used, &tracked), meanwhile);
         match &answer {
             Ok(_) => agents.put_back(agent),
             Err(_) => {
@@ -333,16 +407,22 @@ impl Request {
     fn send_now(mut self, agent: &ureq::Agent, delivery: &Delivery) -> std::result::Result<Response, SendError> {
         let failed = |error| SendError::Transport { error, sent: delivery.was_sent() };
         let deadline = self.timeout.and_then(|limit| Instant::now().checked_add(limit));
-        for _ in 0..MAX_HOPS {
+        let start = Url::parse(&self.url).ok();
+        if let Some(start) = &start {
+            self.url = start.to_string(); // a space or an umlaut in a link has to be escaped
+        }
+        let is_download = self.redirects == Redirects::Any;
+        for _ in 0..if is_download { DOWNLOAD_REDIRECTS + 1 } else { MAX_HOPS } {
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
             let response = self.send_hop(agent, left, delivery).map_err(failed)?;
-            if !matches!(self.redirects, Redirects::AtHome | Redirects::Whole) {
+            if self.redirects == Redirects::Manual {
                 return Ok(response);
             }
             if response.redirect().is_some() {
                 delivery.state().redirected = true;
             }
-            let Some(next) = self.next_at_home(&response)? else { return Ok(response) };
+            let Some((from, to)) = self.redirect_target(&response)? else { return Ok(response) };
+            let next = if is_download { next_download(start.as_ref(), to)? } else { self.next_at_home(&from, to, response.status)? };
             // Nobody waits any more, so nothing else goes out.
             if delivery.state().abandoned {
                 return Err(failed(io::Error::other("the step stopped before it could follow a redirect").into()));
@@ -354,20 +434,25 @@ impl Request {
                 self.headers.retain(|(name, _)| *name != "Content-Type");
             }
         }
-        Err(SendError::Redirect(format!("{} redirected the request {MAX_HOPS} times", origin_of(&self.url))))
+        Err(SendError::Redirect(match start {
+            Some(start) if is_download => format!("the link to {} redirected more than {DOWNLOAD_REDIRECTS} times", origin_of(start.as_str())),
+            _ => format!("{} redirected the request {MAX_HOPS} times", origin_of(&self.url)),
+        }))
     }
 
     /// One exchange. ureq never repeats a request by itself, also not when a
     /// kept connection turns out to be closed.
     fn send_hop(&self, agent: &ureq::Agent, limit: Option<Duration>, delivery: &Delivery) -> std::result::Result<Response, ureq::Error> {
-        let mut request = ureq::http::Request::builder().method(self.method).uri(&self.url);
+        let url = &self.url;
+        #[cfg(test)]
+        let url = &stand_in(url);
+        let mut request = ureq::http::Request::builder().method(self.method).uri(url);
         for (name, value) in &self.headers {
             request = request.header(*name, value);
         }
         macro_rules! run {
             ($request:expr) => {{
-                let config = agent.configure_request($request).timeout_global(limit).timeout_per_read(self.stall);
-                agent.run(if self.redirects == Redirects::Any { config } else { config.max_redirects(0) }.build())
+                agent.run(agent.configure_request($request).timeout_global(limit).timeout_per_read(self.stall).max_redirects(0).build())
             }};
         }
         let sent = if self.method == "GET" {
@@ -384,28 +469,95 @@ impl Request {
         if let Some(price) = header_cost(&parts.headers) {
             delivery.state().price = Some(price);
         }
-        let body = body.with_config().limit(self.max_bytes).read_to_vec();
-        Ok(Response { status: parts.status.as_u16(), headers: parts.headers, body })
+        let mut response = Response { status: parts.status.as_u16(), headers: parts.headers, body: Ok(Vec::new()) };
+        // Nobody reads what comes with the redirect of a download.
+        if self.redirects == Redirects::Any && response.redirect().is_some() {
+            return Ok(response);
+        }
+        response.body = match (self.enough, body.content_length()) {
+            (Some(enough), _) => read_start(&mut body.as_reader(), enough).map_err(ureq::Error::from),
+            // A host can also stop in the middle of what it announced.
+            (None, Some(length)) if length > self.max_bytes => Err(ureq::Error::BodyExceedsLimit(self.max_bytes)),
+            _ => {
+                let body = body.with_config().limit(self.max_bytes);
+                match &self.pieces {
+                    Some(pieces) if response.ok() && is_chat_stream(&response.headers) => hand_on(body.reader(), pieces),
+                    _ => body.read_to_vec(),
+                }
+            }
+        };
+        Ok(response)
     }
 
-    /// Where a request that must stay at home goes next, None at the end.
-    fn next_at_home(&self, response: &Response) -> std::result::Result<Option<String>, SendError> {
+    /// Where an answer comes from and where it sends the request, None when
+    /// it is no redirect.
+    fn redirect_target(&self, response: &Response) -> std::result::Result<Option<(Url, Url)>, SendError> {
         let Some(location) = response.redirect() else { return Ok(None) };
-        let refused = |why: String| Err(SendError::Redirect(why));
         let from = Url::parse(&self.url).ok();
-        let Some((from, to)) = from.and_then(|from| from.join(location).ok().map(|to| (from, to))) else {
-            return refused(format!("{} redirected to no usable location", origin_of(&self.url)));
-        };
-        if to.origin() != from.origin() {
-            return refused(format!("redirected to another host ({}), so the request was not followed", origin_of(to.as_str())));
-        }
-        if self.redirects == Redirects::Whole && self.method != "GET" && !matches!(response.status, 307 | 308) {
-            return refused(format!(
-                "HTTP {} redirect to {} was not followed, because it would drop the request body", response.status, shown_url(&to)
-            ));
-        }
-        Ok(Some(to.into()))
+        from.and_then(|from| from.join(location).ok().map(|to| Some((from, to))))
+            .ok_or_else(|| SendError::Redirect(format!("{} redirected to no usable location", origin_of(&self.url))))
     }
+
+    /// Where a request that must stay at home goes next.
+    fn next_at_home(&self, from: &Url, to: Url, status: u16) -> std::result::Result<String, SendError> {
+        if to.origin() != from.origin() {
+            return Err(SendError::Redirect(format!("redirected to another host ({}), so the request was not followed", origin_of(to.as_str()))));
+        }
+        if self.redirects == Redirects::Whole && self.method != "GET" && !matches!(status, 307 | 308) {
+            return Err(SendError::Redirect(format!(
+                "HTTP {status} redirect to {} was not followed, because it would drop the request body", shown_url(&to)
+            )));
+        }
+        Ok(to.into())
+    }
+}
+
+/// Where a download that began at `start` goes next.
+fn next_download(start: Option<&Url>, to: Url) -> std::result::Result<String, SendError> {
+    match start.filter(|start| is_local_link(to.as_str()) && !is_local_link(start.as_str())) {
+        Some(start) => Err(SendError::Redirect(format!(
+            "the link to {} leads to your own computer or network, so it was not followed. Use a public one", origin_of(start.as_str())
+        ))),
+        None => Ok(to.into()),
+    }
+}
+
+/// The mock that plays every host but 127.0.0.1 in unit tests. It gets the
+/// name of the host as the first part of the path.
+#[cfg(test)]
+pub(crate) static STAND_IN: Mutex<String> = Mutex::new(String::new());
+
+#[cfg(test)]
+fn stand_in(url: &str) -> String {
+    match url.split_once("://") {
+        Some((_, rest)) if !rest.starts_with("127.0.0.1:") => format!("{}/{rest}", STAND_IN.lock().unwrap()),
+        _ => url.to_owned(),
+    }
+}
+
+/// Give each piece away as it comes.
+fn hand_on(mut body: impl Read, pieces: &Sender<Vec<u8>>) -> std::result::Result<Vec<u8>, ureq::Error> {
+    let mut piece = vec![0; 64 * 1024];
+    loop {
+        match body.read(&mut piece) {
+            Ok(0) => return Ok(Vec::new()),
+            // Nobody listens any more once the step has stopped.
+            Ok(length) => drop(pieces.send(piece[..length].to_vec())),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+}
+
+/// A provider may answer in one piece although a stream was asked for.
+pub(crate) fn is_chat_stream(headers: &HeaderMap) -> bool {
+    mime_of(headers) == "text/event-stream"
+}
+
+/// The media type, lowercase and without parameters. Empty when not given.
+fn mime_of(headers: &HeaderMap) -> String {
+    let value = headers.get("content-type").and_then(|value| value.to_str().ok()).unwrap_or("");
+    value.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
 }
 
 /// A URL without what may be secret in it: login, query and fragment.
@@ -413,10 +565,29 @@ pub(crate) fn shown_url(url: &Url) -> String {
     if url.has_host() { format!("{}{}", url.origin().ascii_serialization(), url.path()) } else { format!("a {}: address", url.scheme()) }
 }
 
+/// The same for a text that may be no URL.
+pub(crate) fn redacted(link: &str) -> String {
+    Url::parse(link).map_or_else(|_| link.split(['?', '#']).next().unwrap_or_default().chars().take(120).collect(), |url| shown_url(&url))
+}
+
 fn origin_of(url: &str) -> String {
     Url::parse(url).map_or_else(|_| "the server".into(), |url| {
         if url.has_host() { url.origin().ascii_serialization() } else { shown_url(&url) }
     })
+}
+
+/// At least `enough` bytes, or all when there are fewer.
+fn read_start(body: &mut impl Read, enough: usize) -> io::Result<Vec<u8>> {
+    let mut start = vec![0; 64 << 10];
+    let mut length = 0;
+    while length < enough {
+        match body.read(&mut start[length..])? {
+            0 => break,
+            read => length += read,
+        }
+    }
+    start.truncate(length);
+    Ok(start)
 }
 
 /// Why there is no answer at all.
@@ -460,6 +631,9 @@ impl SendError {
             SendError::Transport { error, sent: true } => NanoodleError::with_code(ErrorCode::Network, format!(
                 "the connection to {origin} was lost ({error}) — the endpoint may have done the work"
             )),
+            SendError::Transport { error: ureq::Error::Http(_), .. } => NanoodleError::with_code(ErrorCode::Network, format!(
+                "could not reach {origin} — a header (the key, for one) holds a line break or another character that cannot be sent"
+            )),
             SendError::Transport { error, .. } => NanoodleError::with_code(ErrorCode::Network, format!("could not reach {origin}: {error}")),
         }
     }
@@ -493,20 +667,22 @@ fn may_pass(status: u16) -> bool {
 /// GET a file. That is free, so a busy answer, a lost connection or a body
 /// that broke off is tried again, three times in all. A host that falls
 /// silent is not: that took five minutes already. The last answer comes back
-/// whatever its status, and its body is whole when the status is good.
+/// whatever its status. When that is good, its body is whole or larger than
+/// the request allows.
 pub(crate) fn fetch_file(request: &Request, agents: &Agents) -> Result<Response> {
     let mut attempt = 1;
     loop {
         let silent = |error: &ureq::Error| matches!(error, ureq::Error::Timeout(kind) if !is_connecting(*kind));
         let gave_up = || NanoodleError::with_code(ErrorCode::Download, format!("no data arrived for {} seconds", STALL_LIMIT.as_secs_f64()));
         let outcome = match request.clone().send(agents)? {
-            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) => {
+            Ok(Response { body: Err(error), status, .. }) if (200..300).contains(&status) && !matches!(error, ureq::Error::BodyExceedsLimit(_)) => {
                 if silent(&error) {
                     return Err(gave_up());
                 }
                 Err(read_error(&error))
             }
             Err(SendError::Transport { error, .. }) if silent(&error) => return Err(gave_up()),
+            Err(SendError::Redirect(why)) if request.redirects == Redirects::Any => return Err(NanoodleError::with_code(ErrorCode::Download, why)),
             answer => answer.map_err(NanoodleError::from),
         };
         if attempt == 3 || outcome.as_ref().is_ok_and(|response| !may_pass(response.status)) {
@@ -541,8 +717,7 @@ impl Response {
 
     /// The media type, lowercase and without parameters. Empty when not given.
     pub fn mime(&self) -> String {
-        let value = self.header("content-type").unwrap_or("");
-        value.split(';').next().unwrap_or("").trim().to_ascii_lowercase()
+        mime_of(&self.headers)
     }
 }
 
@@ -677,25 +852,27 @@ impl Ctx {
         Ok((answer, cost))
     }
 
-    /// Poll a submitted provider job.
-    pub(crate) fn poll_json<T>(
-        &self,
-        path: &str,
-        interval: Duration,
-        cap: Option<Duration>,
-        job: &Job,
-        mut classify: impl FnMut(Value) -> Result<PollStep<T>>,
-    ) -> Result<T> {
-        let waited = cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
+    /// Poll a submitted provider job. `classify` gets each answer with its
+    /// headers.
+    pub(crate) fn poll_json<T>(&self, job: &Job, mut classify: impl FnMut(Value, &HeaderMap) -> Result<PollStep<T>>) -> Result<T> {
+        let waited = job.cap.map(|cap| format!(" ({}s)", cap.as_secs())).unwrap_or_default();
         let timeout = job.abandoned(&format!("timed out{waited}")).message;
+        let url = format!("{}{}", self.base_url, job.path);
+        let ask = match job.body {
+            Some(body) => Request { stall: Some(STALL_LIMIT), ..Request::post(url, "application/json", json_bytes(body)) },
+            None => Request::get(url),
+        };
+        let ask = self.authorized(ask);
+        let pause = Cell::new(job.interval);
         let mut failed = 0u32;
-        poll_with_remaining(interval, cap, timeout, |remaining| {
-            let request = Request { timeout: Some(remaining), ..Request::get(format!("{}{path}", self.base_url)) };
-            let why = match self.authorized(request).send(&self.agents)? {
+        poll_with_remaining(&pause, job.cap, timeout, |remaining| {
+            let answer = Request { timeout: Some(remaining), ..ask.clone() }.send(&self.agents)?;
+            pause.set(answer.as_ref().map_or(job.interval, |response| job.pause(response)));
+            let why = match answer {
                 Ok(response) if response.ok() => match response.body.map(|bytes| parse_json(&bytes)) {
                     Ok(Ok(answer @ Value::Object(_))) => {
                         failed = 0;
-                        return classify(answer);
+                        return classify(answer, &response.headers);
                     }
                     _ => "an answer that is not a JSON object".to_owned(),
                 },
@@ -707,7 +884,7 @@ impl Ctx {
             };
             // The job is paid for, so ask again, but not forever: it may be gone.
             failed += 1;
-            if failed >= self.polling.max_failed_polls.max(1) {
+            if !job.self_paced && failed >= self.polling.max_failed_polls.max(1) {
                 return Err(job.abandoned(&format!("status checks failed {failed} times in a row (last: {why})")));
             }
             Ok(PollStep::Pending)
@@ -719,8 +896,13 @@ pub(crate) fn read_error(error: &ureq::Error) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::Network, format!("response read failed: {error}"))
 }
 
+/// An answer without the byte-order mark that may come before it.
+pub(crate) fn without_mark(bytes: &[u8]) -> &[u8] {
+    bytes.strip_prefix("\u{feff}".as_bytes()).unwrap_or(bytes)
+}
+
 pub(crate) fn parse_json(bytes: &[u8]) -> Result<Value> {
-    json_text::parse(&String::from_utf8_lossy(bytes)).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
+    json_text::parse(&String::from_utf8_lossy(without_mark(bytes))).map_err(|error| NanoodleError::new(format!("invalid JSON response: {error}")))
 }
 
 /// What the headers of an answer say it cost.
@@ -750,7 +932,8 @@ pub(crate) fn remaining_balance(headers: &HeaderMap, answer: Option<&Value>) -> 
 
 pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> NanoodleError {
     let body = String::from_utf8_lossy(body);
-    let low = body.to_ascii_lowercase();
+    // The name of the field that states the balance is no complaint about it.
+    let low = body.replace("\"remainingBalance\"", "").to_ascii_lowercase();
     let challenged = || headers.get("x-vercel-mitigated").is_some_and(|value| value == "challenge")
         || low.contains("<title>") && low.contains("vercel security checkpoint");
     if status == 403 && challenged() {
@@ -770,7 +953,20 @@ pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> Nanoo
             "out of balance — this run needs more credit. Top up at nano-gpt.com, then run again.",
         );
     }
-    NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", body.chars().take(160).collect::<String>()))
+    // The reason in full: how to go on can stand at its end. Anything else may
+    // be a whole page.
+    let (said, most) = api_message(&body).map_or((body, 160), |said| (said.into(), 1000));
+    NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", said.chars().take(most).collect::<String>()))
+}
+
+/// The reason in the JSON of an error answer, on one line. Some servers write
+/// their own status in front of it.
+pub(crate) fn api_message(body: &str) -> Option<String> {
+    let status = body.split_once(':').filter(|(start, _)| start.len() == 3 && start.bytes().all(|b| b.is_ascii_digit()));
+    let answer: Value = serde_json::from_str(unset::js_trim(status.map_or(body, |(_, rest)| rest))).ok()?;
+    let reason = ["/error", "/error/message", "/message", "/detail", "/title"].iter()
+        .find_map(|place| answer.pointer(place)?.as_str().filter(|text| !text.is_empty()))?;
+    Some(one_line(reason)).filter(|reason| !reason.is_empty())
 }
 
 /// A reported cost as money, or None when it is not one. A run can only
@@ -820,4 +1016,38 @@ pub(crate) fn cost_of(j: &Value, header_cost: Option<f64>) -> Option<f64> {
         return Some(c);
     }
     top.or(header_cost)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_between_checks_is_what_the_answer_asks_for_up_to_a_minute() {
+        let job = |self_paced| Job { self_paced, ..Job::new("transcription", "r1", "/status", Duration::from_secs(3), None) };
+        let pause = |self_paced, headers: &[(&'static str, &str)]| {
+            let headers = headers.iter().map(|(name, value)| (ureq::http::HeaderName::from_static(name), value.parse().unwrap())).collect();
+            job(self_paced).pause(&Response { status: 200, headers, body: Ok(Vec::new()) }).as_secs_f64()
+        };
+        for (headers, seconds) in [
+            (&[][..], 3.0), (&[("retry-after", "1")], 3.0), (&[("retry-after", "12")], 12.0), (&[("x-poll-after", "12.5")], 12.5),
+            (&[("retry-after", "20"), ("x-poll-after", "12")], 20.0), (&[("retry-after", "3600")], 60.0), (&[("retry-after", "-5")], 3.0),
+            (&[("retry-after", "Fri, 25 Dec 2026 10:00:00 GMT")], 3.0),
+        ] {
+            assert_eq!(pause(true, headers), seconds, "{headers:?}");
+            assert_eq!(pause(false, headers), 3.0);
+        }
+    }
+
+    #[test]
+    fn a_download_never_leads_from_somebody_elses_server_to_the_readers_own_network() {
+        let public = Url::parse("https://files.example/a?sig=1").unwrap();
+        for to in ["http://127.0.0.1:8787/secret", "http://169.254.169.254/latest", "https://nas.local/a", "//localhost./x", "http://0x7f.1/"] {
+            let to = public.join(to).unwrap();
+            let Err(SendError::Redirect(why)) = next_download(Some(&public), to.clone()) else { panic!("{to} was followed") };
+            assert_eq!(why, "the link to https://files.example leads to your own computer or network, so it was not followed. Use a public one");
+            assert_eq!(next_download(Url::parse("http://localhost:1/").ok().as_ref(), to.clone()).unwrap(), to.as_str());
+        }
+        assert_eq!(next_download(Some(&public), public.join("//cdn.example/c").unwrap()).unwrap(), "https://cdn.example/c");
+    }
 }

@@ -526,5 +526,59 @@
     "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": " m ", "prompt": "hi"}}], "links": []},
     "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"model": "m"}}]}
+  },
+  {
+    "name": "color-saved",
+    "note": "a saved color is shown as it was saved, like a number",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "lettering", "fields": {"text": "Hi", "color": "EFE6D2"}},
+        {"id": "b", "type": "lettering", "fields": {"text": "Hi", "color": "green"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": {
+          "$contains": [
+            {"key": "a.color", "kind": "color", "def": "EFE6D2"},
+            {"key": "a.backgroundColor", "kind": "color", "def": "#27456b"},
+            {"key": "b.color", "kind": "color", "def": "green"}
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "color-bad",
+    "note": "what is not six hexadecimal digits is refused before anything is billed",
+    "settings": {
+      "w1.color": "red",
+      "w2.color": "#fff",
+      "w3.backgroundColor": "#ff0000ff",
+      "w4.color": "#gg0000",
+      "w5.backgroundColor": "##ff0000"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "w1", "type": "lettering", "fields": {"text": "Hi"}},
+        {"id": "w2", "type": "lettering", "fields": {"text": "Hi"}},
+        {"id": "w3", "type": "lettering", "fields": {"text": "Hi"}},
+        {"id": "w4", "type": "lettering", "fields": {"text": "Hi"}},
+        {"id": "w5", "type": "lettering", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": ["w1.color", "w2.color", "w3.backgroundColor", "w4.color", "w5.backgroundColor"]}
+      },
+      "refused": true
+    }
   }
 ]

@@ -1,0 +1,326 @@
+[
+  {
+    "name": "undeclared",
+    "note": "settings of the saved model that the wired one does not have stay home",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {"id": "new", "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "scale"], "quality": ["low", "high"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"style": "ink", "quality": "high"}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "quality": "high"}}]}
+  },
+  {
+    "name": "value-not-offered",
+    "note": "nor does a value go out that it does not offer",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "scale"], "quality": {"values": ["low", "high"], "default": "low"}, "background": {"options": ["auto", "opaque"]}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"quality": "ultra", "background": "opaque"}}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "background": "opaque"}}]
+    }
+  },
+  {
+    "name": "number",
+    "note": "a number must be in the range",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["1k", "scale"],
+            "a": {"type": "integer", "minimum": 1, "maximum": 9},
+            "b": {"min": 0, "max": 10},
+            "c": {"min": 0, "max": 10}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"a": 5, "b": 50, "c": "7"}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "a": 5, "c": "7"}}]}
+  },
+  {
+    "name": "switch-and-text",
+    "note": "a switch and a text take any value",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "scale"], "enable_web_search": {"type": "boolean", "default": false}, "system_prompt": {"type": "string"}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"enable_web_search": true, "system_prompt": "be bold"}}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "enable_web_search": true, "system_prompt": "be bold"}}]
+    }
+  },
+  {
+    "name": "needs-another-choice",
+    "note": "a setting for one choice needs that choice",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["1k", "scale"],
+            "algorithm": ["Bloom", "Wonder"],
+            "bloom": {"type": "integer", "minimum": 1, "maximum": 9, "applies_to": ["Bloom"]}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"algorithm": "Wonder", "bloom": 3}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "algorithm": "Wonder"}}]
+    }
+  },
+  {
+    "name": "has-the-other-choice",
+    "note": "with it, it goes out",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["1k", "scale"],
+            "algorithm": ["Bloom", "Wonder"],
+            "bloom": {"type": "integer", "minimum": 1, "maximum": 9, "applies_to": ["Bloom"]}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"algorithm": "Bloom", "bloom": 3}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "algorithm": "Bloom", "bloom": 3}}]
+    }
+  },
+  {
+    "name": "needs-a-size",
+    "note": "the size can be that choice",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "scale"], "upscale_factor": {"type": "integer", "minimum": 1, "maximum": 4, "default": 2, "applies_to": "scale"}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"upscale_factor": 4}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json"}}]}
+  },
+  {
+    "name": "has-the-size",
+    "note": "here it is",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "scale"], "upscale_factor": {"type": "integer", "minimum": 1, "maximum": 4, "default": 2, "applies_to": "scale"}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "scale", "modelOpts": {"upscale_factor": 4}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "scale", "n": 1, "response_format": "b64_json", "upscale_factor": 4}}]
+    }
+  },
+  {
+    "name": "settings-of-one-format",
+    "note": "the settings that a model lists under a format need that format",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {
+            "max_input_images": 4,
+            "resolutions": ["1k", "scale"],
+            "output_format": ["png", "gif", "jpeg"],
+            "output_compression": {"min": 0, "max": 100, "formats": ["jpeg"]},
+            "gif": {"frame_count": {"min": 2, "max": 16, "default": 9}}
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"output_format": "gif", "frame_count": 4, "output_compression": 50}}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "output_format": "gif", "frame_count": 4}}]
+    }
+  },
+  {
+    "name": "limits-are-no-settings",
+    "note": "what a model lists as a limit is no setting",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {
+      "image": [
+        {"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}},
+        {
+          "id": "new",
+          "supported_parameters": {"max_input_images": 4, "resolutions": ["1k", "scale"], "max_images": {"min": 1, "max": 4}, "prompt_length": {"type": "string"}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"max_images": 3, "prompt_length": "x"}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json"}}]}
+  },
+  {
+    "name": "unknown-model",
+    "note": "a model that the catalog does not list gets everything",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1k", "modelOpts": {"style": "ink", "quality": "high"}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "style": "ink", "quality": "high"}}]
+    }
+  },
+  {
+    "name": "saved-model",
+    "note": "the saved model gets all that is saved for it, declared or not",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}}]},
+    "graph": {"nodes": [{"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "modelOpts": {"style": "ink", "quality": "max"}}}], "links": []},
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "old", "style": "ink", "quality": "max"}}]}
+  },
+  {
+    "name": "saved-model-by-wire",
+    "note": "also when a wire names it",
+    "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "old"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "modelOpts": {"style": "ink", "quality": "max"}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "old", "style": "ink", "quality": "max"}}]}
+  }
+]

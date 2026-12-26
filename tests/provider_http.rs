@@ -271,6 +271,23 @@ fn an_error_answer_has_the_code_for_what_to_do() {
 }
 
 #[test]
+fn a_refusal_gives_the_reason_of_the_provider_in_full() {
+    let long = "x".repeat(2000);
+    let reason = |text: &str, length| format!("422: {}", &text[..length]);
+    for (body, message) in [
+        (json!({ "error": { "message": format!(" Too\n  long.{long}") } }).to_string(), reason(&format!("Too long.{long}"), 1000)),
+        (json!({ "error": "", "message": "", "detail": "no such size" }).to_string(), reason("no such size", 12)),
+        ("500: {\"title\":\"Upstream is down\"}".into(), reason("Upstream is down", 16)),
+        (json!({ "error": { "code": 7 } }).to_string(), "422: {\"error\":{\"code\":7}}".into()),
+        (long.clone(), reason(&long, 160)),
+    ] {
+        let shown = body.chars().take(60).collect::<String>();
+        let provider = Provider::start(move |_| Reply { status: 422, ..Reply::file("application/json", body.clone()) });
+        assert_eq!(fails(&provider, step("llm")).1, message, "{shown}");
+    }
+}
+
+#[test]
 fn a_price_on_an_error_answer_was_paid() {
     for (status, price, cost, exact) in [(500, true, 0.2, true), (401, true, 0.2, true), (401, false, 0.0, true), (500, false, 0.0, false)] {
         let provider = Provider::start(move |_| {
@@ -380,6 +397,23 @@ fn a_connection_is_used_again_but_a_paid_request_is_not() {
     assert_eq!((result.cost_usd, result.cost_exact), (0.02, false));
     let connections: Vec<_> = provider.requests().iter().map(|request| request.connection).collect();
     assert_eq!(connections, [0, 0, 0]);
+}
+
+/// A link as a browser spells it, and any other text as it came.
+#[test]
+fn the_error_about_a_lost_result_names_its_link() {
+    for (link, url) in [
+        ("/api/images/content?id=ü 1\n", "BASE/api/images/content?id=%C3%BC%201"), ("  no link ", "  no link "),
+        ("BASE/api/images/content?id=ü 1", "BASE/api/images/content?id=%C3%BC%201"),
+    ] {
+        let provider = Provider::start(move |request| match &*request.method {
+            "POST" => json!({ "data": [{ "url": link.replace("BASE", &format!("http://{}", request.header("host").unwrap())) }] }).into(),
+            _ => Reply::status(404),
+        });
+        let failure = run(&provider, step("image")).unwrap_err();
+        let error = &failure.result.unwrap().errors[0];
+        assert_eq!((error.code, error.url.as_deref()), (Some(ErrorCode::Download), Some(&*url.replace("BASE", &provider.url))));
+    }
 }
 
 #[test]

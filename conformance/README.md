@@ -8,6 +8,7 @@ The originals live in nanoodle-js. The other repos hold byte-identical copies.
 | --- | --- |
 | `run.mjs` | The runner. Node 22 or newer, no packages. |
 | `cases/**/*.json` | The cases. |
+| `estimates/*.json` | Prices that a cost estimate has to give. The command line does not print one, so each repo with an estimate has a small test that reads them. |
 | `nodes.json` | Every node type with its ports, wireable fields, defaults, limits, required inputs and the programs it needs. |
 | `gen-nodes.mjs` | Writes `nodes.json` from the JavaScript source (nanoodle-js only). `--check` says if it is out of date. |
 | `sync.mjs` | Writes `MANIFEST.sha256`, copies the shared files to another repo, checks copies. |
@@ -41,7 +42,7 @@ node conformance/run.mjs --cmd "node -- ../nanoodle-js/bin/nanoodle.mjs" --name 
 
 Exit code: 0 all passed or skipped, 1 something failed or no case matched, 2 wrong options.
 
-The 3D picture cases (`media/render3d`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
+The cases that draw in a browser (`media/render3d`, `media/lettering`, `media/vlettering`, `media/texture`, three of `media/qr` and most of `media/svg`) need Chromium on PATH or in `NANOODLE_CHROME`; without it they are skipped. To check ffmpeg builds that have no libx264, run `--filter media/` once with such a build first on PATH.
 
 No provider is called. Each case gets its own mock on 127.0.0.1, an empty home and working folder, and an environment without your keys. Proxy variables point at a trap that reports requests to real addresses. A program that ignores proxy variables gets past the trap, but it only ever has the key `test-key`.
 
@@ -104,7 +105,7 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `env` | Extra environment variables. |
 | `args` | Extra arguments at the end. |
 | `argv` | All arguments after the command, replacing everything above. `{{graph}}` is the graph file. |
-| `requires` | What the case needs: `ffmpeg`, `h264` and `chrome` are looked for on this computer. `h264-fallback` is an H.264 encoder besides libx264. Any other word is a feature a command can opt out of with `--lacks`. The words are `x402` (paying an invoice), `estimate` (cost estimates) and `short-links` (following a short share link). Only `short-links` has a case so far. |
+| `requires` | What the case needs: `ffmpeg`, `h264` and `chrome` are looked for on this computer. `h264-fallback` is an H.264 encoder besides libx264. Any other word is a feature a command can opt out of with `--lacks`. The words are `x402` (paying an invoice), `estimate` (cost estimates), `short-links` (following a short share link) and `streams` (asking a chat model for a streamed answer). `estimate` has no case so far. |
 | `hide` | Programs to take off PATH: `["ffmpeg"]` (also hides ffprobe), `["chrome"]`. |
 | `programs` | `{ "ffmpeg": "#!/bin/sh\n..." }`: shell scripts put first on PATH, to act as a stuck or limited program. `{{real:ffmpeg}}` is the path of the real one. Skipped on Windows. |
 | `interrupt` | `{ "requests": 1, "delayMs": 100, "signal": "SIGINT" }`: send the signal this long after that many requests. With `"file"` instead of `requests`, after that file appears (a stand-in program can make it). A list sends several, one after the other. |
@@ -112,13 +113,14 @@ A file holds one case, or a list of cases that each have a `name`. The id is the
 | `stdio` | `{ "stderr": "closed" }`: the reader of that stream goes away at the start. `"full"`: every write to it fails, as on a full disk (Linux). With `stdout`, use `"stdout": "any"` in `expect`. |
 | `killAfterMs` | Default 60000. |
 | `serial` | `true` runs the case alone, for tests of timing. |
-| `slow` | `true` for a case that takes minutes. Skipped without `--slow`. No case needs it now. |
+| `again` | `true` runs the command a second time, with `--out` in another folder. It has to end with the same exit code and send exactly the same requests, byte for byte. Everything else is checked for the first run only. A route's `times` counts both. |
+| `slow` | `true` for a case that takes minutes. Skipped without `--slow`. |
 
 ### Tokens
 
 These work in every string of the graph, inputs, settings, catalog, arguments, environment, responses and expectations:
 
-`{{base}}` the provider, `{{other}}` a second origin, `{{closed}}` an address where nothing listens, `{{basePort}}`, `{{otherPort}}`, `{{out}}` the output folder, `{{files}}` the folder with the case's files, `{{graph}}` the graph file. For an asset called `pic`: `{{data:pic}}` a data URL, `{{b64:pic}}` plain base64, `{{file:pic}}` a path.
+`{{base}}` the provider, `{{other}}` a second origin, `{{closed}}` an address where nothing listens, `{{basePort}}`, `{{otherPort}}`, `{{out}}` the output folder, `{{files}}` the folder with the case's files, `{{graph}}` the graph file. For an asset called `pic`: `{{data:pic}}` a data URL, `{{b64:pic}}` plain base64, `{{text:pic}}` its text, `{{file:pic}}` a path.
 
 ### Assets
 
@@ -127,11 +129,11 @@ These work in every string of the graph, inputs, settings, catalog, arguments, e
 | Content | |
 | --- | --- |
 | `"png": [width, height, color]` | Color `#rrggbb`, `#rrggbbaa` or, for large files that do not compress, `"noise"` (some of it see-through) or `"opaque-noise"`. |
-| `"wav": { "seconds", "rate", "channels", "hz" }` | Defaults 1, 8000, 1, 440. |
+| `"wav": { "seconds", "rate", "channels", "hz" }` | Defaults 1, 8000, 1, 440. `"level": [8000, -4000]` in place of a tone holds one 16-bit sample for each channel all the way. |
 | `"mp4": { "width", "height", "fps", "seconds", "color", "audio" }` | Defaults 64, 64, 10, 1, a test pattern, false. Adds `h264` to the requirements. |
 | `"ffmpeg": [arguments], "ext": "mp3"` | Made by ffmpeg. The output file is added for you. |
 | `"bytes": N`, `"text"`, `"json"`, `"base64"` | N filler bytes, or the content itself. `"repeat": N` repeats the text. |
-| `"fixture": "../fixtures/x.glb"` | A file, relative to the case file. |
+| `"fixture": "../fixtures/x.glb"` | A file, relative to the case file. `"swap": { "old": "new" }` replaces the first `old` in it. It must be there. |
 
 `mime` and `ext` override the type and extension.
 
@@ -142,13 +144,16 @@ The first route that fits answers. Without one the answer is 404 and the case fa
 | Key | Meaning |
 | --- | --- |
 | `path` | Required. Regular expression on path and query. |
-| `method`, `origin` | `origin` is `"base"` or `"other"`. Left out, both fit. |
+| `method`, `origin` | `origin` is `"base"` or `"other"`. Left out, both fit. A host name such as `"files.example"` plays that host for requests to `http://files.example/`, which arrive through the proxy variables. |
 | `match` | Regular expression on the raw body. |
 | `body` | A matcher on the JSON body, for what a regular expression cannot see, such as the size of a picture. |
 | `header` | `{ "range": "^bytes" }`: regular expressions on request headers. |
 | `times` | Use the route this many times, then go on to the next one that fits. |
 | `status`, `headers` | A header set to `null` is removed. |
 | `json`, `text`, `base64`, `asset` | The body. `asset` is an asset name and sets its content type. |
+| `say` | A chat model's answer with this text. `cost` is its price, 0.01 unless set, or `null` for none, and `reasoning` its thinking. With `"stream": 900`, a request with `"stream": true` gets it in pieces of 900 characters, as server-sent events with the price in the last one. Others get it whole. |
+| `turns` | A list of answers, one for each use of the route: a model that answers differently from turn to turn. An item is the text for `say`, or an object with any of these keys, which go before those of the route. After the last item the route is used up, so one request too many fails the case. |
+| `events` | A list of server-sent events, objects or text such as `"[DONE]"`. For a stream that goes wrong. |
 | `slice` | `[from, to]`: only these bytes of the body. |
 | `redirect` | Location, with status 302 unless `status` is set. |
 | `holdFor` | Do not answer until this many requests have arrived in all (15 s at most). |
@@ -196,7 +201,7 @@ A request expectation has `method`, `path` (exact text with the query, or a matc
 - `body`: these keys must match and others are ignored.
 - `bodyExact`: no other keys at any depth.
 - `bodyText`: the raw text, for number spelling and key order.
-- `form`: multipart fields. A file field takes a `$media` matcher.
+- `form`: multipart fields. A file field takes a `$media` matcher. A field that is sent more than once is a list.
 
 Every case also checks, without asking: the report has the agreed shape, warnings are `{ code, message, nodeId?, url? }`, there is no `unfetched` key, the query of a lost link (`url` of an error or warning) is in no message and not on stderr, codes are lowercase words with dashes, a skipped step that is no comment has the `skipReason` `branch`, `gated` or `error`, a failed `inspect` has empty lists and a `runError`, `runError` is null exactly when the exit code is 0 and has the code of the first cause in `errors` (never `upstream-failed`), `costUsd` is the sum of the steps, every failed step is in `errors`, `test-key` never reaches `{{other}}` and is never printed, whole numbers in request bodies have no `.0`, and nothing outside the mock is contacted.
 
@@ -222,9 +227,26 @@ A plain value must be equal. Numbers compare by value, and `1` is not `"1"`. An 
 | `{ "$exact": x }` | No keys beyond those in x, at any depth. |
 | `{ "$media": "image/png", ... }` | A media file: a data URL, a saved path, `{ "file" }` or an uploaded form file. |
 
-Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1) and `lag` (seconds the picture starts after the sound). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
+Rules in one object must all hold. `$media` takes a type, `"image/*"`, `"*"` or a list, plus any of `width`, `height`, `seconds` (with `tol`, default 0.1), `frames`, `codec`, `audio` (true or false), `rate`, `channels`, `bytes` (size), `same` (`"{{data:pic}}"`, identical bytes), `filename` and `pixels` (`[[x, y, "#rrggbbaa", tolerance, picture]]`, tolerance 2 and picture 0 by default), `samples` (`[[second, channel, level, tolerance]]`: the 16-bit sample there, tolerance 2 by default), `pixfmt` (of a PNG `rgba` when it has alpha), `peak` (loudest sample in dB, give or take 1), `lag` (seconds the picture starts after the sound) and `qr` (a [QR code](#qr-codes) in it). Sizes accept `{ "min", "max" }`. Video, and audio other than WAV, need ffprobe, so add `"requires": ["ffmpeg"]`.
 
 An output that does not exist is null in one executor and missing in another. Use `{ "$none": true }`.
+
+#### QR codes
+
+`"qr": { "text": "https://nanoodle.com", "at": [121, 121], "cell": 27, "size": 29 }` reads the code back, by the standard and not by how the step draws it. `at` is the corner of its first square, `cell` the pixels of a square and `size` the squares of a side, all without the empty border. It reads bytes in sizes of up to 97 squares.
+
+`version`, `level` (`"H"`), and `mask` (0 to 7) are compared when they are given. `flaws` counts the wrong squares in the fixed parts and the wrong bytes that the code could repair. It has to be 0 unless the case says otherwise, such as `{ "max": 20 }` for a code that is drawn in a material.
+
+## Prices
+
+A file in `estimates/` is named after a list of the catalog: `video`, `image`, `model3d`, `audio` or `chat`. Each entry has a `name`, a `note`, the catalog row in `model`, and `steps`:
+
+```json
+{ "type": "vedit", "fields": { "model": "m1", "prompt": "p", "duration": "6" }, "wires": { "video": "vupload" }, "usd": 1.2, "basis": "catalog" }
+{ "note": "ten minutes", "type": "transcribe", "fields": { "model": "m" }, "wires": { "audio": { "type": "aupload", "fields": { "duration": 600 } } }, "usd": 0.1, "basis": "catalog" }
+```
+
+`wires` gives, for each input port, the upload step to connect to it: its type (`upload`, `vupload`, `aupload` or `mupload`), or an object with its type and `fields`. With only the type the step is empty and has `optional: true`, and still counts as filled. A picture is a PNG that ends after its header, which has the size. `usd` and `basis` are what the estimate says for the step when the catalog has only that row, in the list that the file is named after. `tests/estimate-cases.test.mjs` runs them for JavaScript.
 
 ## Add a case
 
@@ -243,9 +265,11 @@ node conformance/sync.mjs --to ../nanoodle-py --to ../nanoodle-rs   # write the 
 node conformance/sync.mjs --check                                   # in any repo
 ```
 
-This covers this folder except hidden folders inside it, `docs/SPEC-*.md` and `docs/report.schema.json`. Hashes cover exact bytes, so git must not convert line endings on Windows. The `.gitattributes` in this folder does that for the folder itself. Each repo also needs these lines in its own `.gitattributes`:
+This covers this folder except hidden folders inside it, `docs/SPEC-*.md`, `docs/report.schema.json` and the pages that steps draw with: `src/page-assets` and `src/render3d-assets`, which the Python package has as `src/nanoodle/page_assets` and `src/nanoodle/render3d_assets`. The manifest has the paths of nanoodle-js. Hashes cover exact bytes, so git must not convert line endings on Windows. The `.gitattributes` in this folder does that for the folder itself. Each repo also needs these lines in its own `.gitattributes`, with its own paths:
 
 ```
 docs/SPEC-*.md -text
 docs/report.schema.json -text
+src/page-assets/** -text
+src/render3d-assets/** -text
 ```

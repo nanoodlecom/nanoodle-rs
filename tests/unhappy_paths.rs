@@ -358,6 +358,36 @@ fn a_paid_picture_that_cannot_be_fetched_can_still_be_found() {
 }
 
 #[test]
+fn a_local_step_names_the_address_of_a_file_that_it_cannot_download_but_not_what_is_secret_in_it() {
+    for (reply, why) in [
+        (Reply::status(404), "http status: 404"), (Reply::file("image/png", ""), "the link answered with nothing instead of a file"),
+        (Reply::file("text/html", "<html>"), "the link answered with a page or message instead of a file"),
+    ] {
+        let reply = std::sync::Mutex::new(Some(reply));
+        let server = Provider::start(move |_| -> Reply { reply.lock().unwrap().take().unwrap() });
+        let link = format!("{}/a.png?sig=SECRET", server.url);
+        let nodes = [node("u", "upload", json!({ "image": link })), node("r", "resize", json!({ "width": 5 }))];
+        let result = server.workflow(graph(&nodes, &["u.image > r.image"])).run(RunOptions::new()).unwrap_err().result.unwrap();
+        assert_eq!(result.errors[0].message, format!("can't download media from {}/a.png: {why}", server.url));
+        assert_eq!((result.errors[0].code, result.errors[0].url.as_deref()), (Some(ErrorCode::Download), Some(&*link)));
+    }
+}
+
+/// JavaScript keeps half of an emoji in a text. A Rust text shows U+FFFD.
+#[test]
+fn a_text_cut_in_an_emoji_is_shown_with_a_replacement_character() {
+    let provider = Provider::start(|_| Reply::file("audio/mpeg", "ID3"));
+    let run = |ty: &str, fields: Value| {
+        let graph = graph(&[node("n", ty, fields)], &[]).to_string().replace("CUT", r"\ud83d");
+        Workflow::from_json(&graph).unwrap().with_ctx(provider.ctx()).run(RunOptions::new())
+    };
+    let refused = run("music", json!({ "model": "CUT/generate-song", "prompt": "p" })).unwrap_err();
+    assert!(refused.message.starts_with("\u{fffd}/generate-song needs Lyrics"), "{refused}");
+    let speech = run("tts", json!({ "model": "mCUT", "prompt": "p", "language": "en" })).unwrap();
+    assert!(speech.warnings[0].message.contains("that m\u{fffd} takes it"), "{:?}", speech.warnings);
+}
+
+#[test]
 fn a_batch_goes_on_with_the_pictures_that_arrived() {
     for (urls, place) in [(&[PNG_URL, "/v1/media/content?rid=PAID"], 2), (&["/v1/media/content?rid=PAID", PNG_URL], 1)] {
         let provider = pictures(urls);
@@ -371,6 +401,8 @@ fn a_batch_goes_on_with_the_pictures_that_arrived() {
         assert!(warning.message.starts_with(&format!("picture {place} of 2 could not be collected and is left out")), "{}", warning.message);
         assert_eq!(warning.url.as_ref(), record.unfetched.first());
         assert!(!warning.message.contains("PAID"));
+        let asked = provider.requests().iter().filter(|request| request.method == "GET").count();
+        assert_eq!(asked, 1, "the chosen picture is one of the batch");
     }
 }
 

@@ -5,16 +5,26 @@
 use crate::branches::BranchPlan;
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
-use crate::media::MEDIA_INLINE_MAX;
-use crate::requirements::{check_requirements, held_media, normal_field, sound_too_long, Given, Portrait};
+use crate::known_picture::{picture_head, KnownPicture};
+use crate::local_media::Tool;
+use crate::media::{is_svg_url, Sizes, MEDIA_INLINE_MAX};
+use crate::missing_outputs::check_still_render;
+use crate::model_rules::SVG_MODELS;
+use crate::nodes::basic::chosen_option;
 use crate::nodes::pictures::inline_length;
+use crate::qr_code::or_plain;
+use crate::render3d::makes_video;
+use crate::requirements::{check_requirements, held_media, mesh_source, normal_field, planned_pictures, sound_too_long, wired_field, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
-use crate::values::{is_blank, number};
-use crate::wires::{conditional_nodes, foreign_nodes, static_competing_wires};
-use crate::{local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
-use serde_json::Value;
+use crate::texture_recipe::{saved_file, texture_recipe};
+use crate::unset::js_trim;
+use crate::values::{has_prefix, is_blank, number};
+use crate::video_reference::JSON_PORTS;
+use crate::wires::{conditional_nodes, foreign_writers, static_competing_wires};
+use crate::{lettering, local_media, Ctx, ErrorCode, Graph, Link, NanoodleError, Node, Result};
+use serde_json::{Map, Value};
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Duration;
 
 /// What the caller supplies for one run.
@@ -34,8 +44,8 @@ pub(crate) struct Plan<'g> {
     /// Each node with the fields it runs with. Borrowed unless one changed,
     /// because a stored picture can be large.
     pub nodes: Vec<Cow<'g, Node>>,
-    /// Which nodes put out what a custom endpoint wrote.
-    pub foreign: Vec<bool>,
+    /// The custom endpoints that wrote what each node puts out.
+    pub foreign: Vec<BTreeSet<usize>>,
     /// Inputs that nobody set get their defaults.
     pub defaults: bool,
 }
@@ -44,8 +54,7 @@ pub(crate) struct Plan<'g> {
 pub(crate) type Changes = HashMap<String, Option<Value>>;
 
 /// A field that a wire or a setting gives. A language that comes this way was
-/// picked by somebody, which `speech_language` has to know. (The settings of
-/// Speech do not list the language so far, so today that is a wire.)
+/// picked by somebody, which `audio_params` has to know.
 pub(crate) fn choose(changes: &mut Changes, field: &str, value: Option<Value>) {
     if field == "language" {
         changes.insert("languagePicked".into(), value.clone());
@@ -68,8 +77,8 @@ pub(crate) fn with_changes<'n>(node: &'n Node, changes: Changes) -> Cow<'n, Node
 pub(crate) fn step_limit(node: &Node) -> Result<Option<Duration>> {
     const MAX_MS: f64 = 2_147_483_647.0;
     let limit = match node.fields.get("timeoutMs") {
-        None | Some(Value::Null | Value::Bool(false)) => Some(0.0),
-        value if is_blank(value) => Some(0.0),
+        None | Some(Value::Null) => Some(0.0),
+        Some(Value::String(text)) if js_trim(text).is_empty() => Some(0.0),
         // Text such as "1e-400" is not zero, but rounds to it.
         Some(Value::String(text)) if text.split(['e', 'E']).next().unwrap_or_default().contains(|c| ('1'..='9').contains(&c)) => {
             number(&Value::from(text.as_str())).filter(|ms| *ms != 0.0)
@@ -101,7 +110,8 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
 
     let order = wiring.order(graph)?;
     let branches = BranchPlan::new(graph, &wiring, &order)?;
-    let mut changes: Vec<Changes> = vec![Changes::new(); graph.nodes.len()];
+    let saved = |node| saved_file(node).map(|(field, value)| (field.to_owned(), Some(value)));
+    let mut changes: Vec<Changes> = graph.nodes.iter().map(|node| saved(node).into_iter().collect()).collect();
     for (node, field, value) in settings {
         choose(&mut changes[node], &field, value);
     }
@@ -110,7 +120,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         if let Some(issue) = static_competing_wires(graph, &wiring, &order, &branches, &field).into_iter().next() {
             return Err(issue);
         }
-        conditional_nodes(graph, &wiring, &order, &branches, &field)
+        conditional_nodes(graph, &wiring, &order, Some(&branches), &field)
     };
 
     let has_network = graph.nodes.iter().any(|node| node.spec().is_some_and(|spec| spec.runs == Runs::Network));
@@ -132,19 +142,28 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
         inbound.iter().map(|&link| &graph.links[link]).filter(|link| is_field_wire(node, link)).map(|link| link.to_port.as_str()).collect()
     }).collect();
     for (index, node) in graph.nodes.iter().enumerate() {
-        for (field, is_number) in node.spec().into_iter().flat_map(|spec| spec.scalar_fields()) {
+        for (field, reading) in node.spec().into_iter().flat_map(|spec| spec.readable_fields()) {
             // A wired field's value is decided upstream.
             if pending[index].contains(&field) {
                 continue;
             }
             let normal = match field_of(graph, &changes, index, field) {
-                Some(value) => normal_field(&node.id, field, is_number, value)?,
+                Some(value) => normal_field(&node.id, field, reading, value)?,
                 None => None,
             };
             if let Some(value) = normal {
                 changes[index].insert(field.to_owned(), value);
             }
         }
+    }
+    for (index, node) in graph.nodes.iter().enumerate().filter(|(index, node)| node.ty == "mupload" && !pending[*index].contains(&"model")) {
+        let field = |field: &str| field_of(graph, &changes, index, field);
+        let source = mesh_source(field("model"), field("url")).map_err(|e| e.at_node(&node.id))?;
+        // An empty value given for this run also takes the link away.
+        if !supplied_nodes.contains(&index) {
+            changes[index].insert("model".into(), Some(source.into()));
+        }
+        changes[index].insert("url".into(), None);
     }
     fill_inputs(graph, &mut changes, entries, &explicit, supplied.defaults)?;
 
@@ -160,13 +179,16 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     // when it runs.
     let certain: Vec<bool> = nodes.iter().zip(&conditional).map(|(node, conditional)| !conditional && !skips_failure(node)).collect();
     let known = Known { graph, wiring: &wiring, nodes: &nodes, pending: &pending, certain: &certain };
-    known.check_requirements(catalog)?;
+    let (tools, films) = known.check_requirements(catalog)?;
     known.check_avatar_sounds(&supplied_nodes)?;
-    known.check_tools()?;
+    check_tools(tools)?;
+    for Film { node, fields, wired } in films {
+        local_media::vlettering::check(fields, wired).map_err(|e| e.at_node(node))?;
+    }
     if has_network {
         ctx.check()?;
     }
-    let foreign = foreign_nodes(graph, &wiring, &order);
+    let foreign = foreign_writers(graph, &wiring, &order);
     Ok(Plan { graph, wiring, order, branches, nodes, foreign, defaults: supplied.defaults })
 }
 
@@ -254,7 +276,12 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
         return problems.pop().map_or(Ok(resolved), Err);
     }
     let listed: Vec<_> = problems.iter().map(|problem| problem.message.as_str()).collect();
-    Err(NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{} settings are invalid — {}", listed.len(), listed.join("; "))))
+    let error = NanoodleError::with_code(ErrorCode::InvalidSetting, format!("{} settings are invalid — {}", listed.len(), listed.join("; ")));
+    let step = problems[0].node_id.as_deref().filter(|_| problems.iter().all(|problem| problem.node_id == problems[0].node_id));
+    Err(match step {
+        Some(id) => error.blaming(id),
+        None => error,
+    })
 }
 
 /// Fill inputs with their defaults and refuse a required one that is empty.
@@ -289,26 +316,47 @@ fn fill_inputs(
     Ok(())
 }
 
-/// Does this clip only feed Trim steps, whose sound is what reaches a request,
-/// or avatars, for which [`Known::check_avatar_sounds`] looks?
+/// Does this clip only feed steps that send something else than the clip, or
+/// have a limit of their own? For avatars [`Known::check_avatar_sounds`]
+/// looks.
 fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool {
+    let steps: &[(&str, &[&str])] = match graph.nodes[entry.node].ty.as_str() {
+        "aupload" => &[("audio", &["trim", "mixaudio", "vlettering", "lipsync", "game"])],
+        "vupload" => &[("video", &["trimvideo", "extractaudio", "vframes", "vlettering"]), ("vid", &["game"])],
+        _ => return false,
+    };
     let uses = &wiring.outbound[entry.node];
-    graph.nodes[entry.node].ty == "aupload" && !uses.is_empty() && uses.iter().all(|&link| {
-        let link = &graph.links[link];
-        link.to_port == "audio" && matches!(graph.nodes[wiring.target(link)].ty.as_str(), "trim" | "lipsync")
+    !uses.is_empty() && uses.iter().all(|&link| {
+        let (link, target) = (&graph.links[link], &graph.nodes[wiring.target(&graph.links[link])].ty);
+        steps.iter().any(|(port, steps)| port_number(&link.to_port, port).is_some() && steps.contains(&target.as_str()))
     })
 }
 
 /// Pictures may shrink before they are sent, and a 3D file can stay local.
 fn check_inline_size(entry: &InputEntry, value: &Value) -> Result<()> {
-    let inline = value.as_str().filter(|url| crate::values::has_prefix(url, "data:"));
-    if matches!(entry.kind, Kind::Audio | Kind::Video) && inline.is_some_and(|url| url.len() > MEDIA_INLINE_MAX) {
-        return Err(NanoodleError::with_code(ErrorCode::BodyTooLarge, format!(
-            "input \"{}\": media is too large to send inline (~4 MB max). nanoodle sends media as base64 in the request body (NanoGPT has no upload endpoint) — use a smaller file.",
-            entry.key
-        )));
+    let inline = value.as_str().filter(|url| has_prefix(url, "data:"));
+    match inline.filter(|url| matches!(entry.kind, Kind::Audio | Kind::Video) && url.len() > MEDIA_INLINE_MAX) {
+        Some(url) => {
+            let mut sizes = Sizes::default();
+            sizes.add(url);
+            let error = sizes.too_large();
+            Err(NanoodleError { message: format!("input \"{}\": {}", entry.key, error.message), ..error })
+        }
+        None => Ok(()),
     }
-    Ok(())
+}
+
+/// The programs that a run takes, each with a step that needs it.
+type Tools<'n> = Vec<(Tool, &'n Node)>;
+
+/// A film whose words have times, so that all of them may come after its end.
+struct Film<'n> {
+    /// The id of its step.
+    node: &'n str,
+    /// The settings that are known by now.
+    fields: Map<String, Value>,
+    /// The ports that a wire fills later.
+    wired: Vec<String>,
 }
 
 /// What is known about the steps before any of them runs.
@@ -323,34 +371,168 @@ struct Known<'a, 'g> {
 }
 
 impl Known<'_, '_> {
-    fn certain_nodes(&self) -> impl Iterator<Item = (usize, &Node)> {
-        self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index])
-    }
-
     fn wires(&self, node: usize) -> impl Iterator<Item = &Link> {
         self.wiring.inbound[node].iter().map(|&link| &self.graph.links[link])
     }
 
     /// What a wire will deliver, when that is known now: the file that an
-    /// input step holds, or nothing.
+    /// input step holds or nothing, the list that a Text step holds for a
+    /// video step, or that a cut sound is a file and no link.
     fn held(&self, link: &Link) -> Option<&str> {
         let source = self.wiring.source(link);
-        let (field, _) = held_media(&self.nodes[source].ty).filter(|(field, _)| !self.pending[source].contains(field))?;
-        Some(self.nodes[source].fields.get(field).and_then(Value::as_str).unwrap_or_default())
+        let field = match &*self.nodes[source].ty {
+            "trim" | "extractaudio" | "mixaudio" => return Some("data:audio/wav,"),
+            "text" if JSON_PORTS.contains(&&*link.to_port) => "text",
+            ty => held_media(ty)?.0,
+        };
+        if self.pending[source].contains(&field) {
+            return None;
+        }
+        let value = self.nodes[source].fields.get(field);
+        // Nobody has seen the picture of a recipe yet.
+        (!value.is_some_and(Value::is_object)).then(|| value.and_then(Value::as_str).unwrap_or_default())
     }
 
-    fn check_requirements(&self, catalog: Option<&Value>) -> Result<()> {
-        for (index, node) in self.certain_nodes() {
-            // Data ports count as filled: only the run can tell what they carry.
-            // But an input step hands on what the graph holds. One port with
-            // several suppliers counts once.
-            let ports: HashMap<&str, Option<&str>> =
-                self.wires(index).filter(|link| !is_field_wire(node, link)).map(|link| (link.to_port.as_str(), self.held(link))).collect();
-            let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
-            let ports: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| !held.trim().is_empty()))).collect();
-            check_requirements(node, &Given { ports: &ports, media: &media, pending: &self.pending[index], catalog }).map_err(|e| e.at_node(&node.id))?;
+    /// What is known of the picture that reaches the port `image`. Of several,
+    /// one comes, because the others may fail.
+    fn picture(&self, node: usize) -> KnownPicture {
+        let mut wires = self.wires(node).filter(|link| link.to_port == "image");
+        let (Some(link), None) = (wires.next(), wires.next()) else { return KnownPicture::default() };
+        let source = self.wiring.source(link);
+        let node = &self.nodes[source];
+        let drawn = |short| KnownPicture { solid: true, short };
+        match node.ty.as_str() {
+            "upload" => match node.fields.get("image").and_then(texture_recipe) {
+                Some(recipe) => drawn(Some(if recipe["size"] == 1024 { 1024 } else { 512 })),
+                None => self.held(link).map(picture_head).unwrap_or_default(),
+            },
+            "lettering" => drawn(Some(1024)),
+            "qr" if self.wires(source).any(|link| link.to_port == "image") => drawn(self.picture(source).short),
+            "qr" => drawn(Some(1024)),
+            "mask" => drawn(self.picture(source).short),
+            "resize" => KnownPicture { short: None, ..self.picture(source) },
+            _ => KnownPicture::default(),
         }
-        Ok(())
+    }
+
+    /// Does this step draw the SVG that the wire is sure to bring? The steps
+    /// that work on pictures do, also one behind a link. The others at the
+    /// provider draw one that they have as a file, and send a link on.
+    fn draws_svg(&self, node: &Node, link: &Link) -> bool {
+        let source = self.wiring.source(link);
+        let (maker, pending) = (&self.nodes[source], &self.pending[source]);
+        let draws_all = local_media::draws(&node.ty, &link.to_port);
+        match maker.ty.as_str() {
+            "upload" => (draws_all.unwrap_or_else(|| sends_picture(node, &link.to_port))) && self.held(link).is_some_and(is_svg_url),
+            // Its result can come as a link.
+            "image" | "edit" | "inpaint" => draws_all == Some(true) && matches!(link.from_port.as_str(), "image" | "images")
+                && !pending.contains(&"model") && maker.field_str("model").is_some_and(|model| SVG_MODELS.contains(&model.trim())),
+            _ => false,
+        }
+    }
+
+    /// What Text and Choice steps without a wire of their own will bring to
+    /// the settings of a step.
+    fn brought(&self, index: usize) -> Result<Changes> {
+        let node = &*self.nodes[index];
+        let mut changes = Changes::new();
+        for link in self.wires(index).filter(|link| is_field_wire(node, link)) {
+            let source = self.wiring.source(link);
+            let from = &*self.nodes[source];
+            let text = match from.ty.as_str() {
+                _ if !self.wiring.inbound[source].is_empty() => continue,
+                // It leaves the field alone (`quiet_wires.rs`).
+                "text" if from.optional() && is_blank(from.fields.get("text")) => {
+                    changes.insert(link.to_port.clone(), node.fields.get(&link.to_port).cloned());
+                    continue;
+                }
+                "text" => from.field_str("text").unwrap_or_default(),
+                "choice" => chosen_option(from),
+                _ => continue,
+            };
+            changes.insert(link.to_port.clone(), wired_field(node, &link.to_port, &text.into())?);
+        }
+        Ok(changes)
+    }
+
+    /// Check what each certain step needs. Returns the programs it takes, and
+    /// the films that only the page can check.
+    fn check_requirements(&self, catalog: Option<&Value>) -> Result<(Tools<'_>, Vec<Film<'_>>)> {
+        let (mut tools, mut films) = (Vec::new(), Vec::new());
+        for (index, node) in self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index]) {
+            // Data ports count as filled: only the run can tell what they
+            // carry. One port with several suppliers counts once.
+            let pending = &self.pending[index];
+            let wires = || self.wires(index).filter(|link| !is_field_wire(node, link));
+            let mut ports: Vec<(&str, Option<&str>)> = Vec::new();
+            for link in wires() {
+                let held = self.held(link);
+                match ports.iter_mut().find(|(port, _)| *port == link.to_port) {
+                    Some(port) => port.1 = held,
+                    None => ports.push((&link.to_port, held)),
+                }
+            }
+            let media: Vec<(&str, &str)> = ports.iter().filter_map(|(port, held)| Some((*port, (*held)?))).collect();
+            // A blank list is no missing file, but one that is wrong.
+            let is_filled = |port: &str, held: &str| JSON_PORTS.contains(&port) || !held.trim().is_empty();
+            let filled: Vec<(&str, bool)> = ports.iter().map(|(port, held)| (*port, held.is_none_or(|held| is_filled(port, held)))).collect();
+            let mut lists: Vec<(&str, usize)> = Vec::new();
+            for link in wires().filter(|link| link.from_port == "images") {
+                let source = self.wiring.source(link);
+                let count = planned_pictures(&self.nodes[source], &self.pending[source], catalog);
+                match lists.iter_mut().find(|(port, _)| *port == link.to_port) {
+                    // Two sides of a Decide can share the port. Then one that
+                    // nobody knows leaves it open.
+                    Some((_, known)) => *known = if *known == 0 { 0 } else { count },
+                    None => lists.push((&link.to_port, count)),
+                }
+            }
+            let check = |node: &Node, pending: &[&str]| {
+                let given = Given { ports: &filled, lists: &lists, media: &media, picture: &|| self.picture(index), pending, catalog };
+                check_requirements(node, &given).map_err(|e| e.at_node(&node.id))
+            };
+            if node.ty == "vlettering" {
+                // The editor looks this far ahead for a film, which may stand
+                // behind steps that cost money.
+                let brought = self.brought(index).map_err(|e| e.at_node(&node.id))?;
+                let later: Vec<&str> = pending.iter().copied().filter(|field| !brought.contains_key(*field)).collect();
+                let film = with_changes(node, brought);
+                check(&film, &later)?;
+                if !later.contains(&"text") && film.field_str("text").is_some_and(|text| lettering::has_times(&text)) {
+                    let fields = film.fields.iter().filter(|(field, _)| !later.contains(&field.as_str()));
+                    films.push(Film {
+                        node: &node.id,
+                        fields: fields.map(|(field, value)| (field.clone(), value.clone())).collect(),
+                        wired: ports.iter().map(|(port, _)| port).chain(&later).map(|port| (*port).to_owned()).collect(),
+                    });
+                }
+            } else {
+                check(node, pending)?;
+            }
+            let sources: Vec<(&Link, usize)> = self.wires(index).map(|link| (link, self.wiring.source(link))).collect();
+            let is_still = |&source: &usize| {
+                let source = (&self.nodes[source], &self.pending[source]);
+                source.0.ty == "render3d" && !source.1.contains(&"mode") && !makes_video(source.0)
+            };
+            check_still_render(&sources, is_still, |_| true).map_err(|e| e.at_node(&node.id))?;
+
+            let has = |family: &str| filled.iter().any(|(port, filled)| *filled && port_number(port, family).is_some());
+            let needed = local_media::needed_tools(node, |field| !pending.contains(&field), has);
+            tools.extend(needed.iter().map(|tool| (*tool, node)));
+            // The fields that can hold a picture instead of the port.
+            let fields: &[&str] = match node.ty.as_str() {
+                "inpaint" => &["image", "mask"],
+                "model3d" => &["image"],
+                _ => &[],
+            };
+            let own = fields.iter().filter(|port| ports.iter().all(|(wired, _)| wired != *port));
+            if wires().any(|link| self.draws_svg(node, link))
+                || own.filter_map(|port| node.fields.get(*port)?.as_str()).any(is_svg_url)
+            {
+                tools.push((Tool::Chromium, node));
+            }
+        }
+        Ok((tools, films))
     }
 
     /// Refuse an avatar whose sound is over the limit of a request by itself.
@@ -371,19 +553,26 @@ impl Known<'_, '_> {
         }
         Ok(())
     }
+}
 
-    fn check_tools(&self) -> Result<()> {
-        let mut found = HashSet::new();
-        for (index, node) in self.certain_nodes() {
-            let has_picture = self.wires(index).any(|link| port_number(&link.to_port, "img").is_some());
-            for tool in local_media::needed_tools(node, |field| !self.pending[index].contains(&field), has_picture) {
-                if found.insert(*tool) {
-                    local_media::missing_tool(*tool)?.map_or(Ok(()), |e| Err(e.at_node(&node.id)))?;
-                }
+/// Does this step at the provider send the picture on this port?
+fn sends_picture(node: &Node, port: &str) -> bool {
+    node.spec().is_some_and(|spec| spec.runs == Runs::Network)
+        && (["image", "img", "ref"].iter().any(|family| port_number(port, family).is_some())
+            || matches!(port, "endframe" | "keyframe" | "reference" | "presenter_image" | "guest_image"))
+}
+
+/// The first of these programs that is missing is the error.
+fn check_tools(tools: Tools) -> Result<()> {
+    let mut found = HashSet::new();
+    for (tool, node) in tools {
+        if found.insert(tool) {
+            if let Some(e) = local_media::missing_tool(tool)? {
+                return Err(if node.ty == "qr" { or_plain(e) } else { e }.at_node(&node.id));
             }
         }
-        Ok(())
     }
+    Ok(())
 }
 
 /// The author chose to go on without this step when it fails.

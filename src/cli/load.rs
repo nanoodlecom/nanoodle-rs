@@ -34,6 +34,7 @@ pub fn load_workflow(options: &Options) -> Result<Workflow> {
     if let Some(interval) = options.poll_interval {
         ctx.polling.video_interval = interval;
         ctx.polling.audio_interval = interval;
+        ctx.polling.transcribe_interval = interval;
     }
     Ok(Workflow::load(&options.graph)?.with_ctx(ctx))
 }
@@ -70,7 +71,7 @@ fn env_file_key(text: &str) -> Option<String> {
     text.trim_start_matches('\u{feff}').lines().filter_map(value).last()
 }
 
-const SECTIONS: [&str; 5] = ["chat", "image", "video", "audio", "model3d"];
+const SECTIONS: [&str; 6] = ["chat", "image", "video", "audio", "model3d", "decision"];
 
 /// Model lists by kind, or a saved /api/v1/video-models response or its
 /// rows. An error never repeats what is in the file: it may be the wrong one.
@@ -102,7 +103,7 @@ fn read_catalog(flag: &str, path: &str) -> Result<Value> {
     let models = video.as_array().map(Vec::as_slice).unwrap_or_default();
     let named = models.iter().all(|model| model["id"].as_str().is_some_and(|id| !id.trim().is_empty()));
     if !named || !models.iter().any(|model| model["supported_parameters"]["parameters"].is_object()) {
-        return Err(invalid("expected a JSON object with lists under chat, image, video, audio or model3d, or a saved /api/v1/video-models response"));
+        return Err(invalid("expected a JSON object with lists under chat, image, video, audio, model3d or decision, or a saved /api/v1/video-models response"));
     }
     Ok(json!({ "video": video }))
 }

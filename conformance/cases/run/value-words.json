@@ -1,0 +1,147 @@
+[
+  {
+    "name": "yes-and-no",
+    "note": "a switch is read alike from the file and from a wire: true, 1, yes and on, with spaces and in any case. A blank one is not set, and a word that says neither is no",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "m", "prompt": "one", "instrumental": "yes" } },
+        { "id": "w", "type": "text", "fields": { "text": " On " } },
+        { "id": "b", "type": "music", "fields": { "model": "m", "prompt": "two" } },
+        { "id": "c", "type": "music", "fields": { "model": "m", "prompt": "three", "instrumental": 1 } },
+        { "id": "d", "type": "music", "fields": { "model": "m", "prompt": "four", "instrumental": "off" } },
+        { "id": "e", "type": "music", "fields": { "model": "m", "prompt": "five", "instrumental": "maybe" } },
+        { "id": "v", "type": "text", "fields": { "text": "no" } },
+        { "id": "f", "type": "music", "fields": { "model": "m", "prompt": "six", "instrumental": true } }
+      ],
+      "links": [
+        { "from": { "node": "w", "port": "text" }, "to": { "node": "b", "port": "instrumental" } },
+        { "from": { "node": "v", "port": "text" }, "to": { "node": "f", "port": "instrumental" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "one", "instrumental": true } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "two", "instrumental": true } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "three", "instrumental": true } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "four" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "five" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "m", "input": "six" } }
+      ]
+    }
+  },
+  {
+    "name": "show-thinking-yes",
+    "note": "yes keeps the thinking, saved or wired",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "llm", "name": "Saved", "fields": { "model": "c", "prompt": "x", "showThinking": "yes" } },
+        { "id": "w", "type": "text", "fields": { "text": "YES" } },
+        { "id": "b", "type": "llm", "name": "Wired", "fields": { "model": "c", "prompt": "x" } }
+      ],
+      "links": [
+        { "from": { "node": "w", "port": "text" }, "to": { "node": "b", "port": "showThinking" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok", "reasoning": "hmm" } }], "usage": { "cost": 0.01 } } }
+    ],
+    "expect": {
+      "outputs": { "Saved": "ok", "Wired": "ok" },
+      "nodes": { "a": { "thinking": "hmm" }, "b": { "thinking": "hmm" } }
+    }
+  },
+  {
+    "name": "option-in-any-case",
+    "note": "a choice from a fixed list is read in any case and without outer spaces, and goes out as the list spells it. A blank one is the default",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "llm", "fields": { "model": "c", "prompt": "one", "system": " ", "format": "json" } },
+        { "id": "w", "type": "text", "fields": { "text": " Json " } },
+        { "id": "b", "type": "llm", "fields": { "model": "c", "prompt": "two", "system": " " } },
+        { "id": "c", "type": "llm", "fields": { "model": "c", "prompt": "three", "system": " ", "format": "  " } }
+      ],
+      "links": [
+        { "from": { "node": "w", "port": "text" }, "to": { "node": "b", "port": "format" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/chat/completions$", "json": { "choices": [{ "message": { "content": "ok", "reasoning": "hmm" } }], "usage": { "cost": 0.01 } } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/chat/completions", "bodyExact": { "model": "c", "temperature": 0.8, "messages": [{ "role": "user", "content": "one" }], "response_format": { "type": "json_object" } } },
+        { "path": "/api/v1/chat/completions", "bodyExact": { "model": "c", "temperature": 0.8, "messages": [{ "role": "user", "content": "two" }], "response_format": { "type": "json_object" } } },
+        { "path": "/api/v1/chat/completions", "bodyExact": { "model": "c", "temperature": 0.8, "messages": [{ "role": "user", "content": "three" }] } }
+      ]
+    }
+  },
+  {
+    "name": "decide-mode-in-any-case",
+    "note": "a Decide step in the mode YesNo asks a yes/no question and its gate closes. So one of two suppliers of an input may be behind it",
+    "graph": {
+      "nodes": [
+        { "id": "g", "type": "decide", "name": "Gate", "fields": { "mode": "YesNo", "model": "d", "question": "ok?", "gate": true } },
+        { "id": "x", "type": "llm", "name": "Out", "fields": { "model": "c", "prompt": "x" } },
+        { "id": "t", "type": "text", "fields": { "text": "other" } },
+        { "id": "j", "type": "join", "name": "End", "fields": {} }
+      ],
+      "links": [
+        { "from": { "node": "g", "port": "text" }, "to": { "node": "x", "port": "prompt" } },
+        { "from": { "node": "x", "port": "text" }, "to": { "node": "j", "port": "a" } },
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "j", "port": "a" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/decisions$", "json": { "answers": { "answer": { "type": "noul", "noul": 0.1 } }, "usage": { "cost": 0.001 } } }
+    ],
+    "expect": {
+      "exit": 0,
+      "warnings": [],
+      "statuses": { "g": "gated", "x": "skipped", "j": "skipped" },
+      "requests": [
+        { "path": "/api/v1/decisions", "body": { "questions": { "answer": { "type": "noul" } } } }
+      ]
+    }
+  },
+  {
+    "name": "inspect-reads-them-too",
+    "note": "the list of outputs and settings follows the choice, however it is spelled. The saved text itself is shown as it is",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        { "id": "r", "type": "render3d", "fields": { "mode": "VIDEO" } },
+        { "id": "s", "type": "slice-3d", "fields": { "preset": "Character" } }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": { "outputs": [{ "nodeId": "r", "ports": [{ "name": "video" }, { "name": "image" }] }, { "nodeId": "s" }], "settings": { "$contains": [{ "key": "r.mode", "def": "VIDEO" }, { "key": "s.preset", "def": "Character" }, { "key": "s.slices", "def": "80" }] } }
+    }
+  },
+  {
+    "name": "gate-stays-strict",
+    "note": "the gate of a Decide step is the exception: a wired yes does not switch it on",
+    "graph": {
+      "nodes": [
+        { "id": "w", "type": "text", "fields": { "text": "yes" } },
+        { "id": "g", "type": "decide", "fields": { "mode": "yesno", "model": "d", "question": "ok?" } },
+        { "id": "x", "type": "join", "name": "Out", "fields": {} }
+      ],
+      "links": [
+        { "from": { "node": "w", "port": "text" }, "to": { "node": "g", "port": "gate" } },
+        { "from": { "node": "g", "port": "text" }, "to": { "node": "x", "port": "a" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/decisions$", "json": { "answers": { "answer": { "type": "noul", "noul": 0.1 } }, "usage": { "cost": 0.001 } } }
+    ],
+    "expect": {
+      "exit": 0,
+      "outputs": { "Out": "no" }
+    }
+  }
+]

@@ -413,5 +413,106 @@
       "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
     },
     "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "cut-out-has-no-dark-line",
+    "note": "a white cut-out on its way to a smaller JPEG on white is white everywhere, also at its edge",
+    "assets": {
+      "cut": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAASElEQVR4nO3PsQ3AMAwDQSv776zMEFsuQtz1BPhrAQBwR52Mu7unjnxRVdu/n8kjfyA4neB0gtMJTic4neB0gtMJTicYAAD2vBA7BCh0mPsqAAAAAElFTkSuQmCC"
+      }
+    },
+    "requires": ["ffmpeg"],
+    "catalog": {"chat": [{"id": "d", "decision_input": {"image_input": true, "image_limits": {"maxDimension": 30}}}]},
+    "graph": {
+      "nodes": [{"id": "a", "type": "upload", "fields": {"image": "{{data:cut}}"}}, {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "state": [
+              {
+                "type": "image_url",
+                "image_url": {"url": {"$media": "image/jpeg", "width": 30, "height": 20, "pixels": [[7, 10, "#ffffffff", 6], [22, 10, "#ffffffff", 6]]}}
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "catalog-decision-list",
+    "note": "the list decision says what a decision model takes, and wins over a row under chat",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}},
+    "requires": ["ffmpeg"],
+    "catalog": {
+      "chat": [{"id": "d", "decision_input": {"image_input": true}}],
+      "decision": {"data": [{"id": "d", "decision_input": {"image_input": false}}]}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "catalog-of-decisions-only",
+    "note": "a file with nothing but the list decision is a catalog. A step with a retired model reads the row of its successor",
+    "assets": {"wide": {"png": [60, 40, "#ff0000"]}},
+    "requires": ["ffmpeg"],
+    "catalog": {"decision": [{"id": "perplexity/pplx-decider-v1.2", "decision_input": {"image_input": true, "image_limits": {"maxDimension": 30}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "perplexity/pplx-decider-v1.1-27b", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "model": "perplexity/pplx-decider-v1.2",
+            "state": [{"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 30, "height": 20}}}]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "turned-png",
+    "note": "the rotation that a camera or program stored in a PNG counts, as in the other steps",
+    "assets": {"turned": {"base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAIAAAAt2Q6oAAAAGmVYSWZNTQAqAAAACAABARIAAwAAAAEABgAAAAAAANZnS2kAAAA6SURBVHja7c6xDQAADIMw/n+6vSKbJWbkrkbNxhc0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NDQ0NPQS/cf0Vyi6+9wRAAAAAElFTkSuQmCC"}},
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:turned}}"}},
+        {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "yesno"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "n", "port": "img1"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 1}}, "usage": {"cost": 0.001}}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "state": [
+              {
+                "type": "image_url",
+                "image_url": {"url": {"$media": "image/jpeg", "width": 40, "height": 60, "pixels": [[20, 10, "#ff0000ff", 12], [20, 50, "#0000ffff", 12]]}}
+              }
+            ]
+          }
+        }
+      ]
+    }
   }
 ]

@@ -108,5 +108,6 @@
       "costUsd": 0.02,
       "requests": [{"method": "POST", "path": "/v1/images/generations"}]
     }
-  }
+  },
+  {"name": "chromium-that-does-not-start", "note": "a program that is there and does not start is as good as missing", "requires": ["chrome"], "env": {"NANOODLE_CHROME": "/bin/false"}, "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}}, "graph": {"nodes": [{"id": "m", "type": "mupload", "fields": {"model": "{{data:m}}"}}, {"id": "r", "type": "render3d", "fields": {"width": 160, "height": 120}}], "links": [{"id": "1", "from": {"node": "m", "port": "model"}, "to": {"node": "r", "port": "model"}}]}, "expect": {"exit": 1, "runError": "missing-tool", "errors": [{"nodeId": "r", "code": "missing-tool"}], "requests": []}}
 ]

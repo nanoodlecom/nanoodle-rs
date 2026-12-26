@@ -1,0 +1,107 @@
+[
+  {
+    "name": "video-steps",
+    "note": "yes and no, and a choice in another case, work in the local video steps too: 10 and 9 pictures, a sound that repeats, and the last picture",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "assets": { "c": { "ffmpeg": ["-f", "lavfi", "-i", "color=s=64x64:r=10:d=1,format=yuv420p,geq=lum='if(eq(N\\,9)\\,235\\,16)':cb=128:cr=128", "-c:v", "libx264", "-pix_fmt", "yuv420p"], "ext": "mp4" }, "s": { "wav": { "seconds": 0.5 } } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "vupload", "fields": { "video": "{{data:c}}" } },
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:s}}" } },
+        { "id": "yes", "type": "text", "fields": { "text": "yes" } },
+        { "id": "end", "type": "text", "fields": { "text": "End" } },
+        { "id": "j", "type": "combine", "name": "Joined", "fields": { "dedup": false } },
+        { "id": "k", "type": "combine", "name": "Whole", "fields": { "dedup": "off" } },
+        { "id": "l", "type": "soundtrack", "fields": { "loop": "on" } },
+        { "id": "e", "type": "extractaudio", "name": "Tail", "fields": { "start": 0.6 } },
+        { "id": "x", "type": "vframes", "name": "Wired", "fields": {} },
+        { "id": "y", "type": "vframes", "name": "Saved", "fields": { "dir": "END" } }
+      ],
+      "links": [
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "j", "port": "vid1" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "j", "port": "vid2" } },
+        { "from": { "node": "yes", "port": "text" }, "to": { "node": "j", "port": "dedup" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "k", "port": "vid1" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "k", "port": "vid2" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "l", "port": "video" } },
+        { "from": { "node": "a", "port": "audio" }, "to": { "node": "l", "port": "audio" } },
+        { "from": { "node": "l", "port": "video" }, "to": { "node": "e", "port": "video" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "x", "port": "video" } },
+        { "from": { "node": "end", "port": "text" }, "to": { "node": "x", "port": "dir" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "y", "port": "video" } }
+      ]
+    },
+    "expect": {
+      "outputs": { "Joined": { "$media": "video/mp4", "frames": 19 }, "Whole": { "$media": "video/mp4", "frames": 20 }, "Tail": { "$media": "audio/wav", "peak": { "min": -30 } }, "Wired": { "$media": "image/jpeg", "pixels": [[32, 32, "#ffffffff", 9]] }, "Saved": { "$media": "image/jpeg", "pixels": [[32, 32, "#ffffffff", 9]] } }
+    }
+  },
+  {
+    "name": "wired-frame-count",
+    "note": "a wired number of pictures outside 1 to 48 is refused as it is given: 0 and -1 do not become 1, and 49 and 100 do not become 48. Only a wire from a later picture port raises a lower number, 0 too",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "assets": { "c": { "ffmpeg": ["-f", "lavfi", "-i", "color=s=64x64:r=10:d=1,format=yuv420p,geq=lum='if(eq(N\\,9)\\,235\\,16)':cb=128:cr=128", "-c:v", "libx264", "-pix_fmt", "yuv420p"], "ext": "mp4" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "vupload", "fields": { "video": "{{data:c}}" } },
+        { "id": "n0", "type": "text", "fields": { "text": "0" } },
+        { "id": "n1", "type": "text", "fields": { "text": "-1" } },
+        { "id": "n49", "type": "text", "fields": { "text": "49" } },
+        { "id": "n100", "type": "text", "fields": { "text": "100" } },
+        { "id": "a", "type": "vframes", "fields": { "stride": 1 } },
+        { "id": "b", "type": "vframes", "fields": { "stride": 1 } },
+        { "id": "c", "type": "vframes", "fields": { "stride": 1 } },
+        { "id": "d", "type": "vframes", "fields": { "stride": 1 } },
+        { "id": "e", "type": "vframes", "fields": { "stride": 1 } },
+        { "id": "p", "type": "upload", "name": "Fifth", "fields": {} }
+      ],
+      "links": [
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "a", "port": "video" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "b", "port": "video" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "c", "port": "video" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "d", "port": "video" } },
+        { "from": { "node": "u", "port": "video" }, "to": { "node": "e", "port": "video" } },
+        { "from": { "node": "n0", "port": "text" }, "to": { "node": "a", "port": "frames" } },
+        { "from": { "node": "n1", "port": "text" }, "to": { "node": "b", "port": "frames" } },
+        { "from": { "node": "n49", "port": "text" }, "to": { "node": "c", "port": "frames" } },
+        { "from": { "node": "n100", "port": "text" }, "to": { "node": "d", "port": "frames" } },
+        { "from": { "node": "n0", "port": "text" }, "to": { "node": "e", "port": "frames" } },
+        { "from": { "node": "e", "port": "frame5" }, "to": { "node": "p", "port": "image" } }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "statuses": { "a": "error", "b": "error", "c": "error", "d": "error", "e": "done", "p": "done" },
+      "errors": [{ "nodeId": "a", "code": "invalid-setting" }, { "nodeId": "b", "code": "invalid-setting" }, { "nodeId": "c", "code": "invalid-setting" }, { "nodeId": "d", "code": "invalid-setting" }],
+      "outputs": { "Fifth": { "$media": "image/jpeg" } }
+    }
+  },
+  {
+    "name": "slice-and-stack-words",
+    "note": "yes keeps the outline of a sliced model, and the preset Character is the one with 80 slices",
+    "hide": ["ffmpeg"],
+    "apiKey": null,
+    "assets": { "m": { "fixture": "fixtures/tower.gltf", "mime": "model/gltf+json", "ext": "gltf" } },
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "mupload", "fields": { "model": "{{data:m}}" } },
+        { "id": "yes", "type": "text", "fields": { "text": "Yes" } },
+        { "id": "a", "type": "slice-3d", "name": "Wired", "fields": { "resolution": 16, "slices": 8, "palette": 0 } },
+        { "id": "b", "type": "slice-3d", "name": "Saved", "fields": { "resolution": 16, "slices": 8, "palette": 0, "outline": "on" } },
+        { "id": "c", "type": "slice-3d", "name": "Plain", "fields": { "resolution": 16, "slices": 8, "palette": 0, "outline": "no" } },
+        { "id": "d", "type": "slice-3d", "name": "Small", "fields": { "preset": "Character", "resolution": 16 } }
+      ],
+      "links": [
+        { "from": { "node": "u", "port": "model" }, "to": { "node": "a", "port": "model" } },
+        { "from": { "node": "u", "port": "model" }, "to": { "node": "b", "port": "model" } },
+        { "from": { "node": "u", "port": "model" }, "to": { "node": "c", "port": "model" } },
+        { "from": { "node": "u", "port": "model" }, "to": { "node": "d", "port": "model" } },
+        { "from": { "node": "yes", "port": "text" }, "to": { "node": "a", "port": "outline" } }
+      ]
+    },
+    "expect": {
+      "outputs": { "Wired": { "$media": "image/png", "pixels": [[0, 8, "#181818ff"]] }, "Saved": { "$media": "image/png", "pixels": [[0, 8, "#181818ff"]] }, "Plain": { "$media": "image/png", "pixels": [[0, 8, "#00000000"]] }, "Small": { "$media": "image/png", "width": 1280, "height": 16 } }
+    }
+  }
+]

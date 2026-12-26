@@ -287,5 +287,6 @@
     },
     "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
-  }
+  },
+  {"name": "brightness-of-a-color", "note": "the brightness of a colored depth map is not rounded: a color exactly in the middle does not move, however large the shift is", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "u1", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "u2", "type": "upload", "fields": {"image": "{{data:depth}}"}}, {"id": "x", "type": "depthshift", "fields": {"frames": 4, "fps": 10, "shiftX": 500}}, {"id": "f1", "type": "vframes", "name": "At1", "fields": {"dir": "start", "stride": 1, "startSec": 0.05}}], "links": [{"id": "1", "from": {"node": "u1", "port": "image"}, "to": {"node": "x", "port": "image"}}, {"id": "2", "from": {"node": "u2", "port": "image"}, "to": {"node": "x", "port": "depth"}}, {"id": "5", "from": {"node": "x", "port": "video"}, "to": {"node": "f1", "port": "video"}}]}, "assets": {"pic": {"ffmpeg": ["-f", "lavfi", "-i", "color=black:s=1024x16,drawbox=x=512:w=512:h=16:color=white:t=fill", "-frames:v", "1"], "ext": "png"}, "depth": {"png": [8, 4, "#16ce00"]}}, "expect": {"outputs": {"At1": {"$media": "image/jpeg", "width": 1024, "height": 16, "pixels": [[510, 8, "#000000ff", 90], [513, 8, "#ffffffff", 90]]}}, "costUsd": 0, "requests": []}}
 ]

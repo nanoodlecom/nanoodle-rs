@@ -139,6 +139,27 @@
     }
   },
   {
+    "name": "blank-wire-into-the-image",
+    "note": "a wire that brings a blank means that there is no picture, also when the step holds one of its own. The prompt goes out alone",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "text", "fields": {"text": " "}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "wavespeed-ai/hunyuan-3d-v3.1-rapid", "prompt": "a chair", "image": "https://cdn.example/saved.png"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [{"path": "/api/generate-video", "bodyExact": {"model": "wavespeed-ai/hunyuan-3d-v3.1-rapid", "prompt": "a chair"}}]
+    }
+  },
+  {
     "name": "text-only-model",
     "note": "an image wired to a model that the catalog says is text-only is refused before paying",
     "graph": {
@@ -348,7 +369,7 @@
   },
   {
     "name": "views-limit-and-key",
-    "note": "the catalog names the key for the views and how many it takes. The report warns about what was left out",
+    "note": "more pictures than the catalog allows are refused before anything is sent, not left out",
     "graph": {
       "nodes": [
         {"id": "i1", "type": "text", "fields": {"text": "https://cdn.example/1.png"}},
@@ -374,26 +395,11 @@
     "catalog": {
       "model3d": [{"id": "m1", "supported_parameters": {"parameters": {"image_urls": {"type": "array", "minItems": 1, "maxItems": 2}}}, "modalities": ["image"]}]
     },
-    "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
-      "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "auth": true,
-          "bodyExact": {"model": "m1", "image_urls": ["https://cdn.example/1.png", "https://cdn.example/2.png"]}
-        },
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}},
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
-    }
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v"}
   },
   {
     "name": "too-few-views",
-    "note": "below the smallest number of views only the first image is sent. The report warns about what was left out",
+    "note": "so are fewer than the list needs",
     "graph": {
       "nodes": [
         {"id": "i1", "type": "text", "fields": {"text": "https://cdn.example/1.png"}},
@@ -417,17 +423,7 @@
     "catalog": {
       "model3d": [{"id": "m1", "supported_parameters": {"parameters": {"images": {"type": "array", "minItems": 3, "maxItems": 4}}}, "modalities": ["image"]}]
     },
-    "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
-      "requests": [
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "imageDataUrl": "https://cdn.example/1.png"}},
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}},
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
-    }
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
   },
   {
     "name": "views-without-a-catalog",
@@ -643,6 +639,98 @@
     }
   },
   {
+    "name": "low-poly-from-words-or-a-picture",
+    "note": "hyper3d/lowpoly also builds from a prompt or a picture; only its mesh mode needs a mesh",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "model3d", "name": "A", "fields": {"model": "hyper3d/lowpoly", "prompt": "a chair"}},
+        {"id": "b", "type": "model3d", "name": "B", "fields": {"model": "hyper3d/lowpoly", "image": "https://cdn.example/i.png", "modelOpts": {"input_mode": "generate"}}}
+      ],
+      "links": []
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.2}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/m.glb"}}}},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "warnings": 0,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "hyper3d/lowpoly", "prompt": "a chair"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "hyper3d/lowpoly", "imageDataUrl": "https://cdn.example/i.png", "input_mode": "generate"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1", "times": 2}
+      ]
+    }
+  },
+  {
+    "name": "low-poly-from-a-mesh",
+    "note": "a wired mesh switches hyper3d/lowpoly to its mesh mode, also when another mode is saved",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "https://cdn.example/hero.glb"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/lowpoly", "modelOpts": {"input_mode": "generate", "face_count": 4000}}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.2}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/m.glb"}}}},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "hyper3d/lowpoly", "face_count": 4000, "model_url": "https://cdn.example/hero.glb", "input_mode": "mesh"}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "low-poly-without-its-mesh",
+    "note": "in its saved mesh mode hyper3d/lowpoly needs a mesh, even with a prompt",
+    "graph": {
+      "nodes": [{"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/lowpoly", "prompt": "a chair", "modelOpts": {"input_mode": "mesh"}}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+  },
+  {
+    "name": "mesh-for-an-unknown-model",
+    "note": "nobody knows what this model takes, so its wired mesh goes out and nothing else is asked for",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "fields": {"model": "https://cdn.example/hero.glb"}},
+        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "acme/remesh"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.2}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "{{other}}/m.glb"}}}},
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "warnings": 0,
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "acme/remesh", "model_url": "https://cdn.example/hero.glb"}},
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
     "name": "large-views-share-the-room",
     "note": "several views that are each over the limit go out together",
     "assets": {
@@ -702,5 +790,8 @@
         { "method": "GET", "path": "/api/video/status?requestId=run-1" }
       ]
     }
-  }
+  },
+  {"name": "meshy-takes-a-file-without-its-type", "note": "Meshy refuses a data URL that names a 3D type", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "{{data:model}}"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "meshy/rigging"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "meshy/rigging", "model_url": "data:application/octet-stream;base64,{{b64:model}}"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}},
+  {"name": "meshy-takes-a-link-as-it-is", "note": "a link stays as it is", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "https://cdn.example/in.glb"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "meshy/remesh"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "meshy/remesh", "model_url": "https://cdn.example/in.glb"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}},
+  {"name": "others-get-the-type", "note": "every other model gets the file with its type", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "{{data:model}}"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/rigging"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "hyper3d/rigging", "model_url": "{{data:model}}"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}}
 ]

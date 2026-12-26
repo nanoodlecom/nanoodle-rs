@@ -8,7 +8,7 @@ use nanoodle::{ErrorCode, RunFailure, RunOptions, RunResult, Workflow};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const PIC: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const CLIP: &str = "data:audio/wav;base64,UklGRiQAAABXQVZF";
@@ -63,6 +63,42 @@ fn noise(width: u32, height: u32, alpha: u8) -> String {
         png.extend([&(data.len() as u32).to_be_bytes()[..], kind, &data, &crc.sum().to_be_bytes()].concat());
     }
     data_url("image/png", &png)
+}
+
+/// A GIF of noise in 255 colors and see-through spots.
+fn noise_gif(width: u16, height: u16) -> String {
+    let mut seed = 1_u32;
+    let mut random = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 24) as u8
+    };
+    let size = [width.to_le_bytes(), height.to_le_bytes()].concat();
+    let mut gif = [b"GIF89a", &size[..], &[0xf7, 0, 0]].concat();
+    gif.extend((0..768).map(|_| random()));
+    gif.extend([&[0x21, 0xf9, 4, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0], &size[..], &[0, 8]].concat());
+    // Codes of 9 bits. Code 256 clears the table before they get longer.
+    let (mut bits, mut held, mut data) = (0_u32, 0, Vec::new());
+    let mut put = |code: u32| {
+        bits |= code << held;
+        held += 9;
+        while held >= 8 {
+            data.push(bits as u8);
+            bits >>= 8;
+            held -= 8;
+        }
+    };
+    for at in 0..u32::from(width) * u32::from(height) {
+        if at % 200 == 0 { put(256) }
+        put(random().into());
+    }
+    put(257);
+    put(0);
+    for block in data.chunks(255) {
+        gif.push(block.len() as u8);
+        gif.extend(block);
+    }
+    gif.extend([0, 0x3b]);
+    data_url("image/gif", &gif)
 }
 
 fn step(ty: &str, fields: Value) -> Value {
@@ -156,7 +192,8 @@ fn without_a_catalog_only_fibo_takes_its_shape_as_an_aspect_ratio() {
     for (fields, ratio) in [
         (json!({ "model": model, "aspect": "16:9" }), json!("16:9")),
         (json!({ "model": model, "aspect": " " }), json!("1:1")),
-        (json!({ "model": model, "aspect": "16:9", "modelOpts": { "aspect_ratio": "4:5" } }), json!("4:5")),
+        (json!({ "model": model, "aspect": "16:9", "modelOpts": { "aspect_ratio": "4:5" } }), json!("16:9")),
+        (json!({ "model": model, "aspect": "", "modelOpts": { "aspect_ratio": "4:5" } }), json!("4:5")),
         (json!({ "aspect": "16:9" }), json!(null)),
     ] {
         assert_eq!(sent(json!({}), step("image", fields), &[])["aspect_ratio"], ratio);
@@ -173,8 +210,9 @@ fn a_shape_goes_to_models_that_list_ratios_beside_their_sizes() {
         assert_eq!((&body["size"], &body["aspect_ratio"]), (&json!("2k"), &json!("16:9")), "{ty}");
     }
     for (listed, fields, ratio) in [
-        (&ratios, json!({ "aspect": "0" }), json!(null)),
-        (&ratios, json!({ "aspect": "16:9", "modelOpts": { "aspect_ratio": "9:16" } }), json!("9:16")),
+        (&ratios, json!({ "aspect": "0" }), json!("1:1")),
+        (&ratios, json!({ "aspect": "16:9", "modelOpts": { "aspect_ratio": "9:16" } }), json!("16:9")),
+        (&ratios, json!({ "aspect": "0", "modelOpts": { "aspect_ratio": "9:16" } }), json!("9:16")),
         (&ratios, json!({ "aspect": "16:9", "modelOpts": { "aspect_ratio": " " } }), json!("16:9")),
         (&json!(["", "16:9"]), wide.clone(), json!(null)),
         (&json!(["4:3", "3:4"]), wide.clone(), json!(null)),
@@ -265,7 +303,9 @@ fn a_model_known_to_lack_something_is_not_paid_to_fail() {
     for (capabilities, wires) in [(json!({ "vision": false }), image), (json!({}), image), (json!({ "vision": true }), audio)] {
         assert_eq!(refused(row(capabilities), step("llm", json!({})), wires), ErrorCode::UnsupportedModelInput);
     }
-    assert_eq!(refused(row(json!({})), step("vision", json!({})), &[("image", PIC)]), ErrorCode::UnsupportedModelInput);
+    for ty in ["vision", "game", "draw2d", "build3d"] {
+        assert_eq!(refused(row(json!({})), step(ty, json!({})), &[("image", PIC)]), ErrorCode::UnsupportedModelInput);
+    }
 
     // A row that lists no capabilities says nothing.
     let unknown = json!({ "chat": [{ "id": "m" }] });
@@ -416,6 +456,44 @@ fn pictures_that_cannot_be_made_to_fit_are_refused() {
     assert_eq!(refused(json!({}), step("edit", json!({})), &[("image", &unreadable), ("image2", &unreadable)]), ErrorCode::BodyTooLarge);
 }
 
+/// The size in the header of a PNG.
+fn png_size(url: &Value) -> [u32; 2] {
+    let (_, bytes) = url.as_str().unwrap().split_once("base64,").unwrap();
+    let bytes = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, bytes).unwrap();
+    [16, 20].map(|at| u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()))
+}
+
+#[test]
+fn a_redrawn_picture_that_has_to_lose_pixels_takes_its_mask_along() {
+    if std::process::Command::new("ffmpeg").arg("-version").output().is_err() { return; }
+    // There is room for this GIF twice, but not for the PNG it becomes. It is
+    // see-through, so it cannot become a JPEG.
+    let picture = noise_gif(1250, 1000);
+    assert!(2 * picture.len() < 4_400_000);
+    let provider = provider();
+    let result = run(&provider, json!({}), step("inpaint", json!({ "mask": picture })), &[("image", &picture)]).unwrap();
+    let [request] = &provider.requests()[..] else { panic!("one request") };
+    let size = png_size(&request.body["imageDataUrl"]);
+    assert_eq!(size, png_size(&request.body["maskDataUrl"]));
+    assert!(size[0] < 1250 && request.raw.len() < 4_500_000, "{size:?}, {} bytes", request.raw.len());
+    let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
+    assert_eq!(codes, [ErrorCode::ImageResized]);
+}
+
+#[test]
+fn a_slow_link_does_not_hold_up_an_edit_once_the_run_is_stopped() {
+    let host = Provider::start(|_| Reply { delay: Duration::from_secs(5), ..Reply::status(404) });
+    let provider = provider();
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(json!({ "image": [{ "id": "m", "supported_parameters": { "resolutions": ["1:1", "16:9"] } }] }));
+    let nodes = [node("u", "upload", json!({ "image": format!("{}/a.png", host.url) })), step("edit", json!({ "prompt": "p", "matchSource": true }))];
+    let workflow = Workflow::from_json(&graph(&nodes, &["u.image > n.image"]).to_string()).unwrap().with_ctx(ctx);
+    let start = Instant::now();
+    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(100))).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Timeout));
+    assert!(start.elapsed() < Duration::from_secs(3) && host.requests().len() == 1 && provider.requests().is_empty());
+}
+
 #[test]
 fn pick_asks_both_orders_at_once_and_counts_both() {
     let decision = |first: f64| json!({
@@ -448,10 +526,48 @@ fn pick_asks_both_orders_at_once_and_counts_both() {
 }
 
 #[test]
+fn a_pick_without_a_single_probability_is_no_answer() {
+    for chances in [json!({}), json!({ "image_1": "x" }), json!({ "image_1": null, "image_2": " " })] {
+        let answer = json!({ "answers": { "answer": { "type": "choice", "choice": "image_2", "probabilities": chances } }, "usage": { "cost": 0.01 } });
+        let provider = Provider::start(move |_| answer.clone());
+        let failure = run(&provider, json!({}), step("decide", json!({ "mode": "pick" })), &[("img1", PIC), ("img2", PIC)]).unwrap_err();
+        assert_eq!((failure.code, failure.result.unwrap().cost_usd), (Some(ErrorCode::EmptyResult), 0.02));
+    }
+}
+
+#[test]
+fn a_refusal_with_a_price_tells_the_balance_too() {
+    for ty in ["llm", "tvideo", "music"] {
+        let refusal = json!({ "error": "no", "x_nanogpt_pricing": { "costUsd": 0.02, "remainingBalance": 4 } });
+        let provider = Provider::start(move |_| Reply { status: 500, body: refusal.clone(), ..Reply::default() });
+        let result = run(&provider, json!({}), step(ty, json!({ "prompt": "p" })), &[]).unwrap_err().result.unwrap();
+        assert_eq!((result.cost_usd, result.remaining_balance), (0.02, Some(4.0)), "{ty}");
+    }
+}
+
+#[test]
 fn a_half_score_rounds_up_as_in_the_editor() {
     let provider = Provider::start(|_| json!({ "answers": { "answer": { "type": "score", "score": -3.125, "probabilities": {} } } }));
     let result = run(&provider, json!({}), step("decide", json!({ "mode": "score", "question": "q" })), &[]).unwrap();
     assert_eq!(result.outputs["n"], "-2.12");
+}
+
+#[test]
+fn a_number_as_the_answer_marks_its_label_as_the_winner() {
+    let answer = json!({ "answers": { "answer": { "type": "choice", "choice": 2, "probabilities": { "1": 0.2, "2": 0.8 } } } });
+    let provider = Provider::start(move |_| answer.clone());
+    let result = run(&provider, json!({}), step("decide", json!({ "mode": "choose", "question": "q", "options": "1\n2" })), &[]).unwrap();
+    assert_eq!(result.outputs["n"], "2");
+    let rows = result.nodes["n"].out["decision"]["rows"].as_array().unwrap();
+    assert_eq!(rows.iter().map(|row| (&row["label"], &row["win"])).collect::<Vec<_>>(), [(&json!("1"), &json!(false)), (&json!("2"), &json!(true))]);
+}
+
+#[test]
+fn a_model_that_always_makes_the_same_number_is_asked_for_it() {
+    let count = |supported: Value| sent(json!({ "image": [{ "id": "m", "supported_parameters": supported }] }), step("image", json!({ "variations": 3 })), &[])["n"].clone();
+    assert_eq!(count(json!({ "fixed_image_count": 4, "max_output_images": 1 })), 4);
+    assert_eq!(count(json!({ "fixed_image_count": 1, "max_output_images": 2 })), 2);
+    assert_eq!(count(json!({})), 1);
 }
 
 #[test]
@@ -465,7 +581,7 @@ fn an_empty_language_means_auto_and_lists_read_as_text() {
     }
     let provider = Provider::start(|_| json!({ "choices": [{ "message": { "content": "a", "reasoning": ["r", "s"] } }] }));
     let result = run(&provider, json!({}), step("llm", json!({ "showThinking": true })), &[]).unwrap();
-    assert_eq!(result.outputs["n"], "```thinking\nr,s\n```\n\na");
+    assert_eq!((&result.outputs["n"], &result.nodes["n"].out["thinking"]), (&json!("a"), &json!("rs")));
 }
 
 #[test]
@@ -506,6 +622,37 @@ fn silence(seconds: u32, rate: u32) -> String {
     wav.extend(samples.to_le_bytes());
     wav.resize(wav.len() + samples as usize, 0);
     data_url("audio/wav", &wav)
+}
+
+#[test]
+fn the_chances_of_a_score_are_read_from_a_list_or_an_object() {
+    for chances in [json!([0.1, 0.2, "0.7"]), json!({ "0": 0.1, "1": 0.2, "2": "0.7" })] {
+        let answer = json!({ "answers": { "answer": { "type": "score", "score": 1.6, "probabilities": chances } }, "usage": { "cost": 0.01 } });
+        let provider = Provider::start(move |_| answer.clone());
+        let result = run(&provider, json!({}), step("decide", json!({ "mode": "score", "levels": "poor\nokay\ngood" })), &[("img1", PIC)]).unwrap();
+        assert_eq!(result.nodes["n"].out["text"], "2.6");
+        assert_eq!(result.nodes["n"].out["decision"]["rows"], json!([
+            { "label": "1 · poor", "p": 0.1, "win": false }, { "label": "2 · okay", "p": 0.2, "win": false }, { "label": "3 · good", "p": 0.7, "win": true },
+        ]));
+    }
+}
+
+#[test]
+fn the_notes_about_layers_come_with_an_edit_only() {
+    let provider = Provider::start(|_| json!({ "data": [{ "url": PIC }, { "url": PIC, "layer": { "name": "sky" } }], "cost": 0.01 }));
+    for (ty, layers) in [("image", None), ("edit", Some(json!([null, { "name": "sky" }]))), ("inpaint", Some(json!([null, { "name": "sky" }])))] {
+        let wires: &[_] = match ty { "image" => &[], "edit" => &[("image", PIC)], _ => &[("image", PIC), ("mask", PIC)] };
+        let result = run(&provider, json!({}), step(ty, json!({})), wires).unwrap();
+        assert_eq!(result.nodes["n"].out.get("layers"), layers.as_ref(), "{ty}");
+        assert_eq!(result.nodes["n"].out["images"], json!([PIC, PIC]), "{ty}");
+    }
+}
+
+#[test]
+fn a_picture_counts_only_where_the_contract_has_it() {
+    let provider = Provider::start(|_| json!({ "url": PIC, "image_url": PIC, "data": [], "cost": 0.01 }));
+    let failure = run(&provider, json!({}), step("image", json!({})), &[]).unwrap_err();
+    assert_eq!((failure.code, failure.result.unwrap().cost_usd), (Some(ErrorCode::EmptyResult), 0.01));
 }
 
 /// Answers a submit like this, then finishes any job.

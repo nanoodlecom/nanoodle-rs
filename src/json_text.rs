@@ -14,7 +14,8 @@ use std::borrow::Cow;
 /// The last 2048 private characters of Unicode, U+10F800 to U+10FFFF.
 const FIRST: u32 = 0x10_F800;
 
-fn stand_in(half: u16) -> char {
+/// The character that stands for this half.
+pub(crate) fn stand_in(half: u16) -> char {
     char::from_u32(FIRST + u32::from(half) - 0xD800).expect("a private character for each half")
 }
 

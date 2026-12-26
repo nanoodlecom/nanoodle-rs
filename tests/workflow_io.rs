@@ -6,6 +6,8 @@ use common::{chat, graph, node, Provider};
 use nanoodle::{media_from_file, ErrorCode, Kind, RunOptions, Workflow};
 use serde_json::{json, Value};
 
+const PIC: &str = "data:image/png;base64,iVBORw0KGgo=";
+
 fn load(graph: Value) -> Workflow {
     Workflow::from_json(&graph.to_string()).unwrap()
 }
@@ -36,6 +38,14 @@ fn inputs_and_settings_reach_the_request() {
 }
 
 #[test]
+fn a_saved_empty_list_is_no_value() {
+    let graph = graph(&[node("n", "llm", json!({ "model": "m", "prompt": [], "temperature": [] }))], &[]);
+    let workflow = Workflow::from_json(&graph.to_string()).unwrap();
+    assert_eq!(workflow.inputs()[0].default, None);
+    assert_eq!(workflow.find_setting("n.temperature").unwrap().default, Some(json!("0.8")));
+}
+
+#[test]
 fn a_wired_number_must_be_one() {
     let provider = Provider::echo();
     let nodes = [node("t", "text", json!({ "text": "50px" })), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];
@@ -48,6 +58,17 @@ fn a_wired_number_must_be_one() {
         provider.workflow(graph(&[node("n", "llm", fields)], &[])).run(RunOptions::new()).unwrap();
     }
     assert_eq!(provider.requests()[0].body, provider.requests()[1].body);
+}
+
+#[test]
+fn several_bad_settings_name_their_step_if_it_is_one() {
+    let provider = Provider::echo();
+    let nodes = ["a", "b"].map(|id| node(id, "llm", json!({ "model": "m", "prompt": "p" })));
+    for (second, step) in [("a.maxTokens", Some("a")), ("b.temperature", None)] {
+        let options = RunOptions::new().setting("a.temperature", "warm").setting(second, "many");
+        let failure = provider.workflow(graph(&nodes, &[])).run(options).unwrap_err();
+        assert_eq!((failure.code, failure.node_id.as_deref()), (Some(ErrorCode::InvalidSetting), step), "{failure}");
+    }
 }
 
 #[test]
@@ -134,6 +155,14 @@ fn share_links_open_like_files() {
 }
 
 #[test]
+fn a_saved_file_is_listed_as_it_is_and_handed_on_without_the_space_around_it() {
+    let saved = format!("\n{PIC} ");
+    let workflow = load(graph(&[node("u", "upload", json!({ "image": saved }))], &[]));
+    assert_eq!(workflow.inputs()[0].default, Some(json!(saved)));
+    assert_eq!(workflow.run(RunOptions::new()).unwrap().outputs["u"], PIC);
+}
+
+#[test]
 fn media_goes_in_and_out_as_files() {
     let nodes = [json!({ "id": "u", "type": "upload", "name": "Photo", "fields": {} })];
     let workflow = load(graph(&nodes, &[]));
@@ -152,14 +181,14 @@ fn media_goes_in_and_out_as_files() {
 }
 
 #[test]
-fn an_old_or_unsupported_wire_is_a_warning_until_the_run() {
+fn a_wrong_wire_is_a_warning_until_the_run() {
     let nodes = [
         node("v", "vupload", json!({ "video": "https://example.invalid/a.mp4" })),
         node("n", "llm", json!({ "model": "m", "prompt": "p" })),
     ];
     let provider = Provider::echo();
     for (wire, code) in [
-        ("v.video > n.video", ErrorCode::UnsupportedTargetPort),
+        ("v.video > n.onError", ErrorCode::UnsupportedTargetPort),
         ("v.nope > n.prompt", ErrorCode::InvalidSourcePort),
         ("v.video > n.nope", ErrorCode::InvalidTargetPort),
         ("gone.text > n.prompt", ErrorCode::MissingWireNode),

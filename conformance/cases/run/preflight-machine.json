@@ -221,5 +221,100 @@
       {"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "guess"}}], "cost": 0.01}}
     ],
     "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "broken"}
+  },
+  {
+    "name": "lettering-without-chrome",
+    "note": "lettering always needs a browser",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "lettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "broken"}
+  },
+  {
+    "name": "lettering-with-chrome-named-wrongly",
+    "note": "a path in NANOODLE_CHROME that is no program, here a folder, is no browser",
+    "hide": ["chrome"],
+    "env": {"NANOODLE_CHROME": "/"},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "lettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "broken"}
+  },
+  {
+    "name": "recipe-without-chrome",
+    "note": "an Image input whose picture is a Texture maker recipe needs a browser",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {
+          "id": "broken",
+          "type": "upload",
+          "name": "Broken",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}
+        }
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "broken"}
+  },
+  {
+    "name": "film-without-chrome",
+    "note": "Video lettering needs a browser",
+    "hide": ["chrome"],
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "broken"}
+  },
+  {
+    "name": "film-without-ffmpeg",
+    "note": "and ffmpeg",
+    "hide": ["ffmpeg"],
+    "requires": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "ffmpeg"}}, "refused": "broken"}
+  },
+  {
+    "name": "film-without-h264-encoder",
+    "note": "and an H.264 encoder",
+    "requires": ["chrome", "ffmpeg"],
+    "programs": {
+      "ffmpeg": "#!/bin/sh\ncase \" $* \" in\n  *\" -encoders \"*) \"{{real:ffmpeg}}\" \"$@\" | grep -v 264; exit 0;;\n  *libx264*|*libopenh264*|*h264_*) echo \"Unknown encoder\" >&2; exit 8;;\nesac\nexec \"{{real:ffmpeg}}\" \"$@\"\n"
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "broken", "type": "vlettering", "name": "Broken", "fields": {"text": "Hi"}}
+      ],
+      "links": []
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "H\\.264"}}, "refused": "broken"}
   }
 ]

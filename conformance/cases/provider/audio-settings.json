@@ -1,0 +1,395 @@
+[
+  {
+    "name": "sound-effect-settings",
+    "note": "with its catalog row, this model gets the number of samples and the file type under the names it lists, and no leftover song settings",
+    "catalog": {
+      "audio": [
+        { "id": "mirelo-ai/sfx2.0", "name": "Mirelo SFX 2.0", "pricing": { "per_second": 0.0165, "multiplier_parameter": "num_samples", "multiplier_min": 1, "multiplier_max": 4, "multiplier_default": 2 }, "supported_parameters": { "min_duration": 0.1, "max_duration": 600, "upload_audio_format": { "default": "wav", "options": [{ "value": "wav" }, { "value": "mp3" }, { "value": "aac" }, { "value": "flac" }] } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "mirelo-ai/sfx2.0", "prompt": "one", "num_samples": "1", "response_format": "flac", "lyrics": "left over", "instrumental": true } },
+        { "id": "b", "type": "music", "fields": { "model": "mirelo-ai/sfx2.0", "prompt": "two", "num_samples": "4", "response_format": "mp3" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "one", "num_samples": 1, "upload_audio_format": "flac" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "two", "num_samples": 4, "upload_audio_format": "mp3" } }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "sound-effect-defaults",
+    "note": "two samples and wav are what the model makes anyway, so neither is sent and nothing is said about it",
+    "catalog": {
+      "audio": [
+        { "id": "mirelo-ai/sfx2.0", "name": "Mirelo SFX 2.0", "pricing": { "per_second": 0.0165, "multiplier_parameter": "num_samples", "multiplier_min": 1, "multiplier_max": 4, "multiplier_default": 2 }, "supported_parameters": { "min_duration": 0.1, "max_duration": 600, "upload_audio_format": { "default": "wav", "options": [{ "value": "wav" }, { "value": "mp3" }, { "value": "aac" }, { "value": "flac" }] } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "n", "type": "music", "fields": { "model": "mirelo-ai/sfx2.0", "prompt": "rain", "num_samples": "2", "response_format": "wav" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "rain" } }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "sound-effect-values-not-listed",
+    "note": "a number of samples outside the range goes out as the nearest one, and a file type that is not in the list is left out, with a warning for each",
+    "catalog": {
+      "audio": [
+        { "id": "mirelo-ai/sfx2.0", "name": "Mirelo SFX 2.0", "pricing": { "per_second": 0.0165, "multiplier_parameter": "num_samples", "multiplier_min": 1, "multiplier_max": 4, "multiplier_default": 2 }, "supported_parameters": { "min_duration": 0.1, "max_duration": 600, "upload_audio_format": { "default": "wav", "options": [{ "value": "wav" }, { "value": "mp3" }, { "value": "aac" }, { "value": "flac" }] } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "n", "type": "music", "fields": { "model": "mirelo-ai/sfx2.0", "prompt": "rain", "num_samples": 9, "response_format": "opus" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "rain", "num_samples": 4 } }
+      ],
+      "warnings": ["setting-dropped", "setting-dropped"],
+      "report": { "warnings": { "$contains": [{ "code": "setting-dropped", "nodeId": "n", "message": { "$re": "num_samples.*9.*4" } }, { "code": "setting-dropped", "nodeId": "n", "message": { "$re": "response_format.*opus.*wav" } }] } }
+    }
+  },
+  {
+    "name": "sound-effect-settings-without-catalog",
+    "note": "the same settings go out without a catalog, because this model family is known",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "mirelo-ai/sfx2.0", "prompt": "one", "num_samples": "1", "response_format": "mp3", "lyrics": "left over", "instrumental": true } },
+        { "id": "b", "type": "music", "fields": { "model": "mirelo-ai/sfx2.0", "prompt": "two", "num_samples": "2", "response_format": "wav" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "one", "num_samples": 1, "upload_audio_format": "mp3" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "mirelo-ai/sfx2.0", "input": "two" } }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "samples-for-an-unknown-model",
+    "note": "without a catalog nothing says that this model takes samples, so none are ordered. The warning names the setting, the model and --catalog",
+    "graph": {
+      "nodes": [
+        { "id": "n", "type": "music", "fields": { "model": "x/songs", "prompt": "rain", "num_samples": "4" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/songs", "input": "rain" } }
+      ],
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "n", "message": { "$re": "num_samples.*x/songs.*--catalog" } }] }
+    }
+  },
+  {
+    "name": "samples-key-of-the-catalog",
+    "note": "the saved field and the request key are what the catalog calls them, and a fraction is rounded, with a warning. A model whose row has no such setting gets none, without a warning",
+    "catalog": {
+      "audio": [
+        { "id": "x/takes", "pricing": { "multiplier_parameter": "takes", "multiplier_min": 1, "multiplier_max": 3, "multiplier_default": 1 }, "supported_parameters": {} },
+        { "id": "x/songs", "supported_parameters": {} }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "x/takes", "prompt": "one", "takes": "2.6", "num_samples": "4" } },
+        { "id": "b", "type": "music", "fields": { "model": "x/songs", "prompt": "two", "num_samples": "4" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/takes", "input": "one", "takes": 3 } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/songs", "input": "two" } }
+      ],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "a", "message": { "$re": "takes.*2.6.*3" } }] }
+    }
+  },
+  {
+    "name": "sound-effects-by-name",
+    "note": "the id or the catalog name tells a sound effect model. It gets no lyrics and no instrumental",
+    "catalog": {
+      "audio": [
+        { "id": "x/boom", "name": "Boom Sound Effects", "supported_parameters": {} }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "x/boom", "prompt": "one", "lyrics": "la", "instrumental": true } },
+        { "id": "b", "type": "music", "fields": { "model": "x/sound-effects/v2", "prompt": "two", "lyrics": "la", "instrumental": true } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/boom", "input": "one" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/sound-effects/v2", "input": "two" } }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "length-held-to-the-range",
+    "note": "a length outside the range in the catalog goes out as the nearest one that the model takes, with a warning",
+    "catalog": {
+      "audio": [
+        { "id": "x/short", "supported_parameters": { "min_duration": 1, "max_duration": 60 } },
+        { "id": "x/long", "supported_parameters": { "min_duration": 5, "max_duration": 300 } },
+        { "id": "x/extend", "pricing": { "per_second": 0.01 }, "supported_parameters": { "min_duration": 5, "max_duration": 60 } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "x/short", "prompt": "one", "duration": "120" } },
+        { "id": "b", "type": "music", "fields": { "model": "x/long", "prompt": "two", "duration": 2 } },
+        { "id": "u", "type": "aupload", "fields": { "audio": "{{other}}/in.mp3" } },
+        { "id": "c", "type": "remix", "fields": { "model": "x/extend", "prompt": "three", "duration": 500 } }
+      ],
+      "links": [
+        { "from": { "node": "u", "port": "audio" }, "to": { "node": "c", "port": "audio" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/short", "input": "one", "duration": 60 } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/long", "input": "two", "duration": 5 } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/extend", "input": "three", "duration": 60, "audio": "{{other}}/in.mp3" } }
+      ],
+      "warnings": ["setting-dropped", "setting-dropped", "setting-dropped"]
+    }
+  },
+  {
+    "name": "language",
+    "note": "a language that the model lists goes out as it is spelled there, whether it was saved, wired or given with --set",
+    "catalog": {
+      "audio": [
+        { "id": "alibaba/qwen-audio-3-tts", "supported_parameters": { "voices": ["Ann"], "language": { "default": "Auto", "values": ["Auto", "Chinese", "English"] } } },
+        { "id": "bytedance/seed-speech-tts-2.0", "supported_parameters": { "voices": ["Ann"], "language": { "default": "", "values": ["", "zh", "en"] } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "alibaba/qwen-audio-3-tts", "prompt": "one", "language": "English" } },
+        { "id": "b", "type": "tts", "fields": { "model": "bytedance/seed-speech-tts-2.0", "prompt": "two" } },
+        { "id": "t", "type": "text", "fields": { "text": "en" } },
+        { "id": "c", "type": "tts", "fields": { "model": "alibaba/qwen-audio-3-tts", "prompt": "three", "language": "Auto" } }
+      ],
+      "links": [
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "b", "port": "language" } }
+      ]
+    },
+    "settings": { "c.language": "Chinese" },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "alibaba/qwen-audio-3-tts", "input": "one", "language": "English" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "bytedance/seed-speech-tts-2.0", "input": "two", "language": "en" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "alibaba/qwen-audio-3-tts", "input": "three", "language": "Chinese" } }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "language-left-out",
+    "note": "the default is left out without a word, and so is a language for a model whose row lists none. One that the model does not list is left out with a warning",
+    "catalog": {
+      "audio": [
+        { "id": "alibaba/qwen-audio-3-tts", "supported_parameters": { "voices": ["Ann"], "language": { "default": "Auto", "values": ["Auto", "Chinese", "English"] } } },
+        { "id": "bytedance/seed-speech-tts-2.0", "supported_parameters": { "voices": ["Ann"], "language": { "default": "", "values": ["", "zh", "en"] } } },
+        { "id": "x/voice", "supported_parameters": { "voices": ["Ann"] } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "alibaba/qwen-audio-3-tts", "prompt": "one", "language": "Auto" } },
+        { "id": "b", "type": "tts", "fields": { "model": "bytedance/seed-speech-tts-2.0", "prompt": "two", "language": "Auto" } },
+        { "id": "c", "type": "tts", "fields": { "model": "x/voice", "prompt": "three", "language": "English" } },
+        { "id": "d", "type": "tts", "fields": { "model": "alibaba/qwen-audio-3-tts", "prompt": "four", "language": "en" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "alibaba/qwen-audio-3-tts", "input": "one" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "bytedance/seed-speech-tts-2.0", "input": "two" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/voice", "input": "three" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "alibaba/qwen-audio-3-tts", "input": "four" } }
+      ],
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "d", "message": { "$re": "language.*qwen-audio-3-tts" } }] }
+    }
+  },
+  {
+    "name": "language-without-catalog",
+    "note": "without a catalog a language goes out to the families that are known to take one, except auto in any case. For any other model the run warns",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "alibaba/qwen-audio-3-tts", "prompt": "one", "language": "English" } },
+        { "id": "b", "type": "tts", "fields": { "model": "bytedance/seed-tts-3.0", "prompt": "two", "language": "fr" } },
+        { "id": "c", "type": "tts", "fields": { "model": "Qwen-3-TTS-1.7B", "prompt": "three", "language": "AUTO" } },
+        { "id": "d", "type": "tts", "fields": { "model": "x/voice", "prompt": "four", "language": "English" } },
+        { "id": "e", "type": "tts", "fields": { "model": "x/voice", "prompt": "five", "language": "Auto" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "alibaba/qwen-audio-3-tts", "input": "one", "language": "English" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "bytedance/seed-tts-3.0", "input": "two", "language": "fr" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "Qwen-3-TTS-1.7B", "input": "three" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/voice", "input": "four" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/voice", "input": "five" } }
+      ],
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "d", "message": { "$re": "language.*x/voice.*--catalog" } }] }
+    }
+  },
+  {
+    "name": "language-filled-in-without-catalog",
+    "note": "the ar that the editor filled in for HeyGen does not go out without a catalog either, nor when the model is not in it. A picked one does, and one that comes by wire",
+    "catalog": { "audio": [{ "id": "x/other", "supported_parameters": {} }] },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "ar" } },
+        { "id": "a", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "one", "language": "ar" } },
+        { "id": "b", "type": "tts", "fields": { "model": "heygen/heygen-voice/turbo", "prompt": "two", "language": "ar", "languagePicked": "ar" } },
+        { "id": "c", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "three" } },
+        { "id": "d", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "four", "language": "de" } },
+        { "id": "e", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "five", "language": "ar", "extraJson": "{\"language\": \"ar\"}" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "c", "port": "language" } }]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "one" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice/turbo", "input": "two", "language": "ar" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "three", "language": "ar" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "four", "language": "de" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "five", "language": "ar" } }
+      ],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "a", "message": { "$re": "language.*ar.*extraJson" } }] }
+    }
+  },
+  {
+    "name": "language-auto-in-the-list",
+    "note": "auto goes out when the row lists it and has another default. One that is first in a list without a default was filled in by the editor and means nothing, so there is no warning",
+    "catalog": {
+      "audio": [
+        { "id": "x/default", "supported_parameters": { "language": { "values": ["en", "auto"], "default": "en" } } },
+        { "id": "x/first", "supported_parameters": { "language": { "values": ["auto", "en"] } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tts", "fields": { "model": "x/default", "prompt": "one", "language": "auto" } },
+        { "id": "b", "type": "tts", "fields": { "model": "x/first", "prompt": "two", "language": "auto" } }
+      ],
+      "links": []
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/default", "input": "one", "language": "auto" } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/first", "input": "two" } }
+      ],
+      "warnings": []
+    }
+  },
+  {
+    "name": "samples-set",
+    "note": "the number of samples of a Music step can be given with --set. Without limits in the pricing those of the parameter hold, however many numbers they allow",
+    "catalog": {
+      "audio": [
+        { "id": "x/many", "pricing": { "multiplier_parameter": "num_samples", "multiplier_default": 1 }, "supported_parameters": { "parameters": { "num_samples": { "min": 1, "max": 30 } } } }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "music", "fields": { "model": "x/many", "prompt": "one" } },
+        { "id": "b", "type": "music", "fields": { "model": "x/many", "prompt": "two", "num_samples": 40 } }
+      ],
+      "links": []
+    },
+    "settings": { "a.num_samples": "25" },
+    "routes": [
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
+      { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/many", "input": "one", "num_samples": 25 } },
+        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "x/many", "input": "two", "num_samples": 30 } }
+      ],
+      "report": { "warnings": [{ "code": "setting-dropped", "nodeId": "b", "message": { "$re": "num_samples.*40.*30" } }] }
+    }
+  }
+]

@@ -24,22 +24,42 @@ fn a_relative_link_belongs_to_the_endpoint() {
 fn an_endpoint_cannot_choose_what_the_key_opens() {
     let provider = Provider::echo();
     let secret = format!("{}/api/images/content?id=1", provider.url);
-    for (mode, answer, port) in [
-        ("image", json!({ "data": [{ "url": secret }] }), "image"),
-        ("chat", chat(&secret, 0.0), "text"),
-        ("chat", chat("/api/images/content?id=1", 0.0), "text"),
+    for (mode, answer, port, opened, code) in [
+        // The endpoint is on this computer, and so may return a file from it.
+        ("image", json!({ "data": [{ "url": secret }] }), "image", true, Some(ErrorCode::Download)),
+        // What it says in words is no file, so the link goes into the chat as it is.
+        ("chat", chat(&secret, 0.0), "text", false, None),
+        ("chat", chat("/api/images/content?id=1", 0.0), "text", false, Some(ErrorCode::InvalidInput)),
     ] {
-        let relative = !answer.to_string().contains(&secret);
+        let before = provider.requests().len();
         let server = Provider::start(move |_| answer.clone());
         // A local step in between changes nothing.
         let nodes = [endpoint(&server, mode), node("pass", "join", json!({})), node("n", "llm", json!({ "model": "m", "prompt": "p" }))];
         let result = provider.workflow(graph(&nodes, &[&format!("e.{port} > pass.a"), "pass.text > n.img1"])).run(RunOptions::new());
-        assert!(provider.routes().iter().all(|route| !route.contains("content")), "{:?}", provider.routes());
-        match result {
-            Ok(_) => assert_eq!(provider.requests().last().unwrap().body["messages"][1]["content"][1]["image_url"]["url"], secret),
-            Err(failure) => assert!(relative && failure.code == Some(ErrorCode::InvalidInput), "{failure}"),
-        }
+        let requests = &provider.requests()[before..];
+        let mut opens = requests.iter().filter(|request| request.method == "GET").peekable();
+        assert_eq!(opens.peek().is_some(), opened);
+        assert!(opens.all(|request| request.header("authorization").or(request.header("x-api-key")).is_none()));
+        assert_eq!(result.err().and_then(|failure| failure.code), code);
     }
+}
+
+#[test]
+fn a_wired_text_loses_the_white_space_that_javascript_takes_off() {
+    let server = Provider::start(|_| chat("ok", 0.0));
+    let nodes = [node("t", "text", json!({ "text": "\u{feff}\u{a0}say\u{85}\n" })), endpoint(&server, "chat")];
+    server.workflow(graph(&nodes, &["t.text > e.text"])).run(RunOptions::new()).unwrap();
+    assert_eq!(server.requests()[0].body.pointer("/messages/0/content").unwrap(), "say\u{85}");
+}
+
+#[test]
+fn a_key_that_no_header_can_hold_is_named_without_showing_it() {
+    let server = Provider::echo();
+    let mut step = endpoint(&server, "chat");
+    step["fields"]["auth"] = json!("secret\nword");
+    let failure = server.workflow(graph(&[step], &[])).run(RunOptions::new()).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::Network));
+    assert!(failure.message.contains("holds a line break") && !failure.message.contains("secret"), "{failure}");
 }
 
 #[test]

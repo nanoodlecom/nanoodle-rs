@@ -1,0 +1,22 @@
+[
+  {
+    "name": "picture-settings",
+    "note": "the settings that depend on the model are listed for every picture and video step, like the resolution of a video",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "i"}},
+        {"id": "e", "type": "edit", "fields": {"model": "m"}},
+        {"id": "p", "type": "inpaint", "fields": {"model": "m"}},
+        {"id": "tvideo", "type": "tvideo", "fields": {"model": "m", "prompt": "tvideo"}},
+        {"id": "ivideo", "type": "ivideo", "fields": {"model": "m", "prompt": "ivideo"}},
+        {"id": "vedit", "type": "vedit", "fields": {"model": "m", "prompt": "vedit"}},
+        {"id": "lipsync", "type": "lipsync", "fields": {"model": "m", "prompt": "lipsync"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {"settings": {"$contains": [{"key": "i.aspect", "nodeId": "i", "field": "aspect", "kind": "select"}, {"key": "i.negativePrompt", "nodeId": "i", "field": "negativePrompt", "kind": "textarea"}, {"key": "i.steps", "nodeId": "i", "field": "steps", "kind": "number"}, {"key": "i.guidance", "nodeId": "i", "field": "guidance", "kind": "number"}, {"key": "i.promptExpansion", "nodeId": "i", "field": "promptExpansion", "kind": "boolean"}, {"key": "e.aspect", "nodeId": "e", "field": "aspect", "kind": "select"}, {"key": "p.aspect", "nodeId": "p", "field": "aspect", "kind": "select"}, {"key": "tvideo.fps", "nodeId": "tvideo", "field": "fps", "kind": "select"}, {"key": "tvideo.num_samples", "nodeId": "tvideo", "field": "num_samples", "kind": "number"}, {"key": "ivideo.fps", "nodeId": "ivideo", "field": "fps", "kind": "select"}, {"key": "ivideo.num_samples", "nodeId": "ivideo", "field": "num_samples", "kind": "number"}, {"key": "vedit.fps", "nodeId": "vedit", "field": "fps", "kind": "select"}, {"key": "vedit.num_samples", "nodeId": "vedit", "field": "num_samples", "kind": "number"}, {"key": "lipsync.fps", "nodeId": "lipsync", "field": "fps", "kind": "select"}, {"key": "lipsync.num_samples", "nodeId": "lipsync", "field": "num_samples", "kind": "number"}]}}
+    }
+  }
+]

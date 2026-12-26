@@ -38,12 +38,20 @@ fn normalize(pasted: &str) -> Option<String> {
     Some(format!("civitai:{}@{version}", digits_after(&low, "civitai.com/models/")?))
 }
 
+/// Is the model named by an AIR, on the step or in the catalog?
+pub(crate) fn is_air_model(model: &str) -> bool {
+    model == CUSTOM_AIR_MODEL || AIR_PREFIXES.iter().any(|prefix| has_prefix(model, prefix))
+}
+
 /// The request keys of an image step whose model is an AIR: none for any
 /// other model. Refuses an unusable AIR.
 pub(crate) fn air_params(node: &Node) -> Result<Map<String, Value>> {
     let refused = |why: &str| Err(NanoodleError::with_code(ErrorCode::InvalidSetting, why));
     let mut out = Map::new();
     let mut air = model_of(node);
+    if !is_air_model(&air) {
+        return Ok(out);
+    }
     if air == CUSTOM_AIR_MODEL {
         let pasted = trimmed(node, "customCivitaiAir");
         if pasted.is_empty() {
@@ -54,8 +62,6 @@ pub(crate) fn air_params(node: &Node) -> Result<Map<String, Value>> {
             None => return refused("AIR must look like civitai:MODEL@VERSION, runware:id@rev, or persona:MODEL@VERSION"),
         }
         out.insert("customCivitaiAir".into(), json!(air));
-    } else if !AIR_PREFIXES.iter().any(|prefix| has_prefix(&air, prefix)) {
-        return Ok(out);
     }
     let low = air.to_ascii_lowercase();
     let ignores = low.strip_prefix("runware:").and_then(|id| id.split_once('@')).is_some_and(|(family, _)| AIR_NO_NEGATIVE.contains(&family));

@@ -1,0 +1,178 @@
+//! Game, Draw 2D and Build 3D: a chat model writes a program, Chromium plays
+//! it, and the model repairs it. That loop is nanoodle's own code, which runs
+//! in a page of its own ([`loop_page`]). What it needs from outside, it asks
+//! for here.
+
+mod loop_page;
+mod plays;
+#[cfg(test)]
+mod tests;
+
+use crate::chat_stream::Hear;
+use crate::client::chat_model_can;
+use crate::inputs::Inputs;
+use crate::json_text::readable;
+use crate::nodes::llm::{ask, ChatOptions};
+use crate::nodes::pictures::picture_for_model;
+use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::provider_media::download_recording;
+use crate::spec::port_number;
+use crate::step::Step;
+use crate::unset::js_space;
+use crate::values::{has_prefix, number, value_text};
+use crate::{local_media, Event, Live, Node, Result};
+use loop_page::{Host, Play, Tell};
+use plays::Plays;
+use serde_json::{json, Value};
+use std::borrow::Cow;
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
+
+/// Writes the repairs that the step's own model leaves open.
+const REPAIR_MODEL: &str = "tencent/hy4-flash";
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Maker {
+    Game,
+    Draw2d,
+    Build3d,
+}
+
+impl Maker {
+    /// What messages call the step.
+    fn step(self) -> &'static str {
+        match self {
+            Maker::Game => "game",
+            Maker::Draw2d => "Draw 2D",
+            Maker::Build3d => "Build 3D",
+        }
+    }
+
+    /// The rounds of a step that sets none, and the most.
+    fn rounds(self) -> (f64, f64) {
+        if self == Maker::Game { (3.0, 8.0) } else { (2.0, 6.0) }
+    }
+}
+
+/// The reasoning effort that a setting asks for, empty when it leaves that
+/// open.
+struct Effort(String);
+
+impl Effort {
+    fn of(setting: Option<&Value>) -> Self {
+        let text = setting.filter(|value| !value.is_object() && !value.is_array()).map(value_text).unwrap_or_default();
+        Effort(if text == "default" { String::new() } else { text })
+    }
+}
+
+/// What the loop page has to make.
+struct Job {
+    maker: Maker,
+    /// The job as the page gets it.
+    value: Value,
+    /// The ports that bring a file.
+    ports: Vec<String>,
+    effort: Effort,
+    /// The build, and for each round a diff and its repair.
+    most_chats: usize,
+}
+
+/// A step's side of the talk.
+struct StepHost<'a> {
+    step: &'a Step<'a>,
+    node: &'a Node,
+    maker: Maker,
+    model: String,
+    files: BTreeMap<&'a str, &'a str>,
+    plays: OnceCell<Plays>,
+}
+
+/// Is this a port of these steps that brings a file?
+fn brings_file(port: &str) -> bool {
+    matches!(port, "audio" | "game" | "drawing") || ["image", "mesh", "vid"].iter().any(|family| port_number(port, family).is_some())
+}
+
+/// The game that a step keeps to change it, when none is wired in: a `data:`
+/// URL, or the text of a saved page.
+fn kept_game<'a>(node: &'a Node, inputs: &Inputs) -> Option<&'a str> {
+    let kept = node.fields.get("game").and_then(Value::as_str);
+    kept.filter(|game| node.ty == "game" && inputs.text("game").is_none() && !game.trim().is_empty())
+}
+
+pub(crate) fn run(maker: Maker, node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    let (job, host) = prepare(maker, node, inputs, step);
+    loop_page::run(&job, &host, loop_page::PAGE, loop_page::COMPUTE_LIMIT).map(NodeOutcome::Done)
+}
+
+fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step) -> (Job, StepHost<'a>) {
+    let wired = inputs.filled().into_iter().filter(|(port, _)| brings_file(port));
+    let files: Vec<_> = wired.chain(kept_game(node, inputs).map(|game| ("game", game))).collect();
+    let ports: Vec<_> = files.iter().map(|(port, _)| (*port).to_owned()).collect();
+    let model = model_of(node);
+    let effort = node.fields.get("reasoningEffort");
+    let rounds = node.fields.get("rounds").and_then(number);
+    let (usual, most) = maker.rounds();
+    let job = Job {
+        maker,
+        value: json!({
+            "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
+            "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
+        }),
+        ports,
+        effort: Effort::of(effort),
+        most_chats: 1 + 2 * rounds.map_or(usual, |rounds| rounds.trunc().clamp(1.0, most)) as usize,
+    };
+    (job, StepHost { step, node, maker, model, files: files.into_iter().collect(), plays: OnceCell::new() })
+}
+
+impl StepHost<'_> {
+    /// The file on a port as a `data:` URL.
+    fn inline(&self, port: &str) -> Result<Cow<'_, str>> {
+        let file = self.files[port];
+        let game = port == "game";
+        let is_page = game && file.trim_start_matches(js_space).starts_with('<');
+        if is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file, game).map(Cow::from) }
+    }
+}
+
+impl Host for StepHost<'_> {
+    fn files(&self, port: &str) -> Result<Value> {
+        Ok(json!([self.inline(port)?]))
+    }
+
+    fn pictures(&self, port: &str) -> Result<Value> {
+        let what = if self.maker == Maker::Game { "game picture" } else { "reference picture" };
+        Ok(json!([picture_for_model(self.step, self.node, &self.inline(port)?, what)?]))
+    }
+
+    fn stills(&self, video: &str) -> Result<Value> {
+        local_media::video_stills(video)
+    }
+
+    fn open(&self, solid: bool, size: u64) -> Result<()> {
+        let plays = Plays::open(self.maker.step(), solid, size)?;
+        self.plays.get_or_init(|| plays);
+        Ok(())
+    }
+
+    fn play(&self, plays: &[Play], tell: Tell) -> Result<()> {
+        self.plays.get().expect("nothing is played before it is open").play(plays, tell)
+    }
+
+    fn chat(&self, messages: Value, repair: bool, effort: &str, hear: Option<Hear>) -> Result<String> {
+        let (model, options) = if repair {
+            (REPAIR_MODEL, ChatOptions { temperature: Some(0.0), reasoning_effort: Some("none".into()), ..ChatOptions::default() })
+        } else {
+            (&*self.model, ChatOptions::of(self.node, Some(effort).filter(|effort| !effort.is_empty()).map(Value::from)))
+        };
+        ask(self.step, model, messages, &options, hear).map(|said| value_text(&said["text"]))
+    }
+
+    fn progress(&self, message: &str) {
+        self.step.report(Event::NodeProgress { message: readable(message).into_owned() });
+    }
+
+    fn live(&self, live: Live) {
+        self.step.report(Event::NodeLive(live));
+    }
+}

@@ -267,7 +267,7 @@
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "routes": [
       {"origin": "other", "path": "^/x$", "json": {"url": "{{base}}/api/generate-video/content?id=1"}},
-      {"origin": "base", "path": "^/api/generate-video/content", "redirect": "{{other}}/private.mp4"},
+      {"origin": "base", "path": "^/api/generate-video/content", "asset": "clip"},
       {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
       {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
       {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
@@ -291,5 +291,7 @@
       "files": [],
       "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
     }
-  }
+  },
+  {"name": "provider-link-through-an-input-gets-no-key", "note": "nor when the link comes as text and an input step hands it on", "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}, {"id": "i", "type": "vupload", "name": "Reply", "fields": {}}], "links": [{"id": "1", "from": {"node": "e", "port": "text"}, "to": {"node": "i", "port": "video"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "{{base}}/api/generate-video/content?id=1"}}]}}, {"origin": "base", "path": "^/api/generate-video/content", "asset": "clip"}], "expect": {"outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}}, "forbidden": [{"path": {"$contains": "content"}, "auth": true}], "noCredentialsAtOther": true}},
+  {"name": "link-with-white-space-through-an-input", "note": "white space around a link in a chat answer does not count, also when an input step hands it on", "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}, {"id": "i", "type": "upload", "fields": {}}, {"id": "m", "type": "edit", "fields": {"model": "m", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "e", "port": "text"}, "to": {"node": "i", "port": "image"}}, {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "m", "port": "image"}}]}, "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": " https://cdn.example/a.png\n"}}]}}, {"origin": "base", "path": "/images/generations$", "json": {"data": [{"b64_json": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}], "cost": 0.01}}], "expect": {"costUsd": 0.01, "requests": [{"method": "POST", "origin": "other", "path": "/x"}, {"method": "POST", "path": "/v1/images/generations", "body": {"imageDataUrl": "https://cdn.example/a.png"}}]}}
 ]

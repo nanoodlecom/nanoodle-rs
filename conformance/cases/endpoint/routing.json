@@ -197,7 +197,7 @@
   },
   {
     "name": "wired-port-follows-the-mode",
-    "note": "an image from the endpoint can be wired into a paid step as a link",
+    "note": "an image from the endpoint can be wired into a paid step",
     "graph": {
       "nodes": [
         { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x", "prompt": "p", "mode": "image" } },
@@ -207,7 +207,7 @@
     },
     "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
     "routes": [
-      { "origin": "other", "path": "^/x$", "json": { "data": [{ "url": "{{other}}/i.png" }] } },
+      { "origin": "other", "path": "^/x$", "json": { "data": [{ "url": "https://pictures.example/i.png" }] } },
       { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
       { "path": "^/api/video/status", "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } } },
       { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
@@ -221,10 +221,30 @@
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
-          "bodyExact": { "model": "m1", "prompt": "q", "imageDataUrl": "{{other}}/i.png" }
+          "bodyExact": { "model": "m1", "prompt": "q", "imageDataUrl": "https://pictures.example/i.png" }
         },
         { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true }
       ]
     }
-  }
+  },
+  {
+    "name": "blank-wires-keep-the-stored-target",
+    "note": "a wired address and mode of nothing but spaces leave the stored ones",
+    "graph": {
+      "nodes": [
+        { "id": "u", "type": "text", "fields": { "text": "  ", "optional": true } },
+        { "id": "e", "type": "endpoint", "name": "Reply", "fields": { "url": "{{other}}/x", "mode": "json", "prompt": "p" } }
+      ],
+      "links": [
+        { "id": "l1", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "url" } },
+        { "id": "l2", "from": { "node": "u", "port": "text" }, "to": { "node": "e", "port": "mode" } }
+      ]
+    },
+    "routes": [{ "origin": "other", "path": "^/", "json": { "text": "ok" } }],
+    "expect": {
+      "outputs": { "Reply": "ok" },
+      "requests": [{ "method": "POST", "origin": "other", "path": "/x", "bodyExact": { "text": "p" } }]
+    }
+  },
+  {"name": "wired-path-with-a-semicolon", "note": "a wired path keeps the ; at its end", "graph": {"nodes": [{"id": "u", "type": "text", "fields": {"text": "/post;"}}, {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/v1/x", "mode": "json", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "u", "port": "text"}, "to": {"node": "e", "port": "url"}}]}, "routes": [{"origin": "other", "path": "^/", "json": {"text": "ok"}}], "expect": {"outputs": {"Reply": "ok"}, "requests": [{"method": "POST", "origin": "other", "path": "/post;"}]}}
 ]

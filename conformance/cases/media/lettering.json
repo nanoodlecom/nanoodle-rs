@@ -1,0 +1,608 @@
+[
+  {
+    "name": "words-only",
+    "note": "cream letters in the rounded font on blue cloth. Costs nothing and leaves nothing behind",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "lettering", "name": "Out", "fields": {"text": "I"}}], "links": []},
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[512, 512, "#efe6d2ff", 40], [60, 60, "#27456bff", 20], [340, 150, "#27456bff", 20]]
+        }
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "fonts-1",
+    "note": "five points inside or outside an R tell the fonts apart",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "rounded",
+          "type": "lettering",
+          "name": "rounded",
+          "fields": {"text": "R", "font": "rounded", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        },
+        {
+          "id": "varsity",
+          "type": "lettering",
+          "name": "varsity",
+          "fields": {"text": "R", "font": "varsity", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        },
+        {
+          "id": "slab",
+          "type": "lettering",
+          "name": "slab",
+          "fields": {"text": "R", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        },
+        {
+          "id": "serif",
+          "type": "lettering",
+          "name": "serif",
+          "fields": {"text": "R", "font": "serif", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "rounded": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#101010ff", 50],
+            [240, 260, "#ffffffff", 50],
+            [460, 560, "#ffffffff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        },
+        "varsity": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#ffffffff", 50],
+            [240, 260, "#101010ff", 50],
+            [460, 560, "#ffffffff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        },
+        "slab": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#ffffffff", 50],
+            [240, 260, "#ffffffff", 50],
+            [460, 560, "#ffffffff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#ffffffff", 50]
+          ]
+        },
+        "serif": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#ffffffff", 50],
+            [240, 260, "#ffffffff", 50],
+            [460, 560, "#101010ff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "fonts-2",
+    "note": "five points inside or outside an R tell the fonts apart",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "script",
+          "type": "lettering",
+          "name": "script",
+          "fields": {"text": "R", "font": "script", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        },
+        {
+          "id": "western",
+          "type": "lettering",
+          "name": "western",
+          "fields": {"text": "R", "font": "western", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        },
+        {
+          "id": "blackletter",
+          "type": "lettering",
+          "name": "blackletter",
+          "fields": {"text": "R", "font": "blackletter", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        },
+        {
+          "id": "retro",
+          "type": "lettering",
+          "name": "retro",
+          "fields": {"text": "R", "font": "retro", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "script": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#101010ff", 50],
+            [240, 260, "#ffffffff", 50],
+            [460, 560, "#ffffffff", 50],
+            [120, 500, "#ffffffff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        },
+        "western": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#ffffffff", 50],
+            [240, 260, "#ffffffff", 50],
+            [460, 560, "#ffffffff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        },
+        "blackletter": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#101010ff", 50],
+            [240, 260, "#101010ff", 50],
+            [460, 560, "#ffffffff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        },
+        "retro": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 900, "#101010ff", 50],
+            [240, 260, "#ffffffff", 50],
+            [460, 560, "#101010ff", 50],
+            [120, 500, "#101010ff", 50],
+            [140, 200, "#101010ff", 50]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "finishes",
+    "note": "white letters on grey, made small so that each pixel is an average: thread is darker than cloth, and only an inlay has no shadow at its foot",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "patch",
+          "type": "lettering",
+          "fields": {"text": "I", "font": "slab", "finish": "patch", "color": "#ffffff", "backgroundColor": "#a0a0a0"}
+        },
+        {"id": "s-patch", "type": "resize", "name": "patch", "fields": {"mode": "exact", "width": 16, "height": 16}},
+        {
+          "id": "thread",
+          "type": "lettering",
+          "fields": {"text": "I", "font": "slab", "finish": "thread", "color": "#ffffff", "backgroundColor": "#a0a0a0"}
+        },
+        {"id": "s-thread", "type": "resize", "name": "thread", "fields": {"mode": "exact", "width": 16, "height": 16}},
+        {
+          "id": "inlay",
+          "type": "lettering",
+          "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#a0a0a0"}
+        },
+        {"id": "s-inlay", "type": "resize", "name": "inlay", "fields": {"mode": "exact", "width": 16, "height": 16}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "patch", "port": "image"}, "to": {"node": "s-patch", "port": "image"}},
+        {"id": "2", "from": {"node": "thread", "port": "image"}, "to": {"node": "s-thread", "port": "image"}},
+        {"id": "3", "from": {"node": "inlay", "port": "image"}, "to": {"node": "s-inlay", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "patch": {"$media": "image/jpeg", "width": 16, "height": 16, "pixels": [[8, 8, "#fdfdfdff", 15], [8, 14, "#a9a9a9ff", 9]]},
+        "thread": {"$media": "image/jpeg", "width": 16, "height": 16, "pixels": [[8, 8, "#d7d7d7ff", 15], [8, 14, "#b5b5b5ff", 9]]},
+        "inlay": {"$media": "image/jpeg", "width": 16, "height": 16, "pixels": [[8, 8, "#fdfdfdff", 15], [8, 14, "#c9c9c9ff", 9]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "lines",
+    "note": "line breaks start a line, other control characters are spaces, and blank lines are left out: two lines with cloth between them",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [{"id": "x", "type": "lettering", "name": "Out", "fields": {"text": "\t I \r\n\n  I\u0007", "font": "slab"}}],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[512, 280, "#efe6d2ff", 45], [512, 740, "#efe6d2ff", 45], [512, 512, "#27456bff", 20]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "composed-letters",
+    "note": "letters are counted as the drawing counts them: a base and its marks that make one character are one",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "lettering",
+          "name": "Latin",
+          "fields": {
+            "text": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+          }
+        },
+        {
+          "id": "b",
+          "type": "lettering",
+          "name": "Bengali",
+          "fields": {
+            "text": "কোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকোকো"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "outputs": {
+        "Latin": {"$media": "image/jpeg", "width": 1024, "height": 1024},
+        "Bengali": {"$media": "image/jpeg", "width": 1024, "height": 1024}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "colors",
+    "note": "a color may lack its #, in any case. A saved one that is none and a blank setting mean the default. A wire from an empty optional Text leaves the saved one",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "settings": {"a.color": "00FF00", "b.backgroundColor": ""},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "#FF0000"}},
+        {"id": "e", "type": "text", "fields": {"text": " ", "optional": true}},
+        {"id": "a", "type": "lettering", "name": "Saved", "fields": {"text": "I", "color": "#123456", "backgroundColor": " #Ff00fF "}},
+        {"id": "b", "type": "lettering", "name": "Set", "fields": {"text": "I", "color": "green", "backgroundColor": "#00ff00"}},
+        {"id": "c", "type": "lettering", "name": "Wired", "fields": {"text": "I", "color": "#00ff00", "backgroundColor": "#00ff00"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "color"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "c", "port": "backgroundColor"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Saved": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[512, 512, "#00ff00ff", 45], [60, 60, "#ff00ffff", 30]]
+        },
+        "Set": {"$media": "image/jpeg", "width": 1024, "height": 1024, "pixels": [[512, 512, "#efe6d2ff", 40], [60, 60, "#27456bff", 20]]},
+        "Wired": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[512, 512, "#ff0000ff", 45], [60, 60, "#00ff00ff", 30]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "wired-pictures",
+    "note": "a wired picture takes the place of its color, turned as its camera says: the letter goes from red to blue sideways, the cloth from red to blue downwards",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "assets": {"two": {"fixture": "fixtures/two-tone.jpg"}, "turned": {"fixture": "fixtures/turned.jpg"}},
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "upload", "fields": {"image": "{{data:two}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:turned}}"}},
+        {
+          "id": "x",
+          "type": "lettering",
+          "name": "Out",
+          "fields": {"text": "I", "font": "slab", "color": "#00ff00", "backgroundColor": "#00ff00"}
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "m", "port": "image"}, "to": {"node": "x", "port": "material"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "x", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [
+            [420, 512, "#ff0000ff", 70],
+            [610, 512, "#0000ffff", 70],
+            [100, 100, "#ff0000ff", 30],
+            [900, 100, "#ff0000ff", 30],
+            [100, 900, "#0000ffff", 30]
+          ]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "picture-formats",
+    "note": "a WebP and an SVG",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "assets": {
+      "webp": {"ffmpeg": ["-f", "lavfi", "-i", "color=0x00ff00:s=64x64", "-frames:v", "1"], "ext": "webp"},
+      "svg": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><rect width='64' height='64' fill='#ff00ff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "upload", "fields": {"image": "{{data:webp}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:svg}}"}},
+        {"id": "x", "type": "lettering", "name": "Out", "fields": {"text": "I", "finish": "inlay"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "m", "port": "image"}, "to": {"node": "x", "port": "material"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "x", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[512, 512, "#00ff00ff", 40], [100, 100, "#ff00ffff", 12]]
+        }
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "hosted-material",
+    "note": "a material that is a link is fetched without the key",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": "test-key",
+    "assets": {"cloth": {"png": [64, 64, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "upload", "fields": {"image": "{{other}}/cloth.png"}},
+        {"id": "x", "type": "lettering", "name": "Out", "fields": {"text": "I", "finish": "inlay"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "m", "port": "image"}, "to": {"node": "x", "port": "material"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/cloth.png$", "asset": "cloth"}],
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "pixels": [[512, 512, "#00ff00ff", 40], [100, 100, "#27456bff", 20]]
+        }
+      },
+      "costUsd": 0,
+      "requests": [{"origin": "other", "method": "GET", "path": "/cloth.png", "auth": false}],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "nothing-wired-arrives",
+    "note": "a wire that brings no picture leaves the color",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "upload", "fields": {"optional": true}},
+        {"id": "b", "type": "text", "fields": {"text": " ", "optional": true}},
+        {"id": "x", "type": "lettering", "name": "Out", "fields": {"text": "I", "color": "#00ff00"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "m", "port": "image"}, "to": {"node": "x", "port": "material"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "x", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "image/jpeg", "width": 1024, "height": 1024, "pixels": [[512, 512, "#00ff00ff", 45], [60, 60, "#27456bff", 20]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "bad-pictures",
+    "note": "a damaged file, a video, a file over 64 MiB and a link that leads nowhere each fail their own step",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": "test-key",
+    "assets": {"clip": {"fixture": "fixtures/ramp.mp4", "mime": "video/mp4"}, "large": {"bytes": 67108865, "mime": "image/png"}},
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "upload", "fields": {"image": "data:image/png;base64,iVBORw0KGgpicm9rZW4="}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{other}}/large.png"}},
+        {"id": "l", "type": "upload", "fields": {"image": "{{other}}/gone.png"}},
+        {"id": "damaged", "type": "lettering", "fields": {"text": "I"}},
+        {"id": "video", "type": "lettering", "fields": {"text": "I"}},
+        {"id": "large", "type": "lettering", "fields": {"text": "I"}},
+        {"id": "lost", "type": "lettering", "fields": {"text": "I"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "image"}, "to": {"node": "damaged", "port": "material"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "video", "port": "background"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "large", "port": "material"}},
+        {"id": "4", "from": {"node": "l", "port": "image"}, "to": {"node": "lost", "port": "material"}}
+      ]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/large.png$", "asset": "large", "record": false},
+      {"origin": "other", "path": "^/gone.png$", "status": 404, "record": false}
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"damaged": "error", "video": "error", "large": "error", "lost": "error"},
+      "nodes": {"large": {"error": {"$contains": "64 MiB"}}},
+      "costUsd": 0,
+      "requests": [],
+      "report": {
+        "errors": {
+          "$unordered": [
+            {"nodeId": "damaged", "code": "media-failed"},
+            {"nodeId": "video", "code": "media-failed"},
+            {"nodeId": "large", "code": "media-failed"},
+            {"nodeId": "lost", "code": "download"}
+          ]
+        }
+      },
+      "clean": true
+    }
+  },
+  {
+    "name": "bad-values-by-wire",
+    "note": "words and colors that arrive by wire are checked when the step runs. What was paid before counts",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": "test-key",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "fields": {"model": "long", "prompt": "hi"}},
+        {"id": "b", "type": "llm", "fields": {"model": "tall", "prompt": "hi"}},
+        {"id": "e", "type": "text", "fields": {"text": " \u0007 ", "optional": true}},
+        {"id": "r", "type": "text", "fields": {"text": "red"}},
+        {"id": "many", "type": "lettering", "fields": {"text": "I"}},
+        {"id": "lines", "type": "lettering", "fields": {"text": "I"}},
+        {"id": "none", "type": "lettering", "fields": {"text": "I"}},
+        {"id": "color", "type": "lettering", "fields": {"text": "I"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "many", "port": "text"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "lines", "port": "text"}},
+        {"id": "3", "from": {"node": "e", "port": "text"}, "to": {"node": "none", "port": "text"}},
+        {"id": "4", "from": {"node": "r", "port": "text"}, "to": {"node": "color", "port": "color"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "/chat/completions$",
+        "match": "\"long\"",
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            }
+          ],
+          "cost": 0.01
+        }
+      },
+      {
+        "path": "/chat/completions$",
+        "match": "\"tall\"",
+        "json": {"choices": [{"message": {"content": "1\n2\n3\n4\n5\n6\n7"}}], "cost": 0.01}
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"many": "error", "lines": "error", "none": "error", "color": "error"},
+      "costUsd": 0.02,
+      "report": {
+        "errors": {
+          "$unordered": [
+            {"nodeId": "many", "code": "invalid-input"},
+            {"nodeId": "lines", "code": "invalid-input"},
+            {"nodeId": "none", "code": "missing-input"},
+            {"nodeId": "color", "code": "invalid-setting"}
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "step-timeout",
+    "note": "a step's time limit stops the browser and leaves nothing behind",
+    "requires": ["chrome"],
+    "apiKey": null,
+    "graph": {"nodes": [{"id": "x", "type": "lettering", "fields": {"text": "I", "timeoutMs": 300}}], "links": []},
+    "expect": {"exit": 1, "statuses": {"x": "error"}, "errors": [{"nodeId": "x", "code": "timeout"}], "clean": true, "requests": []}
+  }
+]

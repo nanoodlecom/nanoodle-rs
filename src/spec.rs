@@ -4,6 +4,7 @@
 //! and shared unchanged by the three executors, so there is no Rust copy of
 //! it to keep in step. It is read once, on first use.
 
+use crate::values::{is_word, Reading};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -29,6 +30,8 @@ pub enum Kind {
     Boolean,
     /// One of a list of options.
     Select,
+    /// A color such as `#efe6d2`.
+    Color,
     /// One of the options of a Choice step.
     Choice,
     /// A picture.
@@ -39,6 +42,8 @@ pub enum Kind {
     Video,
     /// A 3D file.
     Model3d,
+    /// A browser game: an HTML page with everything in it.
+    Game,
 }
 
 impl Kind {
@@ -51,23 +56,25 @@ impl Kind {
             Kind::Number => "number",
             Kind::Boolean => "boolean",
             Kind::Select => "select",
+            Kind::Color => "color",
             Kind::Choice => "choice",
             Kind::Image => "image",
             Kind::Audio => "audio",
             Kind::Video => "video",
             Kind::Model3d => "model3d",
+            Kind::Game => "game",
         }
     }
 
     /// Is it a file, rather than text or a number?
     pub fn is_media(self) -> bool {
-        matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d)
+        matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game)
     }
 
     fn parse(text: &str) -> Kind {
         [
             Kind::Text, Kind::Textarea, Kind::Model, Kind::Number, Kind::Boolean, Kind::Select,
-            Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d,
+            Kind::Color, Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d, Kind::Game,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == text)
@@ -135,6 +142,21 @@ pub(crate) struct FieldSpec {
     pub open: bool,
     pub min: Option<f64>,
     pub max: Option<f64>,
+    /// It counts only while this field has this value.
+    pub when: Option<(&'static str, &'static Value)>,
+}
+
+impl FieldSpec {
+    fn reading(&self) -> Option<Reading<'_>> {
+        match self.kind {
+            Kind::Text | Kind::Textarea | Kind::Model | Kind::Choice => Some(Reading::Text),
+            Kind::Number => Some(Reading::Number),
+            Kind::Color => Some(Reading::Color),
+            Kind::Boolean => Some(Reading::YesNo),
+            Kind::Select if !self.options.is_empty() && !self.open => Some(Reading::OneOf(&self.options)),
+            Kind::Select | Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game => None,
+        }
+    }
 }
 
 pub(crate) struct NodeSpec {
@@ -149,7 +171,6 @@ pub(crate) struct NodeSpec {
     unlisted_text: &'static [&'static str],
     input_ports: Vec<&'static str>,
     input_families: Vec<Family>,
-    unsupported: Vec<&'static str>,
     wireable: Vec<&'static str>,
     extra_outputs: Vec<&'static str>,
     output_families: Vec<Family>,
@@ -180,13 +201,13 @@ impl NodeSpec {
             has_default_model: node["defaultModel"].is_string(),
             unlisted_text: match ty {
                 "choice" => &["options", "selected"],
-                "inpaint" => &["prompt"],
+                "edit" => &["negativePrompt"],
+                "inpaint" => &["prompt", "negativePrompt"],
                 "endpoint" => &["system"],
                 _ => &[],
             },
             input_ports: texts(node, "inputPorts"),
             input_families: families("inputPortFamilies"),
-            unsupported: texts(node, "unsupportedInputPorts"),
             wireable: texts(node, "wireableFields"),
             extra_outputs: texts(node, "extraOutputPorts"),
             output_families: families("outputPortFamilies"),
@@ -210,10 +231,6 @@ impl NodeSpec {
         self.is_input_port(port) || self.wireable.contains(&port)
     }
 
-    pub fn is_unsupported_input(&self, port: &str) -> bool {
-        self.unsupported.contains(&port)
-    }
-
     /// Could this port carry a value in some mode of the step?
     pub fn emits(&self, port: &str) -> bool {
         self.outputs.iter().any(|output| output.name == port)
@@ -234,21 +251,22 @@ impl NodeSpec {
         self.port_aliases.iter().find(|(old, _)| *old == port).map_or(port, |(_, new)| new)
     }
 
-    /// The fields whose stored value has one reading, and whether that is a
-    /// number. The others hold text. Fields that are neither, such as flags
-    /// and media, are left out.
-    pub fn scalar_fields(&self) -> impl Iterator<Item = (&'static str, bool)> + '_ {
-        let listed = self.inputs.iter().chain(&self.settings).filter_map(|spec| match spec.kind {
-            Kind::Number => Some((spec.field, true)),
-            Kind::Text | Kind::Textarea | Kind::Model | Kind::Choice => Some((spec.field, false)),
-            _ => None,
-        });
-        self.unlisted_text.iter().map(|&field| (field, false)).chain(listed)
+    /// The fields whose stored value has one reading, and that reading. Files
+    /// and lists that only suggest have none.
+    pub fn readable_fields(&self) -> impl Iterator<Item = (&'static str, Reading<'_>)> {
+        // A gate stops everything below it, so only true and "true" switch it on.
+        let listed = self.inputs.iter().chain(&self.settings).filter(|spec| spec.field != "gate");
+        self.unlisted_text.iter().map(|&field| (field, Reading::Text)).chain(listed.filter_map(|spec| Some((spec.field, spec.reading()?))))
+    }
+
+    pub fn reading(&self, field: &str) -> Option<Reading<'_>> {
+        self.readable_fields().find(|(name, _)| *name == field).map(|(_, reading)| reading)
     }
 
     /// A setting's default, which the chosen preset can change.
     pub fn default_for(&self, spec: &FieldSpec, preset: Option<&str>) -> Option<Value> {
-        let preset = self.presets.and_then(|presets| presets.get(preset?)?.get(spec.field));
+        let presets = self.presets.and_then(Value::as_object).into_iter().flatten();
+        let preset = presets.filter(|(name, _)| preset.is_some_and(|preset| is_word(preset, name))).find_map(|(_, values)| values.get(spec.field));
         match preset {
             Some(value) if spec.kind == Kind::Number => Some(Value::from(crate::value_text(value))),
             Some(value) => Some(value.clone()),
@@ -348,6 +366,7 @@ fn field_spec(v: &'static Value) -> FieldSpec {
         open: v["open"] == true,
         min: v["min"].as_f64(),
         max: v["max"].as_f64(),
+        when: v["when"].as_array().map(|when| (when[0].as_str().expect("a field"), &when[1])),
     }
 }
 
@@ -370,7 +389,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 36);
+        assert_eq!(node_type_names().len(), 45);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -384,7 +403,7 @@ mod tests {
 #[cfg(test)]
 mod coverage {
     use super::*;
-    use crate::{inputs, local_media, wires, Graph};
+    use crate::{inputs, local_media, video_reference::JSON_PORTS, wires, Graph};
 
     fn specs() -> impl Iterator<Item = (&'static str, &'static NodeSpec)> {
         node_type_names().into_iter().map(|ty| (ty, node_spec(ty).unwrap()))
@@ -394,10 +413,12 @@ mod coverage {
     fn media_ports_are_known_by_name() {
         for (ty, spec) in specs() {
             for input in spec.inputs.iter().filter(|input| spec.is_input_port(input.field)) {
-                assert_eq!(inputs::is_media_port(input.field), input.kind.is_media(), "{ty}.{}", input.field);
+                // The text of a saved page is a game too.
+                let is_media = input.kind.is_media() || input.field == "game";
+                assert_eq!(inputs::is_media_port(input.field), is_media, "{ty}.{}", input.field);
             }
             for port in &spec.input_ports {
-                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || spec.runs == Runs::Never;
+                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
                 assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
             }
         }
@@ -409,8 +430,8 @@ mod coverage {
             let extra = spec.extra_outputs.iter().map(|port| port.to_string());
             let numbered = spec.output_families.iter().map(|family| format!("{}{}", family.prefix, family.first.unwrap_or(1) + 1));
             for port in extra.chain(numbered) {
-                // The batch holds at least the chosen picture.
-                let always = port == "images" && ty != "endpoint" || port == "decision";
+                // The batch holds at least the chosen picture. A route that a Decide opens brings its value.
+                let always = port == "images" && ty != "endpoint" || ty == "decide";
                 assert_eq!(wires::always_emits(ty, &port), always, "{ty}.{port}");
             }
         }
@@ -420,10 +441,11 @@ mod coverage {
     fn the_programs_of_every_local_step_are_decided() {
         for (ty, _) in specs().filter(|(_, spec)| spec.runs == Runs::Local) {
             let graph: Graph = crate::materialize(&serde_json::json!({ "nodes": [{ "id": "n", "type": ty }], "links": [] })).unwrap();
-            let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, true).is_empty();
+            let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true).is_empty();
             let expected = match ty {
-                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" => true,
-                "aupload" | "choice" | "composite" | "join" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
+                "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
+                | "mixaudio" | "trimvideo" => true,
+                "aupload" | "choice" | "composite" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
                 | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };

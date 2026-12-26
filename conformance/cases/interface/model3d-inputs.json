@@ -63,5 +63,14 @@
     "catalog": { "model3d": [{"id": "zz", "architecture": {"input_modalities": ["image"]}}] },
     "graph": { "nodes": [{"id": "v", "type": "model3d", "fields": {"model": "zz"}}], "links": [] },
     "expect": { "report": {"inputs": [{"key": "Image", "field": "image", "optional": false}]} }
+  },
+  {
+    "name": "mesh-model-inputs",
+    "note": "a model that also takes a mesh lists its picture and its prompt as optional, without a catalog too",
+    "command": "inspect",
+    "graph": { "nodes": [{"id": "v", "type": "model3d", "fields": {"model": "hyper3d/lowpoly"}}], "links": [] },
+    "expect": {
+      "report": { "inputs": [{"key": "Image", "field": "image", "optional": true}, {"key": "Prompt", "field": "prompt", "optional": true}] }
+    }
   }
 ]

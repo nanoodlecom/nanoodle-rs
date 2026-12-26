@@ -263,5 +263,101 @@
     "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"format": "JSON", "model": "m", "prompt": "see", "system": " "}}], "links": []},
     "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"requests": [{"body": {"response_format": {"type": "json_object"}}}]}
+  },
+  {
+    "name": "inline-audio-generic-type",
+    "note": "a stored sound whose type is application/octet-stream, as browsers write it for an ending they do not know, gets its format from the first bytes",
+    "assets": {"clip": {"base64": "SUQzAwAAAAAAAA==", "mime": "audio/mpeg"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:application/octet-stream;base64,{{b64:clip}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "mp3"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline-audio-without-type",
+    "note": "the same when the data URL names no type at all",
+    "assets": {"clip": {"base64": "T2dnUwACAAAAAAAA", "mime": "audio/ogg"}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:;base64,{{b64:clip}}"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "{{b64:clip}}", "format": "ogg"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline-audio-as-video-type",
+    "note": "a recording that is called video/webm has a type, so it is sent as webm",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:video/webm;codecs=opus;base64,AAAA"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "see", "system": " "}}
+      ],
+      "links": [{"id": "1", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "user",
+                "content": [{"type": "text", "text": "see"}, {"type": "input_audio", "input_audio": {"data": "AAAA", "format": "webm"}}]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "inline-audio-of-unknown-type",
+    "note": "a stored sound that neither its type nor its first bytes explain is noticed before an earlier step is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "data:application/octet-stream;base64,AAAA"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "n"}
   }
 ]

@@ -26,42 +26,62 @@ const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
 //   when     only in this case
 // "no wire and no field" for a requirement is a certain failure, so it is refused before any request.
 const REQUIRED = {
-  upload: [{ ports: ["image"], fields: ["image"], unless: "optional" }],
-  aupload: [{ ports: ["audio"], fields: ["audio"], unless: "optional" }],
-  vupload: [{ ports: ["video"], fields: ["video"], unless: "optional" }],
-  mupload: [{ ports: ["model"], fields: ["model"], unless: "optional" }],
+  upload: [{ ports: ["image"], fields: ["image", "url", "texture"], unless: "optional" }],
+  aupload: [{ ports: ["audio"], fields: ["audio", "url"], unless: "optional" }],
+  vupload: [{ ports: ["video"], fields: ["video", "url"], unless: "optional" }],
+  mupload: [{ ports: ["model"], fields: ["model", "url"], unless: "optional" }],
   resize: [{ ports: ["image"] }],
+  mask: [{ ports: ["image"] }],
   vision: [{ ports: ["image"] }],
   edit: [{ ports: ["image*"] }],
   inpaint: [{ ports: ["image"], fields: ["image"] }, { ports: ["mask"], fields: ["mask"] }],
   composite: [{ ports: ["image*"], count: 2 }],
   decide: [{ ports: ["img*"], count: 2, when: "mode is pick" }],
   ivideo: [{ ports: ["image"] }],
-  vedit: [{ ports: ["video"] }],
-  lipsync: [{ ports: ["audio"] }, { ports: ["image"], when: "the catalog does not say the model works without a portrait" }],
+  vedit: [{ ports: ["video"] }, { ports: ["audio"], when: "the catalog says the model needs a sound: a lip-sync model does" }],
+  lipsync: [
+    { ports: ["audio"] },
+    { ports: ["image"], when: "the catalog does not say the model works without a portrait" },
+    { ports: ["audio2"], when: "the catalog lists left_audio and right_audio, and the options do not ask for a single speaker" },
+  ],
   model3d: [
     { ports: ["model"], when: "the model needs a mesh. A wire from a text port picks the model and does not count" },
     { ports: ["image"], fields: ["image"], when: "the model takes only an image" },
   ],
   remix: [{ ports: ["audio"] }],
-  transcribe: [{ ports: ["audio"] }],
+  transcribe: [{ ports: ["audio", "url"], fields: ["url"] }],
   cleanvoice: [{ ports: ["audio", "video", "url"], fields: ["url"] }],
   trim: [{ ports: ["audio"] }],
   extractaudio: [{ ports: ["video"] }],
   vframes: [{ ports: ["video"] }],
   combine: [{ ports: ["vid*", "clip*"], count: 2 }],
   soundtrack: [{ ports: ["video"] }, { ports: ["audio"] }],
+  mixaudio: [{ ports: ["audio*"] }],
+  trimvideo: [{ ports: ["video"] }],
   depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
   render3d: [{ ports: ["model"] }],
+  lettering: [{ ports: ["text"], fields: ["text"] }],
+  vlettering: [{ ports: ["text"], fields: ["text"] }],
+  qr: [{ ports: ["text"], fields: ["text"] }],
   "slice-3d": [{ ports: ["model"] }],
   "sprite-stack-render": [{ ports: ["sheet"] }],
+  endpoint: [{ ports: ["text", "image", "audio", "video"], fields: ["prompt"] }],
 };
 
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
-const NEEDS = { vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], depthshift: ["ffmpeg"], render3d: ["chrome"] };
+const NEEDS = {
+  vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
+  render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
+};
 
 // The same, but only in one case.
-const NEEDS_WHEN = { combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }] };
+const SVG = [{ program: "chrome", when: "a picture is an SVG" }];
+const NEEDS_WHEN = {
+  combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }],
+  upload: [{ program: "chrome", when: "its picture is drawn from a Texture maker recipe, the texture field" }],
+  qr: [{ program: "chrome", when: "look is not plain, or the picture is an SVG. The default look is not plain" }],
+  resize: SVG, mask: SVG, composite: SVG, inpaint: SVG, depthshift: SVG, decide: SVG,
+};
 
 // Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
 const NEVER_WIRED = ["onError", "branch"];
@@ -102,6 +122,14 @@ const OVERRIDES = [
     path: ["image", "conditionalSettings"],
     value: [{ field: "customCivitaiAir", label: "CivitAI model", kind: "text", default: "", when: "model is custom-civitai" }],
   },
+  {
+    why: "The JS setting list adds these in code, for each port that has a sound. volume belongs to audio and volume2 to audio2, and the star in the label is the number, 1 for audio.",
+    path: ["mixaudio", "conditionalSettings"],
+    value: [
+      { field: "volume*", label: "Volume * (%)", kind: "number", default: "100", when: "the audio port with that number is wired" },
+      { field: "start*", label: "Start * (s)", kind: "number", default: "0", when: "the audio port with that number is wired, and listed with when: [mode, together]" },
+    ],
+  },
 ];
 
 /* ---------- reading the JS tables ---------- */
@@ -114,12 +142,12 @@ const FAMILIES = [
 ];
 const SUFFIXES = ["", "0", "1", "2", "9", "10", "19", "20", "01", "48", "49", "123"];
 
-/** Split the names a check accepts into plain names and numbered families. */
+/** Split the names a check accepts into plain names and numbered families. A lone second port (audio2) is a plain name. */
 function namesAndFamilies(candidates, accepts, type) {
   const bases = new Set([...candidates].map((c) => c.replace(/\d+$/, "")).filter(Boolean)), names = [], families = [];
   for (const b of bases) {
     const taken = SUFFIXES.filter((s) => accepts(b + s));
-    if (!taken.some((s) => Number(s) > 1)) { names.push(...taken.map((s) => b + s)); continue; }
+    if (!taken.some((s) => Number(s) > 2)) { names.push(...taken.map((s) => b + s)); continue; }
     const plain = taken.includes("") ? [b] : [];
     const family = FAMILIES.map((f) => f(b)).find((f) => SUFFIXES.every((s) => ((new RegExp(f.pattern).test(b + s) && Number(s) <= (f.max ?? Infinity)) || (s === "" && plain.length > 0)) === taken.includes(s)));
     if (!family) throw new Error(`${type}: cannot describe the ports ${taken.map((s) => b + s).join(", ")}`);

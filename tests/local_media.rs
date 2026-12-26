@@ -3,10 +3,14 @@
 
 mod common;
 
-use common::{chat, graph, node, Provider, Reply};
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine;
+use common::{chat, chromium, graph, node, on_path, Provider, Reply};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
+#[cfg(target_os = "linux")]
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -58,10 +62,6 @@ impl Drop for Bench {
 
 fn report(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).unwrap_or_else(|_| panic!("no report: {}", String::from_utf8_lossy(&output.stderr)))
-}
-
-fn on_path(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?).map(|folder| folder.join(name)).find(|file| file.is_file())
 }
 
 /// A paid step, then a local one that a video reaches.
@@ -200,15 +200,22 @@ fn signals_stop_the_program_and_still_print_the_report() {
 #[cfg(target_os = "linux")]
 fn a_browser_leaves_no_helper_and_no_folder_behind() {
     let model = json!({ "asset": { "version": "2.0" } }).to_string();
-    let step = node("n", "render3d", json!({ "timeoutMs": 700 }));
     let source = node("m", "mupload", json!({ "model": format!("data:model/gltf+json,{model}") }));
+    let render = graph(&[source, node("n", "render3d", json!({ "timeoutMs": 700 }))], &["m.model > n.model"]);
+    let letters = graph(&[node("n", "lettering", json!({ "text": "Hi", "timeoutMs": 700 }))], &[]);
+    let recipe = json!({ "v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256 });
+    let texture = graph(&[node("n", "upload", json!({ "texture": recipe, "timeoutMs": 700 }))], &[]);
     // One browser never answers. The other ends at once and leaves a helper.
-    for (name, end) in [("hang", "sleep 30"), ("exit", "exit 1")] {
+    let (hang, exit) = ("sleep 30", "exit 1");
+    for (name, graph, end) in [
+        ("hang", &render, hang), ("exit", &render, exit), ("hang-letters", &letters, hang), ("exit-letters", &letters, exit),
+        ("hang-texture", &texture, hang), ("exit-texture", &texture, exit),
+    ] {
         let bench = Bench::new(name);
         let pid = bench.0.join("pid");
         bench.program("chrome", &format!("mktemp -d\nsleep 30 &\necho $! > '{}'\n{end}", pid.display()));
         let provider = Provider::echo();
-        let mut command = bench.command(&provider, &graph(&[source.clone(), step.clone()], &["m.model > n.model"]), "/bin:/usr/bin".into());
+        let mut command = bench.command(&provider, graph, "/bin:/usr/bin".into());
         // Chromium's folder only moves to a short path.
         let temp = PathBuf::from(format!("/tmp/nb{}", std::process::id()));
         std::fs::create_dir(&temp).unwrap();
@@ -223,5 +230,223 @@ fn a_browser_leaves_no_helper_and_no_folder_behind() {
             std::thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(left_behind, 0, "{name}");
+    }
+}
+
+/// The number of the group of each process, and its command line.
+#[cfg(target_os = "linux")]
+fn processes() -> impl Iterator<Item = (PathBuf, String, String)> {
+    std::fs::read_dir("/proc").unwrap().filter_map(|entry| {
+        let folder = entry.ok()?.path();
+        let line = String::from_utf8_lossy(&std::fs::read(folder.join("cmdline")).ok()?).replace('\0', " ");
+        let stat = std::fs::read_to_string(folder.join("stat")).ok()?;
+        let group = stat.rsplit_once(')')?.1.split(' ').nth(3)?.to_owned();
+        (!line.is_empty()).then_some((folder, group, line))
+    })
+}
+
+/// The programs that were started with something in this folder. Each has a
+/// group, also for what it starts itself.
+#[cfg(target_os = "linux")]
+fn groups_with(temp: &Path) -> Vec<String> {
+    let ours = |folder: &Path, line: &str| {
+        let all = std::fs::read(folder.join("environ")).unwrap_or_default();
+        format!("{line} {}", String::from_utf8_lossy(&all)).contains(temp.to_str().unwrap())
+    };
+    processes().filter(|(folder, _, line)| ours(folder, line)).map(|(_, group, _)| group).collect()
+}
+
+#[cfg(target_os = "linux")]
+fn at_work(groups: &[String]) -> Vec<String> {
+    processes().filter(|(_, group, _)| groups.contains(group)).map(|(.., line)| line).collect()
+}
+
+/// A Video lettering step with a song and a clip, which decides the length,
+/// and an ffmpeg that does `script` when `moment` is part of its arguments.
+#[cfg(target_os = "linux")]
+fn film(bench: &Bench, seconds: &str, limit: Value, moment: &str, script: &str) -> Option<(Value, OsString)> {
+    let (ffmpeg, _) = (on_path("ffmpeg")?, on_path("ffprobe")?);
+    chromium()?;
+    let made = |name: &str, args: &str| {
+        let file = bench.0.join(name);
+        assert!(Command::new(&ffmpeg).args(["-v", "error", "-f", "lavfi", "-i"]).args(args.split(' ')).arg(&file).status().unwrap().success());
+        Value::from(nanoodle::media_from_file(&file).unwrap())
+    };
+    let clip = node("clip", "vupload", json!({ "video": made("clip.mp4", &format!("testsrc2=s=64x64:r=10:d={seconds} -c:v mpeg4")) }));
+    let song = node("song", "aupload", json!({ "audio": made("song.wav", "sine=440:d=1") }));
+    let film = node("film", "vlettering", json!({ "text": "I", "finish": "neon", "aspect": "1:1", "timeoutMs": limit }));
+    bench.program("ffmpeg", &format!("case \"$*\" in *'{moment}'*) {script};; esac\nexec '{}' \"$@\"", ffmpeg.display()));
+    let path = std::env::join_paths([bench.0.join("bin")].into_iter().chain(std::env::split_paths(&std::env::var_os("PATH").unwrap()))).unwrap();
+    Some((graph(&[clip, song, film], &["clip.video > film.video", "song.audio > film.audio"]), path))
+}
+
+/// The files of Chromium stay in a folder with a short path only.
+#[cfg(target_os = "linux")]
+fn short_temp(name: &str) -> PathBuf {
+    let temp = PathBuf::from(format!("/tmp/nf{}{name}", std::process::id()));
+    std::fs::create_dir(&temp).unwrap();
+    temp
+}
+
+/// Run a film whose ffmpeg gets stuck at `moment`, and `end` it there.
+#[cfg(target_os = "linux")]
+fn stop_a_film(moment: &str, first: &str, end: &str) {
+    let bench = Bench::new(&format!("film-{end}"));
+    let hit = bench.0.join("hit");
+    // All but the song wait for a browser, and the last two for its pictures. That takes time on few cores without a graphics chip.
+    let limit = match moment { "song-out.wav" => 8_000, "rawvideo pipe:1" => 25_000, _ => 40_000 };
+    let Some((graph, path)) = film(&bench, "0.2", if end == "step" { json!(limit) } else { Value::Null }, moment, &format!("{first} touch '{}'; sleep 60; exit", hit.display())) else { return };
+    let temp = short_temp(end);
+    let mut command = bench.command(&Provider::echo(), &graph, path);
+    if end == "run" {
+        command.args(["--timeout-ms", &limit.to_string()]);
+    }
+    let mut child = command.env("TMPDIR", &temp).process_group(0).spawn().unwrap();
+    while !hit.exists() && child.try_wait().unwrap().is_none() {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let groups = groups_with(&temp);
+    let (start, mut patience) = (Instant::now(), limit / 1000 + 4);
+    if ["INT", "TERM"].contains(&end) {
+        let working = at_work(&groups);
+        // The song is read before the page is opened.
+        for part in [moment, if moment == "rgba" { "--type=renderer" } else { "" }] {
+            assert!(working.iter().any(|line| line.contains(part)), "{part}: {working:?}");
+        }
+        assert!(Command::new("kill").args([&format!("-{end}"), &child.id().to_string()]).status().unwrap().success());
+        patience = 5;
+    }
+    let output = child.wait_with_output().unwrap();
+    let (ended, files) = (Instant::now(), std::fs::read_dir(&temp).unwrap().count());
+    std::fs::remove_dir_all(&temp).unwrap();
+    let report = report(&output);
+    assert!(hit.exists(), "{moment} did not come: {report}");
+    assert!(start.elapsed() < Duration::from_secs(patience), "{moment}, {end}");
+    assert_eq!(files, 0, "{moment}, {end}");
+    // The helpers of Chrome end by themselves, a moment after it.
+    while !at_work(&groups).is_empty() {
+        assert!(ended.elapsed() < Duration::from_secs(5), "{moment}, {end}: {:?}", at_work(&groups));
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    match end {
+        "step" => assert_eq!(report["nodes"]["film"]["error"], format!("node timed out after {limit}ms")),
+        "run" => assert_eq!(report["runError"], format!("run timed out after {limit}ms")),
+        _ => assert_eq!(report["runError"], format!("run cancelled (SIG{end})")),
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_film_that_is_stopped_leaves_no_program_and_no_file() {
+    // While the song is read, the clip comes, pictures go out, and the song is put in.
+    for (moment, first, signal, limit) in [
+        ("song-out.wav", "", "INT", "step"), ("rawvideo pipe:1", "head -c 20000 /dev/zero;", "TERM", "run"),
+        ("rgba", "head -c 5000000 > /dev/null;", "INT", "run"), ("song.f32", "", "TERM", "step"),
+    ] {
+        std::thread::scope(|scope| {
+            scope.spawn(|| stop_a_film(moment, first, signal));
+            stop_a_film(moment, first, limit);
+        });
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn when_the_encoder_ends_in_the_middle_of_a_film_its_words_are_the_error() {
+    for (last, error) in [
+        ("echo 'No space left on device' >&2; exit 28", "ffmpeg failed (exit 28): No space left on device"),
+        ("kill -9 $$", "ffmpeg failed (exit by a signal): no message"),
+    ] {
+        let bench = Bench::new("dies");
+        let dead = bench.0.join("dead");
+        let script = format!("head -c 9000000 > /dev/null; touch '{}'; {last}", dead.display());
+        let Some((graph, path)) = film(&bench, "60", Value::Null, "rgba", &script) else { return };
+        let temp = short_temp("dies");
+        let output = bench.command(&Provider::echo(), &graph, path).env("TMPDIR", &temp).output().unwrap();
+        let (still, files) = (groups_with(&temp), std::fs::read_dir(&temp).unwrap().count());
+        std::fs::remove_dir_all(&temp).unwrap();
+        let after = dead.metadata().unwrap().modified().unwrap().elapsed().unwrap();
+        assert!(after < Duration::from_secs(20), "it does not draw the rest: {after:?}");
+        assert_eq!(report(&output)["nodes"]["film"]["error"], error);
+        assert_eq!((still, files), (Vec::new(), 0));
+    }
+}
+
+/// One picture of this film has 2 MB, and a second of it 60.
+#[test]
+#[cfg(target_os = "linux")]
+fn a_longer_film_takes_no_more_memory() {
+    let most = |seconds: &str| {
+        let bench = Bench::new("memory");
+        let (graph, path) = film(&bench, seconds, Value::Null, "no moment", ":")?;
+        let mut child = bench.command(&Provider::echo(), &graph, path).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+        let mut most = 0;
+        while child.try_wait().unwrap().is_none() {
+            let status = std::fs::read_to_string(format!("/proc/{}/status", child.id())).unwrap_or_default();
+            let line = status.lines().find_map(|line| line.strip_prefix("VmHWM:")).unwrap_or("0 kB");
+            most = most.max(line.trim().trim_end_matches(" kB").parse::<u64>().unwrap() / 1024);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(child.wait().unwrap().success() && most > 0);
+        Some(most)
+    };
+    let (Some(short), Some(long)) = (most("0.2"), most("3")) else { return };
+    assert!(long < short + 20, "{short} MB, then {long} MB");
+}
+
+#[test]
+fn equal_recipes_of_a_run_are_drawn_once() {
+    let Some(chromium) = chromium() else { return };
+    let bench = Bench::new("once");
+    let log = bench.0.join("log");
+    bench.program("chrome", &format!("echo start >> '{}'\nexec '{}' \"$@\"", log.display(), chromium.display()));
+    let upload = |id: &str, b: i32, seed: i32| {
+        node(id, "upload", json!({ "texture": { "v": 1, "a": 50, "b": b, "mix": 0, "seed": seed, "size": 256 } }))
+    };
+    let provider = Provider::echo();
+    // A material that is blended with itself is that material.
+    let steps = graph(&[upload("a", -1, 1), upload("same", 50, 1), upload("other", -1, 2)], &[]);
+    let path = "/bin:/usr/bin".into();
+    let output = bench.command(&provider, &steps, path).env("NANOODLE_CHROME", bench.0.join("bin/chrome")).output().unwrap();
+    let report = report(&output);
+    let picture = |id: &str| report["outputs"][id].as_str().unwrap_or_else(|| panic!("no picture of {id}: {}", report["runError"]));
+    assert!(picture("a").starts_with("data:image/jpeg;base64,"));
+    assert!(picture("a") == picture("same") && picture("a") != picture("other"));
+    assert_eq!(std::fs::read_to_string(log).unwrap().lines().count(), 2);
+}
+
+/// A paid step after this one finds a job it already paid for by exactly what
+/// it sent.
+#[test]
+fn separate_runs_trim_a_video_to_the_same_file_without_a_date_or_a_program_in_it() {
+    let (Some(ffmpeg), Some(_)) = (on_path("ffmpeg"), on_path("ffprobe")) else { return };
+    let bench = Bench::new("same-bytes");
+    // PCM sound in a MOV, so that both the pictures and the sound are encoded.
+    let clip = bench.0.join("clip.mov");
+    let made = Command::new(ffmpeg).args("-v error -f lavfi -i testsrc2=s=640x360:r=30:d=2,noise=alls=12:allf=t -f lavfi -i sine=440:d=2 \
+        -c:v mpeg4 -q:v 4 -c:a pcm_s16le".split_whitespace()).arg(&clip).status().unwrap();
+    assert!(made.success());
+    let clip = Value::from(nanoodle::media_from_file(&clip).unwrap());
+    for size in ["send", "320"] {
+        let steps = graph(&[
+            node("v", "vupload", json!({ "video": clip })), node("trim", "trimvideo", json!({ "start": 0.5, "size": size })),
+        ], &["v.video > trim.video"]);
+        let run = || {
+            let output = bench.command(&Provider::echo(), &steps, std::env::var_os("PATH").unwrap()).output().unwrap();
+            let report = report(&output);
+            let url = report["outputs"]["trim"].as_str().unwrap_or_else(|| panic!("{}", report["runError"]));
+            STANDARD.decode(url.strip_prefix("data:video/mp4;base64,").unwrap()).unwrap()
+        };
+        let file = run();
+        assert!(run() == file && run() == file, "size {size}");
+        let places = |name: &[u8]| file.windows(name.len()).enumerate().filter(|(_, bytes)| bytes.eq_ignore_ascii_case(name)).map(|(at, _)| at).collect::<Vec<_>>();
+        for name in ["x264", "openh264", "Lavc", "Lavf"] {
+            assert_eq!(places(name.as_bytes()), [0; 0], "{name}");
+        }
+        for name in ["mvhd", "tkhd", "mdhd"] {
+            for at in places(name.as_bytes()) {
+                assert_eq!(file[at + 8..at + 16], [0; 8], "{name} has no date");
+            }
+        }
     }
 }

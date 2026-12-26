@@ -11,9 +11,9 @@
       "properties": {
         "contract": { "const": 1, "description": "Version of this format." },
         "outputs": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" }, "description": "By output key. null: this output was not made." },
-        "extraOutputs": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" } }, "description": "More files of an output step, by step id and port." },
+        "extraOutputs": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "$ref": "#/$defs/output" } }, "description": "What an output step returned beside its main output, by step id and port: files, and JSON as text." },
         "frameFiles": { "type": "object", "additionalProperties": { "type": "array", "items": { "type": ["string", "null"] } }, "description": "All pictures of a final vframes step, by output key, in order." },
-        "stepFiles": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "null"] } }, "description": "Files of --save-step, by step id and port." },
+        "stepFiles": { "type": "object", "additionalProperties": { "type": "object", "additionalProperties": { "type": ["string", "null"] } }, "description": "All results of the --save-step steps as files, by step id and port. An upload that was left out has empty text." },
         "costUsd": { "type": "number", "minimum": 0, "description": "Sum of the prices that the provider reported, in USD." },
         "costExact": { "type": "boolean", "description": "false: a request that can bill was sent and no price came back, so costUsd is a minimum." },
         "remainingBalance": { "type": ["number", "null"] },
@@ -85,7 +85,8 @@
         "runId": { "type": ["string", "null"], "description": "Job id at the provider." },
         "skipReason": { "enum": ["branch", "gated", "error"] },
         "gatedBy": { "type": "string", "description": "Id of the gate that kept this step from running." },
-        "gate": { "$ref": "#/$defs/gateAnswer" }
+        "gate": { "$ref": "#/$defs/gateAnswer" },
+        "thinking": { "type": "string", "description": "What the model thought, only on an LLM step with showThinking." }
       }
     },
     "gateAnswer": {
@@ -138,7 +139,7 @@
         "kind": { "enum": ["text", "textarea", "choice", "image", "audio", "video", "model3d"] },
         "label": { "type": "string" },
         "optional": { "type": "boolean" },
-        "def": { "description": "Saved value or default. Missing when there is none." },
+        "def": { "description": "Saved value or default. An object when an Image input holds a Texture maker recipe. Missing when there is none." },
         "options": { "type": "array", "items": { "type": "string" } },
         "title": { "type": "string" }
       }
@@ -150,13 +151,14 @@
         "key": { "type": "string", "description": "The name for --set." },
         "nodeId": { "type": "string" },
         "field": { "type": "string" },
-        "kind": { "enum": ["model", "number", "select", "boolean", "textarea", "text"] },
+        "kind": { "enum": ["model", "number", "select", "boolean", "textarea", "text", "color"] },
         "label": { "type": "string" },
         "def": { "description": "Saved value or default. Missing when there is none." },
         "options": { "type": "array", "items": { "type": "string" } },
         "open": { "type": "boolean", "description": "true: options are suggestions, other values work too." },
         "min": { "type": "number" },
         "max": { "type": "number" },
+        "when": { "type": "array", "description": "Two items: a field of the same step and the value it must have for this setting to do anything." },
         "locked": { "type": "boolean" },
         "title": { "type": "string" }
       }
@@ -173,7 +175,7 @@
           "items": {
             "type": "object",
             "required": ["name", "type"],
-            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d"] } }
+            "properties": { "name": { "type": "string" }, "type": { "enum": ["text", "image", "audio", "video", "model3d", "game"] } }
           }
         }
       }

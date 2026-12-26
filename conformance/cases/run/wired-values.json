@@ -1,0 +1,175 @@
+[
+  {
+    "name": "model-options",
+    "note": "model options that arrive by wire are JSON text. Its keys go out like the ones saved in the file",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "{\"quality\": \"hd\", \"steps\": 20}" } },
+        { "id": "n", "type": "image", "fields": { "model": "m", "prompt": "cat", "modelOpts": { "quality": "low", "style": "x" } } },
+        { "id": "v", "type": "model3d", "fields": { "model": "wavespeed-ai/hunyuan-3d-v3.1-rapid", "prompt": "chair" } }
+      ],
+      "links": [
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "modelOpts" } },
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "v", "port": "modelOpts" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } },
+      { "method": "POST", "path": "^/api/generate-video$", "status": 402, "json": { "error": { "message": "no money" } } }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": { "n": "done", "v": "error" },
+      "requests": [
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json", "quality": "hd", "steps": 20 } },
+        { "path": "/api/generate-video", "bodyExact": { "model": "wavespeed-ai/hunyuan-3d-v3.1-rapid", "prompt": "chair", "quality": "hd", "steps": 20 } }
+      ]
+    }
+  },
+  {
+    "name": "lora-list",
+    "note": "a list of LoRAs that arrives by wire is JSON text",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "[{\"url\": \"https://h.example/x.safetensors\", \"strength\": 0.5}]" } },
+        { "id": "n", "type": "image", "fields": { "model": "x/flux-2-klein/lora", "prompt": "cat" } }
+      ],
+      "links": [
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "loras" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/v1/images/generations", "body": { "lora_url_1": "https://h.example/x.safetensors", "lora_scale_1": 0.5 } }
+      ]
+    }
+  },
+  {
+    "name": "blank-json",
+    "note": "blank text on these wires means not set",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": " " } },
+        { "id": "n", "type": "image", "fields": { "model": "m", "prompt": "cat" } }
+      ],
+      "links": [
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "modelOpts" } },
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "loras" } }
+      ]
+    },
+    "inputs": { "t": " " },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "requests": [
+        { "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }
+      ]
+    }
+  },
+  {
+    "name": "json-of-another-kind",
+    "note": "text that is no JSON object for the model options, or no JSON list for the LoRAs, ends the step before its request",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "t", "type": "text", "fields": { "text": "quality: hd" } },
+        { "id": "a", "type": "image", "fields": { "model": "m", "prompt": "cat" } },
+        { "id": "u", "type": "text", "fields": { "text": "[1]" } },
+        { "id": "b", "type": "image", "fields": { "model": "m", "prompt": "cat" } },
+        { "id": "v", "type": "text", "fields": { "text": "{\"url\": \"https://h.example/x.safetensors\"}" } },
+        { "id": "c", "type": "image", "fields": { "model": "m", "prompt": "cat" } }
+      ],
+      "links": [
+        { "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "modelOpts" } },
+        { "from": { "node": "u", "port": "text" }, "to": { "node": "b", "port": "modelOpts" } },
+        { "from": { "node": "v", "port": "text" }, "to": { "node": "c", "port": "loras" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{ "nodeId": "a", "code": "invalid-setting" }, { "nodeId": "b", "code": "invalid-setting" }, { "nodeId": "c", "code": "invalid-setting" }],
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-upload-hides-the-saved-picture",
+    "note": "an Image input without a file is wired into a repaint step that also holds a picture. The wire decides, so the picture is missing, and the run is refused before the paid step beside it",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "fields": { "model": "m", "prompt": "p" } },
+        { "id": "o", "type": "upload", "fields": { "optional": true } },
+        { "id": "p", "type": "inpaint", "fields": { "model": "m", "prompt": "x", "image": "{{data:pic}}" } }
+      ],
+      "links": [
+        { "from": { "node": "o", "port": "image" }, "to": { "node": "p", "port": "image" } },
+        { "from": { "node": "i", "port": "image" }, "to": { "node": "p", "port": "mask" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "p"
+    }
+  },
+  {
+    "name": "empty-upload-hides-the-saved-mask",
+    "note": "the same for the mask",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "fields": { "model": "m", "prompt": "p" } },
+        { "id": "o", "type": "upload", "fields": { "optional": true } },
+        { "id": "p", "type": "inpaint", "fields": { "model": "m", "prompt": "x", "mask": "{{data:pic}}" } }
+      ],
+      "links": [
+        { "from": { "node": "i", "port": "image" }, "to": { "node": "p", "port": "image" } },
+        { "from": { "node": "o", "port": "image" }, "to": { "node": "p", "port": "mask" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "p"
+    }
+  },
+  {
+    "name": "empty-upload-hides-the-saved-model-picture",
+    "note": "the same for a 3D model that works from a picture",
+    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
+    "graph": {
+      "nodes": [
+        { "id": "i", "type": "image", "fields": { "model": "m", "prompt": "p" } },
+        { "id": "o", "type": "upload", "fields": { "optional": true } },
+        { "id": "p", "type": "model3d", "fields": { "model": "tripo3d/v2.5", "image": "{{data:pic}}" } }
+      ],
+      "links": [
+        { "from": { "node": "o", "port": "image" }, "to": { "node": "p", "port": "image" } }
+      ]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "p"
+    }
+  }
+]

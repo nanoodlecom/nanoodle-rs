@@ -1,0 +1,369 @@
+[
+  {
+    "name": "size-of-its-own",
+    "note": "an SVG has the size a browser gives it: width and height, the shape of its viewBox within 300 x 150, or 300 x 150. Fit never makes it larger. It becomes a PNG when a part of it is clear, and needs no ffmpeg",
+    "hide": ["ffmpeg"],
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {
+      "sized": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='120' height='80'><rect width='60' height='80' fill='#ff0000'/><rect x='60' width='30' height='80' fill='#0000ff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "shape": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 80'><rect width='60' height='80' fill='#ff0000'/><rect x='60' width='30' height='80' fill='#0000ff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "width": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='90' viewBox='0 0 120 80'><rect width='60' height='80' fill='#ff0000'/><rect x='60' width='30' height='80' fill='#0000ff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "none": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg'><g transform='scale(2.5 1.875)'><rect width='60' height='80' fill='#ff0000'/><rect x='60' width='30' height='80' fill='#0000ff'/></g></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u0", "type": "upload", "fields": {"image": "{{data:sized}}"}},
+        {"id": "u1", "type": "upload", "fields": {"image": "{{data:shape}}"}},
+        {"id": "u2", "type": "upload", "fields": {"image": "{{data:width}}"}},
+        {"id": "u3", "type": "upload", "fields": {"image": "{{data:none}}"}},
+        {"id": "sized", "type": "resize", "name": "Sized", "fields": {"width": 2000}},
+        {"id": "shape", "type": "resize", "name": "Shape", "fields": {"width": 2000}},
+        {"id": "width", "type": "resize", "name": "Width", "fields": {"width": 2000}},
+        {"id": "none", "type": "resize", "name": "None", "fields": {"width": 2000}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u0", "port": "image"}, "to": {"node": "sized", "port": "image"}},
+        {"id": "2", "from": {"node": "u1", "port": "image"}, "to": {"node": "shape", "port": "image"}},
+        {"id": "3", "from": {"node": "u2", "port": "image"}, "to": {"node": "width", "port": "image"}},
+        {"id": "4", "from": {"node": "u3", "port": "image"}, "to": {"node": "none", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Sized": {"$media": "image/png", "width": 120, "height": 80, "pixels": [[30, 40, "#ff0000ff", 40], [75, 40, "#0000ffff", 40], [105, 40, "#00000000"]]},
+        "Shape": {"$media": "image/png", "width": 225, "height": 150, "pixels": [[56, 75, "#ff0000ff", 40], [140, 75, "#0000ffff", 40], [196, 75, "#00000000"]]},
+        "Width": {"$media": "image/png", "width": 90, "height": 60, "pixels": [[22, 30, "#ff0000ff", 40], [56, 30, "#0000ffff", 40], [78, 30, "#00000000"]]},
+        "None": {"$media": "image/png", "width": 300, "height": 150, "pixels": [[75, 75, "#ff0000ff", 40], [187, 75, "#0000ffff", 40], [262, 75, "#00000000"]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sharp-when-enlarged",
+    "note": "an SVG is drawn at the size asked for, not enlarged from its own: the edge in the middle stays sharp, also when both sides are cut off",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {
+      "icon": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><rect width='4' height='8' fill='#ffffff'/><rect x='4' width='4' height='8' fill='#0000ff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:icon}}"}},
+        {"id": "exact", "type": "resize", "name": "Exact", "fields": {"mode": "exact", "width": 64, "height": 64}},
+        {"id": "fill", "type": "resize", "name": "Fill", "fields": {"mode": "fill", "width": 32, "height": 64}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "exact", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "fill", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Exact": {"$media": "image/jpeg", "width": 64, "height": 64, "pixels": [[31, 32, "#ffffffff", 25], [32, 32, "#0000ffff", 25]]},
+        "Fill": {"$media": "image/jpeg", "width": 32, "height": 64, "pixels": [[15, 32, "#ffffffff", 25], [16, 32, "#0000ffff", 25]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "as-source-and-mask",
+    "note": "an SVG that is repainted goes out as a PNG whose longer side is 1024, and the mask gets that size. An SVG as mask is drawn at the size of the source, its clear parts black",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "shape": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 80'><rect width='60' height='80' fill='#ff0000'/><rect x='60' width='30' height='80' fill='#0000ff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "photo": {"png": [60, 40, "#00ff00"]},
+      "spot": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 40'><rect x='30' width='30' height='40' fill='#ffffff'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:shape}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:photo}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:spot}}"}},
+        {"id": "one", "type": "inpaint", "name": "One", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "two", "type": "inpaint", "name": "Two", "fields": {"model": "m", "prompt": "two", "mask": "{{data:spot}}"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "one", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "one", "port": "mask"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "two", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "one",
+            "imageDataUrl": {"$media": "image/png", "width": 1024, "height": 683, "pixels": [[256, 340, "#ff0000ff"], [640, 340, "#0000ffff"], [900, 340, "#00000000"]]},
+            "maskDataUrl": {"$media": "image/png", "width": 1024, "height": 683, "pixels": [[508, 340, "#000000ff"], [516, 340, "#ffffffff"]]}
+          }
+        },
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "body": {
+            "prompt": "two",
+            "imageDataUrl": "{{data:photo}}",
+            "maskDataUrl": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[29, 20, "#000000ff"], [30, 20, "#ffffffff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "in-a-composite",
+    "note": "an SVG has its own size there and is scaled like any picture. Its data: URL need not be base64",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {"paper": {"png": [32, 8, "#ffffff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:paper}}"}},
+        {
+          "id": "b",
+          "type": "upload",
+          "fields": {
+            "image": "data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16'%3E%3Crect width='16' height='16' fill='%2300ff00'/%3E%3C/svg%3E"
+          }
+        },
+        {"id": "out", "type": "composite", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "out", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "out", "port": "image2"}}
+      ]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "width": 32, "height": 40, "pixels": [[16, 4, "#ffffffff"], [16, 24, "#00ff00ff"]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "from-a-model",
+    "note": "the SVG of a vector model goes through resize. A declaration, a document type with entities and comments may stand before it",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "assets": {
+      "src": {"png": [8, 6, "#ff0000"]},
+      "art": {
+        "text": "<?xml version='1.0' encoding='utf-8'?>\n<!-- made by hand -->\n<!DOCTYPE svg PUBLIC '-//W3C//DTD SVG 1.1//EN' 'http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd' [\n  <!ENTITY paint \"#00ff00\">\n]>\n<!-- art -->\n<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><rect width='40' height='20' fill='&paint;'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:art}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "v", "type": "edit", "fields": {"model": "ideogram/vector", "prompt": "", "modelOpts": {"vector_operation": "convert"}}},
+        {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 20}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "image"}},
+        {"id": "2", "from": {"node": "v", "port": "image"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "image/jpeg", "width": 20, "height": 10, "pixels": [[10, 5, "#00ff00ff", 20]]}},
+      "costUsd": 0.02,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}]
+    }
+  },
+  {
+    "name": "hostile",
+    "note": "nothing in an SVG runs, and nothing is fetched for it: no script, no picture, style or font from outside, no local file. HTML inside is drawn, as in the editor",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {
+      "local": {"png": [40, 40, "#ff0000"]},
+      "bad": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' xmlns:xlink='http://www.w3.org/1999/xlink' width='40' height='40' onload=\"fetch('{{other}}/onload'); document.querySelector('rect').setAttribute('fill', '#ff0000')\"><style>@import url({{other}}/style); @font-face { font-family: f; src: url({{other}}/font) } text { font-family: f }</style><rect width='40' height='40' fill='#00ff00'/><text y='40' font-size='1'>x</text><script>fetch('{{other}}/script'); parent.document.body.remove(); document.querySelector('rect').setAttribute('fill', '#ff0000')</script><script href='{{other}}/linked'/><image href='{{other}}/image' x='-760' y='-760' width='800' height='800'/><image xlink:href='file://{{files}}/local.png' x='-760' y='-760' width='800' height='800'/><use href='{{other}}/use#a'/><foreignObject width='40' height='40'><body xmlns='http://www.w3.org/1999/xhtml' style='margin:0'><div style='width:10px;height:10px;background:#0000ff'></div><iframe src='{{other}}/frame' style='display:none'></iframe><object data='{{other}}/object' style='display:none'></object><img src='{{other}}/img' style='display:none'/><img src='file://{{files}}/local.png' style='display:none'/><script>fetch('{{other}}/inner')</script></body></foreignObject></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:bad}}"}},
+        {"id": "out", "type": "resize", "name": "Out", "fields": {"width": 40}},
+        {"id": "pair", "type": "composite", "name": "Pair", "fields": {"layout": "row"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "out", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "pair", "port": "image"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "pair", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Out": {"$media": "image/jpeg", "width": 40, "height": 40, "pixels": [[3, 3, "#0000ffff", 40], [20, 20, "#00ff00ff", 20], [36, 10, "#00ff00ff", 20]]},
+        "Pair": {"$media": "image/png", "width": 80, "height": 40, "pixels": [[3, 3, "#0000ffff"], [60, 20, "#00ff00ff"]]}
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "not-readable",
+    "note": "a broken SVG and one without a size of its own are an error",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "assets": {
+      "broken": {"text": "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='40'><rect", "mime": "image/svg+xml", "ext": "svg"},
+      "empty": {"text": "<svg xmlns='http://www.w3.org/2000/svg' width='0' height='40'/>", "mime": "image/svg+xml", "ext": "svg"}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:broken}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:empty}}"}},
+        {"id": "broken", "type": "resize", "name": "Broken", "fields": {"width": 4}},
+        {"id": "empty", "type": "resize", "name": "Empty", "fields": {"width": 4}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "broken", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "empty", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "errors": [{"nodeId": "broken", "code": "media-failed"}, {"nodeId": "empty", "code": "media-failed"}], "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "saved-without-chromium",
+    "note": "the graph holds the SVG, so the run is refused before the other step is paid",
+    "hide": ["chrome"],
+    "assets": {
+      "icon": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "paid": {"png": [8, 6, "#ff0000"]}
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:paid}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "image", "fields": {"model": "m", "prompt": "a fox"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:icon}}"}},
+        {"id": "c", "type": "composite", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "paid", "port": "image"}, "to": {"node": "c", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "c", "port": "image2"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "c"}
+  },
+  {
+    "name": "mask-without-chromium",
+    "note": "the same for an SVG that is given for a field of the step itself",
+    "hide": ["chrome"],
+    "assets": {
+      "icon": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "photo": {"png": [8, 6, "#ff0000"]}
+    },
+    "inputs": {"p.mask": "@{{file:icon}}"},
+    "graph": {"nodes": [{"id": "p", "type": "inpaint", "name": "Paint", "fields": {"model": "m", "prompt": "hat", "image": "{{data:photo}}"}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "p"}
+  },
+  {
+    "name": "for-a-model-without-chromium",
+    "note": "no model gets an SVG, so the step after a paid one that has to send this SVG stops the run before it starts",
+    "hide": ["chrome"],
+    "assets": {
+      "icon": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "a fox"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:icon}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "m"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "paid", "port": "text"}, "to": {"node": "e", "port": "prompt"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "e"}
+  },
+  {
+    "name": "vector-model-without-chromium",
+    "note": "this model makes nothing but SVG, so it is not paid for a picture that cannot be resized",
+    "hide": ["chrome"],
+    "assets": {"src": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "v", "type": "edit", "fields": {"model": "ideogram/vector", "prompt": "", "modelOpts": {"vector_operation": "convert"}}},
+        {"id": "r", "type": "resize", "fields": {"width": 20}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "v", "port": "image"}},
+        {"id": "2", "from": {"node": "v", "port": "image"}, "to": {"node": "r", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$re": "[Cc]hrom"}}, "refused": "r"}
+  },
+  {
+    "name": "surprise-without-chromium",
+    "note": "no one knows that this model will send an SVG. The step that has to draw it says what is missing, and the price stays in the report",
+    "hide": ["chrome"],
+    "assets": {
+      "pic": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><rect width='16' height='16' fill='#00ff00'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      }
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "graph": {
+      "nodes": [{"id": "i", "type": "image", "fields": {"model": "m", "prompt": "a fox"}}, {"id": "r", "type": "resize", "fields": {"width": 8}}],
+      "links": [{"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "r", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "statuses": {"i": "done", "r": "error"}, "errors": [{"nodeId": "r", "code": "missing-tool"}], "costUsd": 0.02}
+  }
+]

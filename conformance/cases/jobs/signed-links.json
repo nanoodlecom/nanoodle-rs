@@ -1,0 +1,233 @@
+[
+  {
+    "name": "opened-without-the-key",
+    "note": "a content link with a signature that has not expired is the finished file. It is only opened to save it, once and without the key",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc" } }
+          }
+        }
+      },
+      { "path": "^/api/generate-video/content", "asset": "clip" }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        {
+          "method": "GET",
+          "path": "/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc",
+          "auth": false,
+          "times": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "full-address",
+    "note": "the same link with the provider's address",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "video": { "url": "{{base}}/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc" }
+            }
+          }
+        }
+      },
+      { "path": "^/api/generate-video/content", "asset": "clip" }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        {
+          "method": "GET",
+          "path": "/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc",
+          "auth": false,
+          "times": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "behind-a-redirect",
+    "note": "a content link that needs the key leads to a signed one, which does not get it",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?id=1" } } } }
+      },
+      {
+        "path": "^/api/generate-video/content\\?id=1$",
+        "redirect": "{{base}}/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc"
+      },
+      { "path": "^/api/generate-video/content", "asset": "clip" }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": 1 },
+        {
+          "method": "GET",
+          "path": "/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc",
+          "auth": false,
+          "times": 1
+        }
+      ]
+    }
+  },
+  {
+    "name": "expired",
+    "note": "a signature that has expired opens nothing, so the key does",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "/api/generate-video/content?runId=run-1&expires=1700000000&sig=abc" } }
+          }
+        }
+      },
+      { "path": "^/api/generate-video/content", "asset": "clip" }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?runId=run-1&expires=1700000000&sig=abc", "auth": true, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "without-an-end",
+    "note": "a signature without a time that it expires at is not relied on",
+    "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status",
+        "json": {
+          "data": { "status": "COMPLETED", "output": { "video": { "url": "/api/generate-video/content?runId=run-1&sig=abc" } } }
+        }
+      },
+      { "path": "^/api/generate-video/content", "asset": "clip" }
+    ],
+    "expect": {
+      "nodes": { "v": { "status": "done", "runId": "run-1" } },
+      "costUsd": 0.5,
+      "costExact": true,
+      "outputs": { "Clip": { "$media": "video/mp4", "same": "{{data:clip}}" } },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "auth": true },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true },
+        { "method": "GET", "path": "/api/generate-video/content?runId=run-1&sig=abc", "auth": true, "times": 1 }
+      ]
+    }
+  },
+  {
+    "name": "into-the-next-step",
+    "note": "the next paid step gets the signed link itself. Nothing is downloaded",
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "tvideo", "fields": { "model": "m1", "prompt": "p" } },
+        { "id": "e", "type": "vedit", "name": "Edited", "fields": { "model": "m2", "prompt": "q" } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "v", "port": "video" }, "to": { "node": "e", "port": "video" } }]
+    },
+    "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m1\"", "json": { "runId": "run-1", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": { "video": { "url": "/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc" } }
+          }
+        }
+      },
+      { "method": "POST", "path": "^/api/generate-video$", "match": "\"m2\"", "json": { "runId": "run-2", "cost": 0.5 } },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": { "data": { "status": "COMPLETED", "output": { "video": { "url": "{{other}}/v.mp4" } } } }
+      },
+      { "origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false }
+    ],
+    "expect": {
+      "costUsd": 1,
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "body": { "model": "m1" } },
+        { "method": "GET", "path": "/api/video/status?requestId=run-1" },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "body": {
+            "model": "m2",
+            "videoUrl": "{{base}}/api/generate-video/content?runId=run-1&model=m1&variant=video&expires=4102444800&sig=abc"
+          }
+        },
+        { "method": "GET", "path": "/api/video/status?requestId=run-2" }
+      ]
+    }
+  },
+  {
+    "name": "pictures-need-the-key",
+    "note": "a content link of a picture is always fetched with the key, also with a signature",
+    "graph": { "nodes": [{ "id": "i", "type": "image", "name": "Poster", "fields": { "model": "m1", "prompt": "p" } }], "links": [] },
+    "assets": { "pic": { "png": [4, 4, "#ff0000"] } },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": { "data": [{ "url": "/api/images/content?id=1&expires=4102444800&sig=abc" }], "cost": 0.02 }
+      },
+      { "path": "^/api/images/content", "asset": "pic" }
+    ],
+    "expect": {
+      "outputs": { "Poster": { "$media": "image/png", "same": "{{data:pic}}" } },
+      "requests": [
+        { "method": "POST", "path": "/v1/images/generations" },
+        { "method": "GET", "path": "/api/images/content?id=1&expires=4102444800&sig=abc", "auth": true, "times": 1 }
+      ]
+    }
+  }
+]

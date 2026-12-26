@@ -318,7 +318,7 @@
   },
   {
     "name": "refs-from-a-reference-mode",
-    "note": "a model with a reference mode option takes references",
+    "note": "a model with a reference mode option takes references, and is asked for that mode",
     "graph": {
       "nodes": [
         {"id": "r1", "type": "text", "fields": {"text": "https://cdn.example/r1.png"}},
@@ -342,7 +342,7 @@
           "method": "POST",
           "path": "/api/generate-video",
           "auth": true,
-          "bodyExact": {"model": "m1", "prompt": "p", "reference_images": ["https://cdn.example/r1.png"]}
+          "bodyExact": {"model": "m1", "prompt": "p", "mode": "reference-to-video", "reference_images": ["https://cdn.example/r1.png"]}
         },
         {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
       ]
@@ -506,7 +506,7 @@
   },
   {
     "name": "fps-of-video-edit",
-    "note": "the same for a video edit, which is all that a frame interpolation model is for",
+    "note": "the same for a video edit, which is all that a frame interpolation model is for. A rate that is not offered gives way to the default",
     "graph": {
       "nodes": [
         { "id": "video", "type": "text", "fields": { "text": "https://cdn.example/video" } },
@@ -533,12 +533,13 @@
     ],
     "expect": {
       "statuses": { "v": "done" },
-      "warnings": 0,
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "v", "code": "setting-dropped", "message": { "$re": "fps.*120.*m1.*24" } }] },
       "requests": [
         {
           "method": "POST",
           "path": "/api/generate-video",
-          "bodyExact": { "model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video", "fps": "120" }
+          "bodyExact": { "model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video", "fps": "24" }
         },
         { "method": "GET", "path": "/api/video/status?requestId=run-1" }
       ]
@@ -610,7 +611,7 @@
           "id": "m1",
           "capabilities": { "image_to_video": true },
           "supported_parameters": {
-            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "24" }, { "value": "50" }] } }
+            "parameters": { "fps": { "type": "select", "default": "24", "options": [{ "value": "source" }, { "value": "24" }] } }
           }
         }
       ]
@@ -636,7 +637,7 @@
   },
   {
     "name": "fps-empty",
-    "note": "an empty or zero frame rate is not sent, and neither is the default of the catalog",
+    "note": "in place of an empty or zero frame rate the default of the catalog goes out",
     "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "0" } }], "links": [] },
     "catalog": {
       "video": [
@@ -659,7 +660,7 @@
       "statuses": { "v": "done" },
       "warnings": 0,
       "requests": [
-        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p" } },
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": "24" } },
         { "method": "GET", "path": "/api/video/status?requestId=run-1" }
       ]
     }
@@ -686,7 +687,7 @@
   },
   {
     "name": "fps-without-a-catalog",
-    "note": "without a catalog no frame rate is sent",
+    "note": "without a catalog no frame rate is sent, and a warning says so",
     "graph": { "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "50" } }], "links": [] },
     "assets": { "clip": { "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4" } },
     "routes": [
@@ -696,7 +697,8 @@
     ],
     "expect": {
       "statuses": { "v": "done" },
-      "warnings": 0,
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "v", "code": "setting-dropped", "message": { "$re": "fps.*m1.*--catalog" } }] },
       "requests": [
         { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p" } },
         { "method": "GET", "path": "/api/video/status?requestId=run-1" }
@@ -705,7 +707,7 @@
   },
   {
     "name": "fps-in-model-options",
-    "note": "a frame rate in modelOpts wins over the step's own",
+    "note": "the step's own frame rate wins over one in modelOpts, with a warning",
     "graph": {
       "nodes": [{ "id": "v", "type": "tvideo", "name": "Clip", "fields": { "model": "m1", "prompt": "p", "fps": "24", "modelOpts": { "fps": 50 } } }],
       "links": []
@@ -729,9 +731,10 @@
     ],
     "expect": {
       "statuses": { "v": "done" },
-      "warnings": 0,
+      "warnings": ["setting-dropped"],
+      "report": { "warnings": [{ "nodeId": "v", "code": "setting-dropped", "message": { "$re": "fps.*50.*modelOpts.*24" } }] },
       "requests": [
-        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": 50 } },
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": { "model": "m1", "prompt": "p", "fps": "24" } },
         { "method": "GET", "path": "/api/video/status?requestId=run-1" }
       ]
     }

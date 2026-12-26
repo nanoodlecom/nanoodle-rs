@@ -1,0 +1,502 @@
+[
+  {
+    "name": "levels-and-starts",
+    "note": "each sound has its own volume and start. One channel is as loud on both sides, and one sound with two makes the result have two",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:b}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"volume2": "50", "start2": 0.75}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}, "b": {"wav": {"seconds": 0.5, "rate": 44100, "level": [4000, -4000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 1.25, "tol": 0.001, "samples": [[0.1, 0, 8000], [0.1, 1, 8000], [0.7499, 0, 8000], [0.7501, 0, 10000], [0.8, 1, 6000], [0.9999, 0, 10000], [1.0001, 0, 2000], [1.2, 1, -2000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "one-channel-stays-one",
+    "note": "only sounds with one channel give one channel, and a sound after a gap leaves silence",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"start2": "1.5"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 2.5, "tol": 0.001, "samples": [[0.5, 0, 8000], [1.25, 0, 0], [2, 0, 8000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "one-after-the-other",
+    "note": "sequence plays in the order of the port numbers, without a gap, and does not look at the starts",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:c}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:b}}"}},
+        {"id": "s3", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"mode": "sequence", "start": 2, "start2": 5, "volume10": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio10"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}},
+        {"id": "3", "from": {"node": "s3", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {
+      "a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}},
+      "b": {"wav": {"seconds": 0.5, "rate": 44100, "level": [4000, -4000]}},
+      "c": {"wav": {"seconds": 0.25, "rate": 44100, "level": [2000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 1.75, "tol": 0.001, "samples": [[0.001, 0, 8000], [0.9999, 1, 8000], [1.0001, 0, 4000], [1.4999, 1, -4000], [1.5001, 0, 1000], [1.7499, 1, 1000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "the-number-belongs-to-the-port",
+    "note": "with port 2 empty, volume3 and start3 still are those of audio3",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"volume2": 0, "start2": 9, "volume3": 25, "start3": 0.5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio3"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 1.5, "tol": 0.001, "samples": [[0.25, 0, 8000], [0.75, 0, 10000], [1.25, 0, 2000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "too-loud",
+    "note": "a sum over full scale makes the whole mix quieter: everything is divided by the peak, here 1.4648",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:l}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:l}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"start2": 0.5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}}
+      ]
+    },
+    "assets": {"l": {"wav": {"seconds": 1, "rate": 44100, "level": [24000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 1.5, "tol": 0.001, "samples": [[0.25, 0, 16384], [0.75, 0, 32767], [1.25, 0, 16384]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "limits",
+    "note": "a volume is moved to 0 to 400 and a start to 0 or later. What is no number is 100 and 0",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:q}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:q}}"}},
+        {"id": "s3", "type": "aupload", "fields": {"audio": "{{data:q}}"}},
+        {"id": "s4", "type": "aupload", "fields": {"audio": "{{data:q}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"volume": 900, "start": -3, "volume2": -5, "start2": 0.5, "volume3": "loud", "start3": "soon", "volume4": "", "start4": 1.5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}},
+        {"id": "3", "from": {"node": "s3", "port": "audio"}, "to": {"node": "x", "port": "audio3"}},
+        {"id": "4", "from": {"node": "s4", "port": "audio"}, "to": {"node": "x", "port": "audio4"}}
+      ]
+    },
+    "assets": {"q": {"wav": {"seconds": 1, "rate": 44100, "level": [1000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 2.5, "tol": 0.001, "samples": [[0.25, 0, 5000], [0.75, 0, 5000], [1.25, 0, 0], [2, 0, 1000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "other-rates",
+    "note": "sounds with other rates are converted to 44.1 kHz. A steady level stays what it is, and the length does too",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:b}}"}},
+        {"id": "s3", "type": "aupload", "fields": {"audio": "{{data:c}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"start2": 1, "start3": 2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}},
+        {"id": "3", "from": {"node": "s3", "port": "audio"}, "to": {"node": "x", "port": "audio3"}}
+      ]
+    },
+    "assets": {
+      "a": {"wav": {"seconds": 1, "rate": 16000, "level": [6000]}},
+      "b": {"wav": {"seconds": 1, "rate": 48000, "level": [-5000]}},
+      "c": {"wav": {"seconds": 1, "rate": 8000, "level": [4000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 3, "tol": 0.01, "samples": [[0.1, 0, 6000, 20], [0.9, 0, 6000, 20], [1.1, 0, -5000, 20], [1.9, 0, -5000, 20], [2.1, 0, 4000, 20], [2.9, 0, 4000, 20]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "other-formats",
+    "note": "an MP3 at half the volume",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:m}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"volume": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"m": {"fixture": "fixtures/tone.mp3"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 1, "tol": 0.06, "peak": -22.3}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "aac-ends-where-it-says",
+    "note": "AAC fills its last packet with silence. The next sound of a sequence starts where the file says that the sound ends, and not after that",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:m}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"mode": "sequence"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}}
+      ]
+    },
+    "assets": {
+      "m": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:r=44100:d=0.5", "-c:a", "aac"], "ext": "m4a"},
+      "a": {"wav": {"seconds": 0.5, "rate": 44100, "level": [8000]}}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 1, "tol": 0.001, "samples": [[0.501, 0, 8000, 20], [0.999, 0, 8000, 20]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "settings",
+    "note": "volumes and starts can be set from outside, for the ports that have a sound",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "settings": {"x.volume": "50", "x.start2": "0.25"},
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 1, "seconds": 1.25, "tol": 0.001, "samples": [[0.1, 0, 4000], [0.5, 0, 12000], [1.1, 0, 8000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "links-and-blanks",
+    "note": "a sound can be a link, and an optional input left empty does not count",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "", "optional": true}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{other}}/a.wav"}},
+        {"id": "t", "type": "text", "fields": {"text": "Sequence"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {"start2": 3}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "mode"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "routes": [{"origin": "other", "path": "^/a.wav$", "asset": "a"}],
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "seconds": 1, "tol": 0.001, "samples": [[0.5, 0, 8000]]}},
+      "costUsd": 0,
+      "requests": [{"origin": "other", "method": "GET", "path": "/a.wav", "auth": false}]
+    }
+  },
+  {
+    "name": "large-music-under-a-voice",
+    "note": "a sound that no request can carry may go into any port of the mix. What is cut out of the mix is sent, in one request",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "name": "Voice", "fields": {"audio": "{{data:voice}}"}},
+        {"id": "s2", "type": "aupload", "name": "Music", "fields": {"audio": ""}},
+        {"id": "x", "type": "mixaudio", "fields": {"volume2": 50}},
+        {"id": "c", "type": "trim", "fields": {"start": 0, "length": 5}},
+        {"id": "t", "type": "transcribe", "name": "Words", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}},
+        {"id": "3", "from": {"node": "x", "port": "audio"}, "to": {"node": "c", "port": "audio"}},
+        {"id": "4", "from": {"node": "c", "port": "audio"}, "to": {"node": "t", "port": "audio"}}
+      ]
+    },
+    "inputs": {"Music": "@{{file:music}}"},
+    "assets": {
+      "voice": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}},
+      "music": {"wav": {"seconds": 30, "rate": 44100, "level": [4000, 4000]}}
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"transcription": "words", "cost": 0.01}}],
+    "expect": {
+      "outputs": {"Words": "words"},
+      "costUsd": 0.01,
+      "requests": [{"method": "POST", "path": "/api/v1/audio/transcriptions", "form": {"model": "m1", "file": {"$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 5, "samples": [[0.5, 0, 10000, 20], [2, 0, 2000, 20], [4.9, 0, 2000, 20]]}}}]
+    }
+  },
+  {
+    "name": "too-long-together",
+    "note": "a sound that ends after 20 minutes",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "fields": {"start": 1199.5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "no-sound-in-the-file",
+    "note": "a file without readable sound",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"a": {"text": "not a sound", "mime": "audio/mpeg"}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "empty-sound",
+    "note": "a WAV with a header and no samples has no sound",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s1", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "s2", "type": "aupload", "fields": {"audio": "{{data:b}}"}},
+        {"id": "x", "type": "mixaudio", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s1", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "s2", "port": "audio"}, "to": {"node": "x", "port": "audio2"}}
+      ]
+    },
+    "assets": {
+      "a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}},
+      "b": {"wav": {"seconds": 0, "rate": 44100, "level": [8000]}}
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-connected",
+    "note": "without a sound the run is refused, and the picture is not paid for",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "x", "type": "mixaudio", "fields": {}}
+      ],
+      "links": []
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "missing-input"
+    }
+  },
+  {
+    "name": "only-blanks",
+    "note": "an input that is sure to be blank is no sound",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "s", "type": "aupload", "fields": {"optional": true}},
+        {"id": "x", "type": "mixaudio", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "missing-input"
+    }
+  },
+  {
+    "name": "start-after-20-minutes",
+    "note": "a start that is sure to be too late refuses the run",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "fields": {"start": "1200"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "invalid-setting"
+    }
+  },
+  {
+    "name": "without-ffmpeg",
+    "note": "ffmpeg is looked for before anything is paid",
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "missing-tool"
+    }
+  },
+  {
+    "name": "a-volume-takes-no-wire",
+    "note": "only mode can be wired",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "t", "type": "text", "fields": {"text": "50"}},
+        {"id": "s", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "x", "type": "mixaudio", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "volume"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "a": {"wav": {"seconds": 1, "rate": 44100, "level": [8000]}}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": true,
+      "runError": "invalid-target-port"
+    }
+  },
+  {
+    "name": "listed",
+    "note": "inspect lists mode, and a volume and a start for each port with a sound",
+    "command": "inspect",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "aupload", "fields": {}},
+        {"id": "x", "type": "mixaudio", "name": "Mix", "fields": {"volume3": 30}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio3"}},
+        {"id": "2", "from": {"node": "s", "port": "audio"}, "to": {"node": "x", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "report": {"outputs": [{"key": "Mix", "nodeId": "x", "type": "mixaudio", "ports": [{"name": "audio", "type": "audio"}]}], "settings": [{"key": "x.mode", "nodeId": "x", "field": "mode", "kind": "select", "label": "Play them", "def": "together", "options": ["together", "sequence"], "title": "Mix"}, {"key": "x.volume", "nodeId": "x", "field": "volume", "kind": "number", "label": "Volume 1 (%)", "def": "100", "title": "Mix", "when": {"$absent": true}}, {"key": "x.start", "nodeId": "x", "field": "start", "kind": "number", "label": "Start 1 (s)", "def": "0", "when": ["mode", "together"], "title": "Mix"}, {"key": "x.volume3", "nodeId": "x", "field": "volume3", "kind": "number", "label": "Volume 3 (%)", "def": 30, "title": "Mix"}, {"key": "x.start3", "nodeId": "x", "field": "start3", "kind": "number", "label": "Start 3 (s)", "def": "0", "when": ["mode", "together"], "title": "Mix"}]}
+    }
+  }
+]

@@ -10,12 +10,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-fn has_ffmpeg() -> bool {
+pub(super) fn has_ffmpeg() -> bool {
     ["ffmpeg", "ffprobe"].iter().all(|name| ffmpeg::missing(name).is_none())
 }
 
 fn data_url_from_file(path: &Path, mime: Option<&str>) -> Result<String> {
     ffmpeg::read_output(path).map(|bytes| bytes_to_data_url(&bytes, mime))
+}
+
+/// The samples of a WAV.
+fn mono(bytes: &[u8]) -> Vec<f32> {
+    let wav = sound::parse_wav(bytes).unwrap();
+    (0..wav.len()).map(|index| wav.sample(index) as f32).collect()
 }
 
 fn probe_duration(path: &Path) -> Option<f64> {
@@ -118,7 +124,7 @@ fn indexed_colors(video: &str, fields: Value) -> Result<Vec<u8>> {
         fields: fields.as_object().unwrap().clone(), unknown: false,
     };
     let inputs = std::collections::HashMap::from([("video".into(), json!(video))]).into();
-    let NodeOutcome::Done(out) = run(&node, &inputs)? else {
+    let NodeOutcome::Done(out) = run(&node, &inputs, &Step::detached(&Ctx::new("", "")))? else {
         panic!("video frames returned a gated outcome");
     };
     (1..=out.len()).map(|i| {
@@ -211,7 +217,7 @@ fn soundtrack_preserves_frames_and_the_mp3_sample_clock() {
     let beat = bytes_to_data_url(include_bytes!("../../tests/fixtures/media/beat.mp3"), Some("audio/mpeg"));
     let dir = TempDir::new().unwrap();
     for repeat in [false, true] {
-        let url = soundtrack::replace(&clip, &beat, repeat).unwrap();
+        let url = soundtrack::replace(&clip, &beat, repeat, None).unwrap();
         let output = dir.path("soundtrack.mp4");
         std::fs::write(&output, data_url_bytes(&url).unwrap().0).unwrap();
         let probe = ffmpeg::ffprobe("-show_entries stream=duration,nb_frames:packet=stream_index,duration", &output).unwrap();
@@ -257,7 +263,7 @@ fn looping_soundtrack_ends_with_video_that_has_no_duration_metadata() {
     let tone: Vec<_> = (0..sample_rate / 4).map(|i| {
         (i as f32 * 330.0 * std::f32::consts::TAU / sample_rate as f32).sin() * 0.4
     }).collect();
-    let audio = sound::encode_wav(&tone, sample_rate);
+    let audio = sound::encode_wav(tone.iter().copied(), sample_rate, 1).unwrap();
     let graph = materialize(&json!({
         "nodes": [
             {"id":"clip","type":"vupload","fields":{"video":bytes_to_data_url(&video.stdout, Some("video/x-matroska"))}},
@@ -308,7 +314,7 @@ fn trims_compressed_audio_from_zero_for_negative_starts() {
         let graph = materialize(data).unwrap();
         let result = run_graph(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
         let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
-        sound::parse_wav(&bytes).unwrap().unwrap().mono
+        mono(&bytes)
     };
     let expected = samples(&data);
     assert_eq!(expected.len(), 4_000);
@@ -369,14 +375,14 @@ fn trims_compressed_audio_from_a_one_use_url() {
     let result = run_graph(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
     server.join().unwrap();
     let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
-    assert_eq!(sound::parse_wav(&bytes).unwrap().unwrap().mono.len(), 4_000);
+    assert_eq!(mono(&bytes).len(), 4_000);
 }
 
 #[test]
 fn trims_a_hosted_recording_larger_than_ten_megabytes() {
     // A six-minute 16 kHz recording is about 11.5 MB. The download
     // used to stop at ureq's 10 MB default.
-    let wav = sound::encode_wav(&vec![0.25; 16_000 * 360], 16_000);
+    let wav = sound::encode_wav(vec![0.25; 16_000 * 360].into_iter(), 16_000, 1).unwrap();
     assert!(wav.len() > 10 * 1024 * 1024);
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}/long.wav", listener.local_addr().unwrap());
@@ -406,7 +412,7 @@ fn trims_a_hosted_recording_larger_than_ten_megabytes() {
     let result = run_graph(&graph, &Ctx::new("", "")).unwrap_or_else(|error| panic!("{}", error.message));
     server.join().unwrap();
     let (bytes, _) = data_url_bytes(result.outputs["trim"].as_str().unwrap()).unwrap();
-    assert_eq!(sound::parse_wav(&bytes).unwrap().unwrap().mono.len(), 4_000);
+    assert_eq!(mono(&bytes).len(), 4_000);
 }
 
 #[test]
@@ -423,7 +429,7 @@ fn extracts_audio_from_the_authored_or_wired_start() {
         let frequency = if i < sample_rate { 300.0 } else { 900.0 };
         (i as f32 / sample_rate as f32 * frequency * std::f32::consts::TAU).sin() * 0.4
     }).collect();
-    std::fs::write(&wav, sound::encode_wav(&samples, sample_rate)).unwrap();
+    std::fs::write(&wav, sound::encode_wav(samples.into_iter(), sample_rate, 1).unwrap()).unwrap();
     let encoded = Command::new("ffmpeg")
         .args(["-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=16x16:r=10:d=2", "-i"])
         .arg(&wav)
@@ -453,10 +459,10 @@ fn extracts_audio_from_the_authored_or_wired_start() {
         let graph = materialize(&input).unwrap();
         let result = run_graph(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
         let (bytes, _) = data_url_bytes(result.outputs["audio"].as_str().unwrap()).unwrap();
-        let audio = sound::parse_wav(&bytes).unwrap().unwrap();
-        assert_eq!(audio.sample_rate, sample_rate);
-        assert_eq!(audio.mono.len(), sample_rate as usize / 4);
-        let rises = audio.mono.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count();
+        assert_eq!(sound::parse_wav(&bytes).unwrap().sample_rate, sample_rate);
+        let audio = mono(&bytes);
+        assert_eq!(audio.len(), sample_rate as usize / 4);
+        let rises = audio.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count();
         let expected = if high_tone { 200..245 } else { 60..90 };
         assert!(expected.contains(&rises), "start={start}, wired={wired}: {rises} upcrossings");
     }
@@ -477,7 +483,7 @@ fn make(dir: &TempDir, name: &str, options: &str) -> PathBuf {
 fn step(ty: &str, fields: Value, inputs: &[(&str, &str)]) -> Result<String> {
     let node = Node { id: "s".into(), ty: ty.into(), name: None, fields: fields.as_object().unwrap().clone(), unknown: false };
     let inputs: std::collections::HashMap<String, Value> = inputs.iter().map(|(port, url)| (port.to_string(), json!(url))).collect();
-    let NodeOutcome::Done(out) = run(&node, &inputs.into())? else { panic!("a local step has no gate") };
+    let NodeOutcome::Done(out) = run(&node, &inputs.into(), &Step::detached(&Ctx::new("", "")))? else { panic!("a local step has no gate") };
     Ok(out.values().next().unwrap().as_str().unwrap().to_owned())
 }
 
@@ -531,6 +537,29 @@ fn a_depth_map_turns_a_picture_into_a_loop() {
 }
 
 #[test]
+fn stills_show_a_clip_from_start_to_end() {
+    if !has_ffmpeg() {
+        return;
+    }
+    let dir = TempDir::new().unwrap();
+    // A step brighter every quarter of a second, with a sound that is longer.
+    let clip = make(&dir, "clip.mp4", "-f lavfi -i color=c=black:s=960x480:r=8:d=4,geq=lum='16+N*6':cb=128:cr=128 -f lavfi -i sine=d=5 -c:v mpeg4 -q:v 2 -c:a aac");
+    let found = video_stills(&data_url_from_file(&clip, Some("video/mp4")).unwrap()).unwrap();
+    assert_eq!([&found["width"], &found["height"], &found["seconds"], &found["sound"]], [&json!(960), &json!(480), &json!(4), &json!(true)]);
+    let lights: Vec<_> = found["stills"].as_array().unwrap().iter().map(|still| {
+        let (size, pixels) = picture::open_picture(still.as_str().unwrap()).unwrap();
+        assert_eq!(size, (480, 240));
+        pixel(&pixels, 240, 120)[0]
+    }).collect();
+    assert_eq!(lights.len(), 16);
+    assert!(lights.is_sorted_by(|a, b| a < b) && lights[0] < 20 && lights[15] > 170, "{lights:?}");
+
+    let sound = make(&dir, "sound.wav", "-f lavfi -i sine=d=1");
+    let error = video_stills(&data_url_from_file(&sound, Some("video/mp4")).unwrap()).unwrap_err();
+    assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::MediaFailed), "the file has no picture track"));
+}
+
+#[test]
 fn a_hosted_photo_is_fetched_once_and_turned_upright() {
     if !has_ffmpeg() {
         return;
@@ -575,7 +604,7 @@ fn an_odd_sized_picture_that_mp4_cannot_hold_gets_a_soundtrack() {
     let error = step("soundtrack", json!({}), &[("video", &clip), ("audio", &clip)]).unwrap_err();
     assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::MediaFailed), "the audio input has no sound in it"));
     let error = step("extractaudio", json!({}), &[("video", &clip)]).unwrap_err();
-    assert_eq!(error.message, "this video is silent — generated videos usually have no audio track to extract");
+    assert_eq!(error.message, "this clip has no sound in it — pick one that has, or turn on audio in the step that makes the video");
 }
 
 #[test]
@@ -587,7 +616,7 @@ fn wav_formats_give_the_same_sound() {
     let tone = |codec: &str| std::fs::read(make(&dir, "tone.wav", &format!("-f lavfi -i sine=frequency=100:sample_rate=16000:duration=0.2 -c:a {codec}"))).unwrap();
     let cut = |bytes: &[u8]| {
         let url = step("trim", json!({"length": "0.1", "start": " 0.05 "}), &[("audio", &bytes_to_data_url(bytes, Some("audio/wav")))]).unwrap();
-        sound::parse_wav(&data_url_bytes(&url).unwrap().0).unwrap().unwrap().mono
+        mono(&data_url_bytes(&url).unwrap().0)
     };
     let want = cut(&tone("pcm_s16le"));
     assert_eq!(want.len(), 1600);
@@ -598,10 +627,56 @@ fn wav_formats_give_the_same_sound() {
         ("pcm_u8", true), ("pcm_s32le", false), ("pcm_f32le", true), ("pcm_f64le", true), ("pcm_s24le", false), ("pcm_alaw", false), ("adpcm_ms", false),
     ] {
         let bytes = tone(codec);
-        assert_eq!(sound::parse_wav(&bytes).unwrap().is_some(), native, "{codec}");
+        assert_eq!(sound::parse_wav(&bytes).is_some(), native, "{codec}");
         let got = cut(&bytes);
         assert_eq!(got.len(), want.len(), "{codec}");
         let worst = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(worst < 0.02, "{codec} is off by {worst}");
+    }
+}
+
+#[test]
+fn a_mixed_sound_that_spans_several_blocks_has_no_seam() {
+    if !has_ffmpeg() {
+        return;
+    }
+    // 65,536 samples are added at a time. The second sound starts one sample
+    // before the end of a block.
+    let steady = |level: i16, seconds: usize| {
+        let mut wav = sound::wav_head(seconds * 44100, 1, 44100);
+        wav.extend(level.to_le_bytes().repeat(seconds * 44100));
+        bytes_to_data_url(&wav, Some(sound::WAV))
+    };
+    let fields = json!({ "volume2": 50, "start2": 65535.0 / 44100.0 });
+    let mixed = step("mixaudio", fields, &[("audio", &steady(100, 3)), ("audio2", &steady(1000, 2))]).unwrap();
+    let mixed: Vec<_> = data_url_bytes(&mixed).unwrap().0[44..].chunks_exact(2).map(|sample| i16::from_le_bytes([sample[0], sample[1]])).collect();
+    assert_eq!(mixed.len(), 65535 + 2 * 44100);
+    assert_eq!([65534, 65535, 65536, 131071, 131072].map(|at| mixed[at]), [100, 600, 600, 600, 600]);
+    assert_eq!([3 * 44100 - 1, 3 * 44100, mixed.len() - 1].map(|at| mixed[at]), [600, 500, 500]);
+}
+
+#[test]
+fn a_part_that_cannot_be_cut_says_why() {
+    if !has_ffmpeg() || ffmpeg::missing_encoder().unwrap().is_some() {
+        return;
+    }
+    let dir = TempDir::new().unwrap();
+    let why = |clip: &[u8], fields: Value| {
+        let error = step("trimvideo", fields, &[("video", &bytes_to_data_url(clip, Some("video/mp4")))]).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::MediaFailed));
+        error.message
+    };
+    // Sound of a kind that nobody knows.
+    let clip = make(&dir, "alac.mp4", "-f lavfi -i color=red:s=32x32:r=5:d=1 -f lavfi -i sine=440:d=1 -c:v mpeg4 -c:a alac");
+    let mut clip = ffmpeg::read_output(&clip).unwrap();
+    for at in 0..clip.len() - 4 {
+        if &clip[at..at + 4] == b"alac" {
+            clip[at..at + 4].copy_from_slice(b"zzzz");
+        }
+    }
+    assert_eq!(why(&clip, json!({ "start": 0.4 })), "Couldn’t read this video’s sound. Save it as an MP4 file and try again.");
+    let late = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("conformance/cases/media/fixtures/pictures-late.mp4")).unwrap();
+    for part in [json!({ "length": 0.3 }), json!({ "start": 1, "length": 0.0005 })] {
+        assert_eq!(why(&late, part), "There is no picture in this part of the video. Choose another start or a longer part.");
     }
 }

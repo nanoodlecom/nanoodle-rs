@@ -2,40 +2,48 @@
 //! Keep signed file links intact. Only a content route at the configured
 //! provider can receive credentials, including after any redirect.
 
-use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, MAX_HOPS};
-use crate::inputs::Inputs;
-use crate::media::{bytes_to_data_url, is_generic, is_page};
+use crate::client::{fetch_file, media_agents, shown_url, Agents, Redirects, Request, Response, MAX_HOPS};
+use crate::inputs::{is_provider_path, Inputs, Supplier};
+use crate::local_links::Origin;
+use crate::media::{bytes_to_data_url, is_generic, is_no_file};
+use crate::result_files::ResultFiles;
 use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
 use crate::step::Step;
-use crate::{stop, Ctx, ErrorCode, NanoodleError, Result};
+use crate::unset::{js_number, js_trim};
+use crate::{Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
-use std::borrow::Cow;
-use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
-/// Fetch what a finished step made when only the provider's key opens it.
+/// Fetch what a finished step made, or what an input step holds, when only the
+/// provider's key opens it.
 ///
 /// All of it was paid for, so what can be fetched is kept. A picture of a
 /// batch or a file beside the result that cannot is left out with a warning,
 /// and the first picture that is there stands in for a chosen one that is
-/// not. Only without its main result does the step fail. The links stay in
-/// its record, and so do pictures that were there when the run was stopped.
-pub(super) fn resolve_outputs(step: &Step, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
-    let Some(spec) = node_spec(ty).filter(|spec| spec.runs == Runs::Network) else { return Ok(()) };
-    if ty == "decide" {
-        return Ok(()); // it hands on pictures it was given
-    }
+/// not. Only without its main result does the step fail. A 3D job without a
+/// mesh has no main result: it fails when nothing could be fetched. The links
+/// stay in the step's record, and so do pictures that were there when the run
+/// was stopped.
+pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
+    // A Decide step hands on pictures it was given. An input step can hold a
+    // link of the provider, and hands on a text that is no link. An endpoint
+    // must not choose what the key opens.
+    let holds_link = || out.values().filter_map(Value::as_str).any(|file| absolute(files.step, js_trim(file)).is_some_and(|link| Url::parse(&link).is_ok()));
+    let has_links = |runs| runs == Runs::Network && ty != "decide" || ty.ends_with("upload") && !files.step.foreign && holds_link();
+    let Some(spec) = node_spec(ty).filter(|spec| has_links(spec.runs)) else { return Ok(()) };
     let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
-    let main = spec.outputs[0].name.as_str();
-    ports.sort_by_key(|port| port != main);
+    ports.sort_by_key(|port| spec.outputs.iter().position(|output| output.name == *port).unwrap_or(usize::MAX));
+    let main = Some(spec.outputs[0].name.as_str()).filter(|main| ty != "model3d" || out.contains_key(*main));
     let texts: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
         Value::Array(items) => items.iter().collect(),
         item => vec![item],
-    }).filter_map(|item| Some(item.as_str()?.trim().to_owned())).collect();
+    }).filter_map(|item| Some(js_trim(item.as_str()?).to_owned())).collect();
 
-    let result = keep_what_arrives(step, main, &ports, out);
+    let result = keep_what_arrives(files, main, &ports, out);
     if result.is_err() {
+        let step = files.step;
         texts.iter().filter_map(|text| absolute(step, text)).for_each(|link| step.note_unfetched(link));
         let mut pictures = texts;
         pictures.retain(|text| ports.iter().any(|port| port == "images") && has_prefix(text, "data:"));
@@ -45,23 +53,12 @@ pub(super) fn resolve_outputs(step: &Step, ty: &str, out: &mut Map<String, Value
     result
 }
 
-fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<String, Value>) -> Result<()> {
-    let mut cache = HashMap::new();
+fn keep_what_arrives(files: &ResultFiles, main: Option<&str>, ports: &[String], out: &mut Map<String, Value>) -> Result<()> {
+    let step = files.step;
     // The outer error is that the step has to stop.
-    let mut fetch = |value: &mut Value| -> Result<std::result::Result<(), NanoodleError>> {
-        let Value::String(raw) = value else { return Ok(Ok(())) };
-        let Err(mut error) = resolve_file(step, raw, &mut cache) else { return Ok(Ok(())) };
-        stop::current().check()?;
-        if let Some(job) = step.ledger().run_id {
-            error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
-        } else if let Some(file) = absolute(step, raw.trim()).and_then(|link| file_id(&link)) {
-            error.message = format!("{} — NanoGPT file id {file}", error.message);
-        }
-        if let Some(link) = absolute(step, raw.trim()) {
-            step.note_unfetched(link.clone());
-            error = error.with_url(link);
-        }
-        Ok(Err(error))
+    let fetch = |value: &mut Value| -> Result<std::result::Result<(), NanoodleError>> {
+        let Value::String(link) = value else { return Ok(Ok(())) };
+        Ok(files.collect(link, false)?.map(|file| *link = file))
     };
     if let Some(Value::Array(pictures)) = out.get_mut("images") {
         let mut arrived = Vec::new();
@@ -88,24 +85,51 @@ fn keep_what_arrives(step: &Step, main: &str, ports: &[String], out: &mut Map<St
             }
             for (index, error) in lost {
                 let message = format!("picture {} of {total} could not be collected and is left out ({})", index + 1, error.message);
-                step.lost(message, error.url);
+                step.lost("images", message, error.url);
+            }
+            return Ok(());
+        }
+    }
+    let mut lost: Vec<(&str, NanoodleError)> = Vec::new();
+    for port in ports {
+        let Err(error) = fetch(&mut out[port])? else { continue };
+        if Some(port.as_str()) == main {
+            return Err(error);
+        }
+        out.shift_remove(port);
+        lost.push((port, error));
+    }
+    // A report that came as a file.
+    let report = out.get("text").and_then(|text| text["url"].as_str()).map(str::to_owned);
+    if let Some(link) = &report {
+        match files.read(link)? {
+            Ok(words) => drop(out.insert("text".into(), words.into())),
+            Err(error) => {
+                out.shift_remove("text");
+                lost.push(("text", error));
             }
         }
     }
-    for port in ports {
-        let Err(error) = fetch(&mut out[port])? else { continue };
-        if port == main {
-            return Err(error);
+    // A 3D step also looked into files that have no output of their own.
+    let is_new = |error: &NanoodleError| !lost.iter().any(|(_, known)| (&known.url, &known.message) == (&error.url, &error.message));
+    let others: Vec<NanoodleError> = files.errors().into_iter().filter(is_new).collect();
+    if main.is_none() && lost.len() == ports.len() + usize::from(report.is_some()) && !out.contains_key("text") {
+        if let Some(error) = lost.iter().map(|(_, error)| error).chain(&others).next() {
+            return Err(error.clone());
         }
-        out.remove(port);
-        step.lost(format!("the {port} file could not be collected and is left out ({})", error.message), error.url);
+    }
+    for (port, error) in lost {
+        step.lost(port, format!("the {port} file could not be collected and is left out ({})", error.message), error.url);
+    }
+    for error in others {
+        step.lost("", format!("one of the files could not be collected and is left out ({})", error.message), error.url);
     }
     Ok(())
 }
 
 /// Which file a content link names, from its id alone: the rest of the query
 /// may be a signature.
-fn file_id(link: &str) -> Option<String> {
+pub(crate) fn file_id(link: &str) -> Option<String> {
     let url = Url::parse(link).ok().filter(|url| CONTENT_PATHS.contains(&url.path()))?;
     let (_, id) = url.query_pairs().find(|(key, _)| key == "id")?;
     let plain = |b: u8| b.is_ascii_alphanumeric() || b"_.-".contains(&b);
@@ -113,61 +137,61 @@ fn file_id(link: &str) -> Option<String> {
 }
 
 /// A link with its site, if it is one.
-fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
+pub(crate) fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
     if is_hosted(link) {
-        return Some(link.to_owned());
+        return Some(Url::parse(link).map_or_else(|_| link.to_owned(), Into::into));
     }
     let path = Some(link).filter(|link| link.starts_with('/') && !link.starts_with("//"))?;
     Some(Url::parse(&ctx.base_url).ok()?.join(path).ok()?.into())
 }
 
-/// Replace a provider link by what it leads to. A picture may appear both as
-/// the chosen output and in the batch, and is fetched once.
-fn resolve_file(ctx: &Ctx, raw: &mut String, cache: &mut HashMap<String, String>) -> Result<()> {
-    let link = raw.trim();
-    if link.is_empty() || has_prefix(link, "data:") {
-        return Ok(());
-    }
+/// What the link to a result leads to.
+pub(crate) fn resolve_file(ctx: &Ctx, link: &str, json: bool) -> Result<String> {
     // Whatever a provider calls a result, only a web link or the file itself
     // may become an output.
     if !is_hosted(link) && !(link.starts_with('/') && !link.starts_with("//")) {
         return Err(refused("the result is not an http(s) link"));
     }
-    *raw = match cache.get(link) {
-        Some(resolved) => resolved.clone(),
-        None => {
-            let resolved = resolve_url(ctx, link)?;
-            cache.insert(link.to_owned(), resolved.clone());
-            resolved
+    resolve_url(ctx, link, json)
+}
+
+/// Take what a wire brings to this port of a step of type `ty`. Links that
+/// the step's request cannot carry are opened: those that need the provider's
+/// key, such as one kept in a Text step, and those to this computer or its
+/// network. None that an endpoint wrote is read with the key: the endpoint
+/// would choose what the key opens.
+pub(super) fn take_wired(step: &Step, ty: &str, port: &str, from: &Supplier, inputs: &mut Inputs) -> Result<()> {
+    inputs.connect(ty, port, from)?;
+    let mut opened = Vec::new();
+    for (place, link) in inputs.media(port).filter(|(_, link)| is_hosted(link) || is_provider_path(link)) {
+        let (reachable, origin) = match from.writers {
+            Some(writers) => (link.into(), writers.origin(link)),
+            None => (resolve_wired(step, link)?.into(), Origin::Step),
+        };
+        let file = step.local_files.open(step, ty, port, reachable, origin)?;
+        if file != link {
+            opened.push((place, file.into_owned()));
         }
-    };
+    }
+    opened.into_iter().for_each(|(place, file)| inputs.replace(port, place, file));
     Ok(())
 }
 
-/// Resolve provider links that arrive on media wires, such as one kept in a
-/// Text step, before the step puts them in a request.
-pub(super) fn resolve_inputs<'i>(ctx: &Ctx, inputs: &'i Inputs) -> Result<Cow<'i, Inputs>> {
-    let mut found = Cow::Borrowed(inputs);
-    for (port, place, link) in inputs.media_links() {
-        let resolved = resolve_url(ctx, link).map_err(|error| match absolute(ctx, link) {
-            Some(whole) => {
-                let named = file_id(&whole).map(|file| format!(" — NanoGPT file id {file}")).unwrap_or_default();
-                NanoodleError { message: format!("{}{named}", error.message), ..error }.with_url(whole)
-            }
-            None => error,
-        })?;
-        if resolved != link {
-            found.to_mut().replace(port, place, resolved);
+fn resolve_wired(ctx: &Ctx, link: &str) -> Result<String> {
+    resolve_url(ctx, link, false).map_err(|error| match absolute(ctx, link) {
+        Some(whole) => {
+            let named = file_id(&whole).map(|file| format!(" — NanoGPT file id {file}")).unwrap_or_default();
+            NanoodleError { message: format!("{}{named}", error.message), ..error }.with_url(whole)
         }
-    }
-    Ok(found)
+        None => error,
+    })
 }
 
 /// The exact paths that answer with a file. A prefix is not enough.
 const CONTENT_PATHS: [&str; 4] =
     ["/api/generate-video/content", "/api/images/content", "/v1/audio/content", "/v1/media/content"];
 
-fn refused(message: impl Into<String>) -> NanoodleError {
+pub(crate) fn refused(message: impl Into<String>) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::Download, message)
 }
 
@@ -178,14 +202,24 @@ fn check_file_url(url: &Url) -> Result<()> {
     Ok(())
 }
 
-/// True for a content path, false for a public link. The rest of the
+/// Does the link's own signature open the file, until `expires`, in seconds?
+/// Picture links always need the key.
+fn is_signed(url: &Url) -> bool {
+    let path = url.path();
+    let given = |name: &str| url.query_pairs().find(|(key, _)| key == name).map(|(_, value)| value).unwrap_or_default();
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |time| time.as_secs_f64());
+    path.strip_suffix('/').unwrap_or(path).ends_with("/content") && !path.contains("/images/")
+        && !given("sig").is_empty() && js_number(&given("expires")) > now
+}
+
+/// True for a content path, false for a public or signed link. The rest of the
 /// provider's API is refused: its answer would be fetched with the caller's
 /// key and end up in an output.
 fn needs_key(base: &Url, url: &Url) -> Result<bool> {
     check_file_url(url)?;
     let path = url.path();
     let is_api = ["/api", "/v1"].iter().any(|root| path.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')));
-    if url.origin() != base.origin() || !is_api {
+    if url.origin() != base.origin() || !is_api || is_signed(url) {
         return Ok(false);
     }
     if CONTENT_PATHS.contains(&path) {
@@ -194,9 +228,10 @@ fn needs_key(base: &Url, url: &Url) -> Result<bool> {
     Err(refused(format!("{} is not a provider content file, so it was not fetched", shown_url(url))))
 }
 
-/// A link anybody can open, or a data: URL that holds the file. Its size does
-/// not matter here: only a request body has a limit.
-fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
+/// A link anybody can open, or a data: URL that holds the file, which can be
+/// JSON only with `json`. Its size does not matter here: only a request body
+/// has a limit.
+fn resolve_url(ctx: &Ctx, raw: &str, json: bool) -> Result<String> {
     let base = match Url::parse(&ctx.base_url) {
         Ok(base) => base,
         // Local steps work without a provider, and a web link is not its.
@@ -209,11 +244,12 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
     }
     for _ in 0..MAX_HOPS {
         let request = ctx.authorized_file(Request::get(current.as_str()));
-        let answer = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
-        match answer {
-            Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
-            Fetched::Moved(next) => current = next,
+        let response = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
+        if !matches!(response.status, 300..=399) {
+            return file_url(response, &current, json, false);
         }
+        let next = response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| current.join(to).ok());
+        current = next.ok_or_else(|| refused(format!("{} redirected to no usable location", shown_url(&current))))?;
         if !needs_key(&base, &current)? {
             // Hand the signed link to the next step. No request to the file host.
             return Ok(current.into());
@@ -222,57 +258,47 @@ fn resolve_url(ctx: &Ctx, raw: &str) -> Result<String> {
     Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
 }
 
-/// Chat accepts inline audio only. Download a hosted track without any
-/// provider credentials, even if the file redirects onto the API origin.
-pub(super) fn download_recording(raw: &str) -> Result<String> {
+/// A sound or clip, or with `page` a web page, as a `data:` URL, for a request
+/// that takes no link to it. It is downloaded without any provider
+/// credentials, even if the file redirects onto the API origin.
+pub(super) fn download_recording(raw: &str, page: bool) -> Result<String> {
     // The link can be signed, so it is no part of the message.
-    fetch_recording(raw).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
+    fetch_recording(raw, page).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
 }
 
-fn fetch_recording(raw: &str) -> Result<String> {
-    let mut current = Url::parse(raw).map_err(|_| refused("expected a hosted recording or an audio data URL"))?;
-    for _ in 0..MAX_HOPS {
-        check_file_url(&current)?;
-        let request = Request { redirects: Redirects::Manual, ..Request::get(current.as_str()) };
-        match fetch(request, media_agents(), &current)? {
-            Fetched::File(bytes, mime) => return Ok(bytes_to_data_url(&bytes, mime.as_deref())),
-            Fetched::Moved(next) => current = next,
-        }
-    }
-    Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
+fn fetch_recording(raw: &str, page: bool) -> Result<String> {
+    let link = Url::parse(raw).map_err(|_| refused("expected a link to a file"))?;
+    check_file_url(&link)?;
+    file_url(fetch(Request::get(link.as_str()), media_agents(), &link)?, &link, false, page)
 }
 
-enum Fetched {
-    /// With its type, unless that says nothing.
-    File(Vec<u8>, Option<String>),
-    Moved(Url),
-}
-
-fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Fetched> {
+fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Response> {
     let shown = shown_url(url);
-    let response = fetch_file(&request, agents).map_err(|error| match error.code {
+    fetch_file(&request, agents).map_err(|error| match error.code {
         Some(ErrorCode::Network | ErrorCode::Timeout) => refused(format!("couldn't fetch {shown} (the connection failed three times)")),
         Some(ErrorCode::Download) => refused(format!("couldn't fetch {shown} ({})", error.message)),
         _ => error,
-    })?;
-    if matches!(response.status, 300..=399) {
-        return response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| url.join(to).ok()).map(Fetched::Moved)
-            .ok_or_else(|| refused(format!("{shown} redirected to no usable location")));
-    }
+    })
+}
+
+/// The file in an answer, as a `data:` URL. It can be JSON only with `json`,
+/// and a page only with `page`.
+fn file_url(response: Response, url: &Url, json: bool, page: bool) -> Result<String> {
+    let shown = shown_url(url);
     // Nothing asked for a part of the file.
     if !response.ok() || response.status == 206 {
         return Err(refused(format!("couldn't fetch {shown} (HTTP {})", response.status)));
     }
     let mime = response.mime();
-    let bytes = response.body.unwrap_or_default();
+    let bytes = response.body.map_err(|error| refused(format!("couldn't fetch {shown} ({error})")))?;
     if bytes.is_empty() {
         return Err(refused(format!("{shown} answered with an empty file")));
     }
-    if is_page(&mime) {
+    if is_no_file(&bytes, &mime, json, page) {
         return Err(refused(format!("{shown} answered with a page or message instead of a media file")));
     }
     let usable = !is_generic(&mime) && mime.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b));
-    Ok(Fetched::File(bytes, usable.then_some(mime)))
+    Ok(bytes_to_data_url(&bytes, usable.then_some(mime.as_str())))
 }
 
 #[cfg(test)]
@@ -294,9 +320,12 @@ mod tests {
                 let ctx = Ctx::new("http://127.0.0.1:9", "k");
                 let step = Step::detached(&ctx);
                 let mut out = Map::from_iter([(port.clone(), Value::from("/api/v1/not-a-file"))]);
-                match resolve_outputs(&step, ty, &mut out) {
+                match resolve_outputs(&ResultFiles::new(&step), ty, &mut out) {
                     Err(error) => {
-                        assert_eq!((error.code, port), (Some(ErrorCode::Download), &spec.outputs[0].name), "{ty}");
+                        // A 3D step can do without its first output, but not
+                        // without any.
+                        assert_eq!(error.code, Some(ErrorCode::Download));
+                        assert!(ty == "model3d" || *port == spec.outputs[0].name, "{ty}");
                         assert_eq!(error.url.as_deref(), Some("http://127.0.0.1:9/api/v1/not-a-file"));
                     }
                     Ok(()) => assert!(out.is_empty() && step.take_warnings().len() == 1, "{ty}.{port}"),
@@ -306,5 +335,15 @@ mod tests {
             }
         }
         assert!(checked > 12);
+    }
+
+    #[test]
+    fn a_lost_result_that_is_no_web_link_is_named_too() {
+        for link in ["ftp://files.example.test/a", "a.mp3"] {
+            let ctx = Ctx::new("http://127.0.0.1:9", "k");
+            let mut out = Map::from_iter([("audio".to_owned(), Value::from(link))]);
+            let error = resolve_outputs(&ResultFiles::new(&Step::detached(&ctx)), "music", &mut out).unwrap_err();
+            assert_eq!((error.code, error.url.as_deref()), (Some(ErrorCode::Download), Some(link)));
+        }
     }
 }

@@ -1,0 +1,170 @@
+[
+  {
+    "name": "google-without-garment",
+    "note": "Google's try-on needs a person and a garment",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": "use both"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "google-without-person",
+    "note": "a garment alone does not become the person",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": "use both"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "bria-without-garment",
+    "note": "so does Bria's",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/virtual-try-on", "prompt": "use both"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "bria-extra-is-no-garment",
+    "note": "a third picture does not stand in for the second",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/virtual-try-on", "prompt": "use both"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image3"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "holding-without-product",
+    "note": "a product to hold needs a person and a product",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/product-holding", "prompt": "use both"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "costUsd": 0, "costExact": true, "requests": [], "errors": [{"nodeId": "n", "code": "missing-input"}]}
+  },
+  {
+    "name": "google-both",
+    "note": "person first, garment second, whatever order the wires are in",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": "use both"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "2", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "google/virtual-try-on", "imageDataUrl": ["{{data:person}}", "{{data:worn}}"]}}]}
+  },
+  {
+    "name": "bria-takes-more",
+    "note": "more pictures may follow the two that Bria needs",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "catalog": {"image": [{"id": "bria/virtual-try-on", "supported_parameters": {"resolutions": ["auto", "1:1"], "max_input_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/virtual-try-on", "prompt": "use both"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "more", "port": "image"}, "to": {"node": "n", "port": "image3"}},
+        {"id": "2", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}},
+        {"id": "3", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"n": "done"},
+      "warnings": 0,
+      "requests": [{"body": {"model": "bria/virtual-try-on", "imageDataUrl": ["{{data:person}}", "{{data:worn}}", "{{data:more}}"]}}]
+    }
+  },
+  {
+    "name": "list-in-a-place",
+    "note": "a list of two pictures would push the garment out of its place, so the edit is not paid for",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "two people", "variations": 2}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": ""}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "images"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "match": "two people", "json": {"data": [{"b64_json": "{{b64:more}}"}, {"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
+    "catalog": {
+      "image": [
+        {"id": "m", "supported_parameters": {"max_output_images": 4}},
+        {"id": "google/virtual-try-on", "supported_parameters": {"max_input_images": 2, "prompt_length": {"status": "not_applicable"}}}
+      ]
+    },
+    "expect": {"exit": 1, "statuses": {"i": "done", "n": "error"}, "errors": [{"nodeId": "n", "code": "invalid-input"}], "costUsd": 0.02, "requestCount": 1}
+  },
+  {
+    "name": "list-of-one",
+    "note": "a list with one picture is that picture",
+    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
+        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
+        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "a person"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": "fit"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "images"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "match": "a person", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}, "record": false},
+      {"path": "^/v1/images/generations$", "match": "virtual-try-on", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"imageDataUrl": ["{{data:more}}", "{{data:worn}}"]}}]}
+  }
+]

@@ -1,9 +1,11 @@
 //! Taking still pictures out of a video.
 
 use super::bad_setting;
-use super::ffmpeg::{ffmpeg, ffprobe, fraction, is_final, positive, read_output, Args, TempDir};
+use super::clip::{Clip, Pictures, SLACK, SQUARE};
+use super::ffmpeg::{ffmpeg, ffprobe, fraction, is_final, read_output, Args, TempDir};
 use super::media_failed;
-use crate::media::{bytes_to_data_url, url_bytes};
+use super::picture::js_round;
+use crate::media::{bytes_to_data_url, media_bytes};
 use crate::spec::MAX_FRAMES;
 use crate::values::{is_blank, number, number_text, whole_number};
 use crate::{Node, Result};
@@ -33,8 +35,6 @@ struct Range {
     stride: Option<usize>,
 }
 
-const WHOLE_CLIP: Range = Range { start: 0.0, end: f64::INFINITY, stride: None };
-
 impl Request {
     pub(super) fn from_node(node: &Node) -> Result<Request> {
         let setting = |name: &str| node.fields.get(name).filter(|value| !is_blank(Some(value)));
@@ -60,7 +60,7 @@ impl Request {
     }
 
     /// Frame numbers for a range: real times decide, whatever the rate.
-    fn in_range(&self, clip: &Clip, range: Range) -> Result<Vec<usize>> {
+    fn in_range(&self, clip: &Timestamps, range: Range) -> Result<Vec<usize>> {
         let mut inside: Vec<(usize, f64)> = (0..clip.ticks.len()).map(|index| (index, clip.time(index)))
             .filter(|(_, time)| time + TIME_EPSILON >= range.start && *time <= range.end + TIME_EPSILON).collect();
         if inside.is_empty() {
@@ -81,27 +81,17 @@ impl Request {
             far
         }).take(self.count).map(|(index, _)| index).collect())
     }
-
-    /// Frame numbers for `count` times past which there is no picture: some
-    /// files only state the length of their sound. Counting back, go on from
-    /// the real last picture; forward, repeat it.
-    fn from_tail(&self, clip: &Clip, count: usize) -> Result<Vec<usize>> {
-        let mut picked = if self.from_end && self.gap > 0.0 { self.in_range(clip, WHOLE_CLIP)? } else { vec![clip.ticks.len() - 1] };
-        let last = *picked.last().expect("a clip has a picture");
-        picked.resize(count, last);
-        Ok(picked)
-    }
 }
 
 /// The timestamp of every picture in display order.
-struct Clip {
+struct Timestamps {
     ticks: Vec<i64>,
     /// Seconds in one tick, as a fraction.
     tick: (f64, f64),
 }
 
-impl Clip {
-    fn read(file: &Path) -> Result<Clip> {
+impl Timestamps {
+    fn read(file: &Path) -> Result<Timestamps> {
         let no_timestamps = || media_failed("video has no readable frame timestamps");
         let found = ffprobe("-select_streams V:0 -show_frames -show_entries stream=time_base:frame=best_effort_timestamp", file)?;
         let tick = fraction(&found["streams"][0]["time_base"]).ok_or_else(no_timestamps)?;
@@ -109,7 +99,7 @@ impl Clip {
         let frames = found["frames"].as_array().filter(|frames| frames.first().and_then(stamp).is_some()).ok_or_else(no_timestamps)?;
         let ticks = frames.iter().map(stamp).collect::<Option<Vec<_>>>().filter(|ticks| ticks.is_sorted())
             .ok_or_else(|| media_failed("video frame timestamps are missing or out of order"))?;
-        Ok(Clip { ticks, tick })
+        Ok(Timestamps { ticks, tick })
     }
 
     /// Seconds since the first picture.
@@ -117,31 +107,39 @@ impl Clip {
         (self.ticks[index] - self.ticks[0]) as f64 * self.tick.0 / self.tick.1
     }
 
-    /// The picture that ffmpeg shows first after "-ss time": the first one
-    /// at or after it.
-    fn at(&self, time: f64) -> Option<usize> {
-        let wanted = (time * self.tick.1 / self.tick.0).round() as i64;
-        Some(self.ticks.partition_point(|ticks| *ticks < wanted)).filter(|index| *index < self.ticks.len())
+    /// The number of the first picture at or after a time, or of the last one.
+    fn at(&self, time: f64) -> usize {
+        let wanted = js_round(time / (self.tick.0 / self.tick.1)) as i64;
+        self.ticks.partition_point(|ticks| *ticks < wanted).min(self.ticks.len() - 1)
     }
 }
 
-/// The times a request without a range asks for, in port order, and the
-/// time at which the file starts.
+/// Where to jump to for a request without a range, in port order, and the
+/// time at which the file starts. Going forward ffmpeg takes the first
+/// picture at or after each time. Going back it is the picture that is on
+/// screen at that time.
 fn seek_times(file: &Path, want: &Request) -> Result<(Vec<f64>, f64)> {
-    let found = ffprobe("-select_streams V:0 -show_entries stream=duration,avg_frame_rate:format=duration,start_time", file)?;
-    let stream = &found["streams"][0];
-    // The container's duration includes the sound, which often outlasts the
-    // last picture. Nothing is left to decode near that end.
-    let duration = [&stream["duration"], &found["format"]["duration"]].into_iter().filter_map(positive).reduce(f64::min)
-        .ok_or_else(|| media_failed("video has no readable duration"))?;
-    // The last picture starts a full frame before the end, so step back by
-    // more than one: 1.5 at the stated rate, 0.1 s when there is none.
-    let last = (duration - fraction(&stream["avg_frame_rate"]).map_or(0.1, |(n, d)| 1.5 * d / n)).max(0.0);
+    let Pictures { start, times: mut starts, .. } = Pictures::read(file)?;
+    starts.iter_mut().for_each(|time| *time -= SLACK);
+    let last = starts.last().map_or_else(|| last_by_length(file), |last| Ok(*last))?;
     let times = (0..want.count).map(|index| {
         let away = index as f64 * want.gap;
-        (if want.from_end { last - away } else { away }).clamp(0.0, last)
+        let time = if want.from_end {
+            let shown = starts.partition_point(|time| *time <= last - away + SLACK);
+            starts.get(shown.saturating_sub(1)).copied().unwrap_or(last - away)
+        } else {
+            away.min(last)
+        };
+        time.max(0.0)
     }).collect();
-    Ok((times, number(&found["format"]["start_time"]).unwrap_or(0.0)))
+    Ok((times, start))
+}
+
+/// Just before the last picture, for a file that gives no times: a full
+/// picture before the end, and a little more.
+fn last_by_length(file: &Path) -> Result<f64> {
+    let clip = Clip::probe(file)?;
+    clip.duration.map(|duration| duration - 1.5 * clip.frame).ok_or_else(|| media_failed("video has no readable duration"))
 }
 
 /// Jump to one time and take the picture there. None when nothing is left
@@ -151,9 +149,9 @@ fn grab(file: &Path, dir: &TempDir, time: f64) -> Result<Option<String>> {
     // ffmpeg 8 needs an explicit JPEG format when a late seek has no picture
     // to take one from.
     let grab = |time: f64| ffmpeg(Args::new("-ss").arg(number_text(time)).opts("-i").arg(file)
-        .opts("-map 0:V:0 -frames:v 1 -pix_fmt yuvj420p -q:v 2").arg(&out));
+        .opts("-map 0:V:0 -vf").arg(SQUARE).opts("-frames:v 1 -pix_fmt yuvj420p -q:v 2").arg(&out));
     match grab(time) {
-        // Stated durations can overshoot the last picture: step back once.
+        // The last pictures of a damaged file cannot be decoded: step back once.
         Err(e) if !is_final(&e) && time > 0.0 => grab((time - 0.5).max(0.0)),
         done => done,
     }?;
@@ -177,7 +175,7 @@ fn take(file: &Path, dir: &TempDir, numbers: &[usize]) -> Result<Vec<String>> {
     wanted.sort_unstable();
     wanted.dedup();
     let select = wanted.iter().map(|n| format!("eq(n,{n})")).collect::<Vec<_>>().join("+");
-    ffmpeg(Args::new("-i").arg(file).opts("-map 0:V:0 -vf").arg(format!("select='{select}'"))
+    ffmpeg(Args::new("-i").arg(file).opts("-map 0:V:0 -vf").arg(format!("select='{select}',{SQUARE}"))
         .opts("-fps_mode passthrough -frames:v").arg(wanted.len().to_string())
         .opts("-pix_fmt yuvj420p -q:v 2 -start_number 0").arg(dir.path("frame-%d.jpg")))?;
     let pictures = (0..wanted.len()).map(|index| Ok(jpeg(&read_output(&dir.path(&format!("frame-{index}.jpg")))?)))
@@ -188,13 +186,11 @@ fn take(file: &Path, dir: &TempDir, numbers: &[usize]) -> Result<Vec<String>> {
 /// The pictures a step asks for, as JPEG, in port order.
 pub(super) fn extract(url: &str, want: &Request) -> Result<Vec<String>> {
     let dir = TempDir::new()?;
-    let file = dir.write("video", &url_bytes(url)?, url)?;
+    let file = dir.write("video", &media_bytes(url)?, url)?;
     if let Some(range) = want.range {
-        let clip = Clip::read(&file)?;
+        let clip = Timestamps::read(&file)?;
         return take(&file, &dir, &want.in_range(&clip, range)?);
     }
-    // Without a range the clip's stated length decides the times, as the
-    // app does it.
     let (times, start) = seek_times(&file, want)?;
     let mut pictures = Vec::with_capacity(times.len());
     if times.len() <= SEEK_FRAMES {
@@ -205,9 +201,8 @@ pub(super) fn extract(url: &str, want: &Request) -> Result<Vec<String>> {
     }
     let left = &times[pictures.len()..];
     if !left.is_empty() {
-        let clip = Clip::read(&file)?;
-        let mut numbers: Vec<usize> = left.iter().map_while(|time| clip.at(start + time)).collect();
-        numbers.extend(want.from_tail(&clip, left.len() - numbers.len())?);
+        let clip = Timestamps::read(&file)?;
+        let numbers: Vec<usize> = left.iter().map(|time| clip.at(start + time)).collect();
         pictures.extend(take(&file, &dir, &numbers)?);
     }
     Ok(pictures)
