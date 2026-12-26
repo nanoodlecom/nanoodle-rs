@@ -34,14 +34,14 @@
   },
   {
     "name": "beats-on-error-skip",
-    "note": "onError skip does not hide a run timeout",
+    "note": "onError skip does not hide a run timeout, also when another output succeeds",
     "timeoutMs": 3000,
     "graph": {
-      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "b", "type": "llm", "fields": {"model": "m2", "onError": "skip"}}],
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "hi"}}, {"id": "b", "type": "llm", "fields": {"model": "m2", "onError": "skip"}}, {"id": "z", "type": "text", "name": "Other", "fields": {"text": "done"}}],
       "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "prompt"}}]
     },
     "routes": [{"path": "/chat/completions$", "match": "\"m2\"", "hang": true}],
-    "expect": {"exit": 1, "runError": "timeout", "statuses": {"b": "error"}, "errors": [{"nodeId": "b", "code": "timeout"}], "costExact": false},
+    "expect": {"exit": 1, "runError": "timeout", "statuses": {"b": "error", "z": "done"}, "errors": [{"nodeId": "b", "code": "timeout"}], "costExact": false},
     "killAfterMs": 20000
   },
   {
