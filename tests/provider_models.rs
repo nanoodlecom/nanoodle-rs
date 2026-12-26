@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{chat, graph, node, Provider, Reply};
+use common::{chat, data_url, graph, node, noise, Provider, Reply};
 use nanoodle::{ErrorCode, RunFailure, RunOptions, RunResult, Workflow};
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -38,32 +38,6 @@ fn run(provider: &Provider, catalog: Value, step: Value, wires: &[(&str, &str)])
     let mut ctx = provider.ctx();
     ctx.catalog = Some(catalog);
     Workflow::from_json(&graph(&nodes, &links).to_string()).unwrap().with_ctx(ctx).run(RunOptions::new())
-}
-
-fn data_url(mime: &str, bytes: &[u8]) -> String {
-    use base64::Engine;
-    format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes))
-}
-
-/// A PNG of noise, which does not compress.
-fn noise(width: u32, height: u32, alpha: u8) -> String {
-    let mut seed = 1_u32;
-    let mut rows = Vec::new();
-    for at in 0..height * (width * 4 + 1) {
-        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        rows.push(match at % (width * 4 + 1) { 0 => 0, at if at % 4 == 0 => alpha, _ => (seed >> 24) as u8 });
-    }
-    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
-    std::io::Write::write_all(&mut packed, &rows).unwrap();
-    let header = [&width.to_be_bytes()[..], &height.to_be_bytes(), &[8, 6, 0, 0, 0]].concat();
-    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-    for (kind, data) in [(b"IHDR", header), (b"IDAT", packed.finish().unwrap()), (b"IEND", Vec::new())] {
-        let mut crc = flate2::Crc::new();
-        crc.update(kind);
-        crc.update(&data);
-        png.extend([&(data.len() as u32).to_be_bytes()[..], kind, &data, &crc.sum().to_be_bytes()].concat());
-    }
-    data_url("image/png", &png)
 }
 
 /// A GIF of noise in 255 colors and see-through spots.

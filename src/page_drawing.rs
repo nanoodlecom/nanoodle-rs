@@ -301,6 +301,18 @@ mod tests {
     }
 
     #[test]
+    fn the_seed_of_a_qr_code_changes_its_drawing_and_1_is_the_usual_one() {
+        if chromium::missing().is_some() { return; }
+        let code = |id: &str, seed: Value| json!({ "id": id, "type": "qr", "fields": { "text": "nanoodle.com", "seed": seed } });
+        let usual = json!({ "id": "a", "type": "qr", "fields": { "text": "nanoodle.com" } });
+        let graph = json!({ "nodes": [usual, code("b", json!(1)), code("c", json!(2))], "links": [] });
+        let result = crate::Workflow::from_json(&graph.to_string()).unwrap().run(crate::RunOptions::new()).unwrap();
+        let picture = |id: &str| result.nodes[id].out["image"].as_str().unwrap().to_owned();
+        assert!(picture("a") == picture("b"), "1 is the usual one");
+        assert!(picture("a") != picture("c"), "2 is another one");
+    }
+
+    #[test]
     fn chromium_reaches_no_address_but_127_0_0_1() {
         if chromium::missing().is_some() { return; }
         let reached = |host: &str| {

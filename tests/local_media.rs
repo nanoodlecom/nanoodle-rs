@@ -5,7 +5,7 @@ mod common;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
-use common::{chat, chromium, graph, node, on_path, Provider, Reply};
+use common::{chat, chromium, graph, node, noise, on_path, Provider, Reply};
 use serde_json::{json, Value};
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
@@ -140,6 +140,67 @@ fn clips_are_joined_by_an_ffmpeg_without_libx264() {
     assert_eq!(runs.lines().count(), 5, "four tries and the join:\n{runs}");
     // 64 × 48 × 10 × 0.5 bits is far below the least that still looks good.
     assert!(runs.lines().last().unwrap().contains("-c:v h264_videotoolbox -b:v 1000000 -threads 4"), "{runs}");
+}
+
+/// The kinds of file in the pictures of a clip with see-through parts, or why
+/// there are none. `kinds`: what ffmpeg makes of a picture, by the ending that
+/// is asked for.
+fn clear_stills(kinds: &[(&str, &str)], count: usize) -> Result<Vec<String>, String> {
+    let bench = Bench::new(&format!("clear-{}-{count}", kinds.len()));
+    for (kind, url) in kinds {
+        std::fs::write(bench.0.join(kind), STANDARD.decode(url.split_once(',').unwrap().1).unwrap()).unwrap();
+    }
+    let stamps: Vec<_> = (0..count).map(|n| json!({ "best_effort_timestamp": n })).collect();
+    let kept = bench.0.display();
+    bench.program("ffprobe", &format!(
+        r#"case "$*" in
+*packet=*) echo '{{"packets":[{{"pts_time":"0"}},{{"pts_time":"{count}"}}]}}';;
+*show_frames*) echo '{}';;
+*) echo '{{"streams":[{{"codec_type":"video","codec_name":"vp9","pix_fmt":"yuv420p","width":2,"height":2,"tags":{{"ALPHA_MODE":"1"}}}}]}}';;
+esac"#, json!({ "streams": [{ "time_base": "1/1" }], "frames": stamps })
+    )).program("ffmpeg", &format!(
+        r#"case "$*" in *"-c:v libvpx-vp9 -i"*|*libwebp*) ;; *) echo "read without the see-through parts" >&2; exit 1;; esac
+for last; do :; done; kind="{kept}/${{last##*.}}"
+[ -e "$kind" ] || {{ echo "Unknown ${{last##*.}}" >&2; exit 1; }}
+i=0; case "$last" in *%d*) while [ $i -lt {count} ]; do /bin/cp "$kind" "${{last%%%d*}}$i.png"; i=$((i+1)); done;; *) /bin/cp "$kind" "$last";; esac"#
+    ));
+    let nodes = [node("a", "vupload", json!({ "video": "data:video/webm;base64,AAAA" })), node("f", "vframes", json!({ "frames": count, "gap": 1, "dir": "start" }))];
+    let mut command = bench.command(&Provider::echo(), &graph(&nodes, &["a.video > f.video"]), bench.only());
+    let report = report(&command.arg("--json").arg("--out").arg(bench.0.join("out")).output().unwrap());
+    if let Some(message) = report["errors"][0]["message"].as_str() {
+        return Err(message.to_owned());
+    }
+    let files = report["frameFiles"]["Video → frames"].as_array().unwrap_or_else(|| panic!("{report}"));
+    assert_eq!(files.len(), count, "{report}");
+    let mut endings: Vec<_> = files.iter().map(|file| file.as_str().unwrap().rsplit_once('.').unwrap().1.to_owned()).collect();
+    endings.dedup();
+    Ok(endings)
+}
+
+#[test]
+fn a_see_through_picture_that_takes_more_than_its_share_of_the_room_becomes_a_webp_and_never_a_jpeg() {
+    let noise = noise(700, 700, 254);
+    assert!(noise.len() > (64 << 20) / 40);
+    let webp = ("webp", "data:,eA==");
+    assert_eq!(clear_stills(&[("png", &noise), webp], 2), Ok(vec!["png".into()]), "few pictures have room");
+    assert_eq!(clear_stills(&[("png", &noise), webp], 40), Ok(vec!["webp".into()]));
+    // An ffmpeg that writes no WebP keeps the PNG, up to 64 MB in all.
+    assert_eq!(clear_stills(&[("png", &noise)], 40), Err("These frames are larger than 64 MB together. Take fewer frames or use a smaller video.".into()));
+}
+
+#[test]
+fn an_ffmpeg_that_cannot_read_the_see_through_parts_says_so() {
+    let bench = Bench::new("no-decoder");
+    bench.program("ffprobe", r#"case "$*" in
+*packet=*) echo '{"packets":[{"pts_time":"0"}]}';;
+*) echo '{"streams":[{"codec_type":"video","codec_name":"vp8","width":2,"height":2,"tags":{"alpha_mode":"1"},"time_base":"1/1"}],"frames":[{"best_effort_timestamp":0}]}';;
+esac"#).program("ffmpeg", r#"case "$*" in *"-c:v libvpx -i"*) echo "Unknown decoder 'libvpx'" >&2; exit 1;; esac"#);
+    let nodes = [node("a", "vupload", json!({ "video": "data:video/webm;base64,AAAA" })), node("f", "vframes", json!({}))];
+    let output = bench.command(&Provider::echo(), &graph(&nodes, &["a.video > f.video"]), bench.only()).arg("--json").output().unwrap();
+    let error = &report(&output)["errors"][0];
+    assert_eq!(error["code"], "missing-tool");
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("see-through parts of the clip") && message.contains("libvpx"), "{message}");
 }
 
 fn hanging_step(bench: &Bench, fields: Value) -> Value {
