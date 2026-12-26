@@ -1,12 +1,12 @@
 //! The saved graph: loading, checking its wires, and ordering its steps.
 
-use crate::branches::BranchPlan;
+use crate::branches::{is_run_if, BranchPlan};
 use crate::nodes::successor;
 use crate::split_text::split_names;
 use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_true, number_text, value_text};
-use crate::wires::static_competing_wires;
+use crate::wires::{static_competing_wires, Known};
 use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -64,11 +64,6 @@ impl Node {
     /// a Split text step are called like what it takes.
     pub(crate) fn emits(&self, port: &str) -> bool {
         self.spec().is_some_and(|spec| spec.emits(port)) || self.ty == "split" && split_names(&self.fields).iter().any(|name| name == port)
-    }
-
-    /// A Decide that sends the run down its Yes or its No wires.
-    pub(crate) fn is_branch_decider(&self) -> bool {
-        self.ty == "decide" && self.fields.get("branch") == Some(&Value::Bool(true))
     }
 }
 
@@ -160,9 +155,9 @@ pub fn is_input_port(node: &Node, port: &str) -> bool {
 pub(crate) fn is_field_wire(target: &Node, link: &Link, source: &Node) -> bool {
     // The editor uses one name for a mesh input and the model picker. A text
     // or Choice wire picks the model; a 3D output supplies the mesh. Every
-    // output of a Split text or a Decide is text, whatever it is called.
+    // output of these three is text, whatever it is called.
     !is_input_port(target, &link.to_port)
-        || (target.ty == "model3d" && link.to_port == "model" && (link.from_port == "text" || matches!(source.ty.as_str(), "split" | "decide")))
+        || (target.ty == "model3d" && link.to_port == "model" && (link.from_port == "text" || matches!(source.ty.as_str(), "split" | "decide" | "compare")))
 }
 
 /// The first thing wrong with a wire. Loading reports it, running refuses it.
@@ -211,6 +206,9 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
 /// Wires with a missing end are left out.
 pub(crate) struct Wiring<'g> {
     pub by_id: HashMap<&'g str, usize>,
+    /// All wires into each node: it waits for them.
+    pub arriving: Vec<Vec<usize>>,
+    /// Those that bring something, so not the ones into "run only if".
     pub inbound: Vec<Vec<usize>>,
     pub outbound: Vec<Vec<usize>>,
 }
@@ -220,15 +218,17 @@ impl<'g> Wiring<'g> {
         let by_id: HashMap<_, _> = graph.nodes.iter().enumerate()
             .filter(|(_, node)| !node.id.is_empty())
             .map(|(index, node)| (node.id.as_str(), index)).collect();
-        let mut inbound = vec![Vec::new(); graph.nodes.len()];
+        let mut arriving = vec![Vec::new(); graph.nodes.len()];
         let mut outbound = vec![Vec::new(); graph.nodes.len()];
         for (index, link) in graph.links.iter().enumerate() {
             if let (Some(&from), Some(&to)) = (by_id.get(link.from_node.as_str()), by_id.get(link.to_node.as_str())) {
                 outbound[from].push(index);
-                inbound[to].push(index);
+                arriving[to].push(index);
             }
         }
-        Wiring { by_id, inbound, outbound }
+        let brings = |&link: &usize| !is_run_if(&graph.links[link]);
+        let inbound = arriving.iter().map(|links: &Vec<usize>| links.iter().copied().filter(brings).collect()).collect();
+        Wiring { by_id, arriving, inbound, outbound }
     }
 
     pub fn source(&self, link: &Link) -> usize {
@@ -246,7 +246,7 @@ impl<'g> Wiring<'g> {
 
     /// Kahn's topological sort. Graph order breaks ties.
     pub fn order(&self, graph: &Graph) -> Result<Vec<usize>> {
-        let mut waiting: Vec<usize> = self.inbound.iter().map(Vec::len).collect();
+        let mut waiting: Vec<usize> = self.arriving.iter().map(Vec::len).collect();
         let mut order: Vec<usize> = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
         let mut next = 0;
         while let Some(&node) = order.get(next) {
@@ -411,7 +411,7 @@ fn check_wires(graph: &Graph) -> Vec<Warning> {
     // A bad route is reported by the run.
     if let Ok(branches) = BranchPlan::new(graph, &wiring, &order) {
         let fields = |node: usize, key: &str| graph.nodes[node].fields.get(key);
-        let issues = static_competing_wires(graph, &wiring, &order, &branches, &fields);
+        let issues = static_competing_wires(graph, &wiring, &order, &branches, &Known { field: &fields, opens: &|_| None });
         found.extend(issues.into_iter().map(Warning::from));
     }
     found

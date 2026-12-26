@@ -268,13 +268,12 @@ fn the_catalog_limits_how_many_pictures_go_out_and_come_back() {
         assert_eq!(sent(catalog, step("image", json!({ "variations": 4 })), &[])["n"], n);
     }
     let sources = [("image", PIC), ("image2", PIC), ("image3", PIC)];
-    for (catalog, sources_sent) in [(json!({}), 3), (catalog(json!({ "max_input_images": 2 })), 2), (catalog(json!({})), 1)] {
-        let provider = provider();
-        let result = run(&provider, catalog, step("edit", json!({})), &sources).unwrap();
-        let source = &provider.requests()[0].body["imageDataUrl"];
-        assert_eq!(source.as_array().map_or(1, Vec::len), sources_sent);
-        let codes: Vec<_> = result.warnings.iter().map(|warning| warning.code.unwrap()).collect();
-        assert_eq!(codes, vec![ErrorCode::InputDropped; usize::from(sources_sent < 3)]);
+    for (catalog, limit) in [(json!({}), 3), (catalog(json!({ "max_input_images": 2 })), 2), (catalog(json!({})), 1)] {
+        let source = &sent(catalog.clone(), step("edit", json!({})), &sources[..limit])["imageDataUrl"];
+        assert_eq!(source.as_array().map_or(1, Vec::len), limit);
+        if limit < 3 {
+            assert_eq!(refused(catalog, step("edit", json!({})), &sources[..=limit]), ErrorCode::UnsupportedModelInput);
+        }
     }
 }
 

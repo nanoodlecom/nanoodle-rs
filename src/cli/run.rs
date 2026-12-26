@@ -225,9 +225,10 @@ fn progress_line(progress: &Progress, told: &mut HashMap<String, Told>) -> Optio
         Event::NodeDone { ms, cost_usd } => ("✔", format!(" {ms}ms{}", price(cost_usd))),
         Event::NodeError { error, .. } => ("✖", format!(": {error}")),
         Event::NodeGated { message, cost_usd, .. } => ("⛔", format!(" gated: {message}{}", price(cost_usd))),
-        Event::NodeSkipped { reason, gated_by, error, .. } => ("⤼", match reason {
+        Event::NodeSkipped { reason, gated_by, by_run_if, error, .. } => ("⤼", match reason {
             SkipReason::Error => format!(" skipped after failing: {}", error.as_deref().unwrap_or_default()),
             SkipReason::Gated => format!(" skipped — gate {} said no", gated_by.as_deref().unwrap_or_default()),
+            _ if *by_run_if => " skipped — “run only if” said no".into(),
             _ => " skipped — its branch was not chosen".into(),
         }),
         Event::Poll { status, elapsed_ms, .. } if !status.is_empty() && told.status != *status => {

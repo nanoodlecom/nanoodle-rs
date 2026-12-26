@@ -65,23 +65,22 @@ pub(crate) fn track_modes(supported: Option<&Value>) -> Vec<&str> {
     listed.into_iter().flatten().filter_map(Value::as_str).filter(|mode| *mode != "text").collect()
 }
 
-/// The source track of a Remix step, under the name that its model reads.
-/// Most read `audio`. A row that lists audio_url takes only a link there. An
-/// audio_url in extraJson wins over the wire.
+/// Does the model open the track itself, so that only a link will do?
+pub(crate) fn opens_track(model: &str, row: Option<&Value>) -> bool {
+    supported(row).is_some_and(|supported| truthy(supported.get("audio_url")).is_some())
+        || AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed))
+}
+
+/// The link to a track in extraJson. It wins over the wire.
+pub(crate) fn track_link(node: &Node) -> Result<Option<Value>> {
+    Ok(extra_json(node)?.shift_remove("audio_url").filter(is_filled))
+}
+
+/// The source track of a Remix step, under the name that its model reads:
+/// `audio_url` for a link, else mostly `audio`.
 pub(crate) fn remix_track(node: &Node, source: &str, row: Option<&Value>) -> Result<(&'static str, Value)> {
-    let is_listed = supported(row).is_some_and(|supported| !matches!(supported["audio_url"], Value::Null | Value::Bool(false)));
-    let model = model_of(node);
-    if is_listed || AUDIO_URL_MODELS.iter().any(|listed| model.eq_ignore_ascii_case(listed)) {
-        let typed = extra_json(node)?.shift_remove("audio_url").filter(is_filled);
-        if let Some(link) = typed.or_else(|| is_hosted(source).then(|| source.into())) {
-            return Ok(("audio_url", link));
-        }
-        if is_listed {
-            return Err(NanoodleError::with_code(
-                ErrorCode::UnsupportedModelInput,
-                "this model needs a hosted track, and this one is a file — wire a track from a Music step or a public link, or pick another model",
-            ));
-        }
+    if opens_track(&model_of(node), row) {
+        return Ok(("audio_url", track_link(node)?.unwrap_or_else(|| source.into())));
     }
     if !is_hosted(source) && source.len() > MEDIA_INLINE_MAX {
         return Err(NanoodleError::with_code(

@@ -4,28 +4,30 @@
 
 use crate::audio_params::extra_json;
 use crate::client::{chat_model_can, takes_no_prompt};
+use crate::compare::{check_value, compare};
 use crate::documents::{check_document, check_known_request};
 use crate::known_picture::KnownPicture;
+use crate::link_only::{check_no_file, Address};
 use crate::lora::lora_params;
-use crate::model_rules::{lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
+use crate::model_needs::{check_needs, check_port_cap, PortCap};
+use crate::model_rules::{has_optional_prompt, lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
 use crate::nodes::{model_of, trimmed};
 use crate::nodes::decide::{image_limits, list_of, question_for};
 use crate::nodes::pictures::inline_length;
+use crate::open_options::check_each_option;
 use crate::public_link::input_media;
-use crate::setting_ports::option_key;
 use crate::spec::{port_number, Kind, Runs};
 use crate::split_text::{check_names, split_text};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::transcript::{public_link, Output};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
-use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, plan_pictures, Wired};
-use crate::video::{model_opts, video_input_mods};
+use crate::model3d::{check_json_settings, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, Wired};
+use crate::video::model_opts;
 use crate::video_reference::{is_set, VideoModel};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
 use crate::fitted_sound::check_track;
-use crate::linked_sound::check_link;
 use crate::long_recording::check_held_recording;
 use crate::prompt_caps::listed_cap;
 use crate::sound_limit::check_held_length;
@@ -100,6 +102,8 @@ pub(crate) struct Given<'a> {
     /// The file or the list that a port will carry, where the graph already
     /// holds it.
     pub media: &'a [(&'a str, &'a str)],
+    /// What a port brings, or the field `url`, where that is known.
+    pub link: &'a dyn Fn(&str) -> Option<Address>,
     /// What is known of the picture on the port `image`.
     pub picture: &'a dyn Fn() -> KnownPicture,
     /// Fields a wire decides later, so nothing about them is known yet.
@@ -138,8 +142,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             }
         }
     }
-    if ty == "split" {
-        check.split()?;
+    match ty {
+        "split" => check.split()?,
+        "compare" => check.compare()?,
+        _ => {}
     }
     if ty == "game" && check.known("game") && !check.has("game") && !check.is_empty("game") {
         let kept = node.field_str("game").unwrap_or_default();
@@ -150,20 +156,11 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             ));
         }
     }
-    if check.known("model") && check.has("image") {
-        let refused = match ty {
-            "lipsync" if refuses_portrait(given.catalog, &check.model()) => Some("takes no portrait — remove the image wire, or pick a model that animates one"),
-            "vedit" if video_input_mods(given.catalog, &check.model()).is_some_and(|mods| !mods.contains(&"image")) => {
-                Some("takes no character image — remove the image wire, or pick a model that does")
-            }
-            _ => None,
-        };
-        if let Some(why) = refused {
-            return Err(unsupported(format!("{} {why}", check.model())));
-        }
-    }
     if ty == "lipsync" && check.known("model") && needs_portrait(given.catalog, &check.model()) && !check.has("image") {
         return Err(missing(IMAGE));
+    }
+    if let Some(row) = check.row("image").filter(|_| ty == "image") {
+        check_needs(ty, row)?;
     }
     if ty == "edit" {
         check.edit_images()?;
@@ -171,14 +168,20 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if let Some((_, message)) = required_ports(ty).iter().find(|(port, _)| !check.has(port)) {
         return Err(missing(*message));
     }
+    if matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync") && check.known("model") && check.known("modelOpts") {
+        check.video_model()?;
+    }
+    let recording = ["audio", "video"].into_iter().find(|port| check.has(port)).unwrap_or("url");
+    if (given.link)(recording) == Some(Address::File) {
+        check_no_file(node, |field| check.known(field), given.catalog)?;
+    }
     match ty {
-        "tvideo" | "ivideo" | "vedit" | "lipsync" if check.known("model") && check.known("modelOpts") => check.video_model()?,
         "tts" if check.known("model") => {
             let own = || node.field_str("prompt").filter(|_| check.known("prompt"));
             let text = given.spoken.map(str::to_owned).or_else(own).unwrap_or_default();
             let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
             check_speech_texts(&texts_to_speak(node, &text, listed_cap(row)))?;
-            let sound = check.has("audio").then(|| check.media("audio"));
+            let sound = check.has("audio").then(|| (given.link)("audio"));
             check_voice_sample(node, sound, check.known("extraJson"), given.catalog)?;
         }
         "combine" if check.count("clip") + check.count("vid") < 2 => return Err(missing("wire at least two clips to combine")),
@@ -192,18 +195,8 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "choice" if check.known("options") && choice_options(node.fields.get("options")).is_empty() => {
             return Err(missing("no options — this Choice has no options to pick from"));
         }
-        "cleanvoice" => match ["audio", "video"].into_iter().find(|port| check.has(port)) {
-            Some(port) => {
-                check.media(port).map(audio::hosted_source).transpose()?;
-            }
-            None if check.known("url") => {
-                audio::hosted_source(&node.field_str("url").unwrap_or_default())?;
-            }
-            None => {}
-        },
-        "splitsong" | "videosound" => {
-            let port = if ty == "splitsong" { "audio" } else { "video" };
-            check.media(port).map(|link| check_link(ty, link)).transpose()?;
+        "cleanvoice" if recording == "url" && check.known("url") => {
+            audio::hosted_source(&node.field_str("url").unwrap_or_default())?;
         }
         "transcribe" => {
             if !check.has("audio") && check.known("url") {
@@ -263,6 +256,11 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     Ok(())
 }
 
+/// What the catalog calls the model of this row.
+pub(crate) fn model_name(row: &Value) -> String {
+    ["name", "id"].iter().map(|key| &row[*key]).find(|name| is_set(name)).map(value_text).unwrap_or_default()
+}
+
 /// Does this lip-sync model need a portrait? True unless the catalog says
 /// that it only animates its own avatars.
 pub(crate) fn needs_portrait(catalog: Option<&Value>, model: &str) -> bool {
@@ -270,13 +268,6 @@ pub(crate) fn needs_portrait(catalog: Option<&Value>, model: &str) -> bool {
         let says = |path: &str| item.pointer(path).and_then(Value::as_bool) == Some(true);
         says("/capabilities/image_to_video") || says("/i2v")
     })
-}
-
-/// Does the catalog say that this model takes no portrait? A row that lists
-/// nothing about it does not.
-fn refuses_portrait(catalog: Option<&Value>, model: &str) -> bool {
-    !needs_portrait(catalog, model) && catalog.and_then(|catalog| cat_item(catalog, "video", model))
-        .is_some_and(|item| item["capabilities"].as_object().is_some_and(|listed| !listed.is_empty()) || item["i2v"] == false)
 }
 
 /// Characters of a request that are kept free for an avatar's picture. Enough
@@ -340,6 +331,11 @@ impl Check<'_> {
         model_of(self.node)
     }
 
+    /// The model in this list of the catalog, as soon as it is known.
+    fn row(&self, kind: &str) -> Option<&Value> {
+        self.given.catalog.filter(|_| self.known("model")).and_then(|catalog| cat_item(catalog, kind, &self.model()))
+    }
+
     fn port(&self, port: &str) -> Option<bool> {
         self.given.ports.iter().find(|(name, _)| *name == port).map(|(_, usable)| *usable)
     }
@@ -398,17 +394,32 @@ impl Check<'_> {
         }
     }
 
-    /// What only some video models take: a price quote first is what no
-    /// runner asks for, and the inputs differ.
+    /// Compare fails for sure without a text, with a value that fits none, and
+    /// with a text that is known by now and can't be compared.
+    fn compare(&self) -> Result<()> {
+        if self.port("text").is_none() {
+            return Err(missing("There is no text to compare."));
+        }
+        if self.known("value") {
+            check_value(self.node)?;
+            self.media("text").map(|text| compare(self.node, text)).transpose()?;
+        }
+        Ok(())
+    }
+
+    /// What only some video models take, need or can do.
     fn video_model(&self) -> Result<()> {
         let id = self.model();
-        let (model, options) = (VideoModel::new(&self.node.ty, self.given.catalog, &id), model_opts(self.node));
-        model.check_quote(&options)?;
-        if self.given.pending.iter().filter_map(|port| option_key(port)).any(|key| model.decides_inputs(key)) {
-            return Ok(());
-        }
-        let wired: Vec<_> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| (*port, self.media(port))).collect();
-        model.check(options, &wired)
+        let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
+        let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
+        let wired: Vec<(&str, Option<&str>)> = ports.iter().map(|port| (*port, self.media(port))).collect();
+        check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
+            model.check_ports(options, &ports)?;
+            self.row("video").map(|row| check_needs(&self.node.ty, row)).transpose()?;
+            model.check_quote(options)?;
+            model.check(options.clone(), &wired)?;
+            model.check_links(options, &ports, self.given.link)
+        })
     }
 
     fn has(&self, port: &str) -> bool {
@@ -445,10 +456,7 @@ impl Check<'_> {
         }
         let row = self.given.catalog.and_then(|catalog| cat_item(catalog, "chat", &model));
         match row.filter(|row| ty == "llm" && self.has("document") && matches!(row["capabilities"]["pdf_upload"], Value::Null | Value::Bool(false))) {
-            Some(row) => {
-                let name = ["name", "id"].iter().map(|key| &row[*key]).find(|name| is_set(name));
-                Err(unsupported(format!("{} can’t read documents. Pick another model.", name.map(value_text).unwrap_or_default())))
-            }
+            Some(row) => Err(unsupported(format!("{} can’t read documents. Pick another model.", model_name(row)))),
             None => Ok(()),
         }
     }
@@ -482,8 +490,13 @@ impl Check<'_> {
         if matches!(ty, "tts" | "music" | "remix") && known(&["extraJson"]) {
             let extra = extra_json(self.node)?;
             let lyrics = extra.get("lyrics").or(self.node.fields.get("lyrics"));
-            if ty != "tts" && known(&["model", "lyrics"]) && is_blank(lyrics) && needs_lyrics(&self.model()) {
-                return Err(missing(format!("{} needs Lyrics — fill the Lyrics field of this step", self.model())));
+            let model = self.model();
+            if known(&["model", "lyrics"]) && is_blank(lyrics) && needs_lyrics(&model) {
+                return Err(missing(if model.to_ascii_lowercase().ends_with("/extend-song") {
+                    "This model needs lyrics. Type them in the Lyrics box or connect a text.".into()
+                } else {
+                    format!("{model} needs Lyrics — fill the Lyrics field of this step")
+                }));
             }
         }
         Ok(())
@@ -491,6 +504,15 @@ impl Check<'_> {
 
     fn edit_images(&self) -> Result<()> {
         let model = self.model();
+        if let Some(row) = self.row("image") {
+            let mut wired: Vec<(u32, &str)> = self.given.ports.iter().filter(|(_, usable)| *usable)
+                .filter_map(|(port, _)| Some((port_number(port, "image")?, *port))).collect();
+            wired.sort_by_key(|(number, _)| *number);
+            let names: Vec<String> = wired.iter().map(|(_, port)| js_trim(&port.replacen("image", "image ", 1)).to_owned()).collect();
+            let cap = number(&row["supported_parameters"]["max_input_images"]).filter(|most| *most >= 1.0).map_or(1, |most| most as usize);
+            check_port_cap(&names, PortCap { cap, model: &model_name(row), kind: Kind::Image })?;
+            check_needs("edit", row)?;
+        }
         // Look at the ports themselves: closing the gaps would put a lone
         // garment in the person's place and buy a wrong picture.
         let roles = if self.known("model") { lookup(IMG_INPUT_ROLES, &model).unwrap_or_default() } else { &[] };
@@ -515,17 +537,16 @@ impl Check<'_> {
         if self.count("image") == 0 {
             return Err(missing(IMAGE));
         }
-        // Upscalers, vector conversion and models that work from the picture
-        // alone need no instruction.
-        let converts = || model == "ideogram/vector"
-            && self.node.fields.get("modelOpts").and_then(|options| options.get("vector_operation")).is_some_and(|op| op == "convert");
+        // Some models need no instruction, and neither does turning a picture
+        // into a vector drawing.
         let known = ["model", "modelOpts", "prompt"].iter().all(|field| self.known(field));
-        if known && self.is_empty("prompt") && !model.to_lowercase().contains("upscal") && !converts()
-            && !takes_no_prompt(self.given.catalog, &model)
-        {
-            return Err(missing("no edit instruction"));
+        if !known || !self.is_empty("prompt") || takes_no_prompt(self.given.catalog, &model) || has_optional_prompt(&model) {
+            return Ok(());
         }
-        Ok(())
+        check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
+            let converts = model == "ideogram/vector" && options.get("vector_operation").is_some_and(|operation| operation == "convert");
+            if converts { Ok(()) } else { Err(missing("no edit instruction")) }
+        })
     }
 
     fn decide(&self) -> Result<()> {
@@ -563,20 +584,21 @@ impl Check<'_> {
             pictures.push(1);
         }
         pictures.sort_unstable();
-        let has_picture = takes_image && !pictures.is_empty();
+        let has_picture = !pictures.is_empty();
         let plan = plan_pictures(catalog, &model, &Wired { pictures, mesh: self.has("model"), reference: self.has("reference") })?;
         let options = model_opts(self.node);
         if self.known("modelOpts") {
             check_json_settings(&options, &plan, catalog, &model)?;
+            check_paint_model(&options, has_picture || self.has("reference"), catalog, &model)?;
         }
-        if takes_mesh != Some(false) && self.has("model") {
+        if self.has("model") {
             return Ok(());
         }
         let is_set_to_mesh = self.known("modelOpts") && options.get("input_mode").is_some_and(|mode| mode == "mesh");
         if takes_mesh == Some(true) && (is_set_to_mesh || !MESH_MODE_MODELS.contains(&&*model)) {
             return Err(missing("Connect a model first."));
         }
-        if !has_picture && !(takes_text && self.has_port_or_field("prompt")) {
+        if !(takes_image && has_picture) && !(takes_text && self.has_port_or_field("prompt")) {
             return Err(missing(match (takes_image, takes_text) {
                 (_, false) => "Connect an image first.",
                 (false, true) => "Add a prompt first.",

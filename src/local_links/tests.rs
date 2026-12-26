@@ -124,15 +124,20 @@ fn a_local_link_that_another_step_wrote_is_never_opened_and_stops_the_step_befor
         let (asked, read, result) = look(link, ("text", "text"), false, png);
         assert_eq!((asked, read, code(&result)), (None, vec![], Some(ErrorCode::Download)), "{link}");
     }
-    // Only the link in the input step is read.
-    let net = Net::new(|request| if request.method == "GET" { png() } else { chat("ok", 0.0).into() });
+    // Only the link in the input step is read. What a model writes is known
+    // when it has run.
+    let net = Net::new(|request| match request.method.as_str() {
+        "GET" => png(),
+        _ if request.body["model"] == "writer" => chat("http://10.0.0.1/a.png", 0.0).into(),
+        _ => chat("ok", 0.0).into(),
+    });
     let vision = |id| node(id, "vision", json!({ "model": "m" }));
     let nodes = [
-        node("t", "text", json!({ "text": "http://10.0.0.1/a.png" })), node("p", "upload", json!({ "image": "http://10.0.0.1/b.png" })),
+        node("t", "llm", json!({ "model": "writer", "prompt": "p" })), node("p", "upload", json!({ "image": "http://10.0.0.1/b.png" })),
         vision("v"), vision("w"),
     ];
     net.run(graph(&nodes, &["t.text > v.image", "p.image > w.image"]), None).unwrap_err();
-    assert_eq!((net.opened(), net.posts().len()), (vec!["10.0.0.1/b.png".to_owned()], 1));
+    assert_eq!((net.opened(), net.posts().len()), (vec!["10.0.0.1/b.png".to_owned()], 2));
     drop(net);
     let open = "https://pictures.example/pic.png";
     let (asked, read, _) = look(open, ("text", "text"), false, png);

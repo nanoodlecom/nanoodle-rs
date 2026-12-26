@@ -9,7 +9,7 @@ use crate::media::{bytes_to_data_url, data_url_bytes, media_bytes};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::result_files::ResultFiles;
 use crate::step::Step;
-use crate::values::{has_prefix, is_hosted, json_number, object};
+use crate::values::{has_prefix, json_number, object};
 use crate::{stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map};
 
@@ -21,16 +21,11 @@ const SONG_PARTS: [&str; 6] = ["vocals", "drums", "bass", "guitar", "piano", "ot
 const SONG_SECONDS: f64 = 3600.0;
 const CLIP_SECONDS: f64 = 30.0;
 
-const SONG_FILE: &str = "Split song needs a public link to the song. A file from your device has none, and neither has a sound that was cut or mixed here. Paste a link into the Audio input, or connect a Music step.";
-const CLIP_FILE: &str = "Sound for video needs a public link to the video. A file from your device has none, and neither has a video that was cut or joined here. Paste a link into the Video input, or connect a step that makes a video.";
+pub(crate) const SONG_FILE: &str = "Split song needs a public link to the song. A file from your device has none, and neither has a sound that was cut or mixed here. Paste a link into the Audio input, or connect a Music step.";
+pub(crate) const CLIP_FILE: &str = "Sound for video needs a public link to the video. A file from your device has none, and neither has a video that was cut or joined here. Paste a link into the Video input, or connect a step that makes a video.";
 
 fn refused(message: impl Into<String>) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::InvalidInput, message)
-}
-
-/// Fails when a Split song or Sound for video step gets a file and no link.
-pub(crate) fn check_link(ty: &str, source: &str) -> Result<()> {
-    if is_hosted(source) { Ok(()) } else { Err(refused(if ty == "splitsong" { SONG_FILE } else { CLIP_FILE })) }
 }
 
 /// The seconds that a video is billed for. The model gives back up to 0.08 s
@@ -53,7 +48,6 @@ pub(crate) fn linked_seconds(url: &str, message: &str) -> Result<f64> {
 /// One sound for each part of a song.
 pub(crate) fn run_splitsong(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let song = inputs.text("audio").unwrap_or_default();
-    check_link(&node.ty, song)?;
     let seconds = linked_seconds(song, "The length of this song can’t be read. Check that its link opens in a new tab, or use a link to an MP3 or WAV file.")?;
     if seconds > SONG_SECONDS {
         return Err(refused("This recording is too long. Split song takes up to 60 minutes."));
@@ -72,7 +66,6 @@ pub(crate) fn run_splitsong(node: &Node, inputs: &Inputs, step: &Step) -> Result
 /// A video with sound that fits it, and that sound alone.
 pub(crate) fn run_videosound(node: &Node, inputs: &Inputs, step: &Step, files: &ResultFiles) -> Result<NodeOutcome> {
     let clip = inputs.text("video").unwrap_or_default();
-    check_link(&node.ty, clip)?;
     let seconds = linked_seconds(clip, "The length of this video can’t be read. Check that its link opens in a new tab, or use a link to an MP4 file.")?;
     let told = clip_seconds(seconds);
     if told < seconds - 0.5 {

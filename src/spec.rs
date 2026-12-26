@@ -4,6 +4,7 @@
 //! and shared unchanged by the three executors, so there is no Rust copy of
 //! it to keep in step. It is read once, on first use.
 
+use crate::branches::RUN_IF;
 use crate::setting_ports::option_key;
 use crate::values::{is_word, Reading};
 use serde_json::Value;
@@ -181,6 +182,8 @@ pub(crate) struct NodeSpec {
     wireable: Vec<&'static str>,
     /// A wire can fill one option of the model.
     pub wireable_options: bool,
+    /// A wire can say whether the step runs.
+    pub run_if: bool,
     extra_outputs: Vec<&'static str>,
     output_families: Vec<Family>,
     presets: Option<&'static Value>,
@@ -225,6 +228,7 @@ impl NodeSpec {
                 [r"^modelOpts\.[0-9A-Za-z_][0-9A-Za-z_-]*$"] => true,
                 ref other => panic!("nodes.json has unknown fields to wire {other:?}"),
             },
+            run_if: node["runIf"] == true,
             extra_outputs: texts(node, "extraOutputPorts"),
             output_families: families("outputPortFamilies"),
             presets: node.get("presetDefaults"),
@@ -245,6 +249,7 @@ impl NodeSpec {
 
     pub fn accepts_wire(&self, port: &str) -> bool {
         self.is_input_port(port) || self.wireable.contains(&port) || self.wireable_options && option_key(port).is_some()
+            || self.run_if && port == RUN_IF
     }
 
     /// Could this port carry a value in some mode of the step?
@@ -447,8 +452,8 @@ mod coverage {
             let extra = spec.extra_outputs.iter().map(|port| port.to_string());
             let numbered = spec.output_families.iter().map(|family| format!("{}{}", family.prefix, family.first.unwrap_or(1) + 1));
             for port in extra.chain(numbered) {
-                // The batch holds at least the chosen picture, and a run is
-                // refused for a picture that nobody makes. A route that a
+                // The batch holds at least the chosen picture, and a step that
+                // waits for a picture that was not made fails. A route that a
                 // Decide opens brings its value.
                 let always = (port == "images" || port.starts_with("picture")) && ty != "endpoint" || ty == "decide";
                 assert_eq!(wires::always_emits(ty, &port), always, "{ty}.{port}");

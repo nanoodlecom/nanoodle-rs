@@ -1,5 +1,6 @@
 //! The Decide step: one typed question to a decision model.
 
+use crate::branches::answers_yes_no;
 use crate::inputs::Inputs;
 use crate::nodes::{model_of, trimmed, NodeOutcome};
 use crate::step::{empty_result, Expect, Step};
@@ -17,7 +18,7 @@ enum Mode {
 
 impl Mode {
     fn of(node: &Node) -> Self {
-        if node.is_branch_decider() {
+        if answers_yes_no(node) {
             return Mode::YesNo;
         }
         match node.field_str("mode").as_deref() {
@@ -197,7 +198,7 @@ pub(crate) fn run_decide(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
         (answer.pointer("/answers/answer").cloned().unwrap_or_default(), cost)
     };
 
-    let branching = node.is_branch_decider();
+    let branching = answers_yes_no(node);
     let is_probability = |value: &Value| value.as_f64().is_some_and(|p| (0.0..=1.0).contains(&p));
     if branching && !(answer["type"] == "noul" && is_probability(&answer["noul"])) {
         return Err(NanoodleError::with_code(ErrorCode::DecideBranch, "Decide needs a valid yes/no answer to select a branch"));

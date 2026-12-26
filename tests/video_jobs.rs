@@ -34,6 +34,14 @@ fn run(provider: &Provider, catalog: Value, step: &Value, wires: &[(&str, &str)]
     provider.workflow(graph(&nodes, &links)).with_ctx(ctx).run(RunOptions::new())
 }
 
+/// The step is refused before anything is paid.
+fn refused(catalog: Value, step: &Value, wires: &[(&str, &str)]) {
+    let provider = provider();
+    let failure = run(&provider, catalog.clone(), step, wires).unwrap_err();
+    assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput), "{step} {catalog}: {failure}");
+    assert!(provider.requests().is_empty(), "{step} {catalog}");
+}
+
 /// The body of the one submit, and how many warnings there are.
 fn sent(catalog: Value, step: &Value, wires: &[(&str, &str)]) -> (Value, usize) {
     let provider = provider();
@@ -57,24 +65,29 @@ fn video(row: Value) -> Value {
 
 #[test]
 fn reference_pictures_go_out_under_the_models_own_name_and_limit() {
-    let refs = [("ref3", "https://a.test/3"), ("ref", "https://a.test/1"), ("ref2", "https://a.test/2")];
-    let all = json!(["https://a.test/1", "https://a.test/2", "https://a.test/3"]);
-    let two = json!(["https://a.test/1", "https://a.test/2"]);
-    for (row, key, expected, dropped) in [
-        (json!({ "supported_parameters": { "parameters": { "reference_image_urls": { "max": 2 } } } }), "reference_image_urls", &two, 1),
-        (json!({ "supported_parameters": { "referenceImages": { "maxItems": "5" } } }), "referenceImages", &all, 0),
-        (json!({ "supported_parameters": { "referenceImages": { "max": 2.9 } } }), "referenceImages", &two, 1),
-        (json!({ "supported_parameters": { "referenceImages": { "max": 0.5, "description": "Up to 0 images" } } }), "referenceImages", &all, 0),
-        (json!({ "pricing": { "included_reference_images": 2 } }), "reference_images", &two, 1),
-        (json!({ "pricing": { "per_second_by_mode": { "reference_to_video": 0.1 } } }), "reference_images", &all, 0),
-        (json!({ "supported_parameters": { "mode": { "options": [{ "value": "Reference to video" }] } } }), "reference_images", &all, 0),
-        (json!({ "supported_parameters": { "mode": { "options": [{ "value": "referenced" }] } } }), "reference_images", &Value::Null, 1),
-        (json!({ "supported_parameters": { "parameters": {} } }), "reference_images", &Value::Null, 1),
+    let refs = [("ref2", "https://a.test/2"), ("ref", "https://a.test/1"), ("ref3", "https://a.test/3")];
+    // How many it takes of those three.
+    for (row, key, limit) in [
+        (json!({ "supported_parameters": { "parameters": { "reference_image_urls": { "max": 2 } } } }), "reference_image_urls", 2),
+        (json!({ "supported_parameters": { "referenceImages": { "maxItems": "5" } } }), "referenceImages", 3),
+        (json!({ "supported_parameters": { "referenceImages": { "max": 2.9 } } }), "referenceImages", 2),
+        (json!({ "supported_parameters": { "referenceImages": { "max": 0.5, "description": "Up to 0 images" } } }), "referenceImages", 3),
+        (json!({ "pricing": { "included_reference_images": 2 } }), "reference_images", 2),
+        (json!({ "pricing": { "per_second_by_mode": { "reference_to_video": 0.1 } } }), "reference_images", 3),
+        (json!({ "supported_parameters": { "mode": { "options": [{ "value": "Reference to video" }] } } }), "reference_images", 3),
+        (json!({ "supported_parameters": { "mode": { "options": [{ "value": "referenced" }] } } }), "", 0),
+        (json!({ "supported_parameters": { "parameters": {} } }), "", 0),
     ] {
         for (ty, extra) in [("tvideo", None), ("vedit", Some(("video", CLIP)))] {
-            let wires: Vec<_> = refs.into_iter().chain(extra).collect();
-            let (body, warnings) = sent(video(row.clone()), &step(ty), &wires);
-            assert_eq!((&body[key], warnings), (expected, dropped), "{ty} {row}");
+            let wires = |count: usize| -> Vec<_> { refs[..count].iter().copied().chain(extra).collect() };
+            if limit > 0 {
+                let (body, warnings) = sent(video(row.clone()), &step(ty), &wires(limit));
+                let expected: Vec<String> = (1..=limit).map(|number| format!("https://a.test/{number}")).collect();
+                assert_eq!((&body[key], warnings), (&json!(expected), 0), "{ty} {row}");
+            }
+            if limit < refs.len() {
+                refused(video(row.clone()), &step(ty), &wires(limit + 1));
+            }
         }
     }
     // Nothing is known about a model that the catalog does not list.
@@ -123,11 +136,11 @@ fn a_frame_rate_goes_out_under_the_models_own_name() {
 fn an_edit_model_gets_only_the_pictures_it_can_use() {
     let wires = [("video", CLIP), ("image", PIC), ("keyframe", PIC)];
     let mods = |mods: Value| video(json!({ "architecture": { "input_modalities": mods }, "supported_parameters": { "parameters": {} } }));
-    let (body, warnings) = sent(mods(json!(["image", "video"])), &step("vedit"), &wires);
-    assert_eq!((&body["imageDataUrl"], &body["keyframes"], warnings), (&json!(PIC), &Value::Null, 1));
+    let (body, warnings) = sent(mods(json!(["image", "video"])), &step("vedit"), &wires[..2]);
+    assert_eq!((&body["imageDataUrl"], warnings), (&json!(PIC), 0));
+    refused(mods(json!(["image", "video"])), &step("vedit"), &wires);
     // It would make a new video from the picture and forget the clip.
-    let (body, warnings) = sent(mods(json!(["text", "image", "video"])), &step("vedit"), &wires);
-    assert_eq!((&body["imageDataUrl"], &body["keyframes"], warnings), (&Value::Null, &Value::Null, 2));
+    refused(mods(json!(["text", "image", "video"])), &step("vedit"), &wires[..2]);
     let (body, warnings) = sent(json!({ "video": [] }), &step("vedit"), &wires);
     assert_eq!((&body["imageDataUrl"], &body["keyframes"][0]["image_url"], warnings), (&json!(PIC), &json!(PIC), 0));
 }
@@ -136,18 +149,15 @@ fn an_edit_model_gets_only_the_pictures_it_can_use() {
 fn a_picture_the_catalog_rules_out_is_refused_before_paying() {
     let mods = json!({ "input_modalities": ["text", "video"] });
     for (catalog, ty, wires) in [
-        (video(json!({ "architecture": mods })), "vedit", vec![("video", CLIP), ("image", PIC)]),
-        (video(json!({ "architecture": { "modality": "text+video->video" } })), "vedit", vec![("video", CLIP), ("image", PIC)]),
-        (video(json!({ "capabilities": { "image_to_video": false } })), "lipsync", vec![("audio", SOUND), ("image", PIC)]),
-        (video(json!({ "i2v": false })), "lipsync", vec![("audio", SOUND), ("image", PIC)]),
-        (json!({ "model3d": [{ "id": "m", "modalities": ["text"] }] }), "model3d", vec![("image2", PIC)]),
+        (video(json!({ "architecture": mods })), "vedit", &[("video", CLIP), ("image", PIC)][..]),
+        (video(json!({ "architecture": { "modality": "text+video->video" } })), "vedit", &[("video", CLIP), ("image", PIC)]),
+        (json!({ "model3d": [{ "id": "m", "modalities": ["text"] }] }), "model3d", &[("image2", PIC)]),
     ] {
-        let provider = provider();
-        let failure = run(&provider, catalog.clone(), &step(ty), &wires).unwrap_err();
-        assert_eq!(failure.code, Some(ErrorCode::UnsupportedModelInput), "{ty} {catalog}: {failure}");
-        assert!(provider.requests().is_empty(), "{ty} {catalog}");
+        refused(catalog, &step(ty), wires);
     }
-    // A row that says nothing about pictures refuses none; it is only told.
-    let (body, warnings) = sent(video(json!({})), &step("lipsync"), &[("audio", SOUND), ("image", PIC)]);
-    assert_eq!((&body["imageDataUrl"], warnings), (&Value::Null, 1));
+    // A talking picture works without its picture, so that is only told.
+    for row in [json!({}), json!({ "i2v": false }), json!({ "capabilities": { "image_to_video": false } })] {
+        let (body, warnings) = sent(video(row), &step("lipsync"), &[("audio", SOUND), ("image", PIC)]);
+        assert_eq!((&body["imageDataUrl"], warnings), (&Value::Null, 1));
+    }
 }

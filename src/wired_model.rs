@@ -5,6 +5,7 @@
 
 use crate::image_options::fit_options;
 use crate::model_lists::list_of;
+use crate::model_rules::ignores_temperature;
 use crate::model_settings::{choices_of, from_list, reasons, refused_effort, shape_field};
 use crate::nodes::model_of;
 use crate::preflight::Changes;
@@ -32,6 +33,9 @@ pub(crate) fn fit(catalog: Option<&Value>, saved: &Node, node: &Node, wired: &[&
         }
         if !reasons(Some(row)) {
             changes.insert("showThinking".into(), None);
+        }
+        if ignores_temperature(&model_of(node)) {
+            changes.insert("temperature".into(), None);
         }
         return (changes, refused);
     }

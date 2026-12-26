@@ -3,12 +3,12 @@
 //! row, or known from live runs (`VOICE_SAMPLES` in `model_rules.rs`).
 
 use crate::audio_params::extra_json;
+use crate::link_only::Address;
 use crate::local_media::{sample_file, INLINE_IMAGE_BUDGET};
 use crate::media::sound_format;
 use crate::model_rules::{lookup, VoiceSample, VOICE_SAMPLES};
 use crate::nodes::model_of;
 use crate::step::Step;
-use crate::unset::js_trim;
 use crate::values::{has_prefix, truthy};
 use crate::wired_settings::unread;
 use crate::{cat_item, ErrorCode, NanoodleError, Node, Result};
@@ -39,10 +39,10 @@ pub(crate) fn is_unknown_sampler(model: &str, catalog: Option<&Value>) -> bool {
 }
 
 /// Refuse a sample that this model cannot use, or its absence where the model
-/// has no other voice. `sound` is what the wire brings, when there is one, and
-/// None in it is not known yet. `known_extra`: extraJson is known, which can
-/// hold a sample too.
-pub(crate) fn check_voice_sample(node: &Node, sound: Option<Option<&str>>, known_extra: bool, catalog: Option<&Value>) -> Result<()> {
+/// has no other voice. `sound` says what the wire brings, when there is one,
+/// and None in it is not known yet. `known_extra`: extraJson is known, which
+/// can hold a sample too.
+pub(crate) fn check_voice_sample(node: &Node, sound: Option<Option<Address>>, known_extra: bool, catalog: Option<&Value>) -> Result<()> {
     let model = model_of(node);
     let row = row_of(catalog, &model);
     let sample = sample_of(&model, row);
@@ -51,7 +51,7 @@ pub(crate) fn check_voice_sample(node: &Node, sound: Option<Option<&str>>, known
     match (sound, sample) {
         (Some(_), None) if row.is_none() => Err(unread()),
         (Some(_), None) => unsupported(format!("{name} can’t use a voice sample. Pick another model.")),
-        (Some(Some(sound)), Some(sample)) if sample.link && !sound.is_empty() && !has_prefix(js_trim(sound), "https:") => unsupported(format!(
+        (Some(Some(Address::Http | Address::File)), Some(sample)) if sample.link => unsupported(format!(
             "{name} only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model."
         )),
         (None, Some(sample)) if sample.only && known_extra && truthy(extra_json(node)?.get(sample.key)).is_none() => Err(NanoodleError::with_code(
@@ -78,7 +78,6 @@ pub(crate) fn with_voice_sample(node: &Node, sound: Option<&str>, mut params: Ma
     let sound = sound.filter(|sound| !sound.is_empty());
     let Some(sample) = sample_of(&model, row_of(catalog, &model)) else { return Ok(params) };
     if let Some(sound) = sound {
-        check_voice_sample(node, Some(Some(sound)), true, catalog)?;
         let sent = if sample.link {
             sound.to_owned()
         } else {

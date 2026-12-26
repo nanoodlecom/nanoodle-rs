@@ -1,5 +1,6 @@
 //! The inputs, settings and outputs a graph offers, and the names they go by.
 
+use crate::branches::{is_answer, is_run_if};
 use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
@@ -12,7 +13,7 @@ use crate::documents::{check_document, store_document, wrong_kind};
 use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
 use crate::public_link::link_of;
-use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
+use crate::{json_text, ErrorCode, Graph, Link, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -325,10 +326,13 @@ pub(crate) fn derive_outputs(graph: &Graph) -> Vec<Output> {
     outputs_in_order(graph, &wiring, &order).into_iter().map(|(_, output)| output).collect()
 }
 
+/// Those of the steps whose result nothing uses. A wire into "run only if"
+/// uses nothing, unless it takes the answer of a step.
 pub(crate) fn outputs_in_order(graph: &Graph, wiring: &Wiring, order: &[usize]) -> Vec<(usize, Output)> {
-    let leaves: HashSet<&str> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
+    let is_answer = |link: &Link| wiring.by_id.get(link.from_node.as_str()).is_some_and(|&source| is_answer(link, &graph.nodes[source]));
+    let used: HashSet<&str> = graph.links.iter().filter(|link| !is_run_if(link) || is_answer(link)).map(|link| link.from_node.as_str()).collect();
     let sinks: Vec<_> = order.iter().copied()
-        .filter(|&node| !leaves.contains(graph.nodes[node].id.as_str()))
+        .filter(|&node| !used.contains(graph.nodes[node].id.as_str()))
         .filter(|&node| !graph.nodes[node].outputs().is_empty())
         .collect();
     // Every sink's id addresses it, so no other sink may take that id as its key.

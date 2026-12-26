@@ -3,6 +3,13 @@
 ## 0.7.0 (unreleased)
 
 ### New
+- **"Run only if".** Almost every step has a new input port, `runIf`. A wire into it decides whether the step runs, and nothing else. The `yes` or `no` of a branching Decide or a Compare opens it for that answer. Any other wire opens it when something comes: a text that is not blank, or a file. Several wires are fine, and one open one is enough. A step that does not run costs nothing and is `skipped` with the reason `branch`. The progress event then has `byRunIf: true`, `by_run_if` in the library.
+- **New step `compare`**: yes or no without a model. It reads the one number in a text and says whether it is at least, at most or equal to yours, or looks for a word. The text goes on through `yes` or `no`, as from a branching Decide. It is free. One that is sure to fail is refused before anything is paid.
+- **A text on a wire turns a switch**: the switches among the options of a model, `instrumental` of `music` and `showThinking` of `llm`. `yes`, `on`, `true` and `1` are on, `no`, `off`, `false` and `0` are off, a blank text leaves the saved value, and anything else stops the step. The `yes` or `no` of a step cannot turn one, because it brings the text that was judged. Such a graph is refused before anything is paid.
+- **A model that needs an input which the step has no port for is refused before anything is paid**, when the catalog has it: a talking picture on Image→Video needs a sound, an upscaler on Generate image needs a picture. The message names the step to use.
+- **A 3D model without GLB is asked for glTF** when Render 3D or Slice 3D opens its file. When a model makes only FBX, 3MF, SPLAT or PLY and the next step cannot open that, the step runs with the new warning `file-not-opened`.
+- **An `https` link that a text brings to the `model` port of a 3D step is the 3D file**, and no longer the name of a model.
+- Some `edit` models need no instruction, such as upscalers and `bria/remove-background-guided`. The models that take none are known without a catalog too.
 - **Every picture of a set has an output of its own.** `image`, `edit` and `inpaint` have the outputs `picture1` to `picture99` beside `image` and `images`. A wire from a picture that the step is not set to make stops the run before anything is paid, and one from a picture that the model did not make fails the step that waits for it.
 - **`edit` and `inpaint` make variations**, as `image` does. The new setting `variations` is held to what the model makes, and takes a wire.
 - **Lettering has a see-through ground and other shapes.** `backing: transparent` gives a PNG of the words and their shadow alone. `shape: background` gives the picture the shape of the wired background, up to 2048 pixels.
@@ -17,6 +24,22 @@
 - **`Elevenlabs-STT` gives times and subtitles**, although its entry in the catalog lists only JSON.
 
 ### Changed
+- **A wire into `temperature` of `llm` and into `width` and `height` of `resize` reads its text as a person would**, like the other settings: `about 1.5` is 1.5, and `800 px` is 800. A number outside the limits is moved into them. It used to fail the step. A chat model with a temperature of its own ignores the wire.
+- **A wire into `instrumental` needs the list of sound models**, which a run without `--catalog` asks for, as for the other settings of a song. Another word than yes or no used to count as no, and now stops the step.
+- **The number in a text on a wire can start with its point or comma, and a minus can be the real one or a short dash**: `.5` is 0.5, and `−5` and `–5` are -5. They used to be 5.
+- When a wire names a chat model with a temperature of its own, the saved temperature is left out.
+- **A wired file that the model does not take stops the run before anything is paid.** It used to be left out with the warning `input-dropped`, and the rest was paid for. That goes for a reference, an end frame, a character, a background and a keyframe of a video step, for more of them or more pictures of an `edit` than the model takes, and for a 3D file for a model that builds from scratch. A portrait for an avatar model that needs none is now left out with that warning. It used to stop the run.
+- **A saved mode of another step stops the run**, such as `extend` on Text→Video. The model would make a plain clip instead. A saved `task` of `edit` or `extend` is left out there.
+- **A file for an input that takes only a public link is refused before the run**, also when a step such as Resize or Mix audio is sure to make one. A saved link to your own network counts as a file here. `minimax/music-cover` takes only a link too.
+- **A text that brings a link to your own network to a paid step is refused before the run.** The step used to fail, after others were paid for.
+- A video model that puts a person into a clip is refused without a picture of that person, and Meshy N1 without a picture.
+- An `extend-song` model is refused without lyrics, and so is any song model that needs them on a Speech step.
+- A wired sound also turns on the switch that its description asks for: `reference_audios` of `vidu-q4` sets `generate_audio`.
+- When an earlier step still writes an option of the model, the run is refused only when every choice of that option would fail.
+- An optional `text` that is blank counts as no wire, as an optional input without a file does.
+- A step that is wired to the video of a Sprite stack render without a turntable says how to get one.
+- A download that is refused because the file is gone says that its link may have expired.
+- **An empty required input no longer stops the run when its step may not run**, for example a blank prompt on one side of a Decide. If that side is chosen, the step fails then, and sends nothing.
 - **`trim` and `extractaudio` keep the full sound**, whatever they are wired to: the rate of the source, and up to two channels. A step that sends the cut makes a smaller copy for its request. A cut of more than 256 MiB is mono, with the new warning `sound-reduced`.
 - **Several sounds in one request share the room.** `remix`, `tvideo`, `ivideo`, `vedit` and `endpoint` send the best copies that fit together, next to their pictures, with the warning `sound-reduced`. Such a run used to be refused.
 - **`vframes` keeps the see-through parts of a clip.** Such a picture is a PNG, or a WebP when it is very large. It used to be a JPEG with the parts painted. That needs an ffmpeg with `libvpx` for VP8 and VP9. All other pictures are JPEG as before.
@@ -24,7 +47,6 @@
 - A run with `variations` above 1, or with a wire from `picture2` or later, asks NanoGPT for its public list of image models first when `--catalog` does not have the model. That is free.
 - A run with a `tts` text of more than 200 characters or a large recording asks NanoGPT for its public list of audio models when `--catalog` does not have the model. That is free.
 - **A sound that is longer than a video model takes is refused** when the catalog names the limit. It is not sent, and a file in the graph stops the run before anything is paid. `lipsync` used to send it, and cut it when the provider named a limit. It still does that for a model whose entry says nothing.
-- A download that is refused because the file is gone says that its link may have expired.
 
 ### Fixed
 - A cut of an MP3 or an M4A begins with its sound. The first moments, up to a tenth of a second, were silent.

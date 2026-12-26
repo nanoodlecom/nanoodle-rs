@@ -95,8 +95,11 @@ impl Inputs {
                 }
             }
             _ if is_blank(Some(value)) => Supplied::Own("".into()),
-            // A text can have spaces around the link.
-            Value::String(link) if from.writers.is_none() && js_trim(link).len() < link.len() => Supplied::Own(js_trim(link).into()),
+            // A text can have spaces around the link, and one to a 3D file is
+            // always read from a text.
+            Value::String(link) if (from.writers.is_none() || ty == "model3d" && port == "model") && js_trim(link).len() < link.len() => {
+                Supplied::Own(js_trim(link).into())
+            }
             _ => whole(),
         };
         let usable = match supplied.value() {
@@ -122,9 +125,15 @@ impl Inputs {
         self.ports.contains_key(port)
     }
 
-    /// Port → does it carry something usable?
+    /// Port → does it carry something usable? In the order of the wires.
     pub fn ports(&self) -> Vec<(&str, bool)> {
-        self.ports.iter().map(|(port, supplied)| (port.as_str(), !is_blank(Some(supplied.value())))).collect()
+        let mut ports: Vec<_> = self.ports.iter().map(|(port, supplied)| (port.as_str(), !is_blank(Some(supplied.value())))).collect();
+        ports.sort_by_key(|(port, _)| self.place(port));
+        ports
+    }
+
+    fn place(&self, port: &str) -> Option<usize> {
+        self.order.iter().position(|wired| wired == port)
     }
 
     /// The ports that got several pictures, and how many.
@@ -166,7 +175,7 @@ impl Inputs {
     /// their wires.
     pub fn filled(&self) -> Vec<(&str, &str)> {
         let mut filled: Vec<_> = self.ports.keys().filter_map(|port| Some((port.as_str(), self.text(port)?))).collect();
-        filled.sort_by_key(|(port, _)| self.order.iter().position(|wired| wired == port));
+        filled.sort_by_key(|(port, _)| self.place(port));
         filled
     }
 
@@ -174,7 +183,7 @@ impl Inputs {
     /// with every item of a list. Empty ones are left out.
     pub fn numbered(&self, prefix: &str) -> Vec<&str> {
         let mut found: Vec<_> = self.ports.iter()
-            .filter_map(|(port, supplied)| Some(((port_number(port, prefix)?, self.order.iter().position(|wired| wired == port)), supplied.value())))
+            .filter_map(|(port, supplied)| Some(((port_number(port, prefix)?, self.place(port)), supplied.value())))
             .collect();
         found.sort_by_key(|(place, _)| *place);
         found.into_iter().flat_map(|(_, value)| texts(value)).map(|(_, text)| text).filter(|text| !text.is_empty()).collect()

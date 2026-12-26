@@ -191,6 +191,8 @@ pub(crate) fn cleanvoice_error(e: NanoodleError) -> NanoodleError {
     NanoodleError { message: message.into(), ..e }
 }
 
+pub(crate) const CLEANVOICE_FILE: &str = "Clean voice needs a hosted file — NanoGPT downloads it from a public link, and a clip uploaded or made in your browser has none. Wire a generated video or track, or paste a public https link to the recording.";
+
 /// Clean voice reads its recording from a public link.
 pub(crate) fn hosted_source(url: &str) -> Result<&str> {
     let url = js_trim(url);
@@ -200,10 +202,7 @@ pub(crate) fn hosted_source(url: &str) -> Result<&str> {
         ));
     }
     if !has_prefix(url, "http://") && !has_prefix(url, "https://") {
-        return Err(NanoodleError::with_code(
-            ErrorCode::InvalidInput,
-            "Clean voice needs a hosted file — NanoGPT downloads it from a public link, and a clip uploaded or made in your browser has none. Wire a generated video or track, or paste a public https link to the recording.",
-        ));
+        return Err(NanoodleError::with_code(ErrorCode::InvalidInput, CLEANVOICE_FILE));
     }
     Ok(url)
 }

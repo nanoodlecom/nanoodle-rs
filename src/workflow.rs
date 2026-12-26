@@ -273,7 +273,7 @@ fn run_graph(graph: &Graph, ctx: &Ctx, options: RunOptions) -> std::result::Resu
         if !missing.is_empty() && stop.run_reason().is_none() {
             let ctx = with_lists.insert(with_model_lists(ctx, &missing));
             if stop.run_reason().is_none() {
-                plan.check_with_lists(ctx.catalog.as_ref())?;
+                plan.check_with_lists(ctx, ctx.catalog.as_ref())?;
             }
         }
         if let Some(error) = plan.check_sounds(with_lists.as_ref().unwrap_or(ctx).catalog.as_ref()).err().filter(|_| stop.run_reason().is_none()) {
