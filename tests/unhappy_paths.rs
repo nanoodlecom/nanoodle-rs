@@ -411,11 +411,12 @@ fn a_batch_goes_on_with_the_pictures_that_arrived() {
 fn a_stop_while_a_picture_is_fetched_keeps_the_others() {
     let provider = Provider::start(|request| match &*request.method {
         "POST" => json!({ "data": [{ "url": "/v1/media/content?rid=PAID" }, { "url": PNG_URL }], "cost": 0.3 }).into(),
-        _ => Reply { delay: Duration::from_secs(8), ..Reply::status(404) },
+        _ if request.path.contains("rid=PAID") => Reply { delay: Duration::from_secs(8), ..Reply::status(404) },
+        _ => Reply::status(404), // The list of models.
     });
     let files = Files::new(&graph(&[node("i", "image", json!({ "model": "m", "prompt": "p", "variations": 2 }))], &[]));
     let child = files.run(&provider.url, &["--json"]).spawn().unwrap();
-    wait_until("the download", || provider.requests().len() == 2);
+    wait_until("the download", || provider.requests().iter().any(|request| request.path.contains("rid=PAID")));
     signal(&child, "INT");
     let report = report(&finish(child, Duration::from_secs(5)));
     assert_eq!((&report["runError"]["code"], &report["costUsd"]), (&json!("cancelled"), &json!(0.3)), "{report}");
