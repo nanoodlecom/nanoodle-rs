@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 (unreleased)
+## 0.7.0 (2026-12-26)
 
 ### New
 - **"Run only if".** Almost every step has a new input port, `runIf`. A wire into it decides whether the step runs, and nothing else. The `yes` or `no` of a branching Decide or a Compare opens it for that answer. Any other wire opens it when something comes: a text that is not blank, or a file. Several wires are fine, and one open one is enough. A step that does not run costs nothing and is `skipped` with the reason `branch`. The progress event then has `byRunIf: true`, `by_run_if` in the library.
