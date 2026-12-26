@@ -110,7 +110,8 @@ async function go(mode, change = {}, options = {}) {
   mkdirSync(cases);
   const { expect, ...rest } = change;
   writeFileSync(join(cases, "one.json"), JSON.stringify({ ...GOOD, ...rest, expect: { ...GOOD.expect, ...expect } }));
-  const cmd = { ...parseCommand(`"${process.execPath}" "${FAKE}" ${mode}`), name: "fake", ...options };
+  // Node 22 warns on stderr that its support for proxies is new.
+  const cmd = { ...parseCommand(`"${process.execPath}" --no-warnings "${FAKE}" ${mode}`), name: "fake", ...options };
   const result = await runAll({ cmds: [cmd], cases, jobs: 1 });
   return { ...result.cases[0].results.fake, ok: result.ok };
 }

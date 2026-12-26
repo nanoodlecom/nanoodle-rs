@@ -34,8 +34,9 @@ const UPRIGHT: [&str; 9] =
     ["", "", "hflip,", "hflip,vflip,", "vflip,", "transpose=0,", "transpose=1,", "transpose=3,", "transpose=2,"];
 
 /// The ffmpeg filters that lay a picture on black, before it is scaled. Its
-/// opacity is kept beside it.
-const ON_BLACK: &str = "format=gbrap,premultiply=inplace=1,";
+/// opacity is kept beside it. With 8 bits a colour, ffmpeg 8 makes 254 of a
+/// white 255.
+const ON_BLACK: &str = "format=gbrap16le,premultiply=inplace=1,";
 
 const TOO_LARGE: &str = "the picture is too large";
 
@@ -385,7 +386,7 @@ pub(super) fn resize(url: &str, mode: &str, target: (u32, u32)) -> Result<String
         read_output(&out)
     };
     if picture.alpha {
-        let filters = format!("{}{ON_BLACK}{scale},format=gbrap,unpremultiply=inplace=1", picture.turn);
+        let filters = format!("{}{ON_BLACK}{scale},format=gbrap16le,unpremultiply=inplace=1", picture.turn);
         let png = draw("out.png", filters, "-pix_fmt rgba")?;
         if is_see_through(&decode_png(&png)?) {
             return Ok(bytes_to_data_url(&png, Some(PNG)));
@@ -457,7 +458,7 @@ pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String>
     let out = dir.path("out.png");
     ffmpeg(Args::new("-i").arg(&mask.file).opts("-vf")
         .arg(format!("{}{ON_BLACK}scale={w}:{h}:flags=bilinear,format=rgb24", mask.turn))
-        .opts("-frames:v 1").arg(&out)).map_err(reading("mask"))?;
+        .opts("-frames:v 1 -pix_fmt rgb24 -pred none").arg(&out)).map_err(reading("mask"))?;
     Ok(bytes_to_data_url(&read_output(&out)?, Some(PNG)))
 }
 
@@ -598,6 +599,22 @@ mod tests {
             let pixels = load_pixels(made).unwrap();
             assert!(pixels.rgba.chunks_exact(4).all(|pixel| pixel.iter().zip([200, 90, 20, 255]).all(|(is, was)| is.abs_diff(was) <= 6)), "{:?}", &pixels.rgba[..4]);
         }
+    }
+
+    #[test]
+    fn white_in_a_mask_stays_white_whatever_the_version_of_ffmpeg() {
+        if !crate::local_media::tests::has_ffmpeg() {
+            return;
+        }
+        // A GIF is left to ffmpeg. The right half is clear, so it is laid on black.
+        let mut gif = b"GIF89a\x04\0\x01\0\x80\0\0\xff\xff\xff\0\0\0\x21\xf9\x04\x01\0\0\x01\0\x2c\0\0\0\0\x04\0\x01\0\0\x02\x03".to_vec();
+        // Codes of 3 bits: clear, 0, 0, clear, 1, 1, end.
+        let codes = [4_u32, 0, 0, 4, 1, 1, 5].iter().enumerate().fold(0, |bits, (at, code)| bits | code << (3 * at));
+        gif.extend([&codes.to_le_bytes()[..3], b"\0;"].concat());
+        let mask = mask_to_source(&bytes_to_data_url(&gif, Some("image/gif")), &Canvas::new((4, 1), [9; 4]).into_url()).unwrap();
+        let bytes = data_url_bytes(&mask).unwrap().0;
+        assert_eq!(bytes[25], 2, "a PNG without opacity");
+        assert_eq!(decode_png(&bytes).unwrap().rgba, [[255; 4], [255; 4], [0, 0, 0, 255], [0, 0, 0, 255]].concat());
     }
 
     #[test]
