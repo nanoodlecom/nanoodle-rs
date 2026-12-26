@@ -159,6 +159,22 @@ fn a_provider_link_in_an_input_step_is_opened_once_with_the_key() {
     let (exit, report, link) = load("/api/v1/models");
     assert_eq!((exit, &report["errors"][0]["code"], &report["errors"][0]["url"]), (1, &json!("download"), &json!(link)), "{report}");
     assert_eq!(provider.requests().len(), 3, "no other address of the provider is asked");
+
+    for text in ["hello", "https://[bad"] {
+        folder.graph(&graph(&[node("t", "text", json!({ "text": text })), named("u", "upload", "Photo", json!({}))], &["t.text > u.image"]));
+        let (exit, report, _) = folder.run(&provider, &[]);
+        assert_eq!((exit, &report["errors"][0]["code"], &report["errors"][0]["url"]), (1, &json!("output-save-failed"), &json!(text)), "{text} is no link: {report}");
+    }
+}
+
+#[test]
+fn a_link_with_a_space_or_an_umlaut_is_opened() {
+    let folder = Folder::new("odd-link");
+    let provider = Provider::start(|_| Reply::file("image/png", PIXEL));
+    let link = format!("{}/my photo ü.png?size=größer", provider.url);
+    folder.graph(&graph(&[node("u", "upload", json!({ "image": link })), node("r", "resize", json!({ "width": 1 }))], &["u.image > r.image"]));
+    let (exit, report, _) = folder.run(&provider, &[]);
+    assert_eq!((exit, provider.routes()), (0, vec!["GET /my%20photo%20%C3%BC.png?size=gr%C3%B6%C3%9Fer".to_owned()]), "{report}");
 }
 
 #[test]

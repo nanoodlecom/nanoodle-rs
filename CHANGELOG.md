@@ -98,6 +98,8 @@
 - **3D files whose link does not say what they are, such as NanoGPT's own links, reach the right output.** Before, a depth map or a mesh could be left out without a word.
 - A file of a 3D model that cannot be downloaded no longer costs you the others. A step that needs it stops before it is paid for.
 - **A NanoGPT link to a finished file works in an image, audio, video or 3D input.** It is opened once, with your key. Saving it used to fail with 401, and each step that used it downloaded it again.
+- A link to a file may have spaces, umlauts and other letters in it. Such a file could not be opened.
+- A `timeoutMs` that is `false` or an empty list is refused with `invalid-timeout`, as every other value that is no time. It used to mean no limit.
 - A Decide step in `score` mode reads the chances of its levels also when the answer lists them without names. They all showed as 0. A `pick` whose answers have no chances fails with `empty-result`. It used to choose the first picture.
 - An Image step takes pictures only from `data` in the answer, as the other executors do, and no longer hands on `layers`.
 - When a request is too large, the message names what takes the room: the 3D file, video, sound, pictures or text.

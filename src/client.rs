@@ -408,6 +408,9 @@ impl Request {
         let failed = |error| SendError::Transport { error, sent: delivery.was_sent() };
         let deadline = self.timeout.and_then(|limit| Instant::now().checked_add(limit));
         let start = Url::parse(&self.url).ok();
+        if let Some(start) = &start {
+            self.url = start.to_string(); // a space or an umlaut in a link has to be escaped
+        }
         let is_download = self.redirects == Redirects::Any;
         for _ in 0..if is_download { DOWNLOAD_REDIRECTS + 1 } else { MAX_HOPS } {
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));

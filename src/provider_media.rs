@@ -28,8 +28,9 @@ use url::Url;
 /// was stopped.
 pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
     // A Decide step hands on pictures it was given. An input step can hold a
-    // link of the provider.
-    let has_links = |runs| runs == Runs::Network && ty != "decide" || ty.ends_with("upload");
+    // link of the provider, and hands on a text that is no link.
+    let holds_link = || out.values().filter_map(Value::as_str).any(|file| absolute(files.step, file.trim()).is_some_and(|link| Url::parse(&link).is_ok()));
+    let has_links = |runs| runs == Runs::Network && ty != "decide" || ty.ends_with("upload") && holds_link();
     let Some(spec) = node_spec(ty).filter(|spec| has_links(spec.runs)) else { return Ok(()) };
     let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
     ports.sort_by_key(|port| spec.outputs.iter().position(|output| output.name == *port).unwrap_or(usize::MAX));

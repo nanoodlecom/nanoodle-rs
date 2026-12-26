@@ -17,6 +17,7 @@ use crate::render3d::makes_video;
 use crate::requirements::{check_requirements, held_media, mesh_source, normal_field, planned_pictures, sound_too_long, wired_field, Given, Portrait};
 use crate::spec::{port_number, Kind, Runs};
 use crate::texture_recipe::{saved_file, texture_recipe};
+use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, number};
 use crate::video_reference::JSON_PORTS;
 use crate::wires::{conditional_nodes, foreign_writers, static_competing_wires};
@@ -76,8 +77,8 @@ pub(crate) fn with_changes<'n>(node: &'n Node, changes: Changes) -> Cow<'n, Node
 pub(crate) fn step_limit(node: &Node) -> Result<Option<Duration>> {
     const MAX_MS: f64 = 2_147_483_647.0;
     let limit = match node.fields.get("timeoutMs") {
-        None | Some(Value::Null | Value::Bool(false)) => Some(0.0),
-        value if is_blank(value) => Some(0.0),
+        None | Some(Value::Null) => Some(0.0),
+        Some(Value::String(text)) if js_trim(text).is_empty() => Some(0.0),
         // Text such as "1e-400" is not zero, but rounds to it.
         Some(Value::String(text)) if text.split(['e', 'E']).next().unwrap_or_default().contains(|c| ('1'..='9').contains(&c)) => {
             number(&Value::from(text.as_str())).filter(|ms| *ms != 0.0)
