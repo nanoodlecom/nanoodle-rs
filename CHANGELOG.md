@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.0 (2026-12-25)
+## 0.5.0 (2026-12-26)
 
 ### New
 - **The steps `game`, `draw2d` and `build3d` run.** A chat model writes a browser game, a drawing with a sprite sheet or a 3D model as code. The step runs that in Chromium, shows the model what went wrong, and applies its repairs. Wire in pictures, and for a game also 3D models, videos and a sound. Wire a finished one into another step of its kind to change it. The prompts, checks and repairs are the code of nanoodle-js itself, which runs in a closed page. What a model wrote gets its own Chromium, with the sandbox on and without a network. When the sandbox cannot start, the step ends with `missing-tool` before its model is asked; `NANOODLE_CHROME_NO_SANDBOX=1` turns it off, for a container.
