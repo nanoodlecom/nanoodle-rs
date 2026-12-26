@@ -206,7 +206,7 @@ fn field_of<'a>(graph: &'a Graph, changes: &'a [Changes], node: usize, field: &s
 fn check_nodes(graph: &Graph) -> Result<()> {
     let mut seen = HashSet::with_capacity(graph.nodes.len());
     for (index, node) in graph.nodes.iter().enumerate() {
-        if node.id.trim().is_empty() {
+        if js_trim(&node.id).is_empty() {
             return Err(NanoodleError::with_code(ErrorCode::InvalidNodeRecord, format!("node at position {} has no id", index + 1)));
         }
         if !seen.insert(node.id.as_str()) {

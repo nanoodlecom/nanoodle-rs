@@ -19,6 +19,7 @@
 
 ### Fixed
 - A text that a branching Decide or a Split text step brings to the `model` of a 3D step picks the model. It used to be taken for a mesh, and the step failed after the Decide was paid for.
+- **A time limit that a Text brings to `vlettering` is checked before anything is paid.** A bad one used to stop the step when its turn came.
 
 ## 0.5.0 (2026-12-25)
 

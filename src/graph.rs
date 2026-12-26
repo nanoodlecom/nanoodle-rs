@@ -30,7 +30,7 @@ pub struct Node {
 impl Node {
     /// The author's own name for the node, trimmed, if it has one.
     pub(crate) fn own_name(&self) -> Option<&str> {
-        self.name.as_deref().map(str::trim).filter(|name| !name.is_empty())
+        self.name.as_deref().map(js_trim).filter(|name| !name.is_empty())
     }
 
     /// The author's name for the step, or the title of its type.
@@ -345,11 +345,11 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
 fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     let Value::Object(mut raw) = raw else { return Err("must be an object") };
     let id = match raw.get("id") {
-        Some(Value::String(id)) if !id.trim().is_empty() => json_text::readable(id).into_owned(),
+        Some(Value::String(id)) if !js_trim(id).is_empty() => json_text::readable(id).into_owned(),
         Some(Value::Number(id)) => id.as_f64().map(number_text).ok_or("has a missing or invalid id (expected a non-empty string or finite number)")?,
         _ => return Err("has a missing or invalid id (expected a non-empty string or finite number)"),
     };
-    let saved_type = raw.get("type").and_then(Value::as_str).filter(|ty| !ty.trim().is_empty())
+    let saved_type = raw.get("type").and_then(Value::as_str).filter(|ty| !js_trim(ty).is_empty())
         .ok_or("has a missing or invalid type (expected a non-empty string)")?.to_owned();
     let mut fields = match raw.get_mut("fields").map(Value::take) {
         None | Some(Value::Null) => Map::new(),

@@ -7,7 +7,7 @@ use crate::spec::{port_number, Kind, MAX_FRAMES};
 use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
-use crate::values::{has_prefix, hex_color, is_blank, is_word, lines, value_text, whole_number, yes_no_word};
+use crate::values::{has_prefix, hex_color, is_blank, is_word, js_string, lines, value_text, whole_number, yes_no_word};
 use crate::documents::{check_document, store_document, wrong_kind};
 use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
@@ -163,9 +163,10 @@ pub(crate) struct InputEntry<'g> {
     pub options: Vec<String>,
 }
 
-/// What a saved graph holds in a field. An empty text or list is nothing.
+/// What a saved graph holds in a field. An empty text or list is nothing, and
+/// so is a list of nothing.
 fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
-    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !value.as_array().is_some_and(Vec::is_empty))
+    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !(value.is_array() && js_string(value).is_empty()))
 }
 
 pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
@@ -253,7 +254,7 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
             .into_iter().flatten().map(move |address| (address, Some(index)))
     });
     let wires = graph.links.iter().map(|link| (format!("{}.{}", link.to_node, link.to_port), None));
-    let mut names = KeyAllocator::new(claims.chain(wires).map(|(address, owner)| (address.trim().to_lowercase(), owner)));
+    let mut names = KeyAllocator::new(claims.chain(wires).map(|(address, owner)| (clean(&address), owner)));
     for (index, entry) in entries.iter_mut().enumerate() {
         let (all, required) = asked[&entry.node];
         let names_it = if required == 0 { all == 1 } else { required == 1 && !entry.optional };
@@ -289,7 +290,7 @@ fn describe(graph: &Graph, entry: InputEntry) -> Input {
         label: entry.label.to_owned(),
         optional: entry.optional,
         default: entry.default.map(Cow::into_owned).map(shown),
-        options: entry.options,
+        options: entry.options.iter().map(|option| json_text::readable(option).into_owned()).collect(),
         title: node.display_name(),
     }
 }
@@ -436,7 +437,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
 // ---------------------------------------------------------------- looking names up
 
 fn clean(text: &str) -> String {
-    text.trim().to_lowercase()
+    js_trim(text).to_lowercase()
 }
 
 /// Lowercase name → what goes by it. A name an item has twice counts once.
@@ -516,7 +517,7 @@ impl<'a, 'g> InputNames<'a, 'g> {
     /// Order: listed key, `nodeId.field`, node id, the step's name, then a
     /// label or field name that only one input has.
     pub fn find(&self, given: &str) -> Result<usize> {
-        let spelling = given.trim();
+        let spelling = js_trim(given);
         let name = clean(given);
         let found = |groups: &HashMap<String, Vec<usize>>| groups.get(&name).cloned().unwrap_or_default();
         if let [index] = found(&self.keys)[..] {
@@ -626,7 +627,7 @@ impl<'a> SettingNames<'a> {
     /// Order: `nodeId.field`, then "Step name.field", then a field or label
     /// that only one setting has.
     pub fn find(&self, given: &str) -> Result<usize> {
-        let spelling = given.trim();
+        let spelling = js_trim(given);
         let name = clean(given);
         let several = |keys: Vec<String>| ambiguous("setting", given, keys, "");
         let key = |index: usize| self.settings[index].key.clone();
@@ -674,8 +675,8 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
         return Ok(Value::Null);
     }
     let text = value_text(value);
-    let trimmed = text.trim();
-    let is_stored = trimmed == stored.map(value_text).unwrap_or_default().trim();
+    let trimmed = js_trim(&text);
+    let is_stored = trimmed == js_trim(&stored.map(value_text).unwrap_or_default());
     if trimmed.is_empty() {
         return Ok(text.into());
     }

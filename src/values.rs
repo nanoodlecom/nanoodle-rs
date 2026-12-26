@@ -19,6 +19,16 @@ pub fn value_text(v: &Value) -> String {
     }
 }
 
+/// JavaScript's String(value) for a value that is there. In a list, null is
+/// nothing.
+pub(crate) fn js_string(v: &Value) -> String {
+    match v {
+        Value::Array(items) => items.iter().map(js_string).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
+        other => value_text(other),
+    }
+}
+
 /// JavaScript's String(number): the shortest digits that read back as the
 /// same number, without an exponent between 1e-6 and 1e21.
 pub(crate) fn number_text(x: f64) -> String {

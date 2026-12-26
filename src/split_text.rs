@@ -2,7 +2,7 @@
 //! rules are in SPEC-engine, "Split text".
 
 use crate::unset::{js_space, js_trim};
-use crate::values::value_text;
+use crate::values::{js_string, value_text};
 use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 
@@ -16,10 +16,10 @@ const MAX_TRIES: usize = 100;
 
 /// What the step takes, which is also what its outputs are called.
 pub(crate) fn split_names(fields: &Map<String, Value>) -> Vec<String> {
-    let stored = fields.get("names").filter(|names| !names.is_null()).map(value_text);
+    let stored = fields.get("names").filter(|names| !names.is_null()).map(js_string);
     let mut names: Vec<String> = Vec::new();
     for line in stored.as_deref().unwrap_or(NAMES).split('\n') {
-        let name = js_trim(&line.replace(['"', '\\'], "")).to_owned();
+        let name = js_trim(&json_text::readable(line).replace(['"', '\\'], "")).to_owned();
         if !name.is_empty() && !names.contains(&name) {
             names.push(name);
         }
@@ -305,9 +305,18 @@ pub(crate) fn split_text(fields: &Map<String, Value>, text: &str) -> Result<Vec<
 mod tests {
     use super::*;
     use crate::cpu_time;
+    use serde_json::json;
 
     fn split(names: &str, missing: &str, text: &str) -> Result<Vec<(String, String)>> {
-        split_text(serde_json::json!({ "names": names, "missing": missing }).as_object().unwrap(), text)
+        split_text(json!({ "names": names, "missing": missing }).as_object().unwrap(), text)
+    }
+
+    /// Only `inspect` shows them, for a run refuses such a graph.
+    #[test]
+    fn names_that_are_no_text_read_as_in_the_other_executors() {
+        for (stored, names) in [(json!(["title", null, "b"]), vec!["title,,b"]), (json!([]), vec![]), (json!({ "a": 1 }), vec!["[object Object]"]), (json!(5), vec!["5"])] {
+            assert_eq!(split_names(json!({ "names": stored }).as_object().unwrap()), names);
+        }
     }
 
     #[test]
