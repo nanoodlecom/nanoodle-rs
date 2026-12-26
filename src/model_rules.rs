@@ -6,6 +6,7 @@
 
 use crate::unset::js_space;
 use crate::values::has_prefix;
+use serde_json::{json, Map, Value};
 
 // ---- chat ----
 
@@ -25,6 +26,25 @@ pub(crate) const RETIRED_DECIDE_MODELS: &[(&str, &str)] = &[("perplexity/pplx-de
 /// without a catalog row, and only these: a leftover `aspect` must not go to
 /// any other model.
 pub(crate) const ASPECT_RATIO_MODELS: &[(&str, &str)] = &[("bria/fibo-generate-1.5/text-to-image", "1:1")];
+
+/// Settings that the provider documents and its catalog leaves out, as of
+/// 2026-12-25, by name and in the form of `supported_parameters`. What a
+/// catalog row declares itself comes first (`image_options.rs`).
+pub(crate) fn undeclared_image_options(model: &str) -> Map<String, Value> {
+    let ground = json!({ "values": ["auto", "opaque", "transparent"], "default": "auto" });
+    let quality = |levels: &[&str], default: &str| json!({ "values": levels, "default": default });
+    let options = match model {
+        "gpt-image-1" => json!({ "quality": quality(&["low", "medium", "high"], "high"), "background": ground }),
+        "gpt-image-2" => json!({ "quality": quality(&["low", "medium", "high"], "medium") }),
+        model if model.starts_with("openai/gpt-image-2.5/") => json!({ "quality": quality(&["low", "medium", "high", "xhigh", "max"], "high"), "background": ground }),
+        "ideogram/vector" => json!({
+            "vector_operation": { "values": ["generate", "convert"], "default": "generate" },
+            "mode": { "values": ["default", "simple"], "default": "default", "applies_to": ["convert"] },
+        }),
+        _ => Value::Null,
+    };
+    if let Value::Object(options) = options { options } else { Map::new() }
+}
 
 /// Sizes that a picture model takes beside the resolutions in its catalog
 /// row.
@@ -79,12 +99,12 @@ pub(crate) const LORA_SLOTS: &[(&str, usize)] = &[
 
 /// A video model of a known family takes LoRAs. An image model must also be
 /// one of these: some of a family's edit and base models refuse the
-/// parameters. `flux-2-klein|flux-3/klein/(?:base/)?text-to-image|
+/// parameters. `flux-2-klein|flux-3/klein/(?:base/)?(?:text-to-image|edit-image)|
 /// minimax-h3/(?:text-to-image|image-edit)|p-h3-image|(?:^|[-/])lora(?:$|[-/])`,
 /// without `inpaint`. Expects the id in lowercase.
 pub(crate) fn image_model_takes_lora(id: &str) -> bool {
-    const PARTS: [&str; 6] = [
-        "flux-2-klein", "flux-3/klein/text-to-image", "flux-3/klein/base/text-to-image",
+    const PARTS: [&str; 8] = [
+        "flux-2-klein", "flux-3/klein/text-to-image", "flux-3/klein/base/text-to-image", "flux-3/klein/edit-image", "flux-3/klein/base/edit-image",
         "minimax-h3/text-to-image", "minimax-h3/image-edit", "p-h3-image",
     ];
     !id.contains("inpaint") && (PARTS.iter().any(|part| id.contains(part)) || id.split(['-', '/']).any(|word| word == "lora"))

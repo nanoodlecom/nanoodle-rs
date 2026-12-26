@@ -2,59 +2,109 @@
 //! are read here; everything else, and the sound of a video, goes through
 //! ffmpeg.
 
-use super::ffmpeg::{ffmpeg, ffprobe, is_final, missing, positive, read_output, Args, TempDir};
+use super::ffmpeg::{ffmpeg_within, ffprobe, is_final, missing, positive, read_output, Args, TempDir};
 use super::{media_failed, INLINE_IMAGE_BUDGET};
 use super::picture::js_round;
 use crate::media::{bytes_to_data_url, media_bytes, sniff_mime};
 use crate::values::number_text;
 use crate::{stop, ErrorCode, Result};
+use std::io::Read;
 use std::path::Path;
+use std::time::Duration;
 
 const MIN_SECONDS: f64 = 0.05;
 pub(super) const WAV: &str = "audio/wav";
 /// The bytes that a WAV header of ffmpeg can take before the sound.
-const WAV_HEADER_ROOM: usize = 128;
+const WAV_HEADER_ROOM: u64 = 128;
 /// What models that listen to speech take: mono at this rate, which is small
 /// to send.
-const SPEECH_RATE: u32 = 16_000;
+pub(crate) const SPEECH_RATE: u32 = 16_000;
+
+/// A cut for speech that is longer than this many seconds is small from the
+/// start.
+const LONG_SPEECH: f64 = 600.0;
+/// The most characters that a cut may have as a `data:` URL in a file, which
+/// has to fit into one text.
+const MOST_IN_A_FILE: f64 = 256.0 * 1024.0 * 1024.0 * 4.0 / 3.0;
+/// Long enough for ten hours of sound on a slow computer.
+const CUT_LIMIT: Duration = Duration::from_secs(10 * 60);
+/// ffmpeg begins to decode this many seconds before a cut: the first frames of
+/// an MP3 need the ones before them, and would be silent.
+const RUN_UP: f64 = 1.0;
 
 /// How good a cut sound must be.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Quality {
     /// One channel at this rate.
     Mono(u32),
-    /// The clip's own rate with up to two channels, when that can go out
-    /// inside a request.
-    Fit,
-    /// The same for a file.
+    /// The clip's own rate with up to two channels, for listening, saving and
+    /// steps that work here. A request gets a smaller copy
+    /// ([`crate::fitted_sound`]).
     Full,
+    /// The same, but small when it is long.
+    Speech,
+    /// The best that can go out inside a request.
+    Fit,
 }
 
 impl Quality {
-    /// The quality for the steps of these types, which take the sound. Steps
-    /// that work here, and a result that nobody takes, get the clip's own.
+    /// The quality for the steps of these types, which take the sound. A game
+    /// carries its sound inside it.
     pub fn for_steps(types: &[&str]) -> Self {
-        if types.iter().any(|ty| matches!(*ty, "transcribe" | "llm" | "lipsync")) {
-            Quality::Mono(SPEECH_RATE)
-        } else if types.iter().any(|ty| !matches!(*ty, "trim" | "mixaudio" | "soundtrack" | "vlettering")) {
+        if types.contains(&"game") {
             Quality::Fit
+        } else if !types.is_empty() && types.iter().all(|ty| matches!(*ty, "transcribe" | "llm" | "lipsync")) {
+            Quality::Speech
         } else {
             Quality::Full
         }
     }
 
-    /// The most bytes of samples that keep the clip's own sound.
-    fn own_sound(self) -> Option<usize> {
-        match self {
-            Quality::Mono(_) => None,
-            Quality::Fit => Some(INLINE_IMAGE_BUDGET * 3 / 4),
-            Quality::Full => Some(256 * 1024 * 1024),
-        }
+    /// The most characters as a `data:` URL.
+    fn room(self) -> f64 {
+        if self == Quality::Fit { INLINE_IMAGE_BUDGET as f64 } else { MOST_IN_A_FILE }
     }
 
-    /// The rate of the sound when it is not the clip's own.
-    fn rate(self) -> u32 {
-        if let Quality::Mono(rate) = self { rate } else { SPEECH_RATE }
+    /// The rate in mono for a cut of so many seconds that is small from the
+    /// start.
+    fn small(self, seconds: Option<f64>) -> Option<u32> {
+        match self {
+            Quality::Mono(rate) => Some(rate),
+            Quality::Speech => seconds.filter(|seconds| *seconds > LONG_SPEECH).map(|_| SPEECH_RATE),
+            Quality::Full | Quality::Fit => None,
+        }
+    }
+}
+
+/// One way to write a sound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Copy {
+    pub rate: u32,
+    pub channels: usize,
+}
+
+impl Copy {
+    /// The characters that so many seconds take in a request.
+    pub fn chars(self, seconds: f64) -> f64 {
+        seconds * f64::from(self.rate) * self.channels as f64 * 2.0 * 4.0 / 3.0 + 100.0
+    }
+
+    /// The ways to write this sound, the best one first: as it is, then in
+    /// mono.
+    fn and_smaller(self) -> impl Iterator<Item = Copy> {
+        let mono = [self.rate.min(44_100), 24_000, SPEECH_RATE].into_iter().filter(move |rate| *rate <= self.rate);
+        std::iter::once(self).chain(mono.map(|rate| Copy { rate, channels: 1 }))
+    }
+
+    /// The smallest way to write it.
+    pub fn smallest(self) -> Copy {
+        self.and_smaller().last().expect("a sound as it is")
+    }
+
+    /// The best way that takes at most `room` characters for so many seconds,
+    /// else the smallest.
+    pub fn that_fits(self, seconds: f64, room: f64) -> Copy {
+        self.and_smaller().find(|copy| copy.chars(seconds) <= room).unwrap_or_else(|| self.smallest())
     }
 }
 
@@ -196,32 +246,35 @@ fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64
     Ok((start, Some(seconds.unwrap_or(f64::INFINITY).min(duration - start).max(MIN_SECONDS))))
 }
 
-/// A piece of a WAV with its own sound, when that is allowed to be that long.
-/// Else mono at another rate: linear between the two nearest samples.
-fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, quality: Quality) -> Result<Vec<u8>> {
+/// A piece of a WAV in this quality, and the rate of a full cut that is too
+/// long for that and becomes mono. Another rate is linear between the two
+/// nearest samples.
+pub(super) fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, quality: Quality) -> Result<(Vec<u8>, Option<u32>)> {
     let source_rate = f64::from(wav.sample_rate);
     let (start, seconds) = piece(start, seconds, Some(wav.len() as f64 / source_rate))?;
     let first = (start * source_rate) as usize;
     let count = ((seconds.unwrap_or_default() * source_rate) as usize).max(1);
     let last = wav.len().min(first + count) - 1;
     let count = last - first + 1;
-    if quality.own_sound().is_some_and(|most| count * wav.channels * 2 <= most) {
-        let samples = (0..count * wav.channels).map(|index| wav.of_channel(first + index / wav.channels, index % wav.channels) as f32);
-        return encode_wav(samples, wav.sample_rate, wav.channels);
-    }
-    let rate = quality.rate();
-    let step = source_rate / f64::from(rate);
-    let samples = (0..((count as f64 / step) as usize).max(1)).map(|index| {
-        let position = index as f64 * step;
+    let (seconds, own) = (count as f64 / source_rate, Copy { rate: wav.sample_rate, channels: wav.channels });
+    let copy = match quality.small(Some(seconds)) {
+        Some(rate) => Copy { rate, channels: 1 },
+        None => own.that_fits(seconds, quality.room()),
+    };
+    let read = |index: usize, channel: usize| if copy.channels == wav.channels { wav.of_channel(index, channel) } else { wav.sample(index) };
+    let step = source_rate / f64::from(copy.rate);
+    let samples = (0..((count as f64 / step) as usize).max(1) * copy.channels).map(|index| {
+        let position = (index / copy.channels) as f64 * step;
         let part = position - (position as usize) as f64;
-        let left = first + position as usize;
-        let sample = match wav.sample(left) {
-            sample if part > 0.0 => sample * (1.0 - part) + wav.sample((left + 1).min(last)) * part,
+        let (left, channel) = (first + position as usize, index % copy.channels);
+        let sample = match read(left, channel) {
+            sample if part > 0.0 => sample * (1.0 - part) + read((left + 1).min(last), channel) * part,
             sample => sample,
         };
         sample as f32
     });
-    encode_wav(samples, rate, 1)
+    let reduced = Some(copy.rate).filter(|_| quality == Quality::Full && copy.channels < wav.channels);
+    Ok((encode_wav(samples, copy.rate, copy.channels)?, reduced))
 }
 
 /// How long the sound in this file is. None without ffprobe, or for a file
@@ -234,29 +287,46 @@ fn length_of(file: &Path) -> Result<Option<f64>> {
     }
 }
 
-fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, quality: Quality) -> Result<Vec<u8>> {
+/// The same with ffmpeg.
+fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, quality: Quality) -> Result<(Vec<u8>, Option<u32>)> {
     let dir = TempDir::new()?;
     let file = dir.write("sound", &bytes, url)?;
     drop(bytes);
     let (start, seconds) = piece(start, seconds, length_of(&file)?)?;
     let out = dir.path("out.wav");
-    let mut args = Args::new("-ss").arg(number_text(start)).opts("-i").arg(&file);
+    let early = start.min(RUN_UP);
+    let mut args = Args::seek(start - early).opts("-i").arg(&file).opts(&format!("-ss {early:.6}"));
     if let Some(seconds) = seconds {
         args = args.opts("-t").arg(number_text(seconds));
     }
-    let write = |quality: Args| ffmpeg(args.clone().opts("-vn").args(quality).opts("-c:a pcm_s16le -f wav").arg(&out));
-    let mono = || write(Args::new("-ac 1 -ar").arg(quality.rate().to_string()));
-    let written = match quality.own_sound() {
-        // ffmpeg stops soon after this many bytes, so a file that is not
-        // longer is complete.
-        Some(most) => {
-            let most = most + WAV_HEADER_ROOM;
-            let own = write(Args::new("-af aformat=channel_layouts=mono|stereo -fs").arg(most.to_string()));
-            if own.is_ok() && out.metadata().is_ok_and(|file| file.len() > most as u64) { mono() } else { own }
-        }
-        None => mono(),
+    // ffmpeg stops soon after `most` bytes of samples, so a file that is not
+    // longer is complete.
+    let write = |quality: Args, most: Option<u64>| {
+        let most = most.map_or_else(|| Args::new(""), |most| Args::new(&format!("-fs {}", most + WAV_HEADER_ROOM)));
+        ffmpeg_within(args.clone().opts("-vn").args(quality).args(most).opts("-c:a pcm_s16le -f wav").arg(&out), CUT_LIMIT)
     };
-    written.map_err(|e| {
+    let mono = |rate: u32, most: Option<u64>| write(Args::new(&format!("-ac 1 -ar {rate}")), most);
+    let length = || out.metadata().map_or(0, |file| file.len());
+    let written = || {
+        if let Some(rate) = quality.small(seconds) {
+            return mono(rate, None).map(|_| None);
+        }
+        let most = ((quality.room() - 100.0) * 3.0 / 4.0) as u64;
+        write(Args::new("-af aformat=channel_layouts=mono|stereo"), Some(most))?;
+        let own = own_copy(&out)?;
+        if quality.small(Some(length() as f64 / f64::from(own.rate) / own.channels as f64 / 2.0)).is_some() {
+            return mono(SPEECH_RATE, None).map(|_| None);
+        }
+        let mut reduced = None;
+        let mut smaller = own.and_smaller().skip(1).peekable();
+        while length() > most + WAV_HEADER_ROOM {
+            let Some(copy) = smaller.next() else { break };
+            mono(copy.rate, smaller.peek().map(|_| most))?;
+            reduced = Some(copy.rate).filter(|_| quality == Quality::Full);
+        }
+        Ok(reduced)
+    };
+    let reduced = written().map_err(|e| {
         if is_final(&e) {
             return e;
         }
@@ -275,23 +345,46 @@ fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, 
         // Only a header.
         return Err(media_failed("there is no sound at the start point — pick an earlier start"));
     }
-    Ok(piece)
+    Ok((piece, reduced))
+}
+
+/// The rate and the channels in the header of a WAV that ffmpeg wrote.
+fn own_copy(file: &Path) -> Result<Copy> {
+    let mut head = [0; 28];
+    std::fs::File::open(file).and_then(|mut file| file.read_exact(&mut head)).map_err(|e| media_failed(e.to_string()))?;
+    Ok(Copy { rate: dword(&head, 24), channels: word(&head, 22).into() })
 }
 
 /// Cut a piece out of the sound of a clip as WAV. No length means up to the
-/// end.
-pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, quality: Quality) -> Result<String> {
+/// end. With it comes the rate of a full cut that is too long to keep as it
+/// is, and is in mono.
+pub(crate) fn cut_sound(url: &str, start: f64, seconds: Option<f64>, quality: Quality) -> Result<(String, Option<u32>)> {
     let bytes = media_bytes(url)?;
     stop::current().check()?;
     // ffmpeg knows how to mix more channels down to two. Without it they
     // become one.
-    let mixes = |wav: &Wav| wav.channels > 2 && quality.own_sound().is_some();
+    let mixes = |wav: &Wav| wav.channels > 2 && !matches!(quality, Quality::Mono(_));
     let wav = if sniff_mime(&bytes) == WAV { parse_wav(&bytes) } else { None };
-    let piece = match wav.filter(|wav| !mixes(wav) || missing("ffmpeg").is_some()) {
+    let (piece, reduced) = match wav.filter(|wav| !mixes(wav) || missing("ffmpeg").is_some()) {
         Some(wav) => cut_wav(&wav, start, seconds, if mixes(&wav) { Quality::Mono(SPEECH_RATE) } else { quality }),
         None => cut_with_ffmpeg(url, bytes, start, seconds, quality),
     }?;
-    Ok(bytes_to_data_url(&piece, Some(WAV)))
+    Ok((bytes_to_data_url(&piece, Some(WAV)), reduced))
+}
+
+/// The rate and the channels of a WAV that is read here.
+pub(crate) fn wav_copy(bytes: &[u8]) -> Option<Copy> {
+    let wav = Some(bytes).filter(|bytes| sniff_mime(bytes) == WAV).and_then(parse_wav)?;
+    Some(Copy { rate: wav.sample_rate, channels: wav.channels })
+}
+
+/// The length of a sound in seconds, when something here can tell.
+pub(crate) fn sound_seconds(bytes: &[u8], url: &str) -> Result<Option<f64>> {
+    if let Some(wav) = Some(bytes).filter(|bytes| sniff_mime(bytes) == WAV).and_then(parse_wav) {
+        return Ok(Some(wav.len() as f64 / f64::from(wav.sample_rate)));
+    }
+    let dir = TempDir::new()?;
+    length_of(&dir.write("sound", bytes, url)?)
 }
 
 /// A recording for a model that copies its voice, and whether a part of it was
@@ -305,13 +398,7 @@ pub(crate) fn sample_file(url: &str, seconds: f64, most: usize) -> Result<(Strin
     const SPARE_SECONDS: f64 = 0.5;
     let bytes = media_bytes(url)?;
     let kind = sniff_mime(&bytes);
-    let length = match Some(&bytes).filter(|_| kind == WAV).and_then(|bytes| parse_wav(bytes)) {
-        Some(wav) => Some(wav.len() as f64 / f64::from(wav.sample_rate)),
-        None => {
-            let dir = TempDir::new()?;
-            length_of(&dir.write("sound", &bytes, url)?)?
-        }
-    };
+    let length = sound_seconds(&bytes, url)?;
     // AAC in a bare stream starts almost like an MP3, but names no layer.
     let is_mp3 = kind == "audio/mpeg" && (bytes[0] != 0xff || bytes[1] & 0x06 != 0);
     let file = bytes_to_data_url(&bytes, None);
@@ -319,7 +406,7 @@ pub(crate) fn sample_file(url: &str, seconds: f64, most: usize) -> Result<(Strin
     if is_short && (is_mp3 || kind == WAV) && file.len() <= most {
         return Ok((file, false));
     }
-    let piece = cut_sound(&file, 0.0, Some(seconds), Quality::Mono(SAMPLE_RATE))?;
+    let (piece, _) = cut_sound(&file, 0.0, Some(seconds), Quality::Mono(SAMPLE_RATE))?;
     let is_full = piece.len() as f64 * 3.0 / 4.0 >= seconds * f64::from(SAMPLE_RATE) * 2.0;
     Ok((piece, if length.is_some() { !is_short } else { is_full }))
 }

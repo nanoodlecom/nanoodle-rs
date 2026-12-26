@@ -1,6 +1,7 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
 use crate::local_links::is_local_link;
+use crate::paid_parts::PaidParts;
 use crate::values::{json_bytes, one_line};
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
@@ -115,6 +116,9 @@ pub struct Ctx {
     /// How long to wait for the answer to a request that generates something.
     /// Generous, because an answer that arrives after it is lost but billed.
     pub request_timeout: Duration,
+    /// Where the paid parts of a long text or recording are kept until their
+    /// step has its result. In memory unless you say otherwise.
+    pub parts: PaidParts,
     pub(crate) agents: Arc<Agents>,
     prompt_caps: Arc<Mutex<PromptCaps>>,
 }
@@ -308,6 +312,13 @@ impl Delivery {
     /// Nobody waits any more. What was not sent by now never is.
     fn abandon(&self) {
         self.state().abandoned = true;
+    }
+
+    /// The same, unless it was sent already. True when it never is.
+    pub fn give_up_unsent(&self) -> bool {
+        let mut state = self.state();
+        state.abandoned |= !state.sent;
+        !state.sent
     }
 
     pub fn was_sent(&self) -> bool {
@@ -768,6 +779,7 @@ impl Ctx {
             catalog: None,
             polling: Polling::default(),
             request_timeout: Duration::from_secs(1800),
+            parts: PaidParts::default(),
             agents: Arc::default(),
             prompt_caps: Arc::default(),
         }
@@ -775,12 +787,17 @@ impl Ctx {
 
     /// The same client with another catalog. What it learns, both know.
     pub(crate) fn with_catalog(&self, catalog: Value) -> Ctx {
+        Ctx { catalog: Some(catalog), ..self.without_catalog() }
+    }
+
+    pub(crate) fn without_catalog(&self) -> Ctx {
         Ctx {
             base_url: self.base_url.clone(),
             api_key: self.api_key.clone(),
-            catalog: Some(catalog),
+            catalog: None,
             polling: self.polling.clone(),
             request_timeout: self.request_timeout,
+            parts: self.parts.clone(),
             agents: self.agents.clone(),
             prompt_caps: self.prompt_caps.clone(),
         }
@@ -836,6 +853,10 @@ impl Ctx {
     /// every later run with this client.
     pub(crate) fn learned_prompt_caps(&self) -> MutexGuard<'_, PromptCaps> {
         self.prompt_caps.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn learned_prompt_cap(&self, kind: &'static str, model: &str) -> Option<usize> {
+        self.learned_prompt_caps().get(&(kind, model.to_owned())).copied()
     }
 
     /// Look the model up in the catalog, when there is one.
@@ -971,6 +992,11 @@ pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> Nanoo
     // be a whole page.
     let (said, most) = api_message(&body).map_or((body, 160), |said| (said.into(), 1000));
     NanoodleError::with_code(ErrorCode::Http, format!("{status}: {}", said.chars().take(most).collect::<String>()))
+}
+
+/// Did the provider answer that it does not know this job (any more)?
+pub(crate) fn is_gone(error: &NanoodleError) -> bool {
+    error.code == Some(ErrorCode::Http) && ["404: ", "410: "].iter().any(|status| error.message.starts_with(status))
 }
 
 /// The reason in the JSON of an error answer, on one line. Some servers write

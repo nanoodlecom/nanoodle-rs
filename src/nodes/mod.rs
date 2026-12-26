@@ -6,6 +6,7 @@ pub(crate) mod image;
 pub(crate) mod llm;
 pub(crate) mod pictures;
 
+use crate::fitted_sound::with_fitted_sounds;
 use crate::inputs::Inputs;
 use crate::known_picture::KnownPicture;
 use crate::makers::{self, Maker};
@@ -14,7 +15,8 @@ use crate::step::Step;
 use crate::unset::js_trim;
 use crate::model_rules::{lookup, RETIRED_DECIDE_MODELS};
 use crate::result_files::ResultFiles;
-use crate::{audio, endpoint, local_media, model3d, page_drawing, prompt_caps, provider_media, qr_code, render3d, transcribe, video};
+use crate::sound_limit::check_sound_length;
+use crate::{audio, endpoint, linked_sound, local_media, model3d, page_drawing, prompt_caps, provider_media, qr_code, render3d, transcribe, video};
 use crate::{Event, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -37,10 +39,11 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     };
     let given = Given {
         ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
-        text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"),
+        text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"), spoken: None,
     };
     check_requirements(node, &given)?;
-    dispatch(node, inputs, step).map_err(|mut error| {
+    check_sound_length(node, inputs, step.catalog.as_ref())?;
+    dispatch(node, with_fitted_sounds(node, inputs, step)?.as_ref(), step).map_err(|mut error| {
         if prompt_caps::learn(node, step, &error.message) {
             error.message.push_str(" — noted: nanoodle keeps this model's prompt inside that limit from now on, so running again should succeed");
         }
@@ -62,10 +65,12 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "vedit" => video::run_vedit(node, inputs, step),
         "model3d" => model3d::run_model3d(node, inputs, step, &files),
         "music" => audio::run_music(node, step),
-        "tts" => audio::run_speech(node, inputs, step),
+        "tts" => audio::run_speech(node, inputs, step, &files),
         "remix" => audio::run_remix(node, inputs, step),
         "transcribe" => transcribe::run_transcribe(node, inputs, step),
         "cleanvoice" => audio::run_cleanvoice(node, inputs, step),
+        "splitsong" => linked_sound::run_splitsong(node, inputs, step),
+        "videosound" => linked_sound::run_videosound(node, inputs, step, &files),
         "endpoint" => endpoint::run_endpoint(node, inputs, step),
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
         "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "mixaudio" | "trim" | "trimvideo" | "extractaudio" | "depthshift" => {
@@ -74,7 +79,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "render3d" => render3d::run_render3d(node, inputs),
         "lettering" => page_drawing::run_lettering(node, inputs),
         "vlettering" => local_media::vlettering::run(node, inputs, step),
-        "qr" => qr_code::run_qr(node, inputs),
+        "qr" => qr_code::run_qr(node, inputs, step),
         "inpaint" => image::run_inpaint(node, inputs, step),
         "game" => makers::run(Maker::Game, node, inputs, step),
         "draw2d" => makers::run(Maker::Draw2d, node, inputs, step),

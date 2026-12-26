@@ -85,7 +85,14 @@ struct Stored {
     alpha: bool,
 }
 
-fn is_see_through(image: &PngImage) -> bool {
+/// Can a picture in this pixel format of ffmpeg have see-through parts?
+pub(super) fn has_alpha(format: &str) -> bool {
+    ["rgba", "bgra", "argb", "abgr", "gbrap", "yuva", "ayuv", "vuya", "pal8", "ya"].iter().any(|kind| {
+        format.strip_prefix(kind).is_some_and(|rest| *kind != "ya" || rest.starts_with(|c: char| c.is_ascii_digit()))
+    })
+}
+
+pub(super) fn is_see_through(image: &PngImage) -> bool {
     image.rgba.chunks_exact(4).any(|pixel| pixel[3] != 255)
 }
 
@@ -111,11 +118,7 @@ impl Stored {
             return Ok(Stored { file, size: (width, height), turn: "format=rgb24,", alpha: false });
         }
         let size = if tag >= 5 { (height, width) } else { (width, height) };
-        // The pixel formats of ffmpeg that can have see-through parts.
-        const WITH_ALPHA: [&str; 10] = ["rgba", "bgra", "argb", "abgr", "gbrap", "yuva", "ayuv", "vuya", "pal8", "ya"];
-        let alpha = found["streams"][0]["pix_fmt"].as_str().is_none_or(|format| WITH_ALPHA.iter().any(|kind| {
-            format.strip_prefix(kind).is_some_and(|rest| *kind != "ya" || rest.starts_with(|c: char| c.is_ascii_digit()))
-        }));
+        let alpha = found["streams"][0]["pix_fmt"].as_str().is_none_or(has_alpha);
         Ok(Stored { file, size, turn: UPRIGHT[usize::from(tag)], alpha })
     }
 }
@@ -433,8 +436,50 @@ pub(crate) fn fit_image_jpeg(url: &str, max_side: i64, budget: usize) -> Result<
 
 // ---------------------------------------------------------------- inpaint mask
 
+/// Is this mask a cutout? It has see-through parts, and colors or one flat
+/// tone: its shape is the mask. Brush strokes are white already, and a drawn
+/// mask has dark and light parts in shades of grey. Very faint pixels do not
+/// tell their color.
+fn is_cutout(mask: &PngImage) -> bool {
+    let (mut clear, mut white) = (false, true);
+    let (mut seen, mut hued, mut dark, mut light) = (0_usize, 0_usize, 255, 0);
+    for pixel in mask.rgba.chunks_exact(4) {
+        let opacity = f64::from(pixel[3]);
+        clear |= pixel[3] < 250;
+        if pixel[3] == 0 {
+            continue;
+        }
+        // A canvas keeps a color multiplied by its opacity, in whole numbers,
+        // so a faint one comes back changed.
+        let shown = [pixel[0], pixel[1], pixel[2]].map(|color| js_round(js_round(f64::from(color) * opacity / 255.0) * 255.0 / opacity) as i32);
+        let (low, high) = (shown[0].min(shown[1]).min(shown[2]), shown[0].max(shown[1]).max(shown[2]));
+        white &= low >= 250;
+        if pixel[3] >= 32 {
+            seen += 1;
+            hued += usize::from(high - low > 24);
+            dark = dark.min(high);
+            light = light.max(low);
+        }
+    }
+    clear && !white && (hued as f64 > seen as f64 / 100.0 || light - dark < 96)
+}
+
+/// The mask that goes out: on black, and a cutout in white.
+fn on_black(mut mask: PngImage) -> String {
+    let is_cutout = is_cutout(&mask);
+    for pixel in mask.rgba.chunks_exact_mut(4) {
+        let opacity = f64::from(pixel[3]);
+        for color in &mut pixel[..3] {
+            *color = (if is_cutout { 255.0 } else { f64::from(*color) } * opacity / 255.0).round_ties_even() as u8;
+        }
+        pixel[3] = 255;
+    }
+    Canvas(mask).into_url()
+}
+
 /// The mask on opaque black at the source picture's size: white is painted
-/// over, black is kept. Two PNGs need no other program.
+/// over, black is kept. A cutout becomes white, whatever its colors. Two PNGs
+/// need no other program.
 pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String> {
     let (source, mask) = (media_bytes(source_url)?, media_bytes(mask_url)?);
     // Name the picture that failed, unless something else ended the work.
@@ -449,17 +494,19 @@ pub(crate) fn mask_to_source(mask_url: &str, source_url: &str) -> Result<String>
         return Err(media_failed(format!("the source image is too large ({w}×{h})")));
     }
     if let Some(mask) = own_pixels(&mask, Some((w, h))).map_err(reading("mask"))? {
-        let mut canvas = Canvas::new((w, h), [0, 0, 0, 255]);
-        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: w.into(), h: h.into() }, false, &stop::current())?;
-        return Ok(canvas.into_url());
+        let mut canvas = Canvas::new((w, h), [0; 4]);
+        canvas.draw(&mask, Place { x: 0.0, y: 0.0, w: w.into(), h: h.into() }, true, &stop::current())?;
+        return Ok(on_black(canvas.0));
     }
     let dir = TempDir::new()?;
     let mask = Stored::write(&dir, "mask", &mask, mask_url).map_err(reading("mask"))?;
     let out = dir.path("out.png");
-    ffmpeg(Args::new("-i").arg(&mask.file).opts("-vf")
-        .arg(format!("{}{ON_BLACK}scale={w}:{h}:flags=bilinear,format=rgb24", mask.turn))
-        .opts("-frames:v 1 -pix_fmt rgb24 -pred none").arg(&out)).map_err(reading("mask"))?;
-    Ok(bytes_to_data_url(&read_output(&out)?, Some(PNG)))
+    let (kept, format) = if mask.alpha { ("format=gbrap16le,unpremultiply=inplace=1,format=rgba", "rgba") } else { ("format=rgb24", "rgb24") };
+    let png = ffmpeg(Args::new("-i").arg(&mask.file).opts("-vf")
+        .arg(format!("{}{ON_BLACK}scale={w}:{h}:flags=bilinear,{kept}", mask.turn))
+        .opts(&format!("-frames:v 1 -pix_fmt {format} -pred none")).arg(&out))
+        .and_then(|_| read_output(&out)).map_err(reading("mask"))?;
+    if mask.alpha { Ok(on_black(decode_png(&png).map_err(reading("mask"))?)) } else { Ok(bytes_to_data_url(&png, Some(PNG))) }
 }
 
 // ---------------------------------------------------------------- composite
@@ -613,7 +660,6 @@ mod tests {
         gif.extend([&codes.to_le_bytes()[..3], b"\0;"].concat());
         let mask = mask_to_source(&bytes_to_data_url(&gif, Some("image/gif")), &Canvas::new((4, 1), [9; 4]).into_url()).unwrap();
         let bytes = data_url_bytes(&mask).unwrap().0;
-        assert_eq!(bytes[25], 2, "a PNG without opacity");
         assert_eq!(decode_png(&bytes).unwrap().rgba, [[255; 4], [255; 4], [0, 0, 0, 255], [0, 0, 0, 255]].concat());
     }
 

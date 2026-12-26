@@ -2,7 +2,7 @@
 //! model list and the graph.
 
 use super::args::{Options, MAX_TIMEOUT_MS};
-use nanoodle::{Ctx, ErrorCode, NanoodleError, Result, Workflow, DEFAULT_BASE_URL};
+use nanoodle::{Ctx, ErrorCode, NanoodleError, PaidParts, Result, Workflow, DEFAULT_BASE_URL};
 use serde_json::{json, Map, Value};
 use std::io;
 use std::time::Duration;
@@ -24,10 +24,12 @@ pub fn unreadable(what: &str, path: &str, cause: &io::Error) -> NanoodleError {
     NanoodleError::with_code(code, format!("cannot read {what} {path:?}: {cause}"))
 }
 
-pub fn load_workflow(options: &Options) -> Result<Workflow> {
+/// `parts`: where the paid parts of a long text or recording are kept.
+pub fn load_workflow(options: &Options, parts: PaidParts) -> Result<Workflow> {
     let base_url = given(options.base_url.clone()).or_else(|| from_env("NANOGPT_BASE_URL"));
     let mut ctx = Ctx::new(base_url.as_deref().unwrap_or(DEFAULT_BASE_URL), &api_key(options)?.unwrap_or_default());
     ctx.catalog = options.catalog.as_ref().map(|(flag, path)| read_catalog(flag, path)).transpose()?;
+    ctx.parts = parts;
     if let Some(limit) = options.submit_timeout {
         ctx.request_timeout = if limit.is_zero() { Duration::from_millis(MAX_TIMEOUT_MS.into()) } else { limit };
     }

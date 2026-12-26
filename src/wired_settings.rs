@@ -10,7 +10,7 @@ use crate::setting_kit::{Choice, Control, SettingKit};
 use crate::setting_ports::{option_key, takes_options};
 use crate::source_shape::{digits, several_shapes, sides_of, Shape};
 use crate::unset::js_number;
-use crate::values::{json_number, number_text, one_line};
+use crate::values::{json_number, number_text, one_line, yes_no_word};
 use crate::video::model_opts;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -342,6 +342,9 @@ fn misfit(control: &Control, text: &str) -> NanoodleError {
     let mut letters = control.label.chars();
     let label: String = letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).collect();
     let says = |what: String| refusal(format!("{label} got “{got}” from its wire. Use {what}."));
+    if control.is_switch {
+        return says("yes or no".into());
+    }
     let values: Vec<&str> = control.options.iter().flatten().map(|(value, _)| value.as_str()).filter(|value| !value.is_empty()).collect();
     let numbers: Vec<f64> = values.iter().map(|value| js_number(value)).collect();
     let is_row = values.len() > 8 && numbers.iter().all(|x| x.is_finite()) && numbers.windows(2).all(|pair| pair[1] - pair[0] == numbers[1] - numbers[0]);
@@ -375,8 +378,9 @@ fn is_size_or_aspect(port: &str) -> bool {
 
 /// Put the texts of a step's setting wires into its fields, which are fitted
 /// to the model that runs. The first text that fits nothing is an error. A
-/// blank one clears the setting. One for a setting that the model does not
-/// have is left out. Without a kit no text can be read.
+/// blank one clears the setting, but leaves a switch as it is. One for a
+/// setting that the model does not have is left out. Without a kit no text
+/// can be read.
 pub(crate) fn fill_wired_settings(node: &mut Node, texts: &[(String, String)], kit: Option<&SettingKit>) -> Result<()> {
     if texts.is_empty() {
         return Ok(());
@@ -457,6 +461,8 @@ fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port:
         return Ok(());
     }
     let value = match &control.options {
+        _ if control.is_switch && text.is_empty() => return Ok(()),
+        _ if control.is_switch => yes_no_word(text).map(|word| Value::from(word == "true")),
         _ if text.is_empty() => Some("".into()),
         Some(options) if options.iter().any(|(value, _)| *value == raw) => Some(Value::from(raw.as_str())),
         Some(_) => choice_for(text, &control).or_else(|| control.also.as_ref().is_some_and(|also| also(text)).then(|| text.to_owned())).map(Value::from),

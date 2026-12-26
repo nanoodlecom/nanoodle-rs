@@ -114,6 +114,13 @@ impl Args {
         Self::default().opts(options)
     }
 
+    /// Begin to read the next file at this second. At its start there is
+    /// nothing to say: a jump to 0 drops the first packet of a clip whose
+    /// sound begins a little before its picture, as Opus does in a WebM.
+    pub(super) fn seek(seconds: f64) -> Self {
+        if seconds > 0.0 { Self::new(&format!("-ss {seconds:.6}")) } else { Self::default() }
+    }
+
     pub(crate) fn opts(mut self, options: &str) -> Self {
         self.0.extend(options.split_whitespace().map(OsString::from));
         self

@@ -33,6 +33,21 @@ pub(crate) fn texture_recipe(recipe: &Value) -> Option<Value> {
     Some(plain.into())
 }
 
+/// Can a QR code be grown out of this recipe? It needs no seed and no size,
+/// which belong to a picture of the texture alone.
+pub(crate) fn is_texture_mix(recipe: &Map<String, Value>) -> bool {
+    let is_part = |value: Option<&Value>, max: f64| value.filter(|value| value.is_number()).and_then(Value::as_f64).is_some_and(|x| (0.0..=max).contains(&x));
+    let is_material = |value: &Value| {
+        value.is_number() && value.as_f64().is_some_and(|row| row.fract() == 0.0 && (0.0..1024.0).contains(&row)) || is_code(value)
+    };
+    let given = |key: &str| recipe.get(key).filter(|value| !value.is_null());
+    let blend = |key: &str| is_part(given(key).or(recipe.get("mix")), 1.0);
+    let is_second = |second: &Value| is_material(second) && blend("pattern") && blend("surface");
+    recipe.get("a").is_some_and(is_material)
+        && recipe.get("b").is_none_or(|second| second.as_f64() == Some(-1.0) || is_second(second))
+        && given("wear").is_none_or(|wear| is_part(Some(wear), 3.0))
+}
+
 /// A material of the writer's own: 32 bytes in base64url, once or twice.
 fn is_code(value: &Value) -> bool {
     let Some(text) = value.as_str() else { return false };

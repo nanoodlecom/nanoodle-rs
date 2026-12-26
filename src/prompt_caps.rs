@@ -79,14 +79,34 @@ fn kind(node: &Node) -> Option<&'static str> {
 /// the table, which is a snapshot.
 fn prompt_cap(node: &Node, ctx: &Ctx) -> Option<usize> {
     let (kind, model) = (kind(node)?, model_of(node));
-    if let Some(cap) = ctx.learned_prompt_caps().get(&(kind, model.clone())) {
-        return Some(*cap);
-    }
-    match kind {
+    ctx.learned_prompt_cap(kind, &model).or_else(|| match kind {
         "image" => crate::model_rules::lookup(IMAGE_PROMPT_CAPS, &model),
         "video" => crate::model_rules::lookup(VIDEO_PROMPT_CAPS, &model),
-        _ => ctx.cat_item(kind, &model)?.pointer("/supported_parameters/max_chars")?.as_u64().filter(|cap| *cap > 0).map(|cap| cap as usize),
-    }
+        _ => listed_cap(ctx.cat_item(kind, &model)),
+    })
+}
+
+/// The limit that the catalog row of a sound model states.
+pub(crate) fn listed_cap(row: Option<&Value>) -> Option<usize> {
+    row?.pointer("/supported_parameters/max_chars")?.as_u64().filter(|cap| *cap > 0).map(|cap| cap as usize)
+}
+
+/// The limit of a Speech model with this row.
+pub(crate) fn speech_cap(model: &str, ctx: &Ctx, row: Option<&Value>) -> Option<usize> {
+    ctx.learned_prompt_cap("audio", model).or_else(|| listed_cap(row))
+}
+
+/// Can this text be over the limit of a Speech model? No listed one takes
+/// less, so nobody has to ask for the list because of a shorter text.
+pub(crate) fn is_long_speech(text: &str) -> bool {
+    const SHORTEST_SPEECH: usize = 200;
+    text.len() > SHORTEST_SPEECH && text.encode_utf16().count() > SHORTEST_SPEECH
+}
+
+/// Does this step speak a text over the limit in parts (`speech_parts.rs`)? A
+/// model that designs a voice makes another one for every request.
+pub(crate) fn speaks_in_parts(node: &Node) -> bool {
+    node.ty == "tts" && !model_of(node).to_ascii_lowercase().contains("voice-design")
 }
 
 /// What was cut from a prompt.
@@ -99,6 +119,9 @@ pub(crate) struct Trim {
 
 /// The step with a prompt its model takes. None when it is fine as it is.
 pub(crate) fn fitted(node: &Node, ctx: &Ctx) -> Option<(Node, Trim)> {
+    if speaks_in_parts(node) {
+        return None;
+    }
     let cap = prompt_cap(node, ctx)?;
     let prompt = node.fields.get("prompt")?.as_str()?;
     // A text has at most as many UTF-16 units as bytes.

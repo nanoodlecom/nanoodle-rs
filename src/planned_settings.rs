@@ -31,6 +31,13 @@ pub(crate) enum Brought {
     Text(String),
 }
 
+/// A step with its fields as far as they are known before the run.
+pub(crate) struct Settled<'n> {
+    pub node: Cow<'n, Node>,
+    /// The fields that a wire will decide later.
+    pub later: Vec<&'n str>,
+}
+
 /// What a step brings on the wires of this port. `is_filled`: it has wires
 /// itself. The document of a Document input is its `data:` URL.
 pub(crate) fn sure_text(source: &Node, port: &str, is_filled: bool) -> Brought {
@@ -90,11 +97,12 @@ pub(crate) fn stored_settings<'l>(node: &Node, wires: impl Iterator<Item = &'l L
 
 /// The list that this step waits for because its model is not in it. Without
 /// it nothing says how to read a text for a setting, or whether the model
-/// takes a voice sample.
-pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>) -> Option<&'static str> {
+/// takes a voice sample. `counts`: something else of the list matters, such as
+/// how many pictures the model makes.
+pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>, counts: bool) -> Option<&'static str> {
     let kind = list_of(ty)?;
     let has_sample = ty == "tts" && wires.iter().any(|link| link.to_port == "audio");
-    if setting_wires(ty, wires).is_empty() && !(has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog))) {
+    if !counts && setting_wires(ty, wires).is_empty() && !(has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog))) {
         return None;
     }
     let is_missing = match model {

@@ -4,12 +4,12 @@
 use super::args::Options;
 use super::load::load_workflow;
 use super::report;
-use nanoodle::{Input, Kind, MediaRef, Workflow};
+use nanoodle::{Input, Kind, MediaRef, PaidParts, Workflow};
 use serde_json::Value;
 use std::process::ExitCode;
 
 pub fn inspect(options: &Options) -> ExitCode {
-    match load_workflow(options) {
+    match load_workflow(options, PaidParts::default()) {
         Ok(workflow) => {
             if options.json {
                 report::print(&report::inspect_report(&workflow));

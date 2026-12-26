@@ -2,7 +2,7 @@
 //! twice: by the preflight, before a run sends anything, and by the engine
 //! once the step's wires have delivered.
 
-use crate::audio_params::{extra_json, remix_track};
+use crate::audio_params::extra_json;
 use crate::client::{chat_model_can, takes_no_prompt};
 use crate::documents::{check_document, check_known_request};
 use crate::known_picture::KnownPicture;
@@ -16,15 +16,20 @@ use crate::setting_ports::option_key;
 use crate::spec::{port_number, Kind, Runs};
 use crate::split_text::{check_names, split_text};
 use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
-use crate::transcribe::check_upload;
 use crate::transcript::{public_link, Output};
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
+use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
 use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, plan_pictures, Wired};
 use crate::video::{model_opts, video_input_mods};
 use crate::video_reference::{is_set, VideoModel};
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
+use crate::fitted_sound::check_track;
+use crate::linked_sound::check_link;
+use crate::long_recording::check_held_recording;
+use crate::prompt_caps::listed_cap;
+use crate::sound_limit::check_held_length;
+use crate::speech_parts::{check_speech_texts, texts_to_speak};
 use crate::{audio, endpoint, lettering, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 
@@ -38,6 +43,8 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
         "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
         "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
         "soundtrack" => &[("video", VIDEO), ("audio", AUDIO)],
+        "splitsong" => &[("audio", "Connect a song to split.")],
+        "videosound" => &[("video", "Connect a video first.")],
         "trim" | "lipsync" => &[("audio", AUDIO)],
         "remix" => &[("audio", "no audio — wire a source track into the audio port")],
         "render3d" => &[("model", "render3d: connect a model first")],
@@ -100,6 +107,8 @@ pub(crate) struct Given<'a> {
     pub catalog: Option<&'a Value>,
     /// Does a wire leave the port `text` of this step?
     pub text_wired: bool,
+    /// The text that a wire is sure to bring to a Speech step.
+    pub spoken: Option<&'a str>,
 }
 
 /// Fails when a step cannot work with what it has.
@@ -165,6 +174,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     match ty {
         "tvideo" | "ivideo" | "vedit" | "lipsync" if check.known("model") && check.known("modelOpts") => check.video_model()?,
         "tts" if check.known("model") => {
+            let own = || node.field_str("prompt").filter(|_| check.known("prompt"));
+            let text = given.spoken.map(str::to_owned).or_else(own).unwrap_or_default();
+            let row = given.catalog.and_then(|catalog| cat_item(catalog, "audio", &check.model()));
+            check_speech_texts(&texts_to_speak(node, &text, listed_cap(row)))?;
             let sound = check.has("audio").then(|| check.media("audio"));
             check_voice_sample(node, sound, check.known("extraJson"), given.catalog)?;
         }
@@ -188,6 +201,10 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             }
             None => {}
         },
+        "splitsong" | "videosound" => {
+            let port = if ty == "splitsong" { "audio" } else { "video" };
+            check.media(port).map(|link| check_link(ty, link)).transpose()?;
+        }
         "transcribe" => {
             if !check.has("audio") && check.known("url") {
                 public_link(&node.field_str("url").unwrap_or_default())?;
@@ -221,6 +238,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "music" => "no prompt — describe the track",
         "tts" => "no text — give the Speech node something to say",
         "remix" => "no prompt — describe the cover / extension first",
+        "videosound" => "Type what you want to hear.",
         "game" => "no game idea — describe the game to build, or the change to make",
         "draw2d" => "nothing to draw — describe the drawing, or the change to make",
         "build3d" => "nothing to build — describe the 3D model, or the change to make",
@@ -236,7 +254,13 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     check.request_settings()?;
     check.limits()?;
     local_media::check_settings(node, |field| check.known(field))?;
-    if ty == "qr" && check.known("text") { qr_code::check_picture(node, &(given.picture)()) } else { Ok(()) }
+    if ty == "qr" {
+        qr_code::check_sides(node, |port| check.has(port))?;
+        if check.known("text") {
+            qr_code::check_picture(node, &(given.picture)())?;
+        }
+    }
+    Ok(())
 }
 
 /// Does this lip-sync model need a portrait? True unless the catalog says
@@ -331,10 +355,7 @@ impl Check<'_> {
         let inline = |port: &str| self.media(port).filter(|media| has_prefix(media, "data:"));
         match self.node.ty.as_str() {
             "remix" if self.known("model") && self.known("extraJson") => match inline("audio") {
-                Some(track) => {
-                    let row = self.given.catalog.and_then(|catalog| cat_item(catalog, "audio", &self.model()));
-                    remix_track(self.node, track, row).map(drop)
-                }
+                Some(track) => check_track(self.node, track, self.given.catalog),
                 None => Ok(()),
             },
             "llm" => {
@@ -345,7 +366,11 @@ impl Check<'_> {
                 let [audio, video] = clips.map(|(_, clip)| clip.and_then(|clip| clip.split_once(',')).map_or("", |(_, data)| data));
                 check_known_request(document, &typed("prompt"), &[&typed("system"), audio, video])
             }
-            "transcribe" => inline("audio").map_or(Ok(()), check_upload),
+            "tvideo" | "ivideo" | "vedit" | "lipsync" if self.known("model") => check_held_length(self.node, self.given.media, self.given.catalog),
+            "transcribe" if self.known("model") => inline("audio").map_or(Ok(()), |sound| {
+                let model = self.model();
+                check_held_recording(sound, &model, self.given.catalog.and_then(|catalog| cat_item(catalog, "audio", &model)), None)
+            }),
             // Other steps make a picture smaller. This one's has to keep
             // the size of its mask.
             "inpaint" => {
@@ -560,18 +585,6 @@ impl Check<'_> {
         }
         Ok(())
     }
-}
-
-/// How many pictures the `images` port of a step will bring, 0 as long as
-/// nobody knows. A list of one is only certain when the catalog knows the
-/// model.
-pub(crate) fn planned_pictures(node: &Node, pending: &[&str], catalog: Option<&Value>) -> usize {
-    let is_known = node.ty == "image" && !pending.contains(&"model") && !pending.contains(&"variations");
-    let row = catalog.filter(|_| is_known).and_then(|catalog| cat_item(catalog, "image", &model_of(node)));
-    let Some(makes) = row.and_then(|row| row.get("supported_parameters")).filter(|listed| listed.is_object()) else { return 0 };
-    let count = |key: &str| makes.get(key).and_then(number).unwrap_or(0.0);
-    let asks_one = whole_number(node.fields.get("variations"), 1) <= 1;
-    usize::from(count("fixed_image_count") <= 1.0 && (asks_one || matches!(count("max_output_images"), 0.0 | 1.0)))
 }
 
 /// Bring one stored field to the type its step reads: `Ok(None)` when it is

@@ -9,6 +9,7 @@ use crate::media::{b64_image_mime, Sizes};
 use crate::model_settings::image_settings;
 use crate::nodes::pictures::{inline_length, model_pictures, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::picture_sets::pictures_asked;
 use crate::step::{empty_result, Step};
 use crate::values::{json_number, number, value_text, whole_number};
 use crate::{stop, Node, Result};
@@ -54,11 +55,11 @@ fn image_params(node: &Node, step: &Step, source: Option<&str>) -> Result<Map<St
     Ok(extra)
 }
 
-/// How many pictures the catalog says the model takes or makes: one when its
-/// row is silent. None without a row.
-fn picture_limit(node: &Node, step: &Step, parameter: &str) -> Option<usize> {
+/// How many pictures the catalog says the model takes: one when its row is
+/// silent. None without a row.
+fn picture_limit(node: &Node, step: &Step) -> Option<usize> {
     let item = step.cat_item("image", &model_of(node))?;
-    let limit = item.get("supported_parameters").and_then(|supported| supported.get(parameter)).and_then(number);
+    let limit = item.get("supported_parameters").and_then(|supported| supported.get("max_input_images")).and_then(number);
     Some(limit.filter(|limit| *limit >= 1.0).map_or(1, |limit| limit as usize))
 }
 
@@ -70,7 +71,6 @@ pub(crate) struct Picture {
     /// One picture, or a list of references.
     pub source: Option<Value>,
     pub mask: Option<String>,
-    pub count: i64,
     /// The other keys of the request, from [`image_params`].
     pub params: Map<String, Value>,
 }
@@ -82,11 +82,13 @@ fn is_base64(text: &str) -> bool {
     start.next().is_some_and(is_digit) && start.next().is_some_and(is_digit)
 }
 
-/// Ask for pictures. Returns `image` (the one at `selected`) and `images`. An
-/// edit has `layers` too when the model describes them: one entry for each
-/// picture.
-fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result<NodeOutcome> {
-    let mut body = json!({ "model": model_of(node), "n": picture.count, "response_format": "b64_json" });
+/// Ask for pictures. Returns `image`, the one that the step has selected, and
+/// `images`. An edit has `layers` too when the model describes them: one entry
+/// for each picture.
+fn generate(node: &Node, step: &Step, picture: Picture) -> Result<NodeOutcome> {
+    let model = model_of(node);
+    let count = pictures_asked(node, step.cat_item("image", &model));
+    let mut body = json!({ "model": model, "n": count, "response_format": "b64_json" });
     let mut put = |key: &str, value: Option<Value>| {
         if let Some(value) = value {
             body[key] = value;
@@ -112,7 +114,9 @@ fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result
     let Some(last) = urls.len().checked_sub(1) else {
         return Err(empty_result("no image in response"));
     };
-    let selected = usize::try_from(selected).unwrap_or(0).min(last);
+    let selected = usize::try_from(whole_number(node.fields.get("sel"), 0)).unwrap_or(0);
+    // An edit can bring fewer pictures than last time.
+    let selected = if node.ty == "image" || selected <= last { selected.min(last) } else { 0 };
     let mut out = Map::from_iter([("image".to_owned(), json!(urls[selected])), ("images".to_owned(), json!(urls))]);
     if node.ty != "image" && layers.iter().any(|layer| !layer.is_null()) {
         out.insert("layers".into(), Value::Array(layers));
@@ -121,17 +125,8 @@ fn generate(node: &Node, step: &Step, picture: Picture, selected: i64) -> Result
 }
 
 pub(crate) fn run_image(node: &Node, step: &Step) -> Result<NodeOutcome> {
-    let wanted = whole_number(node.fields.get("variations"), 1).max(1);
-    // More than the model returns would only be paid for. Some make, and bill,
-    // the same number whatever they are asked for.
-    let limit = |parameter| picture_limit(node, step, parameter).map(|limit| limit as i64);
-    let count = match limit("fixed_image_count") {
-        Some(fixed) if fixed > 1 => fixed,
-        _ => limit("max_output_images").map_or(wanted, |most| wanted.min(most)),
-    };
-    let selected = whole_number(node.fields.get("sel"), 0);
     let params = image_params(node, step, None)?;
-    generate(node, step, Picture { prompt: prompt_of(node), count, params, ..Picture::default() }, selected)
+    generate(node, step, Picture { prompt: prompt_of(node), params, ..Picture::default() })
 }
 
 /// What to ask for in an edit. Some models take only pictures.
@@ -142,7 +137,7 @@ fn edit_prompt(node: &Node, step: &Step) -> String {
 pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let mut images = inputs.numbered("image");
     // A saved graph can carry more sources than a model chosen later takes.
-    if let Some(limit) = picture_limit(node, step, "max_input_images").filter(|limit| images.len() > *limit) {
+    if let Some(limit) = picture_limit(node, step).filter(|limit| images.len() > *limit) {
         step.dropped(format!("dropped {} image(s) over this model's limit of {limit}", images.len() - limit));
         images.truncate(limit);
     }
@@ -151,7 +146,7 @@ pub(crate) fn run_edit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     let pictures: Vec<Named> = images.into_iter().map(|url| (Some(url), "source image")).collect();
     send_pictures(step, node, &pictures, Sizes { text: text_length(&prompt), ..Sizes::default() }, |images| {
         let source = if let [image] = &images[..] { json!(image) } else { json!(images) };
-        generate(node, step, Picture { prompt: prompt.clone(), source: Some(source), count: 1, params: params.clone(), ..Picture::default() }, 0)
+        generate(node, step, Picture { prompt: prompt.clone(), source: Some(source), params: params.clone(), ..Picture::default() })
     }, |_| None)
 }
 
@@ -168,7 +163,7 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let prompt = edit_prompt(node, step);
     let mask = mask_to_source(&painted, &source)?;
     let paint = |image: &str, mask: String| {
-        generate(node, step, Picture { prompt: prompt.clone(), source: Some(image.into()), mask: Some(mask), count: 1, params: params.clone() }, 0)
+        generate(node, step, Picture { prompt: prompt.clone(), source: Some(image.into()), mask: Some(mask), params: params.clone() })
     };
     if source == original {
         return paint(&source, mask);

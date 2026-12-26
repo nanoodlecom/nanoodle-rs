@@ -1,4 +1,5 @@
-//! Audio family: music, tts, remix and cleanvoice.
+//! Audio family: music, tts, remix, cleanvoice, splitsong and videosound. The
+//! last two are in `linked_sound.rs`.
 //!
 //! POST /api/v1/audio/speech serves them all. Its answer is JSON with a URL,
 //! JSON with a job to wait for, or the audio itself, which becomes a data:
@@ -10,6 +11,9 @@ use crate::inputs::Inputs;
 use crate::media::{bytes_to_data_url, is_page};
 use crate::model_rules::{takes_audio_prompt, takes_audio_style};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
+use crate::prompt_caps::{is_long_speech, speech_cap};
+use crate::result_files::ResultFiles;
+use crate::speech_parts::{speak_in_parts, texts_to_speak};
 use crate::step::{empty_result, job_id, Content, Expect, Step};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, object, value_text};
@@ -17,6 +21,7 @@ use crate::video::url_encode;
 use crate::voice_sample::with_voice_sample;
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 const SPEECH_PATH: &str = "/api/v1/audio/speech";
 
@@ -35,8 +40,10 @@ fn form_encode(s: &str) -> String {
     url_encode(s).replace("%20", "+").replace("%2A", "*").replace('~', "%7E")
 }
 
-/// Wait for an audio job that `submitted` announced.
-fn poll_audio(step: &Step, model: &str, submitted: &Value, id: &str) -> Result<String> {
+/// Wait for the job that an answer to a submit names. `read` finds what is
+/// wanted of the finished one.
+fn poll_audio<T>(step: &Step, model: &str, submitted: &Value, read: impl Fn(&Value) -> Option<T>) -> Result<T> {
+    let id = &job_id(submitted).unwrap_or_default();
     let mut query = format!("runId={}&model={}", form_encode(id), form_encode(model));
     // With these the server can refund a job that fails.
     for key in ["cost", "paymentSource", "isApiRequest"] {
@@ -47,8 +54,12 @@ fn poll_audio(step: &Step, model: &str, submitted: &Value, id: &str) -> Result<S
     }
     let path = format!("/api/tts/status?{query}");
     step.poll_job(&Job::new("audio", id, &path, step.polling.audio_interval, Some(step.polling.audio_timeout)), |answer| {
-        audio_url(answer, ["audioUrl", "url"]).ok_or_else(|| empty_result("completed but no audio url"))
+        read(answer).ok_or_else(|| empty_result("completed but no audio url"))
     })
+}
+
+fn finished_url(answer: &Value) -> Option<String> {
+    audio_url(answer, ["audioUrl", "url"])
 }
 
 /// The first of these keys that holds a URL, at the top or in `data`.
@@ -57,8 +68,15 @@ fn audio_url(answer: &Value, keys: [&str; 2]) -> Option<String> {
         .flat_map(|place| keys.map(|key| place.get(key))).flatten().filter_map(Value::as_str).find(|url| !url.trim().is_empty()).map(str::to_owned)
 }
 
-/// Ask for speech or music. Returns a hosted URL or a data: URL.
-fn gen_audio(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -> Result<String> {
+/// The answer to a request for a sound.
+enum Asked {
+    /// A hosted URL or a data: URL.
+    Made(String),
+    /// The job that makes it.
+    Job(Value),
+}
+
+fn ask_for_sound(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -> Result<Asked> {
     let mut body = Map::from_iter([("model".to_owned(), json!(model)), ("input".to_owned(), json!(input))]);
     body.extend(extra);
     // Some models take the text under another name.
@@ -80,18 +98,49 @@ fn gen_audio(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -
     match answer.content {
         Content::Json(submitted) => {
             if let Some(url) = audio_url(&submitted, ["url", "audioUrl"]) {
-                return Ok(url);
+                return Ok(Asked::Made(url));
             }
-            let id = job_id(&submitted).ok_or_else(|| empty_result("no audio url in response"))?;
-            poll_audio(step, model, &submitted, &id)
+            job_id(&submitted).ok_or_else(|| empty_result("no audio url in response"))?;
+            step.keep_job(&submitted);
+            Ok(Asked::Job(submitted))
         }
         Content::Bytes(bytes) if bytes.is_empty() => Err(empty_result("no audio in response (empty)")),
         Content::Bytes(_) if is_page(&answer.mime) => Err(empty_result(format!("no audio in response ({})", answer.mime))),
         Content::Bytes(bytes) => {
             let generic = matches!(answer.mime.as_str(), "" | "application/octet-stream" | "binary/octet-stream");
             let mime = if generic { audio_mime_for(format.as_deref()) } else { &answer.mime };
-            Ok(bytes_to_data_url(&bytes, Some(mime)))
+            Ok(Asked::Made(bytes_to_data_url(&bytes, Some(mime))))
         }
+    }
+}
+
+/// Ask for speech or music. Returns a hosted URL or a data: URL.
+pub(crate) fn gen_audio(step: &Step, model: &str, input: &str, extra: Map<String, Value>) -> Result<String> {
+    match ask_for_sound(step, model, input, extra)? {
+        Asked::Made(url) => Ok(url),
+        Asked::Job(job) => resume_audio(step, model, &job),
+    }
+}
+
+/// Wait for a job that an earlier run got.
+pub(crate) fn resume_audio(step: &Step, model: &str, job: &Value) -> Result<String> {
+    poll_audio(step, model, job, finished_url)
+}
+
+/// A job that makes several sounds: the link of the first, if there is one,
+/// and each with its name.
+pub(crate) type Stems = (Option<String>, Vec<(String, String)>);
+
+/// Ask for the parts of a sound.
+pub(crate) fn gen_stems(step: &Step, model: &str, extra: Map<String, Value>) -> Result<Stems> {
+    match ask_for_sound(step, model, "", extra)? {
+        Asked::Made(url) => Ok((Some(url), Vec::new())),
+        Asked::Job(job) => poll_audio(step, model, &job, |answer| {
+            let files = answer["audioOutputs"].as_array().map(Vec::as_slice).unwrap_or_default();
+            let named = files.iter().filter_map(|file| Some((file["stem"].as_str()?.to_owned(), file["url"].as_str().unwrap_or_default().to_owned())));
+            let url = finished_url(answer);
+            (url.is_some() || !files.is_empty()).then(|| (url, named.collect()))
+        }),
     }
 }
 
@@ -103,9 +152,12 @@ pub(crate) fn run_music(node: &Node, step: &Step) -> Result<NodeOutcome> {
     done(gen_audio(step, &model_of(node), &prompt_of(node), audio_params(node, step)?)?)
 }
 
-pub(crate) fn run_speech(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+pub(crate) fn run_speech(node: &Node, inputs: &Inputs, step: &Step, files: &ResultFiles) -> Result<NodeOutcome> {
     let params = with_voice_sample(node, inputs.text("audio"), audio_params(node, step)?, step)?;
-    done(gen_audio(step, &model_of(node), &prompt_of(node), params)?)
+    let (model, text) = (model_of(node), prompt_of(node));
+    let row = if is_long_speech(&text) { step.find_row("audio", &model)? } else { step.cat_item("audio", &model).map(Cow::Borrowed) };
+    let texts = texts_to_speak(node, &text, speech_cap(&model, step, row.as_deref()));
+    done(if texts.len() < 2 { gen_audio(step, &model, &text, params)? } else { speak_in_parts(step, node, &texts, &params, files)? })
 }
 
 pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
@@ -124,7 +176,7 @@ const CLEANVOICE_DEFAULT_MODEL: &str = "elevenlabs/audio-isolation";
 const CLEANVOICE_SECONDS: i64 = 60;
 
 /// NanoGPT's refusals, reworded into the fix.
-fn cleanvoice_error(e: NanoodleError) -> NanoodleError {
+pub(crate) fn cleanvoice_error(e: NanoodleError) -> NanoodleError {
     let says = |phrases: &[&str]| phrases.iter().any(|phrase| e.message.to_ascii_lowercase().contains(phrase));
     let message = if says(&["verify the source duration", "verify the source audio duration"]) {
         "NanoGPT couldn't read this file's length — use MP3, WAV, M4A/AAC or MP4 (OGG isn't accepted)."

@@ -10,6 +10,7 @@ use crate::missing_outputs::{check_missing_files, check_still_render};
 use crate::model3d::view_mover;
 use crate::nodes::{model_of, run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
+use crate::picture_sets::{picture_number, place_of};
 use crate::planned_settings::stored_settings;
 use crate::preflight::{skips_failure, step_limit, with_changes, Plan};
 use crate::provider_media::take_wired;
@@ -283,7 +284,7 @@ impl<'g> Run<'_, 'g> {
         let mut changes = stored_settings(node, stored.map(|(link, _)| link), self.plan.defaults);
         let mut texts: Vec<(String, String)> = Vec::new();
         for (link, source) in supplied.iter().filter(|(link, source)| !is_input(node, link, source.node)) {
-            let value = &source.out[link.from_port.as_str()];
+            let value = source.value(&link.from_port).unwrap_or(&Value::Null);
             if is_setting(link) {
                 texts.push((link.to_port.clone(), value_text(value)));
             } else {
@@ -322,7 +323,8 @@ impl<'g> Run<'_, 'g> {
     fn inputs(&self, index: usize, Ready { node, supplied, .. }: &Ready, step: &Step) -> Result<Inputs> {
         let mut inputs = Inputs::default();
         for (link, source) in supplied.iter().filter(|(link, source)| is_input(node, link, source.node)) {
-            let from = Supplier { ports: &source.out, port: &link.from_port, name: &|| source.node.display_name(), writers: source.writers.as_ref() };
+            let (port, place) = source.place(&link.from_port);
+            let from = Supplier { ports: &source.out, port, place, name: &|| source.node.display_name(), writers: source.writers.as_ref() };
             take_wired(step, &node.ty, &link.to_port, &from, &mut inputs)?;
         }
         let writers = |port: &str| supplied.iter().find(|(link, _)| link.to_port == port).and_then(|(_, source)| source.writers.as_ref());
@@ -334,7 +336,7 @@ impl<'g> Run<'_, 'g> {
         // The link in the step stands in for a wired sound.
         let is_wired = inputs.ports().iter().any(|(port, filled)| *filled && matches!(*port, "audio" | "video"));
         if let Some(link) = linked_sound(node).filter(|link| !is_wired && is_local_link(link)) {
-            let from = Supplier { ports: &object("url", link).into(), port: "url", name: &|| node.display_name(), writers: writers("url") };
+            let from = Supplier { ports: &object("url", link).into(), port: "url", place: None, name: &|| node.display_name(), writers: writers("url") };
             take_wired(step, &node.ty, "audio", &from, &mut inputs)?;
         }
         if let Some(writers) = writers("audio").filter(|_| node.ty == "endpoint") {
@@ -360,6 +362,8 @@ impl<'g> Run<'_, 'g> {
         step.local_files = self.local_files.clone();
         let Plan { graph, wiring, foreign, .. } = self.plan;
         step.foreign = !foreign[index].is_empty();
+        let is_cut = |link: &&Link| matches!(graph.nodes[wiring.source(link)].ty.as_str(), "trim" | "extractaudio");
+        step.cuts = wiring.inbound[index].iter().map(|&link| &graph.links[link]).filter(is_cut).map(|link| link.to_port.as_str()).collect();
         step.leads_to = wiring.outbound[index].iter().map(|&link| &graph.links[link]).map(|link| (link, &graph.nodes[wiring.target(link)])).collect();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.
@@ -462,9 +466,27 @@ impl<'g> Source<'g> {
         [port, ""].iter().find_map(|port| self.lost.iter().find(|(lost, _)| lost == port)).map(|(_, url)| url.as_str())
     }
 
+    fn place<'p>(&self, port: &'p str) -> (&'p str, Option<usize>) {
+        let is_lost = |number| self.lost.iter().any(|(lost, _)| picture_number(&self.node.ty, lost) == Some(number));
+        place_of(&self.node.ty, &self.out, port, is_lost)
+    }
+
+    /// What this port carries.
+    pub fn value(&self, port: &str) -> Option<&Value> {
+        let (port, place) = self.place(port);
+        let value = self.out.get(port)?;
+        place.map_or(Some(value), |place| value.get(place)).filter(|value| !value.is_null())
+    }
+
     /// Does this port carry something?
     pub fn gives(&self, port: &str) -> bool {
-        self.out.get(port).is_some_and(|value| !value.is_null())
+        self.value(port).is_some()
+    }
+
+    /// How many pictures the step made, with those that were lost.
+    pub fn pictures_made(&self) -> usize {
+        let arrived = self.out.get("images").and_then(Value::as_array).map_or(1, Vec::len);
+        arrived + self.lost.iter().filter(|(lost, _)| picture_number(&self.node.ty, lost).is_some()).count()
     }
 }
 

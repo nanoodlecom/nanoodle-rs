@@ -271,7 +271,7 @@ const MAX_TRIM_SECONDS: f64 = 60.0;
 fn trim_sound(step: &Step, audio: &str, cap: f64) -> Result<String> {
     let seconds = (cap - 0.1).clamp(1.0, MAX_TRIM_SECONDS);
     note(step, format!("trimming audio to {}s…", seconds.round()));
-    let trimmed = local_media::cut_sound(audio, 0.0, Some(seconds), Quality::Mono(24000)).map_err(|e| {
+    let (trimmed, _) = local_media::cut_sound(audio, 0.0, Some(seconds), Quality::Mono(24000)).map_err(|e| {
         if is_hosted(audio) {
             NanoodleError::with_code(ErrorCode::Download, format!(
                 "this model takes about {}s of audio, and the track could not be downloaded to shorten it — make it shorter where it comes from",

@@ -3,6 +3,7 @@
 //! would be paid for something else.
 
 use crate::engine::Source;
+use crate::picture_sets::picture_number;
 use crate::{ErrorCode, Link, NanoodleError, Result, Status};
 
 /// Render 3D makes a picture or a video, never both. A step that is wired to
@@ -21,21 +22,34 @@ pub(crate) fn check_still_render<S>(wires: &[(&Link, S)], is_still: impl Fn(&S) 
     Ok(())
 }
 
+/// The paid steps whose answer decides which of their outputs there are.
+pub(crate) const MAY_LACK: [&str; 3] = ["model3d", "splitsong", "videosound"];
+
 /// A paid step can finish without a file that is wired on: it was lost on the
-/// way, or a 3D model did not return it. Another wire that fills the same port
-/// will do.
+/// way, a 3D model did not return it, or there were fewer pictures. Another
+/// wire that fills the same port will do, but not for a picture: the wire says
+/// which one is meant.
 pub(crate) fn check_missing_files(wires: &[(&Link, &Source)]) -> Result<()> {
     for (link, source) in wires.iter().filter(|(_, source)| source.status == Status::Done) {
         let (port, name) = (&link.from_port, || source.node.display_name());
+        if source.gives(port) {
+            continue;
+        }
+        let lost = source.lost_file(port);
+        if let Some(number) = picture_number(&source.node.ty, port).filter(|_| lost.is_none()) {
+            return Err(NanoodleError::with_code(ErrorCode::MissingInput, format!(
+                "There is no picture {number}: {} made {}. Wire another picture or remove the wire.", name(), source.pictures_made()
+            )));
+        }
         if wires.iter().any(|(other, source)| other.to_port == link.to_port && source.gives(&other.from_port)) {
             continue;
         }
-        if let Some(url) = source.lost_file(port) {
+        if let Some(url) = lost {
             return Err(NanoodleError::with_code(
                 ErrorCode::Download, format!("the {port} file of \"{}\" could not be downloaded, so this step was not run", name()),
             ).with_url(url));
         }
-        if source.node.ty == "model3d" {
+        if MAY_LACK.contains(&source.node.ty.as_str()) {
             return Err(NanoodleError::with_code(
                 ErrorCode::MissingInput, format!("\"{}\" did not return \"{port}\" — change its settings, or remove that wire", name()),
             ));

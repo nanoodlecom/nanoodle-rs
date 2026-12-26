@@ -6,7 +6,7 @@ use crate::local_links::is_local_link;
 use crate::job_status::asset_kind;
 use crate::media::{data_url_bytes, download, download_start, is_no_file, sniff_mime};
 use crate::mesh_file::mesh_format;
-use crate::provider_media::{absolute, file_id, refused, resolve_file};
+use crate::provider_media::{absolute, download_recording, file_id, refused, resolve_file};
 use crate::step::Step;
 use crate::unset::{js_space, js_trim};
 use crate::values::has_prefix;
@@ -126,6 +126,21 @@ impl<'s> ResultFiles<'s> {
             Ok(file) => Ok(asset_kind("", &file)),
             Err(_) => Ok(""),
         }
+    }
+
+    /// The file behind a link as a data: URL, or None when it cannot be read
+    /// here.
+    pub fn open(&self, link: &str) -> Result<Option<String>> {
+        let Ok(file) = self.collect(link, false)? else { return Ok(None) };
+        if has_prefix(&file, "data:") {
+            return Ok(Some(file));
+        }
+        if self.stays_closed(&file) {
+            return Ok(None);
+        }
+        let read = download_recording(&file, false);
+        stop::current().check()?;
+        Ok(read.ok())
     }
 
     /// What could not be collected.

@@ -414,7 +414,8 @@ fn fetch(request: Request) -> Result<Response> {
         _ => error,
     })?;
     if !response.ok() {
-        return Err(not_fetched(&request.url, format!("http status: {}", response.status)));
+        let gone = if matches!(response.status, 401 | 403 | 404 | 410) { " — its link may have expired" } else { "" };
+        return Err(not_fetched(&request.url, format!("http status: {}{gone}", response.status)));
     }
     Ok(response)
 }

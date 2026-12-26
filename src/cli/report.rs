@@ -58,8 +58,9 @@ fn node_entry(node: &Node, record: &NodeRecord) -> Value {
     entry
 }
 
-/// The report of a run that started. `error` is what made it fail.
-pub fn run_report(workflow: &Workflow, result: &RunResult, saved: Saved, error: Option<&NanoodleError>) -> Value {
+/// The report of a run that started. `kept`: what is left for the next one.
+/// `error` is what made it fail.
+pub fn run_report(workflow: &Workflow, result: &RunResult, saved: Saved, kept: Option<&Warning>, error: Option<&NanoodleError>) -> Value {
     let mut report = json!({ "contract": CONTRACT, "outputs": saved.outputs });
     for (key, files) in [("extraOutputs", saved.extra_outputs), ("frameFiles", saved.frame_files), ("stepFiles", saved.step_files)] {
         if !files.is_empty() {
@@ -90,7 +91,7 @@ pub fn run_report(workflow: &Workflow, result: &RunResult, saved: Saved, error: 
         .map(|t| json!({ "nodeId": t.node_id, "name": t.name, "from": t.from, "to": t.to, "cap": t.cap })).collect();
     // This executor pays with an API key only.
     report["payments"] = json!([]);
-    report["warnings"] = warnings(workflow.warnings().iter().chain(&result.warnings));
+    report["warnings"] = warnings(workflow.warnings().iter().chain(kept).chain(&result.warnings));
     report["runError"] = json!(error.map(run_error));
     let nodes: Map<String, Value> = workflow.graph().nodes.iter()
         .filter_map(|node| Some((node.id.clone(), node_entry(node, result.nodes.get(&node.id)?)))).collect();

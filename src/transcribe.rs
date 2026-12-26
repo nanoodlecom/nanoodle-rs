@@ -3,18 +3,20 @@
 
 use crate::client::Job;
 use crate::inputs::Inputs;
+use crate::long_recording::{limits_matter, LongRecording};
 use crate::media::{data_url_bytes, download_within, is_https, is_no_file};
 use crate::nodes::{model_of, trimmed, NodeOutcome};
-use crate::step::{Expect, Step};
-use crate::transcript::{job_in, public_link, Output};
+use crate::paid_parts::{in_parts, After, Parts, Work};
+use crate::step::{Answer, Expect, Step};
+use crate::transcript::{job_in, public_link, Heard, Output};
 use crate::values::{has_prefix, object, value_text};
-use crate::{stop, ErrorCode, NanoodleError, Node, Result};
-use serde_json::{Map, Value};
-use std::borrow::Cow;
+use crate::{stop, ErrorCode, Event, NanoodleError, Node, Result};
+use serde_json::{json, Map, Value};
 
 const PATH: &str = "/api/v1/audio/transcriptions";
-/// The most bytes of an upload.
-const MOST: usize = 3_670_016;
+/// The largest recording that is downloaded to be cut into parts: an hour and
+/// a half of WAV as a CD has it.
+const RECORDING_MOST: usize = 1 << 30;
 
 pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let link = node.field_str("url").unwrap_or_default();
@@ -36,35 +38,82 @@ pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Resul
 
 /// Everything that the provider said about the recording.
 ///
-/// NanoGPT opens an https link itself, so a long recording goes out as one,
-/// if the model takes links. For any other source the file is uploaded. The
+/// NanoGPT opens an https link itself, so a long recording goes out as one, if
+/// the model takes links. For any other source the file is uploaded. The
 /// provider refuses a link that it cannot open with status 400, before it does
-/// anything, and then the file is uploaded once if it can be read from here.
-fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links: bool) -> Result<Value> {
-    let upload = |file| {
-        let (content_type, body) = form(file, &params);
-        step.submit(PATH, &content_type, body, Expect::Json, None)
+/// anything, and then the file is uploaded if it can be read from here.
+fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links: bool) -> Result<Heard> {
+    if !takes_links || !is_https(source) {
+        return upload(step, params, sound_file(source)?, source);
+    }
+    let mut body = params.clone();
+    body.insert("file_url".into(), source.into());
+    match step.post(PATH, &body.into(), Expect::Json) {
+        Err(refusal) if step.free_refusal() == Some(400) => match sound_file(source) {
+            Ok(file) => upload(step, params, file, source),
+            Err(_) => {
+                stop::current().check()?;
+                // It says more than a file that cannot be read.
+                Err(refusal)
+            }
+        },
+        answer => Ok(Heard::Whole(transcript_in(step, &params, answer?)?)),
+    }
+}
+
+/// A file and its type.
+type SoundFile = (Vec<u8>, String);
+
+/// Upload a recording, in parts when the model does not take it as it is.
+fn upload(step: &Step, params: Map<String, Value>, mut file: SoundFile, url: &str) -> Result<Heard> {
+    let model = value_text(&params["model"]);
+    let row = if limits_matter(&model, file.0.len()) { step.find_row("audio", &model)? } else { None };
+    let Some(recording) = LongRecording::open(&mut file, url, &model, row.as_deref())? else {
+        return Ok(Heard::Whole(ask(step, &params, file)?));
     };
-    let answer = if takes_links && is_https(source) {
-        let mut body = params.clone();
-        body.insert("file_url".into(), source.into());
-        match step.post(PATH, &body.into(), Expect::Json) {
-            Err(refusal) if step.free_refusal() == Some(400) => match sound_file(source) {
-                Ok(file) => upload(file),
-                Err(_) => {
-                    stop::current().check()?;
-                    // It says more than a file that cannot be read.
-                    Err(refusal)
-                }
-            },
-            answer => answer,
-        }
-    } else {
-        upload(sound_file(source)?)
-    }?;
+    let count = recording.count();
+    let tell = |index: usize| if count > 1 {
+        step.report(Event::NodeProgress { message: format!("transcribing part {}/{count}…", index + 1) });
+    };
+    let prepare = |index: usize, job: Option<Value>| {
+        let (start, params) = (recording.start(index)?, params.clone());
+        let file = if job.is_none() { recording.part(index)? } else { SoundFile::default() };
+        let work: Work = Box::new(move |step| {
+            let reply = job.map_or_else(|| ask(step, &params, file), |job| finished(step, job))?;
+            Ok(json!({ "start": start, "reply": reply }))
+        });
+        Ok(work)
+    };
+    let name = format!("transcribe {} {}", recording.name(), Value::from(params.clone()));
+    let parts = Parts { name, shared: true, count, tell: &tell, prepare: &prepare };
+    in_parts(step, &parts, |_| Ok(After::GoOn), |answers| {
+        Ok(Heard::Parts(answers.into_iter().map(|mut answer| (answer["start"].as_f64().unwrap_or_default(), answer["reply"].take())).collect()))
+    })
+}
+
+/// Buy the transcript of one file.
+fn ask(step: &Step, params: &Map<String, Value>, file: SoundFile) -> Result<Value> {
+    let (content_type, body) = form(file, params);
+    let answer = step.submit(PATH, &content_type, body, Expect::Json, None)?;
+    transcript_in(step, params, answer)
+}
+
+/// The transcript in an answer, or what the job that it names makes.
+fn transcript_in(step: &Step, params: &Map<String, Value>, answer: Answer) -> Result<Value> {
     let priced = answer.priced;
     let answer = answer.json()?;
-    let Some(job) = job_in(&answer, &params) else { return Ok(answer) };
+    let Some(mut job) = job_in(&answer, params) else { return Ok(answer) };
+    if priced == job["cost"].is_null() {
+        job["priced"] = priced.into(); // a price in a header is not in the job
+    }
+    step.keep_job(&job);
+    finished(step, job)
+}
+
+/// Wait for a job. When the submit already said what it cost, nothing is
+/// counted here. `priced` in the job tells that where its own `cost` does not.
+fn finished(step: &Step, mut job: Value) -> Result<Value> {
+    let priced = job.as_object_mut().and_then(|job| job.shift_remove("priced"));
     step.poll_job(&Job {
         label: "transcription",
         id: &value_text(&job["runId"]),
@@ -73,43 +122,27 @@ fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links
         interval: step.polling.transcribe_interval,
         cap: Some(step.polling.transcribe_timeout),
         self_paced: true,
-        priced,
+        priced: priced.map_or(!job["cost"].is_null(), |priced| priced == true),
     }, |answer| Ok(answer.clone()))
 }
 
-fn too_long() -> NanoodleError {
-    NanoodleError::with_code(
-        ErrorCode::BodyTooLarge,
-        "this clip is too big to transcribe directly (~3.5 MB max) — nanoodle sends audio inline; cut it with a Trim audio step, or use a public https link",
-    )
-}
-
-/// Refuse a `data:` clip that is certainly too big, without decoding it. The
-/// 200 bytes are for its type and padding.
-pub(crate) fn check_upload(clip: &str) -> Result<()> {
-    let is_base64 = clip.split_once(',').is_some_and(|(head, _)| head.to_ascii_lowercase().ends_with(";base64"));
-    if is_base64 && clip.len() > MOST / 3 * 4 + 200 { Err(too_long()) } else { Ok(()) }
-}
-
 /// The recording and its type.
-fn sound_file(source: &str) -> Result<(Vec<u8>, Cow<'static, str>)> {
+fn sound_file(source: &str) -> Result<SoundFile> {
     let (bytes, mime) = if has_prefix(source, "data:") {
         data_url_bytes(source)?
     } else {
-        let (bytes, mime) = download_within(source, MOST)?.ok_or_else(too_long)?;
+        let failed = |why: &str| NanoodleError::with_code(ErrorCode::Download, format!("the link to the sound answered with {why}")).with_url(source);
+        let (bytes, mime) = download_within(source, RECORDING_MOST)?.ok_or_else(|| failed("more than 1 GB"))?;
         if is_no_file(&bytes, &mime, false, false) {
-            return Err(NanoodleError::with_code(ErrorCode::Download, "the link to the sound answered with a page or nothing instead of a file").with_url(source));
+            return Err(failed("a page or nothing instead of a file"));
         }
         (bytes, mime)
     };
-    if bytes.len() > MOST {
-        return Err(too_long());
-    }
-    Ok((bytes, if mime.is_empty() { "audio/mpeg".into() } else { mime.into() }))
+    Ok((bytes, if mime.is_empty() { "audio/mpeg".into() } else { mime }))
 }
 
 /// A multipart form with the file and the settings: its type, and itself.
-fn form((bytes, mime): (Vec<u8>, Cow<str>), params: &Map<String, Value>) -> (String, Vec<u8>) {
+fn form((bytes, mime): SoundFile, params: &Map<String, Value>) -> (String, Vec<u8>) {
     let extension = mime.split('/').nth(1).filter(|part| !part.is_empty()).unwrap_or("mp3");
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_nanos());
     let boundary = format!("----nanoodleRsBoundary{:x}{nanos:x}", std::process::id());
@@ -139,8 +172,6 @@ mod tests {
     use crate::mock::{Reply, Request};
     use crate::Ctx;
     use serde_json::json;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use std::sync::Arc;
     use std::time::Duration;
 
     const LINK: &str = "https://files.example/talk.webm";
@@ -163,7 +194,10 @@ mod tests {
         let mut params = Map::from_iter([("model".to_owned(), json!("m"))]);
         let row = json!({ "supported_parameters": { "response_formats": ["verbose_json"], "timestamp_granularities": ["word", "segment"] } });
         params.extend(output.fields(Some(&row)).unwrap());
-        let result = transcribe(&step, params, LINK, true);
+        let result = transcribe(&step, params, LINK, true).map(|heard| match heard {
+            Heard::Whole(answer) => answer,
+            Heard::Parts(_) => panic!("it went in parts"),
+        });
         check(&net, &step, result);
     }
 
@@ -213,9 +247,8 @@ mod tests {
 
     #[test]
     fn what_is_no_sound_behind_a_refused_link_is_not_uploaded_and_the_refusal_is_the_error() {
-        let files: [fn() -> Reply; 4] = [
+        let files: [fn() -> Reply; 3] = [
             || Reply::status(404), || Reply::file("text/html; charset=utf-8", "<html>"), || json!({ "error": "sign in" }).into(),
-            || Reply::file("audio/mpeg", vec![0; 4 << 20]),
         ];
         for file in files {
             hear(move |request| if request.method == "GET" { file() } else { answer(400, json!({ "error": "cannot open the link" })) }, Output::Text, |net, _, result| {
@@ -254,20 +287,6 @@ mod tests {
                 assert_eq!(net.posts()[1].body, asked);
             });
         }
-    }
-
-    #[test]
-    fn a_file_that_is_too_large_to_upload_is_not_read_to_its_end() {
-        let read = Arc::<AtomicUsize>::default();
-        let count = read.clone();
-        hear(move |request| match request.method.as_str() {
-            "GET" => Reply { endless: Some(count.clone()), ..Reply::file("audio/mpeg", "ID3") },
-            _ => answer(400, json!({ "error": "cannot open the link" })),
-        }, Output::Text, |net, _, result| {
-            assert!(result.unwrap_err().message.contains("cannot open the link"));
-            assert_eq!(net.posts().len(), 1);
-        });
-        assert!(read.load(Ordering::Relaxed) < 30 << 20, "{read:?} bytes were sent");
     }
 
     #[test]

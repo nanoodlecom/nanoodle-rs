@@ -4,7 +4,7 @@
 
 use super::ffmpeg::{ffprobe, fraction, positive};
 use super::media_failed;
-use super::picture::js_round;
+use super::picture::{has_alpha, js_round};
 use crate::values::number;
 use crate::Result;
 use std::path::Path;
@@ -31,6 +31,13 @@ pub(super) struct Clip {
     pub(super) begins: f64,
     pub(super) colors: Colors,
     pub(super) audio: bool,
+    /// Has its first sound one channel?
+    pub(super) mono: bool,
+    /// Can parts of its pictures be see-through?
+    pub(super) clear: bool,
+    /// The program that reads those parts, where the one that ffmpeg takes by
+    /// itself leaves them out, as it does for VP8 and VP9.
+    pub(super) reader: Option<&'static str>,
 }
 
 /// How the colours of a clip are stored, in ffmpeg's words.
@@ -46,9 +53,9 @@ pub(super) struct Colors {
 impl Clip {
     pub(super) fn probe(file: &Path) -> Result<Clip> {
         let found = ffprobe(concat!(
-            "-show_entries stream=codec_type,width,height,sample_aspect_ratio,color_space,color_primaries,color_transfer,",
+            "-show_entries stream=codec_type,codec_name,pix_fmt,width,height,sample_aspect_ratio,color_space,color_primaries,color_transfer,",
             // Before 5.1, "stream_side_data=rotation" is an error.
-            "start_time,duration,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic:stream_side_data_list:",
+            "start_time,duration,avg_frame_rate,r_frame_rate,channels:stream_disposition=attached_pic:stream_tags:stream_side_data_list:",
             "format=start_time,duration"
         ), file)?;
         let streams = found["streams"].as_array().map_or(&[][..], Vec::as_slice);
@@ -68,6 +75,14 @@ impl Clip {
         let turned = video["side_data_list"].as_array().into_iter().flatten()
             .any(|data| data["rotation"].as_f64().is_some_and(|degrees| degrees.abs() % 180.0 == 90.0));
         let duration = positive(&video["duration"]);
+        let says_clear = video["tags"].as_object().into_iter().flatten()
+            .any(|(name, value)| name.eq_ignore_ascii_case("alpha_mode") && value == "1");
+        let reader = match video["codec_name"].as_str().filter(|_| says_clear) {
+            Some("vp8") => Some("libvpx"),
+            Some("vp9") => Some("libvpx-vp9"),
+            _ => None,
+        };
+        let sound = streams.iter().find(|stream| stream["codec_type"] == "audio");
         Ok(Clip {
             size: if turned { (height, width) } else { (width, height) },
             // Matroska can state one rate for uneven pictures. It never
@@ -77,7 +92,10 @@ impl Clip {
             frame: fraction(&video["avg_frame_rate"]).map_or(1.0 / 30.0, |(n, d)| d / n),
             begins: number(&video["start_time"]).zip(number(&found["format"]["start_time"])).map_or(0.0, |(first, file)| first - file),
             colors,
-            audio: streams.iter().any(|stream| stream["codec_type"] == "audio"),
+            audio: sound.is_some(),
+            mono: sound.is_some_and(|sound| sound["channels"] == 1),
+            clear: reader.is_some() || video["pix_fmt"].as_str().is_some_and(has_alpha),
+            reader,
         })
     }
 }

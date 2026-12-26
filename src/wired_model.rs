@@ -50,7 +50,7 @@ pub(crate) fn fit(catalog: Option<&Value>, saved: &Node, node: &Node, wired: &[&
         changes.insert("aspect".into(), Some(shape.clone()));
     }
     if !wired.contains(&"modelOpts") {
-        changes.insert("modelOpts".into(), Some(fit_options(options, row.get("supported_parameters"), node.fields.get("size")).into()));
+        changes.insert("modelOpts".into(), Some(fit_options(options, row, node.fields.get("size")).into()));
     }
     // A shape that is left to the saved model is a wish: the next model may
     // name it differently.

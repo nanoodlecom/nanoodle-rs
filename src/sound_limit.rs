@@ -1,0 +1,161 @@
+//! The longest sound that a video model takes. A longer one is refused by the
+//! provider, so it is not sent.
+
+use crate::fitted_sound::sound_ports;
+use crate::inputs::Inputs;
+use crate::linked_sound::linked_seconds;
+use crate::local_media::{measured_seconds, stated_seconds};
+use crate::media::data_url_bytes;
+use crate::nodes::model_of;
+use crate::unset::js_space;
+use crate::values::{has_prefix, number, truthy};
+use crate::video::parameters;
+use crate::wording::is_word;
+use crate::{cat_item, stop, ErrorCode, NanoodleError, Node, Result};
+use serde_json::Value;
+
+/// Encoders round a length up a little.
+const SPARE_SECONDS: f64 = 0.2;
+
+/// The number of seconds or minutes at the start of this text, in seconds, and
+/// what follows it.
+fn length_at(text: &str) -> Option<(f64, &str)> {
+    let digits = text.find(|c: char| !c.is_ascii_digit()).filter(|digits| *digits > 0)?;
+    let (count, rest) = (text[..digits].parse::<f64>().ok()?, text[digits..].trim_start_matches(js_space));
+    let (seconds, rest) = match rest.strip_prefix("second") {
+        Some(rest) => (count, rest),
+        None => (count * 60.0, rest.strip_prefix("minute")?),
+    };
+    let rest = rest.strip_prefix('s').unwrap_or(rest);
+    (!rest.starts_with(is_word)).then_some((seconds, rest))
+}
+
+/// The lengths in seconds that a text names as an upper limit: "up to 30
+/// seconds", "at most 2 minutes", "2–15 seconds".
+fn lengths_in(text: &str) -> Vec<f64> {
+    let text = text.to_ascii_lowercase();
+    let (mut found, mut rest, mut before) = (Vec::new(), text.as_str(), None);
+    while let Some(first) = rest.chars().next() {
+        let range = || rest.strip_prefix(|c: char| c.is_ascii_digit())?.trim_start_matches(js_space).strip_prefix(['–', '-']);
+        let whole_word = || rest.strip_prefix("to").filter(|_| !before.is_some_and(is_word));
+        let after = rest.strip_prefix("up to").or_else(|| rest.strip_prefix("at most")).or_else(range).or_else(whole_word);
+        match after.and_then(|after| length_at(after.trim_start_matches(js_space))) {
+            Some((seconds, after)) => {
+                found.push(seconds);
+                before = rest[..rest.len() - after.len()].chars().next_back();
+                rest = after;
+            }
+            None => {
+                before = Some(first);
+                rest = &rest[first.len_utf8()..];
+            }
+        }
+    }
+    found
+}
+
+/// Is this the name of a limit for sounds, such as `max_audio_seconds`?
+fn is_limit(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    let named = key.strip_prefix("max").map(|rest| rest.strip_prefix("imum").unwrap_or(rest)).and_then(|rest| rest.strip_prefix('_'));
+    let unit = named.and_then(|named| named.split_once("audio")).map_or("", |(_, unit)| unit);
+    unit.ends_with("seconds") || unit.ends_with("duration")
+}
+
+/// The limit in seconds that a catalog row states. `maximum_billable_duration`
+/// is none: a longer sound runs and costs no more.
+fn longest_sound(row: &Value) -> Option<f64> {
+    truthy(row["capabilities"].get("audio_input"))?;
+    let lists = [&row["pricing"], &row["supported_parameters"]].into_iter().filter_map(Value::as_object).flatten();
+    if let Some(most) = lists.filter(|(key, _)| is_limit(key)).filter_map(|(_, value)| number(value)).find(|most| *most > 0.0) {
+        return Some(most);
+    }
+    let own = ["audio", "audio_url", "audioUrl"].iter().find_map(|key| truthy(parameters(row).get(*key)));
+    let described = own.and_then(|own| own["description"].as_str()).map(lengths_in).unwrap_or_default();
+    // One sentence can name a length for a clip and a greater one for the
+    // sound.
+    let in_sentences = || {
+        let about = row["description"].as_str().unwrap_or_default().to_ascii_lowercase();
+        let ends: Vec<usize> = about.match_indices('.').map(|(at, _)| at + 1).filter(|at| about[*at..].starts_with(js_space)).collect();
+        let mut start = 0;
+        let sentences = ends.into_iter().chain([about.len()]).map(|end| &about[std::mem::replace(&mut start, end)..end]);
+        let named: Vec<f64> = sentences.flat_map(|sentence| sentence.split('\n')).filter(|line| line.contains("audio") || line.contains("voice")).flat_map(lengths_in).collect();
+        named.into_iter().reduce(f64::max)
+    };
+    described.first().copied().or_else(in_sentences).filter(|most| *most > 0.0)
+}
+
+/// The limit for this step, and the sounds that it holds for: the voices of an
+/// avatar and the sound of a video, but no references. None when there is no
+/// limit.
+fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value>) -> Result<Option<(f64, Vec<&'a str>)>> {
+    if !matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
+        return Ok(None);
+    }
+    let Some(most) = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node))).and_then(longest_sound) else { return Ok(None) };
+    let ports = sound_ports(node, wired, catalog)?;
+    let goes_out = |port: &str| node.ty == "lipsync" && port == "audio" || ports.contains(&port);
+    let sounds = ["audio", "audio2"].iter().filter(|port| goes_out(port)).filter_map(|port| wired.iter().find(|(own, _)| own == port));
+    Ok(Some((most, sounds.map(|(_, url)| *url).collect())))
+}
+
+fn check(seconds: Option<f64>, most: f64) -> Result<()> {
+    match seconds.filter(|seconds| *seconds > most + SPARE_SECONDS) {
+        Some(seconds) => Err(NanoodleError::with_code(ErrorCode::UnsupportedModelInput, format!(
+            "This audio is {} s long. The model takes up to {most} s. Trim the audio or pick another model.", seconds.ceil()
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// Before the run: the files that the graph holds, as long as their bytes say.
+pub(crate) fn check_held_length(node: &Node, media: &[(&str, &str)], catalog: Option<&Value>) -> Result<()> {
+    let held: Vec<(&str, &str)> = media.iter().copied().filter(|(_, url)| has_prefix(url, "data:")).collect();
+    let Some((most, sounds)) = limited(node, &held, catalog)? else { return Ok(()) };
+    sounds.into_iter().try_for_each(|url| check(stated_seconds(&data_url_bytes(url)?.0), most))
+}
+
+/// In the step: all of them. One that cannot be measured goes out, and the
+/// provider decides.
+pub(crate) fn check_sound_length(node: &Node, inputs: &Inputs, catalog: Option<&Value>) -> Result<()> {
+    let Some((most, sounds)) = limited(node, &inputs.filled(), catalog)? else { return Ok(()) };
+    for url in sounds {
+        let seconds = if has_prefix(url, "data:") {
+            data_url_bytes(url).and_then(|(bytes, _)| measured_seconds(&bytes, url))
+        } else {
+            linked_seconds(url, "").map(Some)
+        };
+        stop::current().check()?;
+        check(seconds.ok().flatten(), most)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_text_names_the_longest_length() {
+        for (text, lengths) in [
+            ("Up to 30 seconds of speech", vec![30.0]), ("at most 2 minutes, or up to 5 minute clips", vec![120.0, 300.0]), ("2–15 seconds", vec![15.0]),
+            ("from 5 to 60 s", vec![]), ("from 5 to 60 seconds", vec![60.0]), ("photo 60 seconds, 3 - 4 secondary", vec![]), ("up to 10 to 20 seconds", vec![20.0]),
+        ] {
+            assert_eq!(lengths_in(text), lengths, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_row_states_its_limit_in_one_of_several_places() {
+        let of = |mut row: Value| {
+            row["capabilities"] = json!({ "audio_input": true });
+            longest_sound(&row)
+        };
+        assert_eq!(of(json!({ "pricing": { "maximum_audio_duration": "30" }, "supported_parameters": { "max_audio_seconds": 20 } })), Some(30.0));
+        assert_eq!(of(json!({ "pricing": { "maximum_billable_duration": 30, "max_seconds_audio": 5 } })), None);
+        assert_eq!(of(json!({ "supported_parameters": { "parameters": { "audio": { "description": "A voice, up to 15 seconds." } } } })), Some(15.0));
+        assert_eq!(of(json!({ "description": "Clips of up to 90 seconds. Takes audio of 2-30 seconds, at most 1 minute.\nUp to 5 minutes." })), Some(60.0));
+        assert_eq!(longest_sound(&json!({ "pricing": { "max_audio_seconds": 30 } })), None);
+    }
+}

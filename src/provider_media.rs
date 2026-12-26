@@ -35,7 +35,7 @@ pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<Strin
     let Some(spec) = node_spec(ty).filter(|spec| has_links(spec.runs)) else { return Ok(()) };
     let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
     ports.sort_by_key(|port| spec.outputs.iter().position(|output| output.name == *port).unwrap_or(usize::MAX));
-    let main = Some(spec.outputs[0].name.as_str()).filter(|main| ty != "model3d" || out.contains_key(*main));
+    let main = ports.first().map(String::as_str).filter(|_| ty != "model3d" || out.contains_key("model"));
     let texts: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
         Value::Array(items) => items.iter().collect(),
         item => vec![item],
@@ -85,7 +85,7 @@ fn keep_what_arrives(files: &ResultFiles, main: Option<&str>, ports: &[String], 
             }
             for (index, error) in lost {
                 let message = format!("picture {} of {total} could not be collected and is left out ({})", index + 1, error.message);
-                step.lost("images", message, error.url);
+                step.lost(&format!("picture{}", index + 1), message, error.url);
             }
             return Ok(());
         }
@@ -320,16 +320,8 @@ mod tests {
                 let ctx = Ctx::new("http://127.0.0.1:9", "k");
                 let step = Step::detached(&ctx);
                 let mut out = Map::from_iter([(port.clone(), Value::from("/api/v1/not-a-file"))]);
-                match resolve_outputs(&ResultFiles::new(&step), ty, &mut out) {
-                    Err(error) => {
-                        // A 3D step can do without its first output, but not
-                        // without any.
-                        assert_eq!(error.code, Some(ErrorCode::Download));
-                        assert!(ty == "model3d" || *port == spec.outputs[0].name, "{ty}");
-                        assert_eq!(error.url.as_deref(), Some("http://127.0.0.1:9/api/v1/not-a-file"));
-                    }
-                    Ok(()) => assert!(out.is_empty() && step.take_warnings().len() == 1, "{ty}.{port}"),
-                }
+                let error = resolve_outputs(&ResultFiles::new(&step), ty, &mut out).unwrap_err();
+                assert_eq!((error.code, error.url.as_deref()), (Some(ErrorCode::Download), Some("http://127.0.0.1:9/api/v1/not-a-file")), "{ty}.{port}");
                 assert_eq!(step.take_unfetched().links[0], "http://127.0.0.1:9/api/v1/not-a-file");
                 checked += 1;
             }

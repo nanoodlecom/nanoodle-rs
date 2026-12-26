@@ -8,6 +8,7 @@
 //!
 //! nanoodle-js has them in `src/video-reference.mjs`.
 
+use crate::local_media::least_sound;
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
 use crate::spec::{node_spec, port_number};
 use crate::unset::js_trim;
@@ -505,7 +506,13 @@ impl<'c> VideoModel<'c> {
         let options = self.options_for(saved, wired.iter().map(|(port, _)| *port));
         let sent = self.wires(&options, &values, &|_| {})?;
         let mut sizes = Sizes::default();
-        sent.iter().filter(|wire| wire.kind != Kind::Image).for_each(|wire| sizes.add_as(wire.kind, &wire.value));
+        for wire in sent.iter().filter(|wire| wire.kind != Kind::Image) {
+            if wire.kind == Kind::Audio && self.ty != "lipsync" {
+                sizes.audio += least_sound(&wire.value, None).round() as usize; // of its smallest copy
+            } else {
+                sizes.add_as(wire.kind, &wire.value);
+            }
+        }
         if let Some((_, clip)) = values.iter().find(|(port, _)| self.ty == "vedit" && *port == "video") {
             sizes.add_as(Kind::Video, clip);
         }

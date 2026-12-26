@@ -59,6 +59,8 @@ pub(crate) fn is_provider_path(link: &str) -> bool {
 pub(crate) struct Supplier<'a> {
     pub ports: &'a Ports,
     pub port: &'a str,
+    /// One item of the list on that port.
+    pub place: Option<usize>,
     pub name: &'a dyn Fn() -> String,
     /// The custom endpoints that had a part in it.
     pub writers: Option<&'a Writers>,
@@ -67,8 +69,8 @@ pub(crate) struct Supplier<'a> {
 impl Inputs {
     /// Take a value for this port of a step of type `ty`. It must be there.
     pub fn connect(&mut self, ty: &str, port: &str, from: &Supplier) -> Result<()> {
-        let value = &from.ports[from.port];
-        let whole = || Supplied::Wire(from.ports.clone(), from.port.to_owned(), None);
+        let value = value_at(from.ports, from.port, from.place);
+        let whole = || Supplied::Wire(from.ports.clone(), from.port.to_owned(), from.place);
         self.order.push(port.to_owned());
         if !is_media_port(port) {
             // A text port carries text: an object such as a Decide's
@@ -185,11 +187,15 @@ fn texts(value: &Value) -> impl Iterator<Item = (usize, &str)> {
         .filter_map(|(place, item)| Some((place, item.as_str()?)))
 }
 
+/// What a port holds, or one item of the list there.
+fn value_at<'p>(ports: &'p Ports, port: &str, place: Option<usize>) -> &'p Value {
+    place.map_or(&ports[port], |place| &ports[port][place])
+}
+
 impl Supplied {
     fn value(&self) -> &Value {
         match self {
-            Supplied::Wire(ports, port, None) => &ports[port.as_str()],
-            Supplied::Wire(ports, port, Some(place)) => &ports[port.as_str()][*place],
+            Supplied::Wire(ports, port, place) => value_at(ports, port, *place),
             Supplied::Own(value) => value,
         }
     }
@@ -212,7 +218,7 @@ mod tests {
     fn wired(ty: &str, port: &str, value: Value, foreign: bool) -> Result<Inputs> {
         let mut inputs = Inputs::default();
         let ports = Arc::new(Map::from_iter([("images".to_owned(), value)]));
-        inputs.connect(ty, port, &Supplier { ports: &ports, port: "images", name: &|| "Pics".into(), writers: foreign.then_some(&Writers::default()) })?;
+        inputs.connect(ty, port, &Supplier { ports: &ports, port: "images", place: None, name: &|| "Pics".into(), writers: foreign.then_some(&Writers::default()) })?;
         Ok(inputs)
     }
 

@@ -4,11 +4,12 @@ use super::bad_setting;
 use super::clip::{Clip, Pictures, SLACK, SQUARE};
 use super::ffmpeg::{ffmpeg, ffprobe, fraction, is_final, read_output, Args, TempDir};
 use super::media_failed;
-use super::picture::js_round;
+use super::picture::{is_see_through, js_round};
+use super::png::decode_png;
 use crate::media::{bytes_to_data_url, media_bytes};
 use crate::spec::MAX_FRAMES;
 use crate::values::{is_blank, number, number_text, truthy, whole_number};
-use crate::{NanoodleError, Node, Result};
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
 use std::path::Path;
 
@@ -167,6 +168,10 @@ fn last_by_length(file: &Path) -> Result<f64> {
     clip.duration.map(|duration| duration - 1.5 * clip.frame).ok_or_else(|| media_failed("video has no readable duration"))
 }
 
+/// Characters that pictures with see-through parts can take together.
+const MOST_CLEAR: usize = 64 * 1024 * 1024;
+const AS_JPEG: &str = "-pix_fmt yuvj420p -q:v 2";
+
 /// Jump to one time and take the picture there. None when nothing is left
 /// to show.
 fn grab(file: &Path, dir: &TempDir, time: f64) -> Result<Option<String>> {
@@ -174,7 +179,7 @@ fn grab(file: &Path, dir: &TempDir, time: f64) -> Result<Option<String>> {
     // ffmpeg 8 needs an explicit JPEG format when a late seek has no picture
     // to take one from.
     let grab = |time: f64| ffmpeg(Args::new("-ss").arg(number_text(time)).opts("-i").arg(file)
-        .opts("-map 0:V:0 -vf").arg(SQUARE).opts("-frames:v 1 -pix_fmt yuvj420p -q:v 2").arg(&out));
+        .opts("-map 0:V:0 -vf").arg(SQUARE).opts("-frames:v 1").opts(AS_JPEG).arg(&out));
     match grab(time) {
         // The last pictures of a damaged file cannot be decoded: step back once.
         Err(e) if !is_final(&e) && time > 0.0 => grab((time - 0.5).max(0.0)),
@@ -194,34 +199,92 @@ fn jpeg(bytes: &[u8]) -> String {
 }
 
 /// Take pictures by their number in one pass over the clip. A number may
-/// come up more than once.
-fn take(file: &Path, dir: &TempDir, numbers: &[usize]) -> Result<Vec<String>> {
+/// come up more than once. With see-through parts each picture may take a
+/// `share` of the room.
+fn take(file: &Path, clip: &Clip, dir: &TempDir, numbers: &[usize], share: usize) -> Result<Vec<String>> {
     let mut wanted = numbers.to_vec();
     wanted.sort_unstable();
     wanted.dedup();
     let select = wanted.iter().map(|n| format!("eq(n,{n})")).collect::<Vec<_>>().join("+");
-    ffmpeg(Args::new("-i").arg(file).opts("-map 0:V:0 -vf").arg(format!("select='{select}',{SQUARE}"))
-        .opts("-fps_mode passthrough -frames:v").arg(wanted.len().to_string())
-        .opts("-pix_fmt yuvj420p -q:v 2 -start_number 0").arg(dir.path("frame-%d.jpg")))?;
-    let pictures = (0..wanted.len()).map(|index| Ok(jpeg(&read_output(&dir.path(&format!("frame-{index}.jpg")))?)))
-        .collect::<Result<Vec<_>>>()?;
+    let reader = clip.reader.map_or_else(|| Args::new(""), |reader| Args::new("-c:v").arg(reader));
+    let save = |name: &str, square: &str, options: &str| ffmpeg(reader.clone().opts("-i").arg(file).opts("-map 0:V:0 -vf")
+        .arg(format!("select='{select}',{square}")).opts("-fps_mode passthrough -frames:v").arg(wanted.len().to_string())
+        .opts(options).opts("-start_number 0").arg(dir.path(name)));
+    let pictures = if clip.clear {
+        // A PNG holds red, green and blue, and ffmpeg would count every
+        // unnamed matrix as that of a small clip.
+        let square = match &clip.colors.matrix {
+            Some(_) => SQUARE.to_owned(),
+            None => SQUARE.replace(",setsar", &format!(":in_color_matrix={},setsar", clip.colors.usual)),
+        };
+        save("frame-%d.png", &square, "-pix_fmt rgba").map_err(|e| match clip.reader {
+            Some(reader) if e.message.to_lowercase().contains("unknown decoder") => NanoodleError::with_code(ErrorCode::MissingTool, format!(
+                "this ffmpeg cannot read the see-through parts of the clip. Install an ffmpeg build with {reader}."
+            )),
+            _ => e,
+        })?;
+        clear_stills(dir, wanted.len(), share)?
+    } else {
+        save("frame-%d.jpg", SQUARE, AS_JPEG)?;
+        (0..wanted.len()).map(|index| Ok(jpeg(&read_output(&dir.path(&format!("frame-{index}.jpg")))?))).collect::<Result<_>>()?
+    };
     Ok(numbers.iter().map(|n| pictures[wanted.binary_search(n).expect("a wanted number")].clone()).collect())
 }
 
-/// The pictures a step asks for, as JPEG, in port order.
+/// The PNG files of a clip that can have see-through parts. A JPEG would paint
+/// those parts, so only a picture without any becomes one. One that takes more
+/// than its `share` of the room becomes a WebP.
+fn clear_stills(dir: &TempDir, count: usize, share: usize) -> Result<Vec<String>> {
+    let (mut pictures, mut size, mut is_clear) = (Vec::<String>::with_capacity(count), 0, false);
+    for index in 0..count {
+        let file = dir.path(&format!("frame-{index}.png"));
+        let bytes = read_output(&file)?;
+        let save = |kind: &str, options: &str| {
+            let out = dir.path(&format!("frame-{index}.{kind}"));
+            ffmpeg(Args::new("-i").arg(&file).opts(options).arg(&out))?;
+            Ok(bytes_to_data_url(&read_output(&out)?, Some(&format!("image/{kind}"))))
+        };
+        let picture = if !is_see_through(&decode_png(&bytes)?) {
+            save("jpeg", AS_JPEG)?
+        } else {
+            is_clear = true;
+            let png = bytes_to_data_url(&bytes, Some("image/png"));
+            if png.len() <= share {
+                png
+            } else {
+                match save("webp", "-c:v libwebp -quality 90") {
+                    Err(e) if is_final(&e) => return Err(e),
+                    // Not every ffmpeg writes WebP.
+                    made => made.unwrap_or(png),
+                }
+            }
+        };
+        size += picture.len();
+        if size > MOST_CLEAR && is_clear {
+            return Err(media_failed("These frames are larger than 64 MB together. Take fewer frames or use a smaller video."));
+        }
+        pictures.push(picture);
+    }
+    Ok(pictures)
+}
+
+/// The pictures a step asks for, in port order. They are JPEG, but not where a
+/// picture has see-through parts.
 pub(super) fn extract(url: &str, want: &Request) -> Result<Vec<String>> {
     let dir = TempDir::new()?;
     let bytes = media_bytes(url)?;
     let file = dir.write("video", &bytes, url)?;
+    let source = Clip::probe(&file)?;
+    let share = MOST_CLEAR / want.count;
     if let Some(range) = want.range {
         let clip = Timestamps::read(&file)?;
         let by_time = is_webm(&bytes) && range.stride.is_none() && (want.gap > 0.0 || want.count == 1);
         let numbers = if by_time { want.on_screen(&file, &clip, range) } else { want.in_range(&clip, range) }?;
-        return take(&file, &dir, &numbers);
+        return take(&file, &source, &dir, &numbers, share);
     }
     let (times, start) = seek_times(&file, want)?;
     let mut pictures = Vec::with_capacity(times.len());
-    if times.len() <= SEEK_FRAMES {
+    if times.len() <= SEEK_FRAMES && !source.clear {
         for time in &times {
             let Some(picture) = grab(&file, &dir, *time)? else { break };
             pictures.push(picture);
@@ -231,7 +294,7 @@ pub(super) fn extract(url: &str, want: &Request) -> Result<Vec<String>> {
     if !left.is_empty() {
         let clip = Timestamps::read(&file)?;
         let numbers: Vec<usize> = left.iter().map(|time| clip.at(start + time)).collect();
-        pictures.extend(take(&file, &dir, &numbers)?);
+        pictures.extend(take(&file, &source, &dir, &numbers, share)?);
     }
     Ok(pictures)
 }

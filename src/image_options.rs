@@ -1,6 +1,7 @@
 //! The settings of its own that an image model declares, and those of
 //! `modelOpts` that fit another model.
 
+use crate::model_rules::undeclared_image_options;
 use crate::unset::js_number;
 use crate::values::value_text;
 use serde_json::{Map, Value};
@@ -12,6 +13,8 @@ pub(crate) struct Declared {
     pub range: Option<(f64, f64)>,
     /// The range holds whole numbers only.
     pub int: bool,
+    /// On or off.
+    pub is_switch: bool,
     pub default: Option<Value>,
     /// The editor does not offer it. Each of its values comes with inputs and
     /// prices of its own.
@@ -46,9 +49,16 @@ fn range(entry: &Value) -> Option<Declared> {
     Some(Declared { range: Some(range), int: entry["type"] == "integer", default: filled(entry, "default").cloned(), ..Declared::default() })
 }
 
-/// The settings that an image model declares, by name.
-pub(crate) fn declared_options(parameters: Option<&Value>) -> Vec<(String, Declared)> {
-    let listed = || parameters.and_then(Value::as_object).into_iter().flatten().filter(|(_, entry)| entry.is_object() || entry.is_array());
+/// The settings that the image model of a catalog row has, by name: those that
+/// the row declares, and those that the catalog leaves out.
+pub(crate) fn row_options(row: &Value) -> Vec<(String, Declared)> {
+    let mut parameters = undeclared_image_options(row["id"].as_str().unwrap_or_default());
+    parameters.extend(row["supported_parameters"].as_object().cloned().unwrap_or_default());
+    declared_options(&parameters)
+}
+
+fn declared_options(parameters: &Map<String, Value>) -> Vec<(String, Declared)> {
+    let listed = || parameters.iter().filter(|(_, entry)| entry.is_object() || entry.is_array());
     let mut out: Vec<(String, Declared)> = Vec::new();
     for (name, entry) in listed().filter(|(name, _)| !is_no_option(name)) {
         let default = filled(entry, "default").cloned();
@@ -63,7 +73,9 @@ pub(crate) fn declared_options(parameters: Option<&Value>) -> Vec<(String, Decla
                 let hidden = !matches!(entry["settings"], Value::Null | Value::Bool(false));
                 Declared { values: Some(values), default, hidden, ..Declared::default() }
             }
-            None if matches!(entry["type"].as_str(), Some("boolean" | "string")) => Declared { default, ..Declared::default() },
+            None if matches!(entry["type"].as_str(), Some("boolean" | "string")) => {
+                Declared { default, is_switch: entry["type"] == "boolean", ..Declared::default() }
+            }
             None => match range(entry) {
                 Some(declared) => declared,
                 None => continue,
@@ -71,7 +83,7 @@ pub(crate) fn declared_options(parameters: Option<&Value>) -> Vec<(String, Decla
         };
         out.push((name.clone(), declared));
     }
-    let sizes = texts(parameters.and_then(|parameters| parameters.get("resolutions")));
+    let sizes = texts(parameters.get("resolutions"));
     let choice_with = |out: &[(String, Declared)], value: &str| {
         if sizes.iter().any(|size| size == value) {
             return Some("size".to_owned());
@@ -115,11 +127,10 @@ fn as_number(value: &Value) -> f64 {
     }
 }
 
-/// The settings saved for one model, cut to what a model with these
-/// `parameters` declares: its names, its values, and what the other choices
-/// allow.
-pub(crate) fn fit_options(options: Option<&Value>, parameters: Option<&Value>, size: Option<&Value>) -> Map<String, Value> {
-    let declared = declared_options(parameters);
+/// The settings saved for one model, cut to what the model of this `row` has:
+/// its names, its values, and what the other choices allow.
+pub(crate) fn fit_options(options: Option<&Value>, row: &Value, size: Option<&Value>) -> Map<String, Value> {
+    let declared = row_options(row);
     let find = |name: &str| declared.iter().find(|(known, _)| known == name).map(|(_, declared)| declared);
     let mut out: Map<String, Value> = options.and_then(Value::as_object).into_iter().flatten().filter(|(name, value)| {
         find(name).is_some_and(|declared| match (&declared.values, declared.range) {
