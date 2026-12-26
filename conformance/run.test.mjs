@@ -293,7 +293,7 @@ const ONLY_REPORT = { requests: undefined, files: undefined };
 const posix = { skip: process.platform === "win32" };
 
 test("several signals can be sent, and a command that quits need not report", posix, async () => {
-  const twice = await go("wait", { interrupt: [{ delayMs: 300 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
+  const twice = await go("wait", { interrupt: [{ requests: 1 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
   assert.deepEqual(twice.failures, []);
   const silent = await go("silent", { expect: { ...ONLY_REPORT, stdout: "optional" } });
   assert.deepEqual(silent.failures, []);
