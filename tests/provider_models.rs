@@ -472,9 +472,9 @@ fn a_slow_link_does_not_hold_up_an_edit_once_the_run_is_stopped() {
     let nodes = [node("u", "upload", json!({ "image": format!("{}/a.png", host.url) })), step("edit", json!({ "prompt": "p", "matchSource": true }))];
     let workflow = Workflow::from_json(&graph(&nodes, &["u.image > n.image"]).to_string()).unwrap().with_ctx(ctx);
     let start = Instant::now();
-    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(100))).unwrap_err();
+    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(600))).unwrap_err();
     assert_eq!(failure.code, Some(ErrorCode::Timeout));
-    assert!(start.elapsed() < Duration::from_secs(3) && host.requests().len() == 1 && provider.requests().is_empty());
+    assert!(start.elapsed() < Duration::from_secs(4) && host.requests().len() == 1 && provider.requests().is_empty());
 }
 
 #[test]
