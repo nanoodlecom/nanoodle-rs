@@ -15,6 +15,7 @@ use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::spec::{Kind, Port};
 use crate::step::Step;
+use crate::unset::js_trim;
 use crate::values::{is_hosted, json_bytes, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -77,7 +78,7 @@ pub(crate) fn stored_output_port(node: &Node) -> Port {
 /// What to say with the request. Text on a wire wins over the stored prompt.
 fn prompt_of(node: &Node, inputs: &Inputs) -> String {
     match inputs.get("text").filter(|value| !value.is_null()) {
-        Some(text) => value_text(text).trim().to_owned(),
+        Some(text) => js_trim(&value_text(text)).to_owned(),
         None => trimmed(node, "prompt"),
     }
 }

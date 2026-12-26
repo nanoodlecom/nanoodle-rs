@@ -4,7 +4,6 @@
 
 use crate::model_rules::lookup;
 use crate::unset::{js_space, js_trim};
-use std::collections::HashSet;
 
 /// Shapes this close to the nearest one count as equally near, as a
 /// difference of ln(width / height).
@@ -72,12 +71,20 @@ fn is_tier(value: &str) -> bool {
     value.strip_suffix(['k', 'K']).is_some_and(|number| !number.is_empty() && number.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).is_empty())
 }
 
+/// Are these ratios of more than one shape? They count to two decimals, as
+/// toFixed() writes them. It rounds a number in the middle up, `{:.2}` to the
+/// even side.
+pub(crate) fn several_shapes(ratios: impl IntoIterator<Item = f64>) -> bool {
+    let mut ratios = ratios.into_iter().map(|ratio| format!("{:.2}", if ratio * 8.0 % 2.0 == 1.0 { ratio.next_up() } else { ratio }));
+    let first = ratios.next();
+    ratios.any(|ratio| Some(ratio) != first)
+}
+
 /// The listed values that are shapes: 1k and 2k are sizes. None when they all
 /// have the same one.
 fn shapes_of(listed: &[String]) -> Vec<(&String, Shape)> {
     let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
-    let ratios: HashSet<_> = shapes.iter().map(|(_, shape)| format!("{:.2}", shape.ratio)).collect();
-    if ratios.len() > 1 { shapes } else { Vec::new() }
+    if several_shapes(shapes.iter().map(|(_, shape)| shape.ratio)) { shapes } else { Vec::new() }
 }
 
 /// Which of the `listed` values stands for the shape of the picture: the
@@ -107,4 +114,16 @@ pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl F
     let grown = |shape: Shape| wanted.zip(shape.pixels).map_or(0.0, |(wanted, pixels)| far_apart(pixels, wanted));
     shapes.into_iter().filter(|(_, shape)| off(*shape) <= least + NEAR)
         .min_by(|(_, a), (_, b)| grown(*a).total_cmp(&grown(*b)).then(off(*a).total_cmp(&off(*b)))).map(|(value, _)| value.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ratio_counts_to_two_decimals_and_a_middle_goes_up() {
+        for (listed, want) in [(["63:100", "5:8"], None), (["62:100", "5:8"], Some("")), (["113:100", "9:8"], None), (["2:3", "3:2"], Some(""))] {
+            assert_eq!(source_choice(&listed.map(str::to_owned)), want, "{listed:?}");
+        }
+    }
 }

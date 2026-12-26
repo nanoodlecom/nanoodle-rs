@@ -5,7 +5,7 @@
 use crate::media::{b64_decode, b64_encode, percent_decode, MEDIA_INLINE_MAX};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, json_bytes};
-use crate::{json_text, ErrorCode, NanoodleError, Result};
+use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{json, Value};
 
 /// The ending of the file name and the media type.
@@ -33,11 +33,18 @@ pub(crate) fn wrong_kind() -> NanoodleError {
     invalid("Choose a PDF, .txt, .md or .csv file.")
 }
 
-/// Is it a control or format character, one for private use or half of a pair,
-/// or one that Unicode does not know (its category C)?
+/// Is it a control or format character, one for private use or one that
+/// Unicode does not know (its category C)? Rust shows letters and signs as
+/// they are and escapes the rest. Of that rest, a mark that belongs to a
+/// letter, such as an accent, may stand in the name of a host. The few marks
+/// that may not are listed.
 fn is_control(c: char) -> bool {
-    let printable = || matches!(format!("a{c}").escape_debug().nth(1), Some(shown) if shown == c) || matches!(c, '"' | '\'' | '\\');
-    c.is_control() || json_text::half(c).is_some() || !c.is_ascii() && !c.is_whitespace() && !printable()
+    let is_shown = || c.escape_debug().eq([c]);
+    let is_mark = || {
+        matches!(c, '\u{34f}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180d}' | '\u{180f}' | '\u{fe00}'..='\u{fe0f}' | '\u{e0100}'..='\u{e01ef}')
+            || url::Host::parse(&format!("a{c}")).is_ok_and(|host| host.to_string() != "a")
+    };
+    c.is_control() || !c.is_ascii() && !c.is_whitespace() && !is_shown() && !is_mark()
 }
 
 /// The name of a document as others may see it: without the folders that it
@@ -258,11 +265,21 @@ mod tests {
         assert!(stored(&[&[b' '; 1019][..], b"%PDF-1.7"].concat(), "a.pdf").starts_with("data:application/pdf;name=a.pdf;"));
     }
 
+    /// A Mac hands out "é" as a letter and an accent.
+    #[test]
+    fn a_name_keeps_its_accents_and_vowel_signs() {
+        for name in ["Re\u{301}sume\u{301}.txt", "\u{939}\u{93f}\u{928}\u{94d}\u{926}\u{940}.txt", "\u{e17}\u{e35}\u{e48}.txt", "\u{5e9}\u{5c1}.txt",
+            "\u{645}\u{64f}.txt", "\u{1b13}\u{1b44}.txt", "\u{a98f}\u{a9c0}.txt", "❤\u{fe0f}.txt", "a\u{2028}\u{3000}b.txt"] {
+            assert_eq!(read_document(&stored(b"x", name)).unwrap().name, name);
+        }
+    }
+
     #[test]
     fn a_name_keeps_no_folder_no_control_character_and_100_characters() {
         let name_of = |name: &str| store_document(b"x", name, "text/plain").unwrap().split(';').nth(1).unwrap().to_owned();
         assert_eq!(name_of("/home/me\\a b.txt"), "name=a%20b.txt");
         assert_eq!(name_of("a\r\n\u{202e}\u{e000}.txt"), "name=a.txt");
+        assert_eq!(name_of("a\u{ad}\u{200b}\u{200d}\u{2066}\u{feff}\u{378}\u{10ffff}\u{e0041}.txt"), "name=a.txt");
         assert_eq!(name_of(&"😀".repeat(200)), format!("name={}", "%F0%9F%98%80".repeat(100)));
         assert_eq!(name_of("!~*'();,#.txt"), "name=!~*'()%3B%2C%23.txt");
         assert_eq!(name_of("folder/"), "name=");

@@ -1,6 +1,8 @@
 //! The provider's lists of models. A run asks for one only when a text wire
-//! goes into a setting of a step and no catalog was given that has its model:
-//! without the list the text cannot be read (`wired_settings.rs`).
+//! goes into a setting of a step, or a recording into a Speech step, and no
+//! catalog was given that has its model: without the list the text cannot be
+//! read (`wired_settings.rs`), and nothing says whether the model copies a
+//! voice (`voice_sample.rs`).
 
 use crate::client::{fetch_file, http_error, parse_json, read_error, Redirects, Request, USER_AGENT};
 use crate::{stop, Ctx, Result};

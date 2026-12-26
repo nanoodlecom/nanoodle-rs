@@ -5,6 +5,7 @@ use crate::client::{
     cost_of, header_cost, http_error, is_chat_stream, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
+use crate::json_text::readable;
 use crate::local_links::LocalFiles;
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
 use crate::page_drawing::Drawings;
@@ -161,6 +162,7 @@ impl<'a> Step<'a> {
     /// Say what the run went ahead without, or with something else than what
     /// was wired or set. It stays in the result.
     pub fn warn(&self, code: ErrorCode, message: String) {
+        let message = readable(&message).into_owned();
         self.warnings.borrow_mut().push(Warning::new(code, message.as_str(), Some(self.id)));
         self.report(Event::NodeProgress { message });
     }

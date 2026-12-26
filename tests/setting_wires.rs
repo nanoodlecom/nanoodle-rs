@@ -4,7 +4,7 @@
 mod common;
 
 use common::{chat, graph, node, Provider, Reply, Request};
-use nanoodle::{CancelToken, ErrorCode, RunOptions};
+use nanoodle::{CancelToken, ErrorCode, RunOptions, Workflow};
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
@@ -88,6 +88,20 @@ fn a_list_that_does_not_come_refuses_the_wire_before_anything_is_paid() {
         assert!(failure.message.contains("are not known"), "{failure}");
         assert!(provider.requests().iter().all(|request| request.method == "GET"));
     }
+}
+
+/// JavaScript keeps half of an emoji in a text. A Rust text shows U+FFFD.
+#[test]
+fn a_text_cut_in_an_emoji_is_shown_with_a_replacement_character() {
+    let provider = Provider::start(|request| if request.route() == LIST { models().into() } else { Reply::file("audio/mpeg", "ID3") });
+    let run = |graph: Value| {
+        let graph = graph.to_string().replace("CUT", r"\ud83d");
+        Workflow::from_json(&graph).unwrap().with_ctx(provider.ctx()).run(RunOptions::new())
+    };
+    let refused = run(picture("text", "cut CUT", &["size"])).unwrap_err();
+    assert!(refused.message.contains("“cut \u{fffd}”"), "{refused}");
+    let speech = run(graph(&[node("s", "tts", json!({ "model": "m", "prompt": "p", "language": "cut CUT" }))], &[])).unwrap();
+    assert!(speech.warnings[0].message.contains("cut \u{fffd}"), "{:?}", speech.warnings);
 }
 
 #[test]

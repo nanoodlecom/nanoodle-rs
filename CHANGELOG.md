@@ -10,7 +10,7 @@
 - Saved files can end in `.pdf`, `.md` and `.csv`.
 
 ### Changed
-- **A wire into a setting such as `size`, `duration` or `voice` no longer passes its text on as it is.** It becomes a value that the model offers, or stops the step. A number outside the limits is moved into them. To know what the model offers, a run without a catalog asks NanoGPT for its public list of models first, without the key. That is free. A graph without such a wire asks for nothing.
+- **A wire into a setting such as `size`, `duration` or `voice` no longer passes its text on as it is.** It becomes a value that the model offers, or stops the step. A number outside the limits is moved into them. To know what the model offers, a run without a catalog asks NanoGPT for its public list of models first, without the key. That is free. Only a recording for `tts` does the same, when nothing says whether the model can copy a voice.
 - **A video model that needs a price quote is refused before anything is paid.** The provider rejects it without the token. A token that is saved in `modelOpts` still goes out.
 - `vframes` with a time range takes the pictures of a WebM as a browser shows them at `startSec` and each `gap` after it. Those of an MP4 are counted as before.
 - When a wire names the model, an automatic shape stays automatic, also when another wire sets the shape.
@@ -21,6 +21,8 @@
 - A text that a branching Decide or a Split text step brings to the `model` of a 3D step picks the model. It used to be taken for a mesh, and the step failed after the Decide was paid for.
 - A step that a Decide's Yes or No wire opens is refused before anything is paid when another wire goes into the same input. It used to stop after the Decide was paid for.
 - A link that a text brings to a media input can have spaces around it.
+- The text on a wire into a custom endpoint loses the same white space as in nanoodle-js: a byte-order mark at its start goes, and U+0085 stays.
+- Whether a model lists more than one shape is decided as in nanoodle-js, also for `5:8` beside `63:100`.
 
 ## 0.5.0 (2026-12-25)
 

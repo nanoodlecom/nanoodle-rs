@@ -2,6 +2,8 @@
 //! Decide or a chat model sets a length, a shape, a voice or an option of the
 //! model that way. How the text is read: `wired_settings.rs`.
 
+use crate::spec::node_spec;
+
 fn setting_ports(ty: &str) -> &'static [&'static str] {
     match ty {
         "image" => &["size", "aspect", "variations", "seed"],
@@ -16,10 +18,10 @@ fn setting_ports(ty: &str) -> &'static [&'static str] {
     }
 }
 
-/// The steps that also take a wire into one option of their model, on the port
-/// `modelOpts.` and its key.
+/// Does this step also take a wire into one option of its model, on the port
+/// `modelOpts.` and its key?
 pub(crate) fn takes_options(ty: &str) -> bool {
-    matches!(ty, "image" | "edit" | "inpaint" | "tvideo" | "ivideo" | "vedit" | "lipsync")
+    node_spec(ty).is_some_and(|spec| spec.wireable_options)
 }
 
 /// The key of the model option that a port fills, if it fills one.

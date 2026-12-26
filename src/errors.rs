@@ -1,5 +1,6 @@
 //! Errors, with the codes the JavaScript, Python and Rust executors share.
 
+use crate::json_text::readable;
 use crate::RunResult;
 use std::fmt;
 
@@ -199,6 +200,7 @@ impl NanoodleError {
     /// The same failure, saying which step it belongs to.
     pub(crate) fn at_node(mut self, id: &str) -> Self {
         let place = format!("(node {id})");
+        self.message = readable(&self.message).into_owned();
         if !self.message.contains(&place) {
             self.message = format!("{} {place}", self.message);
         }

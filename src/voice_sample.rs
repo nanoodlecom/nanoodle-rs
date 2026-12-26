@@ -8,7 +8,6 @@ use crate::media::sound_format;
 use crate::model_rules::{lookup, VoiceSample, VOICE_SAMPLES};
 use crate::nodes::model_of;
 use crate::step::Step;
-use crate::unset::is_unset;
 use crate::values::has_prefix;
 use crate::wired_settings::unread;
 use crate::{cat_item, ErrorCode, NanoodleError, Node, Result};
@@ -38,6 +37,12 @@ pub(crate) fn is_unknown_sampler(model: &str, catalog: Option<&Value>) -> bool {
     row.is_none() && sample_of(model, row).is_none()
 }
 
+/// Is this value of a request a sample? Every value counts that JavaScript
+/// takes for a yes, so a list or an object does too.
+fn is_sample(value: Option<&Value>) -> bool {
+    value.is_some_and(|value| !value.is_null() && *value != false && *value != "" && value.as_f64() != Some(0.0))
+}
+
 /// Refuse a sample that this model cannot use, or its absence where the model
 /// has no other voice. `sound` is what the wire brings, when there is one, and
 /// None in it is not known yet. `known_extra`: extraJson is known, which can
@@ -54,7 +59,7 @@ pub(crate) fn check_voice_sample(node: &Node, sound: Option<Option<&str>>, known
         (Some(Some(sound)), Some(sample)) if sample.link && !sound.is_empty() && !has_prefix(sound, "https:") => unsupported(format!(
             "{name} only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model."
         )),
-        (None, Some(sample)) if sample.only && known_extra && is_unset(extra_json(node)?.get(sample.key)) => Err(NanoodleError::with_code(
+        (None, Some(sample)) if sample.only && known_extra && !is_sample(extra_json(node)?.get(sample.key)) => Err(NanoodleError::with_code(
             ErrorCode::MissingInput, format!("{name} needs a voice sample. Connect an Audio input with a public link to a recording."),
         )),
         _ => Ok(()),
@@ -90,7 +95,7 @@ pub(crate) fn with_voice_sample(node: &Node, sound: Option<&str>, mut params: Ma
         };
         params.insert(sample.key.to_owned(), sent.into());
     }
-    if !is_unset(params.get(sample.key)) {
+    if is_sample(params.get(sample.key)) {
         params.shift_remove("voice");
     }
     Ok(params)
@@ -115,6 +120,21 @@ mod tests {
             json!(5), json!([{}]),
         ] {
             assert_eq!(of(odd.clone()), None, "{odd}");
+        }
+    }
+
+    #[test]
+    fn extra_json_can_hold_a_sample_of_any_shape() {
+        let is_enough = |sample: Value| {
+            let extra = json!({ "ref_audio_url": sample }).to_string();
+            let fields = Map::from_iter([("model".to_owned(), json!("f5-tts")), ("extraJson".to_owned(), extra.into())]);
+            check_voice_sample(&Node { id: "s".into(), ty: "tts".into(), name: None, fields, unknown: false }, None, true, None).is_ok()
+        };
+        for sample in [json!("https://a.example/v.mp3"), json!(["https://a.example/v.mp3"]), json!({ "url": "u" }), json!(true), json!("0")] {
+            assert!(is_enough(sample.clone()), "{sample}");
+        }
+        for nothing in [json!(null), json!(false), json!(0), json!("")] {
+            assert!(!is_enough(nothing.clone()), "{nothing}");
         }
     }
 

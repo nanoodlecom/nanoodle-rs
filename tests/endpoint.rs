@@ -45,6 +45,14 @@ fn an_endpoint_cannot_choose_what_the_key_opens() {
 }
 
 #[test]
+fn a_wired_text_loses_the_white_space_that_javascript_takes_off() {
+    let server = Provider::start(|_| chat("ok", 0.0));
+    let nodes = [node("t", "text", json!({ "text": "\u{feff}\u{a0}say\u{85}\n" })), endpoint(&server, "chat")];
+    server.workflow(graph(&nodes, &["t.text > e.text"])).run(RunOptions::new()).unwrap();
+    assert_eq!(server.requests()[0].body.pointer("/messages/0/content").unwrap(), "say\u{85}");
+}
+
+#[test]
 fn a_key_that_no_header_can_hold_is_named_without_showing_it() {
     let server = Provider::echo();
     let mut step = endpoint(&server, "chat");

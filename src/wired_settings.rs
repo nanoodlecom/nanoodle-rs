@@ -8,7 +8,7 @@
 use crate::model_settings::{clamp, round};
 use crate::setting_kit::{Choice, Control, SettingKit};
 use crate::setting_ports::{option_key, takes_options};
-use crate::source_shape::{digits, sides_of, Shape};
+use crate::source_shape::{digits, several_shapes, sides_of, Shape};
 use crate::unset::js_number;
 use crate::values::{json_number, number_text, one_line};
 use crate::video::model_opts;
@@ -199,9 +199,7 @@ fn choice_shape(value: &str) -> Option<ChoiceShape> {
 }
 
 fn lists_shapes(options: Option<&[Choice]>) -> bool {
-    let mut ratios = options.into_iter().flatten().filter_map(|(value, _)| choice_shape(value)).map(|shape| format!("{:.2}", shape.ratio));
-    let first = ratios.next();
-    ratios.any(|ratio| Some(ratio) != first)
+    several_shapes(options.into_iter().flatten().filter_map(|(value, _)| choice_shape(value)).map(|shape| shape.ratio))
 }
 
 /// The first of those with the least measure.

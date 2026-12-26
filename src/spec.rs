@@ -177,7 +177,7 @@ pub(crate) struct NodeSpec {
     input_families: Vec<Family>,
     wireable: Vec<&'static str>,
     /// A wire can fill one option of the model.
-    wireable_options: bool,
+    pub wireable_options: bool,
     extra_outputs: Vec<&'static str>,
     output_families: Vec<Family>,
     presets: Option<&'static Value>,
