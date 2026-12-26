@@ -12,6 +12,8 @@ pub(crate) struct Declared {
     pub range: Option<(f64, f64)>,
     /// The range holds whole numbers only.
     pub int: bool,
+    /// On or off.
+    pub is_switch: bool,
     pub default: Option<Value>,
     /// The editor does not offer it. Each of its values comes with inputs and
     /// prices of its own.
@@ -63,7 +65,9 @@ pub(crate) fn declared_options(parameters: Option<&Value>) -> Vec<(String, Decla
                 let hidden = !matches!(entry["settings"], Value::Null | Value::Bool(false));
                 Declared { values: Some(values), default, hidden, ..Declared::default() }
             }
-            None if matches!(entry["type"].as_str(), Some("boolean" | "string")) => Declared { default, ..Declared::default() },
+            None if matches!(entry["type"].as_str(), Some("boolean" | "string")) => {
+                Declared { default, is_switch: entry["type"] == "boolean", ..Declared::default() }
+            }
             None => match range(entry) {
                 Some(declared) => declared,
                 None => continue,

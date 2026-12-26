@@ -13,6 +13,20 @@ use crate::values::has_prefix;
 /// reasoning_effort are left out.
 pub(crate) const FIXED_SAMPLING_MODELS: &[&str] = &["google/gemini-4-carbon"];
 
+/// Chat models whose temperature NanoGPT ignores: OpenAI's reasoning models
+/// but not their chat versions, its search models, and the one above.
+/// `(^|/)(azure-)?o[134](-|$)|(^|/)gpt-5(?![.\d-]*chat)|(^|/)gpt-latest$|
+/// -search-preview$|^google/gemini-4-carbon$`
+pub(crate) fn ignores_temperature(model: &str) -> bool {
+    let is_locked = |name: &str| {
+        let reasoning = name.strip_prefix("azure-").unwrap_or(name).strip_prefix(['o']).and_then(|rest| rest.strip_prefix(['1', '3', '4']));
+        let newer = name.strip_prefix("gpt-5").map(|rest| rest.trim_start_matches(|c: char| c.is_ascii_digit() || matches!(c, '.' | '-')));
+        reasoning.is_some_and(|rest| rest.is_empty() || rest.starts_with('-')) || newer.is_some_and(|rest| !rest.starts_with("chat")) || name == "gpt-latest"
+    };
+    is_locked(model) || model.match_indices('/').any(|(at, _)| is_locked(&model[at + 1..]))
+        || model.ends_with("-search-preview") || model == "google/gemini-4-carbon"
+}
+
 // ---- Decide ----
 
 /// Decision models NanoGPT took away, and the one that took over.
@@ -39,6 +53,28 @@ pub(crate) const IMG_INPUT_ROLES: &[(&str, &[&str])] = &[
     ("bria/product-holding", &["person", "product"]),
 ];
 
+/// Picture models that work from the picture alone, as their catalog rows say
+/// (prompt_length not_applicable). They get no instruction, also without a
+/// catalog.
+pub(crate) const NO_PROMPT_MODELS: [&str; 24] = [
+    "bria/upscale-exact", "bria/rmbg-3", "google/virtual-try-on", "recraft-ai/recraft-creative-upscale", "recraft-ai/recraft-crisp-upscale",
+    "topaz/restore/image", "topaz-transparent-upscale", "topaz-denoise-max", "topaz-super-focus", "birefnet/v2", "marigold-v2", "Cropper",
+    "ideogram-v3-remove-text", "vosr2/image", "seedvr2-image", "clarity-ai-crystal-upscaler", "clarity-ai-pro-upscaler",
+    "clarity-ai-flux-upscaler", "clarity-ai-creative-upscaler", "flux-pro/v1/erase", "bria/fibo-edit-1.5/eraser", "Upscaler", "ghiblify",
+    "background-remover",
+];
+
+/// Edit models that read an instruction at most as a hint. A blank one is fine
+/// and is not sent. So is one for a vector drawing that is only converted.
+pub(crate) fn has_optional_prompt(model: &str) -> bool {
+    const MODELS: [&str; 6] = [
+        "bria/remove-background-guided", "bria/fibo-edit-1.5/expand", "bytedance/seedream-v5.5/layer-decomposition",
+        "bytedance/seedream/v5/flash/layerize", "kandinsky/image-sr-2.0", "depth-pro-2/image",
+    ];
+    let id = model.to_ascii_lowercase();
+    MODELS.contains(&id.as_str()) || id.contains("upscal")
+}
+
 /// The longest long and short side of a picture, for models that say so in
 /// their description only.
 pub(crate) const PICTURE_SIDES: &[(&str, (f64, f64))] = &[("bytedance/dreamactor-v2", (1920.0, 1080.0))];
@@ -51,6 +87,12 @@ pub(crate) const SVG_MODELS: &[&str] = &["ideogram/vector", "recraft-ai/recraft-
 /// Mesh models that also build from scratch. A wired mesh goes with
 /// input_mode "mesh", and only that mode needs one.
 pub(crate) const MESH_MODE_MODELS: &[&str] = &["hyper3d/lowpoly"];
+
+/// Models that make one kind of file, which is no GLB.
+pub(crate) const ONE_MESH_FORMAT: &[(&str, &str)] = &[("meshy/print/multi-color", "3MF"), ("tripo3d/splat", "SPLAT"), ("speridlabs/idol", "PLY")];
+
+/// Models that make an FBX when their switch `quad` is on.
+pub(crate) const FBX_QUADS: &[&str] = &["tripo3d/v2.5", "tripo3d/h3.0", "tripo3d/p2", "tripo3d/convert"];
 
 // ---- LoRA ----
 
@@ -139,9 +181,10 @@ pub(crate) fn takes_audio_style(model: &str) -> bool {
 }
 
 /// Song models that refuse a request without lyrics.
-/// `/generate-song$|yue2-3b/(?:text|music)-to-music$`
+/// `/(?:generate|extend)-song$|yue2-3b/(?:text|music)-to-music$`
 pub(crate) fn needs_lyrics(model: &str) -> bool {
-    model.to_ascii_lowercase().ends_with("/generate-song") || takes_audio_style(model)
+    let id = model.to_ascii_lowercase();
+    id.ends_with("/generate-song") || id.ends_with("/extend-song") || takes_audio_style(model)
 }
 
 /// Sound effect models, told by their id or their name in the catalog.
@@ -243,7 +286,13 @@ mod tests {
         for model in ["qwen/omni/tts", "tts-qwen", "x/async/tts-pro", "x/heygen/heygen-voice", "seedtts"] {
             assert!(!takes_audio_language(model), "{model}");
         }
-        for (model, needs) in [("a/Generate-Song", true), ("generate-song", false), ("a/generate-song-2", false), ("yue2-3b/text-to-music", true)] {
+        for model in ["o1", "x/o3-mini", "azure-o4", "x/azure-o1-pro", "gpt-5", "x/gpt-5.2-pro", "gpt-latest", "gpt-4o-search-preview", "google/gemini-4-carbon"] {
+            assert!(ignores_temperature(model), "{model}");
+        }
+        for model in ["o2", "o1x", "xo1", "O1", "gpt-5-chat", "x/gpt-5.1-chat-latest", "gpt-latest-2", "x/google/gemini-4-carbon", "gpt-4o", "azure-x/o"] {
+            assert!(!ignores_temperature(model), "{model}");
+        }
+        for (model, needs) in [("a/Generate-Song", true), ("a/extend-song", true), ("generate-song", false), ("a/generate-song-2", false), ("yue2-3b/text-to-music", true)] {
             assert_eq!(needs_lyrics(model), needs, "{model}");
         }
     }

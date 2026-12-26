@@ -4,6 +4,7 @@
 //! and shared unchanged by the three executors, so there is no Rust copy of
 //! it to keep in step. It is read once, on first use.
 
+use crate::branches::RUN_IF;
 use crate::setting_ports::option_key;
 use crate::values::{is_word, Reading};
 use serde_json::Value;
@@ -104,23 +105,26 @@ pub(crate) struct Family {
     /// The first number allowed, written without leading zeros. None accepts
     /// the bare prefix and any digits.
     first: Option<u32>,
+    /// The most digits.
+    digits: usize,
 }
 
 impl Family {
-    /// The table spells families as anchored patterns of three shapes.
+    /// The table spells families as anchored patterns of four shapes.
     fn parse(pattern: &'static str) -> Family {
-        let shapes = [(r"\d*$", None), (r"[1-9]\d*$", Some(1)), (r"(?:[2-9]|[1-9]\d+)$", Some(2))];
+        const ANY: usize = usize::MAX;
+        let shapes = [(r"\d*$", None, ANY), (r"[1-9]\d*$", Some(1), ANY), (r"[1-9]\d?$", Some(1), 2), (r"(?:[2-9]|[1-9]\d+)$", Some(2), ANY)];
         let body = pattern.strip_prefix('^').expect("anchored pattern");
         shapes
             .into_iter()
-            .filter_map(|(tail, first)| Some(Family { prefix: body.strip_suffix(tail)?, first }))
+            .filter_map(|(tail, first, digits)| Some(Family { prefix: body.strip_suffix(tail)?, first, digits }))
             .find(|family| family.prefix.bytes().all(|b| b.is_ascii_alphanumeric()))
             .unwrap_or_else(|| panic!("nodes.json has an unknown port family {pattern:?}"))
     }
 
     fn contains(&self, port: &str) -> bool {
         let Some(digits) = port.strip_prefix(self.prefix) else { return false };
-        digits.bytes().all(|b| b.is_ascii_digit())
+        digits.len() <= self.digits && digits.bytes().all(|b| b.is_ascii_digit())
             && self.first.is_none_or(|first| !digits.starts_with('0') && digits.parse().is_ok_and(|n: u32| n >= first))
     }
 }
@@ -178,6 +182,8 @@ pub(crate) struct NodeSpec {
     wireable: Vec<&'static str>,
     /// A wire can fill one option of the model.
     pub wireable_options: bool,
+    /// A wire can say whether the step runs.
+    pub run_if: bool,
     extra_outputs: Vec<&'static str>,
     output_families: Vec<Family>,
     presets: Option<&'static Value>,
@@ -222,6 +228,7 @@ impl NodeSpec {
                 [r"^modelOpts\.[0-9A-Za-z_][0-9A-Za-z_-]*$"] => true,
                 ref other => panic!("nodes.json has unknown fields to wire {other:?}"),
             },
+            run_if: node["runIf"] == true,
             extra_outputs: texts(node, "extraOutputPorts"),
             output_families: families("outputPortFamilies"),
             presets: node.get("presetDefaults"),
@@ -242,6 +249,7 @@ impl NodeSpec {
 
     pub fn accepts_wire(&self, port: &str) -> bool {
         self.is_input_port(port) || self.wireable.contains(&port) || self.wireable_options && option_key(port).is_some()
+            || self.run_if && port == RUN_IF
     }
 
     /// Could this port carry a value in some mode of the step?
@@ -393,6 +401,7 @@ mod tests {
             (r"^img\d*$", &["img", "img1", "img02"][..], &["imgs", "image1", "xi"][..]),
             (r"^image(?:[2-9]|[1-9]\d+)$", &["image2", "image10"], &["image", "image1", "image02"]),
             (r"^frame[1-9]\d*$", &["frame1", "frame48"], &["frame", "frame0", "frame01"]),
+            (r"^picture[1-9]\d?$", &["picture1", "picture99"], &["picture", "picture0", "picture01", "picture100"]),
         ] {
             let family = Family::parse(pattern);
             assert!(yes.iter().all(|port| family.contains(port)), "{pattern}");
@@ -402,7 +411,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 47);
+        assert_eq!(node_type_names().len(), 50);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -444,7 +453,8 @@ mod coverage {
             let numbered = spec.output_families.iter().map(|family| format!("{}{}", family.prefix, family.first.unwrap_or(1) + 1));
             for port in extra.chain(numbered) {
                 // The batch holds at least the chosen picture. A route that a Decide opens brings its value.
-                let always = port == "images" && ty != "endpoint" || ty == "decide";
+                // A step that waits for a picture that was not made fails.
+                let always = port == "images" && ty != "endpoint" || ty == "decide" || port == "picture2";
                 assert_eq!(wires::always_emits(ty, &port), always, "{ty}.{port}");
             }
         }
@@ -459,7 +469,7 @@ mod coverage {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
                 | "mixaudio" | "trimvideo" => true,
                 "aupload" | "choice" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
-                | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
+                | "compare" | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };
             assert_eq!(needs, expected, "{ty}");

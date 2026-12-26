@@ -2,12 +2,13 @@
 //! settled, so each reads only finished results, and the outcome does not
 //! depend on which of them was faster.
 
+use crate::branches::{answers_yes_no, brings_nothing, is_run_if};
 use crate::endpoint::{check_sound, is_at_home};
 use crate::graph::is_field_wire;
 use crate::inputs::{Inputs, Ports, Supplier};
 use crate::local_links::{is_local_link, linked_sound, LocalFiles, Writers};
 use crate::missing_outputs::{check_missing_files, check_still_render};
-use crate::model3d::view_mover;
+use crate::model3d::{is_mesh_link, view_mover};
 use crate::nodes::{model_of, run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
 use crate::planned_settings::stored_settings;
@@ -71,7 +72,7 @@ struct Run<'a, 'g> {
 /// Run every step of the plan and return what happened. A failed step is part
 /// of the outcome; the caller decides what it means.
 pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, listener: Option<Listener>) -> Outcome {
-    let waiting: Vec<usize> = plan.wiring.inbound.iter().map(Vec::len).collect();
+    let waiting: Vec<usize> = plan.wiring.arriving.iter().map(Vec::len).collect();
     let ready = (0..waiting.len()).filter(|&node| waiting[node] == 0).collect();
     let records = waiting.iter().map(|_| None).collect();
     let state = State { records, waiting, ready, workers: 1, cost_exact: true, balance: None };
@@ -86,8 +87,12 @@ pub(crate) fn execute(plan: &Plan, ctx: &Ctx, stop: &Stop, max_workers: usize, l
 /// How a step's wires leave it.
 enum Gathered<'n> {
     Ready(Ready<'n>),
-    /// With the gate, when one closed.
-    Skipped(SkipReason, Option<usize>),
+    /// Its "run only if" said no.
+    NotAsked,
+    /// Its branch was not chosen.
+    NotChosen,
+    /// Behind this gate, which closed.
+    Gated(usize),
     /// The custom endpoint before it returned another kind of result.
     OffRoute,
 }
@@ -104,8 +109,9 @@ struct Ready<'n> {
 /// Does this wire bring an input, and not a value for a field? A Choice can
 /// name just the path of a custom endpoint, which the step joins onto the
 /// stored address.
-fn is_input(node: &Node, link: &Link, source: &Node) -> bool {
-    !is_field_wire(node, link, source) || node.ty == "endpoint" && matches!(link.to_port.as_str(), "url" | "mode")
+fn is_input(node: &Node, link: &Link, source: &Source) -> bool {
+    !is_field_wire(node, link, source.node) || is_mesh_link(node, link, || source.out.get(&link.from_port)?.as_str().map(str::to_owned))
+        || node.ty == "endpoint" && matches!(link.to_port.as_str(), "url" | "mode")
 }
 
 /// A finished step, and the event that announces it.
@@ -173,9 +179,9 @@ impl<'g> Run<'_, 'g> {
         if node.ty == "comment" {
             return (NodeRecord::new(Status::Skipped), None, Ledger::default());
         }
-        let skipped = |reason, gated_by: Option<String>, off_route| {
+        let skipped = |reason, gated_by: Option<String>, by_run_if, off_route| {
             let record = NodeRecord { skip_reason: Some(reason), gated_by: gated_by.clone(), off_route, ..NodeRecord::new(Status::Skipped) };
-            (record, Some(Event::NodeSkipped { reason, gated_by, error: None, code: None }), Ledger::default())
+            (record, Some(Event::NodeSkipped { reason, gated_by, by_run_if, error: None, code: None }), Ledger::default())
         };
         let gathered = match self.stop.run_reason() {
             Some(reason) => Err(reason),
@@ -183,8 +189,10 @@ impl<'g> Run<'_, 'g> {
         };
         match gathered {
             Ok(Gathered::Ready(ready)) => self.execute(index, &ready),
-            Ok(Gathered::Skipped(reason, gate)) => skipped(reason, gate.map(id), false),
-            Ok(Gathered::OffRoute) => skipped(SkipReason::Branch, None, true),
+            Ok(Gathered::NotAsked) => skipped(SkipReason::Branch, None, true, false),
+            Ok(Gathered::NotChosen) => skipped(SkipReason::Branch, None, false, false),
+            Ok(Gathered::Gated(gate)) => skipped(SkipReason::Gated, Some(id(gate)), false, false),
+            Ok(Gathered::OffRoute) => skipped(SkipReason::Branch, None, false, true),
             Err(e) => self.failed(node, e, NodeRecord::new(Status::Error), Ledger::default()),
         }
     }
@@ -193,11 +201,11 @@ impl<'g> Run<'_, 'g> {
     fn gather(&self, index: usize) -> Result<Gathered<'_>> {
         let Plan { graph, wiring, branches, .. } = self.plan;
         let node = &*self.plan.nodes[index];
-        let inbound = &wiring.inbound[index];
+        let arriving = &wiring.arriving[index];
         // Only the shared results are taken under the lock.
         let sources: Vec<Source> = {
             let state = self.lock();
-            inbound.iter().map(|&link| {
+            arriving.iter().map(|&link| {
                 let source = wiring.source(&graph.links[link]);
                 let record = |index: usize| state.records[index].as_ref().expect("sources settle first");
                 let writers = &self.plan.foreign[source];
@@ -206,15 +214,23 @@ impl<'g> Run<'_, 'g> {
                 Source::new(&graph.nodes[source], record(source), writers)
             }).collect()
         };
+        let failed_and_skipped = |source: &Source| source.skip_reason == Some(SkipReason::Error);
         let is_closed = |(&index, source): (&usize, &Source)| {
-            source.skip_reason == Some(SkipReason::Branch) && !source.off_route || branches.answer_closes(index, &graph.links[index], source.branch())
+            let link = &graph.links[index];
+            source.skip_reason == Some(SkipReason::Branch) && !source.off_route
+                || branches.answer_closes(index, link, source.branch())
+                // A step that failed and was skipped for it has given nothing.
+                || branches.wants_something(index, link) && (source.status == Status::Done || failed_and_skipped(source))
+                    && brings_nothing(source.out.get(&link.from_port))
         };
-        let closed: Vec<bool> = inbound.iter().zip(&sources).map(is_closed).collect();
-        let place = |link: usize| inbound.binary_search(&link).expect("a control is an inbound wire");
-        if branches.is_closed(index, |link| closed[place(link)]) {
-            return Ok(Gathered::Skipped(SkipReason::Branch, None));
+        let closed: Vec<bool> = arriving.iter().zip(&sources).map(is_closed).collect();
+        let place = |link: usize| arriving.binary_search(&link).expect("a control is a wire into the step");
+        match branches.passed_over(index, |link| closed[place(link)]) {
+            Some(true) => return Ok(Gathered::NotAsked),
+            Some(false) => return Ok(Gathered::NotChosen),
+            None => {}
         }
-        let active: Vec<_> = inbound.iter().zip(&sources).zip(&closed).filter(|(_, closed)| !**closed)
+        let mut active: Vec<_> = arriving.iter().zip(&sources).zip(&closed).filter(|(_, closed)| !**closed)
             .map(|((&link, source), _)| (&graph.links[link], source)).collect();
 
         let name = |source: usize| graph.nodes[source].display_name();
@@ -225,10 +241,10 @@ impl<'g> Run<'_, 'g> {
         }
         // A step that skips its failure leaves its ports empty. Without any
         // other wire there is nothing left to work with.
-        let skipped = |source: &Source| source.skip_reason == Some(SkipReason::Error);
-        if !active.is_empty() && active.iter().all(|(_, source)| skipped(source)) {
+        let inputs = || active.iter().filter(|(link, _)| !is_run_if(link));
+        if inputs().next().is_some() && inputs().all(|(_, source)| failed_and_skipped(source)) {
             let mut names: Vec<String> = Vec::new();
-            for (link, _) in &active {
+            for (link, _) in inputs() {
                 let name = named(link);
                 if !names.contains(&name) {
                     names.push(name);
@@ -242,8 +258,8 @@ impl<'g> Run<'_, 'g> {
             Status::Gated => Some(wiring.source(link)),
             _ => source.gated_by.as_ref().map(|gate| wiring.by_id[gate.as_str()]),
         });
-        if gate.is_some() {
-            return Ok(Gathered::Skipped(SkipReason::Gated, gate));
+        if let Some(gate) = gate {
+            return Ok(Gathered::Gated(gate));
         }
 
         let carries = |(link, source): &(&Link, &Source)| source.gives(&link.from_port);
@@ -265,8 +281,10 @@ impl<'g> Run<'_, 'g> {
             return Ok(Gathered::OffRoute);
         }
 
+        // From here on, only what brings something counts.
+        active.retain(|(link, _)| !is_run_if(link));
         check_missing_files(&active)?;
-        check_still_render(&active, |source| source.node.ty == "render3d" && source.gives("image"), carries)?;
+        check_still_render(&active, |source| (source.gives("image") && !source.gives("video")).then_some(source.node.ty.as_str()), carries)?;
         let mut supplied: Vec<_> = active.into_iter().filter(carries).collect();
         if let Some(conflict) = competing_wires(supplied.iter().map(|(link, _)| *link)).into_iter().next() {
             return Err(conflict);
@@ -278,11 +296,11 @@ impl<'g> Run<'_, 'g> {
         // say how large a "portrait" is.
         let brought: Vec<&str> = supplied.iter().map(|(link, _)| link.to_port.as_str()).collect();
         let is_setting = |link: &Link| is_setting_port(&node.ty, &link.to_port);
-        let stored = inbound.iter().zip(&sources).map(|(&link, source)| (&graph.links[link], source))
-            .filter(|(link, source)| is_field_wire(node, link, source.node) && (!brought.contains(&link.to_port.as_str()) || is_setting(link)));
+        let stored = arriving.iter().zip(&sources).map(|(&link, source)| (&graph.links[link], source))
+            .filter(|(link, source)| !is_run_if(link) && is_field_wire(node, link, source.node) && (!brought.contains(&link.to_port.as_str()) || is_setting(link)));
         let mut changes = stored_settings(node, stored.map(|(link, _)| link), self.plan.defaults);
         let mut texts: Vec<(String, String)> = Vec::new();
-        for (link, source) in supplied.iter().filter(|(link, source)| !is_input(node, link, source.node)) {
+        for (link, source) in supplied.iter().filter(|(link, source)| !is_input(node, link, source)) {
             let value = &source.out[link.from_port.as_str()];
             if is_setting(link) {
                 texts.push((link.to_port.clone(), value_text(value)));
@@ -321,7 +339,7 @@ impl<'g> Run<'_, 'g> {
     /// which counts as the step's own.
     fn inputs(&self, index: usize, Ready { node, supplied, .. }: &Ready, step: &Step) -> Result<Inputs> {
         let mut inputs = Inputs::default();
-        for (link, source) in supplied.iter().filter(|(link, source)| is_input(node, link, source.node)) {
+        for (link, source) in supplied.iter().filter(|(link, source)| is_input(node, link, source)) {
             let from = Supplier { ports: &source.out, port: &link.from_port, name: &|| source.node.display_name(), writers: source.writers.as_ref() };
             take_wired(step, &node.ty, &link.to_port, &from, &mut inputs)?;
         }
@@ -416,13 +434,13 @@ impl<'g> Run<'_, 'g> {
     fn failed(&self, node: &Node, e: NanoodleError, record: NodeRecord, ledger: Ledger) -> Settled {
         let NanoodleError { message, code, url, .. } = e;
         let error = json_text::readable(&message).into_owned();
-        // A stopped run is never skipped, and neither is a Decide that others
+        // A stopped run is never skipped, and neither is a step that others
         // wait for to choose their branch.
-        let skip = skips_failure(node) && !node.is_branch_decider() && self.stop.run_reason().is_none();
+        let skip = skips_failure(node) && !answers_yes_no(node) && self.stop.run_reason().is_none();
         let record = NodeRecord { error: Some(error.clone()), code, url: url.or(record.url), ..record };
         if skip {
             let reason = SkipReason::Error;
-            let event = Event::NodeSkipped { reason, gated_by: None, error: Some(error), code };
+            let event = Event::NodeSkipped { reason, gated_by: None, by_run_if: false, error: Some(error), code };
             (NodeRecord { status: Status::Skipped, skip_reason: Some(reason), ..record }, Some(event), ledger)
         } else {
             (NodeRecord { status: Status::Error, ..record }, Some(Event::NodeError { error, code }), ledger)
@@ -452,7 +470,7 @@ impl<'g> Source<'g> {
         }
     }
 
-    /// The branch a Decide chose.
+    /// The branch that a Decide or a Compare chose.
     pub fn branch(&self) -> Option<&str> {
         self.out.get("decision")?.get("branch")?.as_str()
     }

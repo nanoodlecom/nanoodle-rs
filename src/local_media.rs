@@ -50,6 +50,7 @@ pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 pub(crate) use stills::video_stills;
 
+use crate::branches::is_run_if;
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
 use crate::spec::port_number;
@@ -222,7 +223,7 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         "trim" | "extractaudio" => {
             let length = field_number(node, "length").filter(|length| *length > 0.0);
             let (port, unset) = if node.ty == "trim" { ("audio", Some(DEFAULT_TRIM_SECONDS)) } else { ("video", None) };
-            let takers: Vec<&str> = step.leads_to.iter().map(|(_, taker)| taker.ty.as_str()).collect();
+            let takers: Vec<&str> = step.leads_to.iter().filter(|(link, _)| !is_run_if(link)).map(|(_, taker)| taker.ty.as_str()).collect();
             let start = field_number(node, "start").unwrap_or(0.0);
             ("audio", cut_sound(media(inputs, port), start, length.or(unset), Quality::for_steps(&takers))?)
         }

@@ -57,11 +57,14 @@ pub(crate) struct LocalFiles {
 /// that they take.
 const LINKED_SOUND_STEPS: [(&str, &[&str]); 2] = [("transcribe", &["https:"]), ("cleanvoice", &["https:", "http:"])];
 
+pub(crate) fn takes_sound_link(ty: &str, link: &str) -> bool {
+    LINKED_SOUND_STEPS.iter().any(|(step, schemes)| ty == *step && schemes.iter().any(|scheme| has_prefix(link, scheme)))
+}
+
 /// The link in such a step's `url`.
 pub(crate) fn linked_sound(node: &Node) -> Option<String> {
-    let (_, schemes) = LINKED_SOUND_STEPS.iter().find(|(ty, _)| node.ty == *ty)?;
     let link = js_trim(&node.field_str("url")?).to_owned();
-    schemes.iter().any(|scheme| has_prefix(&link, scheme)).then_some(link)
+    takes_sound_link(&node.ty, &link).then_some(link)
 }
 
 /// The fields in which a user gives a step a link.
@@ -103,6 +106,17 @@ fn refused(message: String, link: &str) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::Download, message).with_url(link)
 }
 
+/// The error for a link that NanoGPT cannot open and nobody opens for it.
+fn closed_link(link: &str, why: &str, instead: &str) -> NanoodleError {
+    refused(format!(
+        "NanoGPT can't open {}, which is on your own computer or network, and {why}. {instead}, or use a public link", redacted(link)
+    ), link)
+}
+
+fn written_link(link: &str) -> NanoodleError {
+    closed_link(link, "only an input step or a custom endpoint may bring such a link", "Put the file into an input step")
+}
+
 /// The error for a link that a custom endpoint out on the internet returned.
 pub(crate) fn strangers_link(link: &str) -> NanoodleError {
     refused(format!(
@@ -116,6 +130,12 @@ impl LocalFiles {
     pub fn new<'n>(nodes: impl Iterator<Item = &'n Node>) -> Self {
         let users = nodes.flat_map(link_fields).filter(|link| is_local_link(link)).map(|link| js_trim(link).to_owned()).collect();
         LocalFiles { users, files: Once::default() }
+    }
+
+    /// Fails for a link that a text is sure to bring to a step at the
+    /// provider. The step would stop, after others were paid for.
+    pub fn check_written(&self, link: &str) -> Result<()> {
+        if is_local_link(link) && !self.users.contains(js_trim(link)) { Err(written_link(link)) } else { Ok(()) }
     }
 
     /// What this port of a step of type `ty` gets for a link that a wire
@@ -135,11 +155,8 @@ impl LocalFiles {
             return Ok(link);
         }
         let from_home = origin == Origin::Home;
-        let refuse = |why: &str, instead: &str| Err(refused(format!(
-            "NanoGPT can't open {}, which is on your own computer or network, and {why}. {instead}, or use a public link", redacted(&link)
-        ), &link));
-        if !from_home && !self.users.contains(js_trim(&link)) {
-            return refuse("only an input step or a custom endpoint may bring such a link", "Put the file into an input step");
+        if !from_home {
+            self.check_written(&link)?;
         }
         let kind = kind_of(port);
         let mut file = self.files.get(format!("{kind} {link}"), || read_file_of_kind(&link, kind))?;
@@ -152,10 +169,10 @@ impl LocalFiles {
         match file {
             Some(file) => Ok(file.into()),
             None if !paid => Ok(link),
-            None => refuse(
-                &format!("the {kind} could not be read there"),
+            None => Err(closed_link(
+                &link, &format!("the {kind} could not be read there"),
                 if from_home { "Have your server return the file itself" } else { "Put the file itself into the input step" },
-            ),
+            )),
         }
     }
 }

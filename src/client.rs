@@ -1,7 +1,9 @@
 //! The NanoGPT client: requests, job polling and what each answer cost.
 
 use crate::local_links::is_local_link;
-use crate::values::{json_bytes, one_line};
+use crate::model_rules::NO_PROMPT_MODELS;
+use crate::unset::js_trim;
+use crate::values::{json_bytes, one_line, truthy};
 use crate::{json_text, stop, unset, ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use std::cell::Cell;
@@ -91,11 +93,12 @@ pub(crate) fn chat_model_can(catalog: Option<&Value>, model: &str, ability: &str
     capabilities.and_then(Value::as_object).is_none_or(|listed| listed.get(ability) == Some(&Value::Bool(true)))
 }
 
-/// Does the catalog say that this image model works from the picture alone,
-/// such as one that removes the background?
+/// Does this image model work from the picture alone, such as one that removes
+/// the background? The catalog says so, and without it our own list.
 pub(crate) fn takes_no_prompt(catalog: Option<&Value>, model: &str) -> bool {
-    catalog.and_then(|catalog| cat_item(catalog, "image", model))
-        .is_some_and(|row| row["supported_parameters"]["prompt_length"]["status"] == "not_applicable")
+    let row = catalog.and_then(|catalog| cat_item(catalog, "image", model));
+    let says = truthy(row.map(|row| &row["supported_parameters"]["prompt_length"]["status"]));
+    says.map_or_else(|| NO_PROMPT_MODELS.contains(&js_trim(model)), |status| status == "not_applicable")
 }
 
 /// Where and how to reach NanoGPT: URL, key and kept connections. One can

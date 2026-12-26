@@ -8,12 +8,15 @@
 //!
 //! nanoodle-js has them in `src/video-reference.mjs`.
 
+use crate::link_only::{check_background, takes_links_only, Address};
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
+use crate::model_needs::{check_port_cap, PortCap};
+use crate::requirements::model_name;
 use crate::spec::{node_spec, port_number};
 use crate::unset::js_trim;
 use crate::values::{compact_json, is_hosted, number, truthy, value_text};
-use crate::video::{parameters, video_input_mods};
-use crate::wording::{follows, is_word, joint_limit, most_files, most_images, named_modes, says, starts_word};
+use crate::video::{input_mods, parameters};
+use crate::wording::{enabled_name, follows, is_word, joint_limit, most_files, most_images, named_modes, says, starts_word};
 use crate::{cat_item, json_text, ErrorCode, Kind, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -70,6 +73,7 @@ fn port_kind(port: &str) -> Kind {
 pub(crate) fn port_name(port: &str) -> String {
     let word = port_word(port);
     let name = match word {
+        "image" => "character",
         "endframe" => "end frame",
         "refvideo" => "ref video",
         "refaudio" => "ref audio",
@@ -120,6 +124,12 @@ impl Taken {
     }
 }
 
+/// Is this a mode that starts from a sound, a clip or a look picture?
+fn is_other_start(mode: &str) -> bool {
+    matches!(mode.strip_prefix("video-").unwrap_or(mode), "edit" | "extend")
+        || matches!(mode, "talking-avatar" | "lipsync" | "motion-control" | "hdr" | "layout-to-render")
+}
+
 /// The setting that picks the job.
 pub(crate) struct Job {
     pub key: &'static str,
@@ -135,6 +145,8 @@ pub(crate) struct Wire<'a> {
     pub kind: Kind,
     pub is_list: bool,
     pub value: Cow<'a, str>,
+    /// The switch without which the model does not hear this sound.
+    pub enables: Option<String>,
 }
 
 /// A video model as a step of one type uses it.
@@ -151,7 +163,7 @@ pub(crate) struct VideoModel<'c> {
 impl<'c> VideoModel<'c> {
     pub fn new(ty: &'c str, catalog: Option<&'c Value>, id: &'c str) -> Self {
         let row = catalog.and_then(|catalog| cat_item(catalog, "video", id));
-        VideoModel { ty, id, row, mods: video_input_mods(catalog, id).unwrap_or_default() }
+        VideoModel { ty, id, row, mods: row.map(input_mods).unwrap_or_default() }
     }
 
     fn parameters(&self) -> impl Iterator<Item = (&'c str, &'c Value)> {
@@ -228,8 +240,9 @@ impl<'c> VideoModel<'c> {
     fn can_do(&self, job: &str) -> bool {
         let edits = self.ty == "vedit";
         match job {
-            // No step has a port for the look picture of the last one.
-            "two" | "multi" | "talking-avatar" | "lipsync" | "layout-to-render" => false,
+            "two" | "multi" | "talking-avatar" | "lipsync" => self.ty == "lipsync",
+            // No step has a port for its look picture.
+            "layout-to-render" => false,
             "edit" | "video-edit" | "extend" | "video-extend" | "motion-control" | "hdr" => edits,
             "image" => !edits,
             "text-to-video" => self.ty == "tvideo",
@@ -245,6 +258,19 @@ impl<'c> VideoModel<'c> {
         }
     }
 
+    /// A saved mode that needs an input this step has no port for, by its name
+    /// in the menu. It stays as it is and stops the run: the model would make
+    /// a plain clip instead. Other modes give way to the one that the step
+    /// does.
+    fn lost_mode(&self, options: &Map<String, Value>) -> Option<String> {
+        ["generation_mode", "mode"].into_iter().find_map(|key| {
+            let saved = options.get(key).map(value_text).filter(|saved| is_other_start(saved) && !self.can_do(saved))?;
+            let menu = self.parameter(key)?["options"].as_array()?;
+            let option = menu.iter().find(|option| option.get("value").is_some_and(|value| value_text(value) == saved))?;
+            Some(truthy(option.get("label")).map_or(saved, value_text))
+        })
+    }
+
     /// The job for these options. A default that the step cannot do gives way
     /// to the job that a saved task names, else to the first that it can do.
     /// `with_references`: something is wired that needs a job of its own.
@@ -255,6 +281,9 @@ impl<'c> VideoModel<'c> {
         possible.retain(|job| self.can_do(job));
         let default = self.default(key).map(value_text).unwrap_or_default();
         let saved = options.get(key).map(value_text).unwrap_or_default();
+        if !saved.is_empty() && self.lost_mode(options).is_some() {
+            return Some(Job { key, value: saved, default });
+        }
         let task = options.get("task").and_then(Value::as_str).unwrap_or_default();
         let mut value = if possible.contains(&saved) {
             saved
@@ -403,7 +432,8 @@ impl<'c> VideoModel<'c> {
                 ("vedit", "refvideo") => usize::from(text.contains("alongside source")),
                 _ => 0,
             };
-            taken.push(Taken { key: Some(key), most: most.saturating_sub(used), ..Taken::one(word) });
+            let is_required = self.is_required(key);
+            taken.push(Taken { key: Some(key), most: most.saturating_sub(used), is_required, ..Taken::one(word) });
         }
 
         // Not a list that has to replace the prompt: these steps always send one.
@@ -418,7 +448,7 @@ impl<'c> VideoModel<'c> {
             );
             if own.map_or_else(is_for_lips, is_shown) {
                 let is_required = match own {
-                    Some(key) => self.parameter(key).is_some_and(|parameter| parameter["required"] == true),
+                    Some(key) => self.is_required(key),
                     None => !self.mods.contains(&"text"),
                 };
                 taken.push(Taken { key: own.filter(|key| !self.is_alias(key, "audioUrl")), is_required, ..Taken::one("audio") });
@@ -433,10 +463,78 @@ impl<'c> VideoModel<'c> {
         taken
     }
 
-    /// Can the inputs of the step depend on this option? It picks the job or
-    /// the number of people, or a `showWhen` names it.
-    pub fn decides_inputs(&self, key: &str) -> bool {
-        matches!(key, "mode" | "generation_mode" | "people") || self.parameters().any(|(_, parameter)| parameter["showWhen"].get(key).is_some())
+    fn is_required(&self, key: &str) -> bool {
+        self.parameter(key).is_some_and(|parameter| truthy(parameter.get("required")).is_some())
+    }
+
+    /// Does Video edit take a picture of whoever takes over the clip? Models do
+    /// that read a picture and a clip but no text.
+    fn takes_character(&self) -> bool {
+        self.mods.contains(&"image") && self.mods.contains(&"video") && !self.mods.contains(&"text")
+    }
+
+    /// They cannot do without it, except when they change an object, or take
+    /// their references as they come.
+    fn needs_character(&self, options: &Map<String, Value>) -> bool {
+        self.takes_character() && !self.id.to_ascii_lowercase().contains("reference-to-video") && options.get("swap_type").is_none_or(|kind| kind != "object")
+            && !["image", "images", "imageUrl", "image_url", "imageDataUrl"].iter().any(|key| truthy(options.get(*key)).is_some())
+    }
+
+    /// Fails for a wire into a port that this model does not have, or past the
+    /// number that it takes. `wired` are the ports that bring something.
+    pub fn check_ports(&self, options: &Map<String, Value>, wired: &[&str]) -> Result<()> {
+        let Some(row) = self.row else { return Ok(()) };
+        let edits = self.ty == "vedit";
+        let taken = self.takes(options);
+        let mut words: Vec<&str> = Vec::new();
+        for word in wired.iter().filter(|port| if edits { **port != "video" } else { !own_ports(self.ty).contains(port) }).map(|port| port_word(port)) {
+            if !words.contains(&word) {
+                words.push(word);
+            }
+        }
+        for word in words {
+            let cap = match word {
+                "image" if edits => usize::from(self.takes_character()),
+                "background" if edits => usize::from(truthy(self.parameter("background_image")).is_some()),
+                "keyframe" if edits => usize::from(self.parameter("keyframes").is_some()),
+                _ => taken.iter().find(|input| input.port == word).map_or(0, |input| input.most),
+            };
+            let mut ports: Vec<&str> = wired.iter().copied().filter(|port| port_word(port) == word).collect();
+            ports.sort_by_key(|port| port_number(port, word));
+            let names: Vec<String> = ports.into_iter().map(port_name).collect();
+            check_port_cap(&names, PortCap { cap, model: &model_name(row), kind: port_kind(word) })?;
+        }
+        Ok(())
+    }
+
+    /// Fails when a file comes where the provider opens a link itself. `link`
+    /// tells what a port brings.
+    pub fn check_links(&self, options: &Map<String, Value>, wired: &[&str], link: &dyn Fn(&str) -> Option<Address>) -> Result<()> {
+        if self.ty == "vedit" && wired.contains(&"background") {
+            check_background(options, link("background"))?;
+        }
+        let taken = self.takes(options);
+        // Two people: the avatar's own sound is the left voice.
+        let has_two = self.ty == "lipsync" && taken.iter().any(|input| input.port == "audio2");
+        let opens_links = |port: &str| {
+            let key = if has_two && port == "audio" { Some("left_audio") } else { taken.iter().find(|input| input.port == port_word(port)).and_then(|input| input.key) };
+            port_kind(port) != Kind::Image && key.is_some_and(|key| self.is_link_only(key))
+        };
+        match wired.iter().find(|port| opens_links(port) && link(port) == Some(Address::File)) {
+            Some(&"audio") if self.ty == "lipsync" => Err(takes_links_only("left voice")),
+            Some(port) => Err(takes_links_only(&port_name(port))),
+            None => Ok(()),
+        }
+    }
+
+    /// The provider opens some sounds and clips itself. Their entry asks for a
+    /// public link, and mentions no data in the request.
+    fn is_link_only(&self, key: &str) -> bool {
+        let Some(parameter) = self.parameter(key) else { return false };
+        let part = |name: &str| parameter[name].as_str().unwrap_or_default();
+        let text = format!("{} {}", part("label"), part("description")).to_ascii_lowercase();
+        let takes_files = ["data url", "data-url", "data uri", "data-uri"].iter().any(|words| text.contains(words));
+        (says(&text, "https") || says(&text, "public")) && !takes_files
     }
 
     /// The provider refuses such a model without the token of a price quote.
@@ -453,10 +551,14 @@ impl<'c> VideoModel<'c> {
     }
 
     /// The model options to send. They name the job when the catalog's default
-    /// is one that this step cannot do, or when references need another one.
-    /// Otherwise they are the saved ones. `wired` are the ports that bring
-    /// something.
-    pub fn options_for<'p>(&self, saved: Map<String, Value>, wired: impl Iterator<Item = &'p str>) -> Map<String, Value> {
+    /// is one that this step cannot do, or when references need another one. A
+    /// task that was saved on Video edit is left out on the other steps, which
+    /// make a new clip. Otherwise they are the saved ones. `wired` are the
+    /// ports that bring something.
+    pub fn options_for<'p>(&self, mut saved: Map<String, Value>, wired: impl Iterator<Item = &'p str>) -> Map<String, Value> {
+        if self.row.is_some() && self.ty != "vedit" && saved.get("task").is_some_and(|task| task == "edit" || task == "extend") {
+            saved.shift_remove("task");
+        }
         let with_job = |with_references| {
             let mut options = saved.clone();
             if let Some(Job { key, value, default }) = self.job(&saved, with_references) {
@@ -474,18 +576,28 @@ impl<'c> VideoModel<'c> {
         if references.any(|word| taken.iter().any(|input| input.port == word)) { options } else { with_job(false) }
     }
 
-    /// Fails when the step cannot run with these wires: an input the model
-    /// cannot do without is missing, two rule each other out, or a value that
-    /// is known already cannot be sent. Asked before anything is paid for.
+    /// Fails when the step cannot run with these wires: the saved mode is not
+    /// for this step, an input the model cannot do without is missing, two rule
+    /// each other out, or a value that is known already cannot be sent. Asked
+    /// before anything is paid for.
     /// `wired` are the ports that bring something, and what they bring, where
     /// that is known.
     pub fn check(&self, saved: Map<String, Value>, wired: &[(&str, Option<&str>)]) -> Result<()> {
         let is_wired = |port: &str| wired.iter().any(|(wired, _)| *wired == port);
         if self.row.is_some() {
-            let taken = self.takes(&saved);
-            if let Some(input) = taken.iter().find(|input| input.is_required && !is_wired(input.port) && !is_saved(input.port, &saved)) {
+            if let Some(mode) = self.lost_mode(&saved) {
                 return Err(NanoodleError::with_code(
-                    ErrorCode::MissingInput, format!("This model needs “{}”. Connect it or pick another model.", port_name(input.port)),
+                    ErrorCode::InvalidSetting, format!("This step can’t do “{mode}”. Pick another mode or model."),
+                ));
+            }
+            let taken = self.takes(&saved);
+            let brings = |input: &Taken| wired.iter().any(|(port, _)| port_word(port) == input.port) || is_saved(input, &saved);
+            let missing = taken.iter().find(|input| input.is_required && !brings(input))
+                .map(|input| if REFERENCES.iter().any(|(word, _)| *word == input.port) { format!("{}1", input.port) } else { input.port.to_owned() })
+                .or_else(|| (self.ty == "vedit" && self.needs_character(&saved) && !is_wired("image")).then(|| "image".into()));
+            if let Some(port) = missing {
+                return Err(NanoodleError::with_code(
+                    ErrorCode::MissingInput, format!("This model needs “{}”. Connect it or pick another model.", port_name(&port)),
                 ));
             }
             let has_end = is_wired("endframe") && taken.iter().any(|input| input.port == "endframe");
@@ -502,7 +614,10 @@ impl<'c> VideoModel<'c> {
             None if port_kind(port) == Kind::Text => None,
             value => Some((*port, value.unwrap_or("https:"))),
         }).collect();
-        let options = self.options_for(saved, wired.iter().map(|(port, _)| *port));
+        let ports: Vec<&str> = wired.iter().map(|(port, _)| *port).collect();
+        let options = self.options_for(saved, ports.iter().copied());
+        // References can ask for a job that lacks another input.
+        self.check_ports(&options, &ports)?;
         let sent = self.wires(&options, &values, &|_| {})?;
         let mut sizes = Sizes::default();
         sent.iter().filter(|wire| wire.kind != Kind::Image).for_each(|wire| sizes.add_as(wire.kind, &wire.value));
@@ -529,15 +644,11 @@ impl<'c> VideoModel<'c> {
             extra.splice(..0, wired.iter().copied().filter(|(port, _)| *port == "audio"));
         }
         let mut sent = Vec::new();
-        let (mut files, mut unused): (Vec<(&Taken, usize)>, Vec<&str>) = Default::default();
+        let mut files: Vec<(&Taken, usize)> = Vec::new();
         for (port, value) in extra {
-            let Some(input) = taken.iter().find(|input| input.port == port_word(port)) else {
-                if !unused.contains(&port_word(port)) {
-                    unused.push(port_word(port));
-                }
-                continue;
-            };
-            let value = self.fitted(port, input, value)?;
+            let Some(input) = taken.iter().find(|input| input.port == port_word(port)) else { continue };
+            let kind = port_kind(port);
+            let value = if kind == Kind::Text { self.list_text(port, value)?.into() } else { Cow::Borrowed(value) };
             let place = files.iter().position(|(other, _)| other.port == input.port).unwrap_or_else(|| {
                 files.push((input, 0));
                 files.len() - 1
@@ -545,55 +656,38 @@ impl<'c> VideoModel<'c> {
             files[place].1 += 1;
             if files[place].1 <= input.most {
                 let key = input.key.unwrap_or_else(|| sound_key(&value));
-                sent.push(Wire { port, key, kind: port_kind(port), is_list: reference_word(port).is_some(), value });
+                let enables = input.key.filter(|_| kind == Kind::Audio).and_then(|key| self.switch_for(key));
+                sent.push(Wire { port, key, kind, is_list: reference_word(port).is_some(), value, enables });
             }
         }
         for (Taken { port, most, .. }, count) in files.into_iter().filter(|(input, count)| *count > input.most) {
             let files = if *port == "ref" { "image(s)" } else { "file(s)" };
             note(format!("dropped {} reference {files} over this model's limit of {most}", count - most));
         }
-        for word in unused {
-            note(match word {
-                "endframe" => "end frame ignored — this model can't morph".into(),
-                "ref" => "reference image(s) ignored — this model doesn't support them".into(),
-                word => format!("wired {} ignored — this model doesn't take one", port_kind(word).as_str()),
-            });
-        }
         Ok(sent)
     }
 
-    /// A wired value as the request carries it, or why the model cannot take
-    /// it.
-    fn fitted<'a>(&self, port: &str, input: &Taken, value: &'a str) -> Result<Cow<'a, str>> {
-        let parameter = input.key.and_then(|key| self.parameter(key)).unwrap_or(&Value::Null);
-        let invalid = |message| Err(NanoodleError::with_code(ErrorCode::InvalidInput, message));
-        let part = |name: &str| parameter[name].as_str().unwrap_or_default();
-        match port_kind(port) {
-            Kind::Text => match json_list(value) {
-                Some(list) => return Ok(list.into()),
-                None => {
-                    let example = match (part("placeholder"), port) {
-                        ("", "keyframes") => r#"[{"image_url":"https://…","frame_index":0}]"#,
-                        ("", _) => r#"[{"prompt":"Shot 1"},{"prompt":"Shot 2"}]"#,
-                        (example, _) => example,
-                    };
-                    return invalid(format!("“{}” needs a JSON list, such as {example}. Fix the text and run again.", port_name(port)));
-                }
-            },
-            Kind::Image => {}
-            _ => {
-                let text = format!("{} {}", part("label"), part("description")).to_ascii_lowercase();
-                let takes_links = says(&text, "https") || says(&text, "public");
-                let takes_files = ["data url", "data-url", "data uri", "data-uri"].iter().any(|words| text.contains(words));
-                if takes_links && !takes_files && !is_hosted(value) {
-                    let name = if self.ty == "lipsync" && port == "audio" { "left voice".to_owned() } else { port_name(port) };
-                    return invalid(format!(
-                        "“{name}” only takes a file with a public web link. Connect one made by another step, or pick another model."
-                    ));
-                }
-            }
-        }
-        Ok(value.into())
+    /// The switch in "Enable generate_audio": a sound under this name counts
+    /// only with that one on.
+    fn switch_for(&self, key: &str) -> Option<String> {
+        let name = enabled_name(self.parameter(key)?["description"].as_str()?)?;
+        truthy(self.parameter(name)).map(|_| name.to_owned())
+    }
+
+    /// The JSON list on this port as the request carries it, or an error that
+    /// shows what to write.
+    fn list_text(&self, port: &str, value: &str) -> Result<String> {
+        json_list(value).ok_or_else(|| {
+            let placeholder = self.parameter(port).and_then(|parameter| parameter["placeholder"].as_str()).unwrap_or_default();
+            let example = match (placeholder, port) {
+                ("", "keyframes") => r#"[{"image_url":"https://…","frame_index":0}]"#,
+                ("", _) => r#"[{"prompt":"Shot 1"},{"prompt":"Shot 2"}]"#,
+                (example, _) => example,
+            };
+            NanoodleError::with_code(
+                ErrorCode::InvalidInput, format!("“{}” needs a JSON list, such as {example}. Fix the text and run again.", port_name(port)),
+            )
+        })
     }
 }
 
@@ -612,12 +706,12 @@ fn is_text(parameter: &Value) -> bool {
 
 /// Does a saved setting bring what this port is for? Without its wire it goes
 /// out as it is.
-fn is_saved(port: &str, saved: &Map<String, Value>) -> bool {
+fn is_saved(input: &Taken, saved: &Map<String, Value>) -> bool {
     let has = |key: &&str| saved.get(*key).is_some_and(is_set);
-    match port {
+    match input.port {
         "audio2" => ["left_audio", "right_audio"].iter().all(has),
         "audio" => ["audio", "audioUrl", "audio_url", "audioDataUrl"].iter().any(has),
-        _ => false,
+        _ => input.key.iter().any(has),
     }
 }
 

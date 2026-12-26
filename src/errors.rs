@@ -129,6 +129,9 @@ error_codes! {
     /// A warning: only the first part of a sound went out, because the model
     /// takes no longer one.
     AudioTrimmed = "audio-trimmed",
+    /// A warning: the next step cannot open the kind of file that this one
+    /// makes.
+    FileNotOpened = "file-not-opened",
     /// A warning: the answer has no part that was asked for. The message says
     /// what there is instead.
     OutputMissing = "output-missing",

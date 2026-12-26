@@ -172,15 +172,16 @@ Source, by task:
 | Files in `src/` | Task |
 | --- | --- |
 | `lib`, `main` | What the crate exports, and the program |
-| `workflow`, `preflight`, `engine`, `branches`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes and gates, results, events, time limits |
+| `workflow`, `preflight`, `engine`, `branches`, `run_only_if`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes, gates and "run only if", results, events, time limits |
 | `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
 | `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
 | `setting_ports`, `setting_kit`, `wired_settings`, `planned_settings`, `model_lists` | Text wires into settings: which ports take one, what the model offers there, how a text is read, what is known before the run, and the lists of models that it takes |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
-| `documents`, `split_text` | Reading and checking the file of a Document input, and what a Split text step takes out of a text |
+| `documents`, `split_text`, `compare` | Reading and checking the file of a Document input, what a Split text step takes out of a text, and what a Compare answers |
 | `audio`, `audio_params`, `voice_sample`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound, and the recording whose voice a Speech step copies; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
 | `transcript`, `model3d_result`, `result_files`, `missing_outputs` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
 | `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |

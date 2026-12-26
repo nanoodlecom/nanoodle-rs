@@ -1,6 +1,6 @@
 //! What an English description in the catalog says where its row has no field
 //! for it. nanoodle-js has patterns for this in `src/video-reference.mjs`.
-//! All texts are given in lowercase.
+//! The texts are given in lowercase, except to `enabled_name`.
 
 use crate::source_shape::digits;
 use crate::unset::js_space;
@@ -99,6 +99,28 @@ pub(crate) fn most_images(text: &str) -> Option<usize> {
     })
 }
 
+/// The name after the first "Enable" that has one. This text is as it stands
+/// in the catalog, because the name is one of its keys.
+pub(crate) fn enabled_name(text: &str) -> Option<&str> {
+    places(text, "Enable ").find_map(|(_, end)| {
+        let name = &text[end..];
+        Some(&name[..name.find(|c| !is_word(c)).unwrap_or(name.len())]).filter(|name| !name.is_empty())
+    })
+}
+
+/// Does the model animate somebody from a reference picture that has to be
+/// there: "a clip with one reference photo"?
+pub(crate) fn asks_for_photo(text: &str) -> bool {
+    const PHOTOS: [&str; 3] = ["reference photo", "reference image", "reference picture"];
+    let has_whole = |text: &str, word: &str| places(text, word).map(|(_, end)| end).find(|end| !text[*end..].starts_with(is_word));
+    let asks = text.split(['.', ';']).any(|part| {
+        let start = ["using", "with"].iter().filter_map(|word| has_whole(part, word)).min();
+        start.is_some_and(|start| PHOTOS.iter().any(|words| places(part, words).any(|(at, _)| at >= start)))
+    });
+    let is_optional = |sentence: &str| sentence.split_once("optional ").is_some_and(|(_, rest)| starts_word(rest, "image"));
+    asks && !text.split('.').any(is_optional)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -130,5 +152,12 @@ mod tests {
         assert!(!joint_limit("images and the end frame are shared"));
         assert!(starts_word("it extends a clip", "extend") && !starts_word("to coextend", "extend"));
         assert!(says("https links", "https") && !says("publicly", "public"));
+        assert!(asks_for_photo("animates a face with a single reference photo.") && asks_for_photo("optional audio, using one reference photo"));
+        for text in [
+            "with a prompt. one reference photo", "without a reference photo", "using a reference image or an optional image", "a reference photo with it",
+            "optional audio, using one reference image",
+        ] {
+            assert!(!asks_for_photo(text), "{text}");
+        }
     }
 }

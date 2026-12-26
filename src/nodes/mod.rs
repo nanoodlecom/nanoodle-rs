@@ -8,6 +8,7 @@ pub(crate) mod pictures;
 
 use crate::inputs::Inputs;
 use crate::known_picture::KnownPicture;
+use crate::link_only::Address;
 use crate::makers::{self, Maker};
 use crate::requirements::{check_requirements, Given};
 use crate::step::Step;
@@ -35,8 +36,9 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         }
         None => node,
     };
+    let link = |port: &str| inputs.get(port)?.as_str().and_then(Address::of);
     let given = Given {
-        ports: &inputs.ports(), lists: &inputs.lists(), media: &[], picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
+        ports: &inputs.ports(), lists: &inputs.lists(), media: &[], link: &link, picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
         text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"),
     };
     check_requirements(node, &given)?;
@@ -51,7 +53,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
 fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let files = ResultFiles::new(step);
     let mut outcome = match node.ty.as_str() {
-        "text" | "upload" | "aupload" | "vupload" | "mupload" | "dupload" | "choice" | "join" | "split" => basic::run(node, inputs, step),
+        "text" | "upload" | "aupload" | "vupload" | "mupload" | "dupload" | "choice" | "join" | "split" | "compare" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
         "vision" => llm::run_vision(node, inputs, step),
         "decide" => decide::run_decide(node, inputs, step),

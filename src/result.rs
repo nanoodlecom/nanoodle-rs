@@ -355,7 +355,7 @@ fn main_port(node: &Node, out: &Map<String, Value>) -> Option<String> {
     let by_mode: &[&str] = match node.ty.as_str() {
         "endpoint" => &["text", "image", "video", "audio"],
         "render3d" => &["image", "video"],
-        "model3d" => return node.spec()?.outputs.iter().find(|port| out.contains_key(&port.name)).map(|port| port.name.clone()),
+        "model3d" | "compare" => return node.spec()?.outputs.iter().find(|port| out.contains_key(&port.name)).map(|port| port.name.clone()),
         _ => &[],
     };
     by_mode.iter().find(|port| out.contains_key(**port)).map(|port| port.to_string())

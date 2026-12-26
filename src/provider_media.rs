@@ -287,7 +287,8 @@ fn file_url(response: Response, url: &Url, json: bool, page: bool) -> Result<Str
     let shown = shown_url(url);
     // Nothing asked for a part of the file.
     if !response.ok() || response.status == 206 {
-        return Err(refused(format!("couldn't fetch {shown} (HTTP {})", response.status)));
+        let gone = if matches!(response.status, 401 | 403 | 404 | 410) { " — its link may have expired" } else { "" };
+        return Err(refused(format!("couldn't fetch {shown} (HTTP {}){gone}", response.status)));
     }
     let mime = response.mime();
     let bytes = response.body.map_err(|error| refused(format!("couldn't fetch {shown} ({error})")))?;
