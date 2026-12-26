@@ -246,7 +246,7 @@
   },
   {
     "name": "wired-blank",
-    "note": "an empty optional Text leaves the saved recipe, which is drawn. Here nothing can draw it",
+    "note": "an empty optional Text leaves the saved recipe, which has to be drawn. Here nothing can draw it, and that is known before the run",
     "hide": ["chrome"],
     "apiKey": null,
     "graph": {
@@ -256,7 +256,11 @@
       ],
       "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "image"}}]
     },
-    "expect": {"exit": 1, "statuses": {"u": "error"}, "errors": [{"nodeId": "u", "code": "missing-tool"}], "costUsd": 0, "requests": []}
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-tool"},
+      "refused": "u"
+    }
   },
   {
     "name": "step-timeout",

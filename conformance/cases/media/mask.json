@@ -1826,5 +1826,38 @@
       "links": [{"from": {"node": "a", "port": "image"}, "to": {"node": "m", "port": "image"}}]
     },
     "expect": {"exit": 1, "errors": [{"nodeId": "m", "code": "media-failed"}]}
+  },
+  {
+    "name": "see-through-lettering",
+    "note": "words on nothing have see-through parts, so their shape makes a mask",
+    "requires": ["chrome"],
+    "killAfterMs": 180000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "lettering", "fields": {"text": "I", "font": "slab", "finish": "inlay", "backing": "transparent"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "image"}, "to": {"node": "m", "port": "image"}}]
+    },
+    "expect": {"outputs": {"Out": {"$media": "image/png", "pixels": [[0, 0, "#000000ff", 0]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "solid-lettering-before-the-run",
+    "note": "a background that is sure to come leaves nothing see-through, whatever the ground is set to",
+    "assets": {"blue": {"png": [64, 64, "#336699"]}},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "w", "type": "lettering", "fields": {"text": "I", "backing": "transparent"}},
+        {"id": "m", "type": "mask", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "w", "port": "background"}},
+        {"id": "2", "from": {"node": "w", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "media-failed"}, "refused": "m"}
   }
 ]

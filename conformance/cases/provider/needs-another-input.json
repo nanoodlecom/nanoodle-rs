@@ -31,18 +31,20 @@
   },
   {
     "name": "video-model-that-animates",
-    "note": "a video from text, with a model that animates a picture",
-    "catalog": {"video": [{"id": "m", "capabilities": {"text_to_video": false, "image_to_video": true}, "supported_parameters": {"parameters": {}}}]},
-    "graph": {"nodes": [{"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "waves"}}], "links": []},
-    "routes": [
-      {"path": "/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
-      {"path": "/video/status", "json": {"status": "COMPLETED", "output": {"video": {"url": "{{base}}/clip.mp4"}}}, "record": false},
-      {"path": "/clip.mp4$", "base64": "AAAAGGZ0eXBtcDQy", "record": false}
-    ],
+    "note": "a video from text, with a model that only animates a picture, is refused before anything is paid",
+    "catalog": {
+      "video": [
+        {"id": "m", "capabilities": {"text_to_video": false, "image_to_video": true}, "supported_parameters": {"parameters": {}}}
+      ]
+    },
+    "graph": {
+      "nodes": [{"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "waves"}}],
+      "links": []
+    },
     "expect": {
-      "statuses": {"n": "done"},
-      "warnings": 0,
-      "requests": [{"path": "/api/generate-video", "body": {"model": "m", "prompt": "waves", "imageDataUrl": {"$absent": true}}}]
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "This model needs a picture. Use it on the Image→Video step."}},
+      "refused": "n"
     }
   },
   {

@@ -407,5 +407,67 @@
     },
     "assets": {"a": {"fixture": "fixtures/ramp.mp4"}},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  },
+  {
+    "name": "one-channel-is-as-loud-as-two",
+    "note": "a clip with one channel of sound goes to both sides at its full level, so it is as loud as the one beside it",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "w", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "c", "type": "combine", "fields": {}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "c", "port": "vid1"}},
+        {"from": {"node": "w", "port": "video"}, "to": {"node": "c", "port": "vid2"}},
+        {"from": {"node": "c", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "a": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=red:s=64x64:r=10:d=1",
+          "-f",
+          "lavfi",
+          "-i",
+          "aevalsrc=0.3*sin(2*PI*50*t):s=48000:d=1",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-shortest"
+        ],
+        "ext": "mp4"
+      },
+      "b": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=red:s=64x64:r=10:d=1",
+          "-f",
+          "lavfi",
+          "-i",
+          "aevalsrc=0.3*sin(2*PI*50*t)|0.3*sin(2*PI*50*t):s=48000:d=1",
+          "-c:v",
+          "libx264",
+          "-pix_fmt",
+          "yuv420p",
+          "-c:a",
+          "aac",
+          "-shortest"
+        ],
+        "ext": "mp4"
+      }
+    },
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "channels": 2, "samples": [[0.505, 0, 9830, 600], [0.505, 1, 9830, 600], [1.505, 0, 9830, 900]]}}}
   }
 ]

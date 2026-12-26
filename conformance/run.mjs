@@ -92,7 +92,7 @@ function parseArgs(argv) {
 
 const CASE_KEYS = ["name", "note", "command", "graph", "graphFile", "graphText", "graphArg", "inputs", "settings", "timeoutMs", "submitTimeoutMs",
   "maxConcurrency", "pollIntervalMs", "catalog", "saveSteps", "apiKey", "baseUrl", "args", "argv", "env", "assets", "routes",
-  "requires", "hide", "programs", "interrupt", "ignoreHangup", "stdio", "killAfterMs", "serial", "slow", "again", "expect"];
+  "requires", "hide", "programs", "interrupt", "ignoreHangup", "stdio", "killAfterMs", "serial", "slow", "again", "then", "expect"];
 const ROUTE_KEYS = ["note", "path", "method", "origin", "match", "body", "header", "times", "holdFor", "delayMs", "hang", "reset", "status", "headers",
   "json", "text", "base64", "asset", "redirect", "slice", "truncate", "stall", "drip", "record", "turns", "say", "reasoning", "cost", "stream", "events"];
 const EXPECT_KEYS = ["exit", "stdout", "stdoutText", "stderr", "clean", "statuses", "nodes", "outputs", "outputKeys", "costUsd", "costTolerance", "costExact",
@@ -137,15 +137,16 @@ export function checkCase(c) {
     if (c.expect.refused !== true && (typeof c.expect.refused !== "string" || !c.expect.refused)) bad.push("expect.refused: use true or the id of the step");
     if (!c.expect.exit || !c.expect.runError) bad.push("expect.refused: give exit and runError too");
   }
-  const e = c.expect;
-  if (!keys(e ?? null, EXPECT_KEYS, "expect")) return bad;
-  for (const list of ["requests", "forbidden"]) for (const [i, r] of (e[list] || []).entries()) {
-    const at = `expect.${list}[${i}]`;
-    if (!keys(r, REQUEST_KEYS, at)) continue;
-    for (const k of ["path", "headers", "body", "bodyExact", "bodyText", "form"]) if (k in r) bad.push(...checkMatcher(r[k], `${at}.${k}`));
-    if (e.ordered && typeof r.times === "object") bad.push(`${at}: a times range needs an unordered list`);
+  for (const [run, e] of Object.entries({ expect: c.expect ?? null, ...("then" in c ? { then: c.then } : {}) })) {
+    if (!keys(e, EXPECT_KEYS, run)) return bad;
+    for (const list of ["requests", "forbidden"]) for (const [i, r] of (e[list] || []).entries()) {
+      const at = `${run}.${list}[${i}]`;
+      if (!keys(r, REQUEST_KEYS, at)) continue;
+      for (const k of ["path", "headers", "body", "bodyExact", "bodyText", "form"]) if (k in r) bad.push(...checkMatcher(r[k], `${at}.${k}`));
+      if (e.ordered && typeof r.times === "object") bad.push(`${at}: a times range needs an unordered list`);
+    }
+    for (const k of ["nodes", "outputs", "report", "stderr", "stdoutText", "runError", "errors", "files"]) if (k in e) bad.push(...checkMatcher(e[k], `${run}.${k}`));
   }
-  for (const k of ["nodes", "outputs", "report", "stderr", "stdoutText", "runError", "errors", "files"]) if (k in e) bad.push(...checkMatcher(e[k], `expect.${k}`));
   for (const m of JSON.stringify(c).matchAll(/\{\{(data|b64|file|text):([^}]*)\}\}/g)) if (!c.assets?.[m[2]]) bad.push(`no asset "${m[2]}" for ${m[0]}`);
   return bad;
 }
@@ -413,8 +414,8 @@ async function runCase(entry, cmd, root, keep) {
 
     // Resolve the program first: a hidden PATH must not hide the executor itself.
     const program = /[\\/]/.test(cmd.argv[0]) ? cmd.argv[0] : onPath(cmd.argv[0]) ?? cmd.argv[0];
-    const start = (given) => execute([program, ...cmd.argv.slice(1), ...given],
-      { cwd, env, killAfterMs: c.killAfterMs ?? KILL_MS, interrupt: c.interrupt && expand(c.interrupt), ignoreHangup: c.ignoreHangup, stdio: c.stdio, requests: mock.state.requests, lookForStrays: c.expect.clean });
+    const start = (given, own) => execute([program, ...cmd.argv.slice(1), ...given],
+      { cwd, env, killAfterMs: c.killAfterMs ?? KILL_MS, interrupt: c.interrupt && expand(c.interrupt), ignoreHangup: c.ignoreHangup, stdio: c.stdio, requests: mock.state.requests, lookForStrays: c.expect.clean, ...own });
     const run = await start(args);
     const tempLeft = c.expect.clean ? await readdir(temp) : [];
     const requests = mock.state.requests.filter((r) => r.record);
@@ -427,6 +428,12 @@ async function runCase(entry, cmd, root, keep) {
       if (second.code !== run.code) failures.push({ at: "again.exit", expected: run.code, actual: second.code ?? second.signal, note: second.stderr.trim().slice(-300) });
       const odd = Array.from({ length: Math.max(first.length, repeated.length) }, (_, i) => i).find((i) => first[i] !== repeated[i]);
       if (odd !== undefined) failures.push({ at: "again.requests", expected: first[odd], actual: repeated[odd], note: "the second run has to send the same bytes" });
+    }
+
+    if (c.then) {
+      const seen = mock.state.requests.length, next = await start(args, { interrupt: undefined });
+      const later = await judge({ c, command, run: next, mock, requests: mock.state.requests.slice(seen).filter((r) => r.record), expect: expand(c.then), cwd, outDir, key, tempLeft: [] });
+      failures.push(...later.failures.map((f) => ({ ...f, at: `then.${f.at}` })));
     }
 
     const hideNames = (text) => text.replaceAll(mock.vars.base, "{{base}}").replaceAll(mock.vars.other, "{{other}}")
@@ -648,8 +655,8 @@ async function judge({ c, command, run, mock, requests, expect: e, cwd, outDir, 
 
   // These hold for every case. The key goes to the base URL only and is never printed.
   if (key && key.trim().length > 5) {
-    const secret = key.trim();
-    for (const r of state.requests) if (r.origin !== "base" && [r.path, r.text, JSON.stringify(r.headers)].some((s) => s.includes(secret))) {
+    const secret = key.trim(), home = /^http:\/\/([^/]+)/.exec(c.baseUrl ?? "")?.[1]; // a host that the case plays
+    for (const r of state.requests) if (r.origin !== "base" && r.origin !== home && [r.path, r.text, JSON.stringify(r.headers)].some((s) => s.includes(secret))) {
       add("credentials", "the API key never reaches {{other}}", `${r.method} ${r.path}`, "the provider key was sent to another origin");
     }
     if (run.stdout.includes(secret) || run.stderr.includes(secret)) add("credentials", "the API key is not printed", run.stdout.includes(secret) ? "found on stdout" : "found on stderr");

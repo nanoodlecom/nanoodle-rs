@@ -1,0 +1,298 @@
+[
+  {
+    "name": "a-new-sound",
+    "note": "a video by link gets sound that fits it. The answer is the video itself, and its sound is cut out of it for the other output. The length is measured, and up to 0.08 seconds more than a whole second do not count",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }]
+    },
+    "assets": {
+      "clip": { "mp4": { "seconds": 2.05, "fps": 20, "color": "#00ff00", "audio": true } },
+      "made": { "mp4": { "seconds": 2, "fps": 10, "color": "#ff0000", "audio": true } }
+    },
+    "routes": [
+      { "origin": "other", "path": "^/clip.mp4$", "asset": "clip" },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": { "x-cost": "0.002", "content-type": "audio/mpeg" } }
+    ],
+    "expect": {
+      "statuses": { "n": "done" },
+      "outputs": { "Out": { "$media": "video/mp4", "seconds": 2, "pixels": [[30, 30, "#ff0000ff", 30]] } },
+      "costUsd": 0.002,
+      "costExact": true,
+      "noCredentialsAtOther": true,
+      "requests": [
+        { "origin": "other", "path": "/clip.mp4", "auth": false },
+        {
+          "method": "POST",
+          "path": "/api/v1/audio/speech",
+          "auth": true,
+          "bodyExact": { "model": "mmaudio-v2", "input": "rain on a tin roof", "video_url": "{{other}}/clip.mp4", "duration": 2 }
+        }
+      ],
+      "files": [{ "$media": "video/mp4", "same": "{{data:made}}" }, { "$media": "audio/wav", "seconds": 2, "tol": 0.15, "rate": { "min": 22050 } }]
+    }
+  },
+  {
+    "name": "only-a-sound",
+    "note": "an answer that is no video is the sound alone",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }]
+    },
+    "assets": { "clip": { "mp4": { "seconds": 2.05, "fps": 20, "color": "#00ff00", "audio": true } }, "made": { "wav": { "seconds": 1 } } },
+    "routes": [
+      { "origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": { "x-cost": "0.002" } }
+    ],
+    "expect": { "outputs": { "Out": { "$media": "audio/wav", "seconds": 1, "filename": { "$re": "/Out\\.wav$" } } }, "files": [{ "$media": "audio/wav", "seconds": 1 }], "requestCount": 1 }
+  },
+  {
+    "name": "wired-words",
+    "note": "the words can come by wire",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "m2" } },
+        { "id": "t", "type": "text", "fields": { "text": "thunder" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } },
+        { "id": "2", "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "prompt" } }
+      ]
+    },
+    "assets": { "clip": { "mp4": { "seconds": 2.05, "fps": 20, "color": "#00ff00", "audio": true } }, "made": { "wav": { "seconds": 1 } } },
+    "routes": [
+      { "origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": { "x-cost": "0.002" } }
+    ],
+    "expect": { "requests": [{ "path": "/api/v1/audio/speech", "bodyExact": { "model": "m2", "input": "thunder", "video_url": "{{other}}/clip.mp4", "duration": 2 } }] }
+  },
+  {
+    "name": "a-little-too-long",
+    "note": "half a second over the limit is cut off by the model",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }]
+    },
+    "assets": { "clip": { "mp4": { "seconds": 30.4, "width": 32, "height": 32, "color": "#00ff00" } }, "made": { "wav": { "seconds": 1 } } },
+    "routes": [
+      { "origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false },
+      { "method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": { "x-cost": "0.002" } }
+    ],
+    "expect": { "requests": [{ "path": "/api/v1/audio/speech", "body": { "duration": 30 } }] }
+  },
+  {
+    "name": "too-long",
+    "note": "a longer video is not sent",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }]
+    },
+    "assets": { "clip": { "mp4": { "seconds": 31, "width": 32, "height": 32, "color": "#00ff00" } } },
+    "routes": [{ "origin": "other", "path": "^/clip.mp4$", "asset": "clip" }],
+    "expect": { "exit": 1, "errors": [{ "nodeId": "n", "code": "invalid-input", "message": { "$re": "31 s.*30 s" } }], "costUsd": 0, "requestCount": 1 }
+  },
+  {
+    "name": "a-file",
+    "note": "NanoGPT opens the video itself, so a file is refused before anything is paid",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{data:clip}}" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }]
+    },
+    "assets": { "clip": { "mp4": { "seconds": 2.05, "fps": 20, "color": "#00ff00", "audio": true } } },
+    "expect": { "exit": 1, "runError": "invalid-input", "refused": "n" }
+  },
+  {
+    "name": "a-joined-video",
+    "note": "a video that was joined, cut or drawn here is a file too",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "tvideo", "fields": { "model": "v1", "prompt": "a cat" } },
+        { "id": "c", "type": "combine", "fields": {} },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "c", "port": "vid1" } },
+        { "id": "2", "from": { "node": "a", "port": "video" }, "to": { "node": "c", "port": "vid2" } },
+        { "id": "3", "from": { "node": "c", "port": "video" }, "to": { "node": "n", "port": "video" } }
+      ]
+    },
+    "requires": ["ffmpeg", "h264"],
+    "expect": { "exit": 1, "runError": "invalid-input", "refused": "n" }
+  },
+  {
+    "name": "nothing-asked-for",
+    "note": "without words nothing is sent",
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "prompt": " " } }
+      ],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } }]
+    },
+    "expect": { "exit": 1, "runError": "missing-input", "refused": "n" }
+  },
+  {
+    "name": "no-video",
+    "note": "nothing is wired",
+    "graph": { "nodes": [{ "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } }], "links": [] },
+    "expect": { "exit": 1, "runError": "missing-input", "refused": "n" }
+  },
+  {
+    "name": "sound-without-ffmpeg",
+    "note": "the sound output needs ffmpeg. That is noticed before the run when a wire leads from it",
+    "hide": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "vupload", "name": "Source", "fields": { "video": "{{other}}/clip.mp4" } },
+        { "id": "n", "type": "videosound", "name": "Out", "fields": { "model": "", "prompt": "  rain on a tin roof " } },
+        { "id": "c", "type": "trim", "fields": {} }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "video" }, "to": { "node": "n", "port": "video" } },
+        { "id": "2", "from": { "node": "n", "port": "audio" }, "to": { "node": "c", "port": "audio" } }
+      ]
+    },
+    "expect": { "exit": 1, "runError": "missing-tool", "refused": "n" }
+  },
+  {
+    "name": "seconds-of-a-clip",
+    "note": "any other part of a second counts, and a clip of a single picture counts as one second",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "name": "Source", "fields": {"video": "{{other}}/clip.mp4"}},
+        {"id": "n", "type": "videosound", "name": "Out", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"mp4": {"seconds": 2.3, "fps": 20, "color": "#00ff00"}}, "made": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00", "audio": true}}},
+    "routes": [
+      {"origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": {"x-cost": "0.002"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"duration": 3}}]}
+  },
+  {
+    "name": "one-picture-long",
+    "note": "a clip that is shorter than what is spared is billed for one second",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "name": "Source", "fields": {"video": "{{other}}/clip.mp4"}},
+        {"id": "n", "type": "videosound", "name": "Out", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"mp4": {"seconds": 0.05, "fps": 20, "color": "#00ff00"}}, "made": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00", "audio": true}}},
+    "routes": [
+      {"origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": {"x-cost": "0.002"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"duration": 1}}]}
+  },
+  {
+    "name": "clip-that-does-not-tell",
+    "note": "a WebM does not tell its length in a way that every program reads alike, so ffprobe measures it",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "name": "Source", "fields": {"video": "{{other}}/clip.webm"}},
+        {"id": "n", "type": "videosound", "name": "Out", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "clip": {"ffmpeg": ["-f", "lavfi", "-i", "color=c=red:s=64x64:d=1.5:r=10", "-c:v", "libvpx"], "ext": "webm"},
+      "made": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00", "audio": true}}
+    },
+    "routes": [
+      {"origin": "other", "path": "^/clip.webm$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": {"x-cost": "0.002"}}
+    ],
+    "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"duration": 2}}]}
+  },
+  {
+    "name": "video-without-a-sound",
+    "note": "when the answer has no sound to cut out, the video is there all the same, with a warning",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "name": "Source", "fields": {"video": "{{other}}/clip.mp4"}},
+        {"id": "n", "type": "videosound", "name": "Out", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00"}}, "made": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00"}}},
+    "routes": [
+      {"origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": {"x-cost": "0.002"}}
+    ],
+    "expect": {"outputs": {"Out": {"$media": "video/mp4"}}, "warnings": [{"code": "output-missing", "nodeId": "n"}], "files": [{"$media": "video/mp4"}]}
+  },
+  {
+    "name": "video-under-another-type",
+    "note": "the bytes say that it is an MP4, whatever type the answer names",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "name": "Source", "fields": {"video": "{{other}}/clip.mp4"}},
+        {"id": "n", "type": "videosound", "name": "Out", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00"}}, "made": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00", "audio": true}}},
+    "routes": [
+      {"origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "made", "headers": {"x-cost": "0.002", "content-type": "video/quicktime"}}
+    ],
+    "expect": {"outputs": {"Out": {"$media": "video/mp4"}}, "requestCount": 1}
+  },
+  {
+    "name": "video-that-cannot-be-opened",
+    "note": "a paid answer behind a link that cannot be opened here is still the video. Its link is in the report",
+    "requires": ["ffmpeg"],
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "name": "Source", "fields": {"video": "{{other}}/clip.mp4"}},
+        {"id": "n", "type": "videosound", "name": "Out", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "assets": {"clip": {"mp4": {"seconds": 1, "fps": 20, "color": "#00ff00"}}},
+    "routes": [
+      {"origin": "other", "path": "^/clip.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"audioUrl": "{{other}}/gone.mp4"}, "headers": {"x-cost": "0.002"}},
+      {"origin": "other", "path": "^/gone.mp4$", "status": 404, "json": {"error": "no"}, "record": false}
+    ],
+    "expect": {"exit": 1, "statuses": {"n": "done"}, "costUsd": 0.002, "errors": [{"nodeId": "n", "code": "output-save-failed", "url": "{{other}}/gone.mp4"}]}
+  }
+]

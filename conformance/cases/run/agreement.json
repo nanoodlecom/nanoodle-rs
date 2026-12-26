@@ -426,8 +426,7 @@
   },
   {
     "name": "a-background-the-model-does-not-take",
-    "note": "it is left out with a warning, like a keyframe",
-    "routes": [{"path": "^/api/generate-video$", "status": 400, "json": {"error": "no"}}],
+    "note": "the run is refused, as for a keyframe",
     "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}}]},
     "graph": {
       "nodes": [
@@ -442,9 +441,8 @@
     },
     "expect": {
       "exit": 1,
-      "runError": "http",
-      "warnings": ["input-dropped"],
-      "requests": [{"method": "POST", "path": "/api/generate-video", "body": {"background_image": {"$absent": true}}}]
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "nanoodle can’t send “background” to m1. Remove that wire or pick another model."}},
+      "refused": "v"
     }
   },
   {

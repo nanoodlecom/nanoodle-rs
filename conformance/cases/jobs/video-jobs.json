@@ -93,38 +93,29 @@
   },
   {
     "name": "reference-the-model-does-not-take",
-    "note": "a reference the model does not take is not sent, so it does not change the job either. The report warns about it",
+    "note": "a reference that the model takes for no job of this step is refused",
     "graph": {
       "nodes": [
         {"id": "s-refvideo", "type": "text", "fields": {"text": "https://cdn.example/refvideo.mp4"}},
-        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+        {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
       ],
-      "links": [
-        {"id": "l1", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "a", "port": "refvideo"}}
-      ]
+      "links": [{"id": "l1", "from": {"node": "s-refvideo", "port": "text"}, "to": {"node": "a", "port": "refvideo"}}]
     },
-    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "catalog": {
       "video": [
-        {
-          "id": "m1",
-          "supported_parameters": {
-            "parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "text-to-video"}, "reference_images": {}}
-          }
-        }
+        {"id": "m1", "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "reference-to-video"}], "default": "text-to-video"}, "reference_images": {}}}}
       ]
     },
-    "routes": [
-      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
-      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
-      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
-    ],
     "expect": {
-      "statuses": {"a": "done"},
-      "requests": [
-        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p"}}
-      ],
-      "warnings": ["input-dropped"]
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “ref video” to m1. Remove that wire or pick another model."}}
+      },
+      "errors": [{"nodeId": "a", "code": "unsupported-model-input"}],
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
     }
   },
   {
@@ -227,22 +218,23 @@
   },
   {
     "name": "saved-job",
-    "note": "a saved job stays when the step can feed it, and gives way to the default when it cannot",
+    "note": "a saved job stays when the step can feed it, and gives way to the default when it cannot. One that starts from another input is refused: see run/preflight-inputs",
     "graph": {
       "nodes": [
         {"id": "s-video", "type": "text", "fields": {"text": "https://cdn.example/video.mp4"}},
+        {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
         {"id": "a", "type": "vedit", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"mode": "video-extend"}}},
-        {"id": "b", "type": "tvideo", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"mode": "video-extend"}}}
+        {"id": "b", "type": "ivideo", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"mode": "text-to-video"}}}
       ],
-      "links": [{"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}}]
+      "links": [
+        {"id": "l1", "from": {"node": "s-video", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "s-image", "port": "text"}, "to": {"node": "b", "port": "image"}}
+      ]
     },
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "catalog": {
       "video": [
-        {
-          "id": "m1",
-          "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "text-to-video"}}}
-        }
+        {"id": "m1", "supported_parameters": {"parameters": {"mode": {"options": [{"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}], "default": "text-to-video"}}}}
       ]
     },
     "routes": [
@@ -253,12 +245,8 @@
     "expect": {
       "statuses": {"a": "done", "b": "done"},
       "requests": [
-        {
-          "method": "POST",
-          "path": "/api/generate-video",
-          "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-extend"}
-        },
-        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "mode": "text-to-video"}}
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "videoUrl": "https://cdn.example/video.mp4", "mode": "video-extend"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "imageDataUrl": "https://cdn.example/image.png", "mode": "image-to-video"}}
       ],
       "warnings": 0
     }

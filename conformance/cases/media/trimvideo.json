@@ -1093,5 +1093,49 @@
       "report": {"outputs": [{"key": "Short", "nodeId": "x", "type": "trimvideo", "ports": [{"name": "video", "type": "video"}]}], "settings": [{"key": "x.start", "nodeId": "x", "field": "start", "kind": "number", "label": "Start (s)", "def": "0", "title": "Short"}, {"key": "x.length", "nodeId": "x", "field": "length", "kind": "number", "label": "Length (s)", "def": 4, "title": "Short"}, {"key": "x.size", "nodeId": "x", "field": "size", "kind": "select", "label": "Size", "def": "send", "options": ["send", "keep", "1920", "1280", "854", "640"], "title": "Short"}]}
     }
   },
+  {
+    "name": "sound-of-a-webm-from-the-start",
+    "note": "the sound of a WebM begins a little before its picture. Its first 20 ms are there too",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:v}}"}},
+        {"id": "t", "type": "trimvideo", "fields": {"length": "0.5"}},
+        {"id": "x", "type": "extractaudio", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "v": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=red:s=64x64:r=10:d=1",
+          "-f",
+          "lavfi",
+          "-i",
+          "aevalsrc=0.5:s=48000:d=1",
+          "-c:v",
+          "libvpx",
+          "-b:v",
+          "100k",
+          "-c:a",
+          "libopus",
+          "-ac",
+          "1",
+          "-b:a",
+          "64k",
+          "-shortest"
+        ],
+        "ext": "webm"
+      }
+    },
+    "expect": {"outputs": {"Out": {"$media": "audio/wav", "samples": [[0.009, 0, 16000, 4000]]}}}
+  },
   {"name": "a-photo", "note": "a JPEG in place of a clip has nothing to cut, and the message says so in plain words", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}}, {"id": "x", "type": "trimvideo", "fields": {"size": "1280"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}]}, "assets": {"clip": {"ffmpeg": ["-f", "lavfi", "-i", "testsrc=s=480x300:d=1", "-frames:v", "1"], "ext": "jpg"}}, "expect": {"exit": 1, "errors": [{"nodeId": "x", "code": "media-failed"}], "runError": "media-failed", "requests": [], "stderr": {"$contains": "read this video"}}}
 ]

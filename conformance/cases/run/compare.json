@@ -1,0 +1,894 @@
+[
+  {
+    "name": "numbers",
+    "note": "at least and at most read the one number in a text. A percent sign does not count",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "7"}},
+        {"id": "c1", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "t2", "type": "text", "fields": {"text": "6.9"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "t3", "type": "text", "fields": {"text": "10"}},
+        {"id": "c3", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "t4", "type": "text", "fields": {"text": "-8"}},
+        {"id": "c4", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "t5", "type": "text", "fields": {"text": " 8 points "}},
+        {"id": "c5", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "t6", "type": "text", "fields": {"text": "**Score: 7**"}},
+        {"id": "c6", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "t7", "type": "text", "fields": {"text": "7"}},
+        {"id": "c7", "type": "compare", "fields": {"op": "at most", "value": "7"}},
+        {"id": "t8", "type": "text", "fields": {"text": "7.1"}},
+        {"id": "c8", "type": "compare", "fields": {"op": "at most", "value": "7"}},
+        {"id": "t9", "type": "text", "fields": {"text": "-100"}},
+        {"id": "c9", "type": "compare", "fields": {"op": "at most", "value": "7"}},
+        {"id": "t10", "type": "text", "fields": {"text": "85%"}},
+        {"id": "c10", "type": "compare", "fields": {"op": "at least", "value": "80%"}},
+        {"id": "t11", "type": "text", "fields": {"text": "79"}},
+        {"id": "c11", "type": "compare", "fields": {"op": "at least", "value": "80 %"}},
+        {"id": "t12", "type": "text", "fields": {"text": "1,000"}},
+        {"id": "c12", "type": "compare", "fields": {"op": "at least", "value": "1000"}},
+        {"id": "t13", "type": "text", "fields": {"text": "1.6"}},
+        {"id": "c13", "type": "compare", "fields": {"op": "at most", "value": "1,5"}},
+        {"id": "t14", "type": "text", "fields": {"text": "3 min"}},
+        {"id": "c14", "type": "compare", "fields": {"op": "at least", "value": "2"}},
+        {"id": "t15", "type": "text", "fields": {"text": "-0"}},
+        {"id": "c15", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t16", "type": "text", "fields": {"text": "1000000000000000000000"}},
+        {"id": "c16", "type": "compare", "fields": {"op": "at least", "value": "1"}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "c4", "port": "text"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "c5", "port": "text"}},
+        {"from": {"node": "t6", "port": "text"}, "to": {"node": "c6", "port": "text"}},
+        {"from": {"node": "t7", "port": "text"}, "to": {"node": "c7", "port": "text"}},
+        {"from": {"node": "t8", "port": "text"}, "to": {"node": "c8", "port": "text"}},
+        {"from": {"node": "t9", "port": "text"}, "to": {"node": "c9", "port": "text"}},
+        {"from": {"node": "t10", "port": "text"}, "to": {"node": "c10", "port": "text"}},
+        {"from": {"node": "t11", "port": "text"}, "to": {"node": "c11", "port": "text"}},
+        {"from": {"node": "t12", "port": "text"}, "to": {"node": "c12", "port": "text"}},
+        {"from": {"node": "t13", "port": "text"}, "to": {"node": "c13", "port": "text"}},
+        {"from": {"node": "t14", "port": "text"}, "to": {"node": "c14", "port": "text"}},
+        {"from": {"node": "t15", "port": "text"}, "to": {"node": "c15", "port": "text"}},
+        {"from": {"node": "t16", "port": "text"}, "to": {"node": "c16", "port": "text"}}
+      ]
+    },
+    "saveSteps": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16"],
+    "expect": {
+      "requests": [],
+      "costUsd": 0,
+      "outputs": {
+        "Compare": "7",
+        "Compare 2": "6.9",
+        "Compare 3": "10",
+        "Compare 4": "-8",
+        "Compare 5": "8 points",
+        "Compare 6": "**Score: 7**",
+        "Compare 7": "7",
+        "Compare 8": "7.1",
+        "Compare 9": "-100",
+        "Compare 10": "85%",
+        "Compare 11": "79",
+        "Compare 12": "1,000",
+        "Compare 13": "1.6",
+        "Compare 14": "3 min",
+        "Compare 15": "-0",
+        "Compare 16": "1000000000000000000000"
+      },
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "7"}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "6.9"}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "10"}}}},
+          "c4": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-8"}}}},
+          "c5": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "8"}}}},
+          "c6": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "7"}}}},
+          "c7": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "7"}}}},
+          "c8": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "7.1"}}}},
+          "c9": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "-100"}}}},
+          "c10": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "85"}}}},
+          "c11": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "79"}}}},
+          "c12": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "1000"}}}},
+          "c13": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "1.6"}}}},
+          "c14": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "3"}}}},
+          "c15": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "0"}}}},
+          "c16": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "1e+21"}}}}
+        },
+        "stepFiles": {
+          "c1": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c2": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c3": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c4": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c5": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c6": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c7": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c8": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c9": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c10": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c11": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c12": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c13": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c14": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c15": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c16": {"yes": {"$type": "string"}, "no": {"$absent": true}}
+        }
+      }
+    }
+  },
+  {
+    "name": "point-and-sign",
+    "note": "a point or comma right before the digits belongs to them, and so does a minus, also the real one and a short dash",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "0.8"}},
+        {"id": "c1", "type": "compare", "fields": {"op": "at least", "value": ".5"}},
+        {"id": "t2", "type": "text", "fields": {"text": ".45"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "at least", "value": ".5"}},
+        {"id": "t3", "type": "text", "fields": {"text": "Score: .7"}},
+        {"id": "c3", "type": "compare", "fields": {"op": "at least", "value": ".5"}},
+        {"id": "t4", "type": "text", "fields": {"text": ",6"}},
+        {"id": "c4", "type": "compare", "fields": {"op": "at least", "value": ".5"}},
+        {"id": "t5", "type": "text", "fields": {"text": "-.8"}},
+        {"id": "c5", "type": "compare", "fields": {"op": "at least", "value": "0.5"}},
+        {"id": "t6", "type": "text", "fields": {"text": "Nr.5"}},
+        {"id": "c6", "type": "compare", "fields": {"op": "at least", "value": "5"}},
+        {"id": "t7", "type": "text", "fields": {"text": "...5"}},
+        {"id": "c7", "type": "compare", "fields": {"op": "at least", "value": "5"}},
+        {"id": "t8", "type": "text", "fields": {"text": "v.4"}},
+        {"id": "c8", "type": "compare", "fields": {"op": "at least", "value": "5"}},
+        {"id": "t9", "type": "text", "fields": {"text": "−5"}},
+        {"id": "c9", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t10", "type": "text", "fields": {"text": "–5"}},
+        {"id": "c10", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t11", "type": "text", "fields": {"text": "−.5"}},
+        {"id": "c11", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t12", "type": "text", "fields": {"text": "(−5)"}},
+        {"id": "c12", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t13", "type": "text", "fields": {"text": "– 5"}},
+        {"id": "c13", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t14", "type": "text", "fields": {"text": "GPT-4"}},
+        {"id": "c14", "type": "compare", "fields": {"op": "at least", "value": "0"}},
+        {"id": "t15", "type": "text", "fields": {"text": "−1"}},
+        {"id": "c15", "type": "compare", "fields": {"op": "at most", "value": "−2"}},
+        {"id": "t16", "type": "text", "fields": {"text": "-5.0"}},
+        {"id": "c16", "type": "compare", "fields": {"op": "equals", "value": "−5"}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "c4", "port": "text"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "c5", "port": "text"}},
+        {"from": {"node": "t6", "port": "text"}, "to": {"node": "c6", "port": "text"}},
+        {"from": {"node": "t7", "port": "text"}, "to": {"node": "c7", "port": "text"}},
+        {"from": {"node": "t8", "port": "text"}, "to": {"node": "c8", "port": "text"}},
+        {"from": {"node": "t9", "port": "text"}, "to": {"node": "c9", "port": "text"}},
+        {"from": {"node": "t10", "port": "text"}, "to": {"node": "c10", "port": "text"}},
+        {"from": {"node": "t11", "port": "text"}, "to": {"node": "c11", "port": "text"}},
+        {"from": {"node": "t12", "port": "text"}, "to": {"node": "c12", "port": "text"}},
+        {"from": {"node": "t13", "port": "text"}, "to": {"node": "c13", "port": "text"}},
+        {"from": {"node": "t14", "port": "text"}, "to": {"node": "c14", "port": "text"}},
+        {"from": {"node": "t15", "port": "text"}, "to": {"node": "c15", "port": "text"}},
+        {"from": {"node": "t16", "port": "text"}, "to": {"node": "c16", "port": "text"}}
+      ]
+    },
+    "saveSteps": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16"],
+    "expect": {
+      "requests": [],
+      "costUsd": 0,
+      "outputs": {
+        "Compare": "0.8",
+        "Compare 2": ".45",
+        "Compare 3": "Score: .7",
+        "Compare 4": ",6",
+        "Compare 5": "-.8",
+        "Compare 6": "Nr.5",
+        "Compare 7": "...5",
+        "Compare 8": "v.4",
+        "Compare 9": "−5",
+        "Compare 10": "–5",
+        "Compare 11": "−.5",
+        "Compare 12": "(−5)",
+        "Compare 13": "– 5",
+        "Compare 14": "GPT-4",
+        "Compare 15": "−1",
+        "Compare 16": "-5.0"
+      },
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "0.8"}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "0.45"}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "0.7"}}}},
+          "c4": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "0.6"}}}},
+          "c5": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-0.8"}}}},
+          "c6": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "5"}}}},
+          "c7": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "5"}}}},
+          "c8": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "4"}}}},
+          "c9": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-5"}}}},
+          "c10": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-5"}}}},
+          "c11": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-0.5"}}}},
+          "c12": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-5"}}}},
+          "c13": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "5"}}}},
+          "c14": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "4"}}}},
+          "c15": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "-1"}}}},
+          "c16": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "-5"}}}}
+        },
+        "stepFiles": {
+          "c1": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c2": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c3": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c4": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c5": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c6": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c7": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c8": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c9": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c10": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c11": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c12": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c13": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c14": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c15": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c16": {"yes": {"$type": "string"}, "no": {"$absent": true}}
+        }
+      }
+    }
+  },
+  {
+    "name": "equals",
+    "note": "equals compares numbers when the value looks like one, and words otherwise. Quotes, stars and marks around the words do not count, nor do case and white space",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "7.0"}},
+        {"id": "c1", "type": "compare", "fields": {"op": "equals", "value": "7"}},
+        {"id": "t2", "type": "text", "fields": {"text": "8"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "equals", "value": "7"}},
+        {"id": "t3", "type": "text", "fields": {"text": "seven"}},
+        {"id": "c3", "type": "compare", "fields": {"op": "equals", "value": "7"}},
+        {"id": "t4", "type": "text", "fields": {"text": "7 cats"}},
+        {"id": "c4", "type": "compare", "fields": {"op": "equals", "value": "7"}},
+        {"id": "t5", "type": "text", "fields": {"text": "50"}},
+        {"id": "c5", "type": "compare", "fields": {"op": "equals", "value": "50%"}},
+        {"id": "t6", "type": "text", "fields": {"text": "1,2,3"}},
+        {"id": "c6", "type": "compare", "fields": {"op": "equals", "value": "1,2,3"}},
+        {"id": "t7", "type": "text", "fields": {"text": "yes"}},
+        {"id": "c7", "type": "compare", "fields": {"op": "equals", "value": "Yes"}},
+        {"id": "t8", "type": "text", "fields": {"text": "**YES.**"}},
+        {"id": "c8", "type": "compare", "fields": {"op": "equals", "value": "Yes"}},
+        {"id": "t9", "type": "text", "fields": {"text": "\"yes\"!"}},
+        {"id": "c9", "type": "compare", "fields": {"op": "equals", "value": "Yes"}},
+        {"id": "t10", "type": "text", "fields": {"text": "yes, but"}},
+        {"id": "c10", "type": "compare", "fields": {"op": "equals", "value": "Yes"}},
+        {"id": "t11", "type": "text", "fields": {"text": "3 cats"}},
+        {"id": "c11", "type": "compare", "fields": {"op": "equals", "value": "3 cats"}},
+        {"id": "t12", "type": "text", "fields": {"text": "3 dogs"}},
+        {"id": "c12", "type": "compare", "fields": {"op": "equals", "value": "3 cats"}},
+        {"id": "t13", "type": "text", "fields": {"text": "Red\nFOX"}},
+        {"id": "c13", "type": "compare", "fields": {"op": "equals", "value": "red  fox"}},
+        {"id": "t14", "type": "text", "fields": {"text": "***"}},
+        {"id": "c14", "type": "compare", "fields": {"op": "equals", "value": "***"}},
+        {"id": "t15", "type": "text", "fields": {"text": "**"}},
+        {"id": "c15", "type": "compare", "fields": {"op": "equals", "value": "***"}},
+        {"id": "t16", "type": "text", "fields": {"text": "été"}},
+        {"id": "c16", "type": "compare", "fields": {"op": "equals", "value": "ÉTÉ"}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "c4", "port": "text"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "c5", "port": "text"}},
+        {"from": {"node": "t6", "port": "text"}, "to": {"node": "c6", "port": "text"}},
+        {"from": {"node": "t7", "port": "text"}, "to": {"node": "c7", "port": "text"}},
+        {"from": {"node": "t8", "port": "text"}, "to": {"node": "c8", "port": "text"}},
+        {"from": {"node": "t9", "port": "text"}, "to": {"node": "c9", "port": "text"}},
+        {"from": {"node": "t10", "port": "text"}, "to": {"node": "c10", "port": "text"}},
+        {"from": {"node": "t11", "port": "text"}, "to": {"node": "c11", "port": "text"}},
+        {"from": {"node": "t12", "port": "text"}, "to": {"node": "c12", "port": "text"}},
+        {"from": {"node": "t13", "port": "text"}, "to": {"node": "c13", "port": "text"}},
+        {"from": {"node": "t14", "port": "text"}, "to": {"node": "c14", "port": "text"}},
+        {"from": {"node": "t15", "port": "text"}, "to": {"node": "c15", "port": "text"}},
+        {"from": {"node": "t16", "port": "text"}, "to": {"node": "c16", "port": "text"}}
+      ]
+    },
+    "saveSteps": ["c1", "c2", "c3", "c4", "c5", "c6", "c7", "c8", "c9", "c10", "c11", "c12", "c13", "c14", "c15", "c16"],
+    "expect": {
+      "requests": [],
+      "costUsd": 0,
+      "outputs": {
+        "Compare": "7.0",
+        "Compare 2": "8",
+        "Compare 3": "seven",
+        "Compare 4": "7 cats",
+        "Compare 5": "50",
+        "Compare 6": "1,2,3",
+        "Compare 7": "yes",
+        "Compare 8": "**YES.**",
+        "Compare 9": "\"yes\"!",
+        "Compare 10": "yes, but",
+        "Compare 11": "3 cats",
+        "Compare 12": "3 dogs",
+        "Compare 13": "Red\nFOX",
+        "Compare 14": "***",
+        "Compare 15": "**",
+        "Compare 16": "été"
+      },
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "7"}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "8"}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "seven"}}}},
+          "c4": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "7"}}}},
+          "c5": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "50"}}}},
+          "c6": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "1,2,3"}}}},
+          "c7": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "yes"}}}},
+          "c8": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "**YES.**"}}}},
+          "c9": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "\"yes\"!"}}}},
+          "c10": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "yes, but"}}}},
+          "c11": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "3 cats"}}}},
+          "c12": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "3 dogs"}}}},
+          "c13": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "Red\nFOX"}}}},
+          "c14": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "***"}}}},
+          "c15": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "**"}}}},
+          "c16": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "été"}}}}
+        },
+        "stepFiles": {
+          "c1": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c2": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c3": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c4": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c5": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c6": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c7": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c8": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c9": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c10": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c11": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c12": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c13": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c14": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c15": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c16": {"yes": {"$type": "string"}, "no": {"$absent": true}}
+        }
+      }
+    }
+  },
+  {
+    "name": "contains",
+    "note": "contains looks for the value anywhere, also inside a word",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "A red Fox"}},
+        {"id": "c1", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "t2", "type": "text", "fields": {"text": "foxes"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "t3", "type": "text", "fields": {"text": "a dog"}},
+        {"id": "c3", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "t4", "type": "text", "fields": {"text": "one red\nfox"}},
+        {"id": "c4", "type": "compare", "fields": {"op": "contains", "value": "red  fox"}},
+        {"id": "t5", "type": "text", "fields": {"text": "17"}},
+        {"id": "c5", "type": "compare", "fields": {"op": "contains", "value": "7"}},
+        {"id": "t6", "type": "text", "fields": {"text": "a dog"}},
+        {"id": "c6", "type": "compare", "fields": {"op": "contains", "value": "**"}},
+        {"id": "t7", "type": "text", "fields": {"text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀 and more"}},
+        {"id": "c7", "type": "compare", "fields": {"op": "contains", "value": "more"}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "c4", "port": "text"}},
+        {"from": {"node": "t5", "port": "text"}, "to": {"node": "c5", "port": "text"}},
+        {"from": {"node": "t6", "port": "text"}, "to": {"node": "c6", "port": "text"}},
+        {"from": {"node": "t7", "port": "text"}, "to": {"node": "c7", "port": "text"}}
+      ]
+    },
+    "saveSteps": ["c1", "c2", "c3", "c4", "c5", "c6", "c7"],
+    "expect": {
+      "requests": [],
+      "costUsd": 0,
+      "outputs": {
+        "Compare": "A red Fox",
+        "Compare 2": "foxes",
+        "Compare 3": "a dog",
+        "Compare 4": "one red\nfox",
+        "Compare 5": "17",
+        "Compare 6": "a dog",
+        "Compare 7": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀 and more"
+      },
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "A red Fox"}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "foxes"}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "a dog"}}}},
+          "c4": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "one red\nfox"}}}},
+          "c5": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "17"}}}},
+          "c6": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "a dog"}}}},
+          "c7": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…"}}}}
+        },
+        "stepFiles": {
+          "c1": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c2": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c3": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c4": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c5": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c6": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c7": {"yes": {"$type": "string"}, "no": {"$absent": true}}
+        }
+      }
+    }
+  },
+  {
+    "name": "blank-text",
+    "note": "a blank text is no word, so the answer is no, and the answer itself goes on",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "c1", "type": "compare", "fields": {"op": "equals", "value": "yes"}},
+        {"id": "t2", "type": "text", "fields": {"text": " \n ", "optional": true}},
+        {"id": "c2", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "t3", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "c3", "type": "compare", "fields": {"op": "equals", "value": "7"}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}}
+      ]
+    },
+    "saveSteps": ["c1", "c2", "c3"],
+    "expect": {
+      "requests": [],
+      "costUsd": 0,
+      "outputs": {"Compare": "no", "Compare 2": "no", "Compare 3": "no"},
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "no", "bare": true, "saw": ""}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "no", "bare": true, "saw": ""}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "no", "bare": true, "saw": ""}}}}
+        },
+        "stepFiles": {
+          "c1": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c2": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c3": {"no": {"$type": "string"}, "yes": {"$absent": true}}
+        }
+      }
+    }
+  },
+  {
+    "name": "saved-as-another-type",
+    "note": "a saved number is read as text, and a way that does not exist is at least",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": 8}},
+        {"id": "c1", "type": "compare", "fields": {"op": "at least", "value": 7}},
+        {"id": "t2", "type": "text", "fields": {"text": "8"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "more than", "value": "7"}},
+        {"id": "t3", "type": "text", "fields": {"text": "6"}},
+        {"id": "c3", "type": "compare", "fields": {"op": "", "value": "7"}},
+        {"id": "t4", "type": "text", "fields": {"text": "foxes"}},
+        {"id": "c4", "type": "compare", "fields": {"op": " Contains ", "value": "fox"}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}},
+        {"from": {"node": "t4", "port": "text"}, "to": {"node": "c4", "port": "text"}}
+      ]
+    },
+    "saveSteps": ["c1", "c2", "c3", "c4"],
+    "expect": {
+      "requests": [],
+      "costUsd": 0,
+      "outputs": {"Compare": "8", "Compare 2": "8", "Compare 3": "6", "Compare 4": "foxes"},
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "8"}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "8"}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "6"}}}},
+          "c4": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "foxes"}}}}
+        },
+        "stepFiles": {
+          "c1": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c2": {"yes": {"$type": "string"}, "no": {"$absent": true}},
+          "c3": {"no": {"$type": "string"}, "yes": {"$absent": true}},
+          "c4": {"yes": {"$type": "string"}, "no": {"$absent": true}}
+        }
+      }
+    }
+  },
+  {
+    "name": "passes-the-text-on",
+    "note": "the text goes on through the port of the answer, without white space around it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "  a red fox \n"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": ""}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": ""}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "prompt"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "prompt"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {
+      "statuses": {"a": "done", "b": "skipped"},
+      "nodes": {"b": {"skipReason": "branch"}},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "a red fox"}}}}]
+    }
+  },
+  {
+    "name": "bare-answer",
+    "note": "after a blank text only the answer goes on. It leaves a typed prompt alone, and another Compare does not judge it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "typed"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": ""}},
+        {"id": "e", "type": "compare", "fields": {"op": "equals", "value": "no"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "a", "port": "prompt"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "prompt"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "e", "port": "text"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"a": "done", "b": "done", "e": "error"},
+      "errors": [{"nodeId": "e", "code": "missing-input"}],
+      "requests": [
+        {"body": {"messages": {"$contains": {"role": "user", "content": "typed"}}}},
+        {"body": {"messages": {"$contains": {"role": "user", "content": "no"}}}}
+      ]
+    }
+  },
+  {
+    "name": "value-from-a-wire",
+    "note": "the value takes a wire, and the text of a model decides",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "v", "type": "text", "fields": {"text": "9"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "1"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "v", "port": "text"}, "to": {"node": "c", "port": "value"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "c", "port": "no"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "ask", "say": "Score: 8"}, {"path": "/chat/completions$", "match": "two", "say": "ok"}],
+    "expect": {
+      "statuses": {"a": "skipped", "b": "done"},
+      "costUsd": 0.02,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}, {"body": {"messages": {"$contains": {"role": "user", "content": "two"}}}}]
+    }
+  },
+  {
+    "name": "set-from-outside",
+    "note": "both settings can be changed for a run",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "9"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "settings": {"c.op": "at most", "Compare.value": "8"},
+    "expect": {"report": {"extraOutputs": {"c": {"decision": {"$json": {"branch": "yes"}}}}}}
+  },
+  {
+    "name": "locked",
+    "note": "but not those of a locked step",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "9", "locked": true}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "settings": {"c.value": "8"},
+    "expect": {"exit": 1, "runError": "locked", "refused": true}
+  },
+  {
+    "name": "listed",
+    "note": "inspect lists both settings, and the step as an output",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at most", "value": ""}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "expect": {
+      "warnings": 0,
+      "report": {
+        "outputs": [{"key": "Compare", "nodeId": "c", "type": "compare"}],
+        "settings": [
+          {
+            "nodeId": "c",
+            "field": "op",
+            "label": "Yes, if the text",
+            "kind": "select",
+            "options": ["at least", "at most", "equals", "contains"],
+            "def": "at most"
+          },
+          {"nodeId": "c", "field": "value", "label": "This number or word", "kind": "text"}
+        ]
+      }
+    }
+  },
+  {
+    "name": "result-that-nobody-uses",
+    "note": "a side without a wire holds nothing back",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "3"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "expect": {"statuses": {"c": "done", "a": "skipped"}, "outputKeys": ["LLM"], "outputs": {"LLM": {"$none": true}}, "errors": [], "requests": []}
+  },
+  {
+    "name": "on-error-skip-does-nothing",
+    "note": "a failure cannot be skipped, because both sides would be lost",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7", "onError": "skip"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "ask", "say": "good"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"c": "error", "a": "error"},
+      "errors": [{"nodeId": "c", "code": "invalid-input"}, {"nodeId": "a", "code": "upstream-failed"}],
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "late-text-without-a-number",
+    "note": "a text of a model without one number stops the step and what follows",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "ask", "say": "8/10"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"c": "error", "a": "error"},
+      "nodes": {"c": {"error": {"$contains": "“8/10” is not one number, so it can’t be compared. Have the step before answer with a number only."}}},
+      "errors": [{"nodeId": "c", "code": "invalid-input"}, {"nodeId": "a", "code": "upstream-failed"}],
+      "costUsd": 0.01,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "late-text-that-is-long",
+    "note": "the message has the start of a long text, and never half a character",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at most", "value": "7"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "a", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "ask", "say": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀 and more"}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"c": "error", "a": "error"},
+      "nodes": {"c": {"error": {"$contains": "“aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa…” is not one number"}}},
+      "errors": [{"nodeId": "c", "code": "invalid-input"}, {"nodeId": "a", "code": "upstream-failed"}],
+      "costUsd": 0.01,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "ask"}}}}]
+    }
+  },
+  {
+    "name": "no-text",
+    "note": "a Compare without a wire into its text is refused before anything is paid",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "compare", "fields": {"op": "equals", "value": "x"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "There is no text to compare."}}, "refused": "c"}
+  },
+  {
+    "name": "blank-text-and-a-number",
+    "note": "so is one that needs a number and gets a blank",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "There is no text to compare."}}, "refused": "c"}
+  },
+  {
+    "name": "known-text-without-a-number",
+    "note": "or a known text without one",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "great"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "“great” is not one number, so it can’t be compared."}}, "refused": "c"}
+  },
+  {
+    "name": "no-value",
+    "note": "a blank value stops the run although the text comes later",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": " "}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Type what to compare with."}}, "refused": "c"}
+  },
+  {
+    "name": "value-without-a-number",
+    "note": "and so does one without a number",
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7 to 9"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "“7 to 9” is not one number. Type one number to compare with."}},
+      "refused": "c"
+    }
+  },
+  {
+    "name": "known-value-from-a-wire",
+    "note": "a Choice can bring such a value too",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "choice", "fields": {"options": "good\n7", "selected": "good"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "ask"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "v", "port": "text"}, "to": {"node": "c", "port": "value"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "“good” is not one number. Type one number to compare with."}},
+      "refused": "c"
+    }
+  },
+  {
+    "name": "way-takes-no-wire",
+    "note": "the way to compare cannot be wired. A text that names none would count as at least",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "8"}},
+        {"id": "c", "type": "compare", "fields": {"op": "at least", "value": "7"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "op"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "value"}}
+      ]
+    },
+    "expect": {"warnings": ["invalid-target-port"]}
+  },
+  {
+    "name": "picks-a-3d-model",
+    "note": "the text it passes on names the model of a 3D step. It is no mesh",
+    "catalog": {"model3d": [{"id": "m1", "modalities": ["text"]}]},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "m1"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "m"}},
+        {"id": "m", "type": "model3d", "fields": {"model": "x/y", "prompt": "a chair"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"from": {"node": "c", "port": "yes"}, "to": {"node": "m", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "/generate-video$", "status": 404, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "m", "code": "http"}], "requests": [{"body": {"model": "m1"}}]}
+  },
+  {
+    "name": "signs-around-words",
+    "note": "equals takes signs and spaces off both ends, in any mix, and compares the words when the numbers differ. contains takes the value as it was typed",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "** Yes ! **"}},
+        {"id": "c1", "type": "compare", "fields": {"op": "equals", "value": "yes"}},
+        {"id": "t2", "type": "text", "fields": {"text": "_-5_"}},
+        {"id": "c2", "type": "compare", "fields": {"op": "equals", "value": "-5"}},
+        {"id": "t3", "type": "text", "fields": {"text": "Say \"fox\""}},
+        {"id": "c3", "type": "compare", "fields": {"op": "contains", "value": "\"fox.\""}}
+      ],
+      "links": [
+        {"from": {"node": "t1", "port": "text"}, "to": {"node": "c1", "port": "text"}},
+        {"from": {"node": "t2", "port": "text"}, "to": {"node": "c2", "port": "text"}},
+        {"from": {"node": "t3", "port": "text"}, "to": {"node": "c3", "port": "text"}}
+      ]
+    },
+    "expect": {
+      "requests": [],
+      "report": {
+        "extraOutputs": {
+          "c1": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "** Yes ! **"}}}},
+          "c2": {"decision": {"$json": {"$exact": {"branch": "yes", "bare": false, "saw": "5"}}}},
+          "c3": {"decision": {"$json": {"$exact": {"branch": "no", "bare": false, "saw": "Say \"fox\""}}}}
+        }
+      }
+    }
+  }
+]

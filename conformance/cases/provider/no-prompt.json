@@ -124,7 +124,7 @@
   },
   {
     "name": "without-a-catalog",
-    "note": "without a catalog nothing says that the model needs none",
+    "note": "the models that are known to take none run without a catalog too",
     "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
     "graph": {
       "nodes": [
@@ -133,6 +133,12 @@
       ],
       "links": [{"id": "1", "from": {"node": "person", "port": "image"}, "to": {"node": "n", "port": "image"}}]
     },
-    "expect": {"exit": 1, "runError": "missing-input", "refused": true}
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"path": "/v1/images/generations", "body": {"model": "bria/rmbg-3", "prompt": {"$absent": true}}}]
+    }
   }
 ]

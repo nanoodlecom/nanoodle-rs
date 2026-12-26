@@ -69,6 +69,7 @@ A wire goes from an output port to an input port:
 - `id` is optional and ignored.
 - The target can be an input port or a field. A wire into a field replaces the saved value for the run. A blank value that arrives by wire counts as blank. The saved value does not come back. [Two kinds of wire](SPEC-engine.md#wires-that-leave-a-field-alone) leave the field alone. A text for a [setting of a model](SPEC-engine.md#text-wires-into-settings) is read as a person would read it. When the wire brings nothing at all, because its step was skipped, the saved value is read as if there were no wire. One that cannot be read then counts as unset.
 - One input takes one wire. Two wires into one input are refused when both are sure to deliver. They are allowed when a [route or gate](SPEC-engine.md#gates-and-routes) can switch one of them off, or when a source port can stay empty.
+- `runIf` is an input port of every type but `text`, `choice`, `upload`, `aupload`, `vupload`, `mupload`, `dupload` and `comment`. It only decides [whether the step runs](SPEC-engine.md#run-only-if), so it takes any number of wires, from any output port but the `document` of a `dupload`. It is no field.
 - `onError` and `branch` cannot be wired.
 
 ### Files in the graph
@@ -194,7 +195,8 @@ How to read the tables:
 - `img1…` stands for `img1`, `img2`, `img3` and so on. The number decides the order. Gaps are fine. The number may be missing for the first one (`img`).
 - `image2…` starts at 2. The first port is `image`.
 - `modelOpts.<key>` stands for one option of the model, such as `modelOpts.quality`. It is a target for wires only. The file keeps the option inside `modelOpts`.
-- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime`, `matchSource` and `names`, which are only read from the file.
+- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime`, `matchSource`, `names` and `op`.
+- [`runIf`](#a-wire), an input port of almost every type, is not in the tables.
 - A model may return fewer files than there are output ports.
 - **Needs** says what must be wired or filled in. A run without it is refused with `missing-input`.
 
@@ -213,6 +215,7 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `mupload` | 3D input | — | model | model | model or url |
 | `dupload` | Document input | — | document, text | document | document |
 | `split` | Split text | text | one for each [name](#split-text) | names, missing | text, and a name |
+| `compare` | Compare | text | yes, no | op, value | text, value |
 | `resize` | Resize / crop | image | image | mode, width, height | image |
 | `vframes` | Video → frames | video | frame1…frame48 | frames, gap, dir, startSec, endSec, stride | video |
 | `combine` | Combine videos | clip1…, vid1… | video | dedup | two clips |
@@ -226,8 +229,8 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
 | `composite` | Composite images | image, image2… | image | layout, scale, x, y, gap, background | two pictures |
 | `mask` | Mask | image | image | from, level, grow, invert | image |
-| `qr` | QR code | image | image | text, look, place | text |
-| `lettering` | Lettering | material, background | image | text, font, finish, color, backgroundColor | text |
+| `qr` | QR code | image, material, background | image | text, look, codeTexture, codeColor, backTexture, backColor, place | text |
+| `lettering` | Lettering | material, background | image | text, font, finish, color, backing, backgroundColor, shape | text |
 | `vlettering` | Video lettering | video, background, audio, material | video | text, finish, font, color, backgroundColor, size, place, start, ending, aspect, duration | text |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
@@ -238,7 +241,7 @@ An `upload` can hold a [Texture maker recipe](#texture-maker-recipes) in place o
 
 ### Model calls
 
-These call NanoGPT and can cost money. Except for `model3d` and `cleanvoice`, each needs a `model`.
+These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `splitsong` and `videosound`, each needs a `model`.
 
 | Type | Title | Input ports | Output ports | Fields | Needs |
 | --- | --- | --- | --- | --- | --- |
@@ -248,9 +251,9 @@ These call NanoGPT and can cost money. Except for `model3d` and `cleanvoice`, ea
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `vision` | Vision | image | text | model, q | image |
 | `decide` | Decide | text, img1… | text, image, yes, no, decision | model, mode, question, options, levels, gate, branch | see [Decide](SPEC-engine.md#decide) |
-| `image` | Image | — | image, images | model, prompt, size, variations, seed, sel, aspect, negativePrompt, steps, guidance, promptExpansion, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | prompt |
-| `edit` | Edit | image, image2… | image, images, layers | model, prompt, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image, and a prompt for most models |
-| `inpaint` | Inpaint | image, mask | image, images, layers | model, prompt, image, mask, size, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image, mask, prompt |
+| `image` | Image | — | image, images, picture1…picture99 | model, prompt, size, variations, seed, sel, aspect, negativePrompt, steps, guidance, promptExpansion, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | prompt |
+| `edit` | Edit | image, image2… | image, images, picture1…picture99, layers | model, prompt, size, variations, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image, and a prompt for most models |
+| `inpaint` | Inpaint | image, mask | image, images, picture1…picture99, layers | model, prompt, image, mask, size, variations, seed, aspect, matchSource, negativePrompt, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image, mask, prompt |
 | `tvideo` | Text→Video | ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio, multi_prompt, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | prompt |
 | `ivideo` | Image→Video | image, endframe, ref1…, refvideo1…, refaudio1…, multi_prompt, element_list, keyframes | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | image |
 | `vedit` | Video edit | video, image, keyframe, background, endframe, audio, ref1…, refvideo1…, refaudio1…, presenter_image, presenter_audio, guest_image, guest_audio | video, matte, cutout, assets | model, prompt, duration, aspect, size, resolution, fps, num_samples, keyframeTime, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | video, and audio when the catalog says so |
@@ -261,11 +264,14 @@ These call NanoGPT and can cost money. Except for `model3d` and `cleanvoice`, ea
 | `tts` | Speech | audio | audio | model, prompt, voice, language, speed, instructions, response_format, extraJson | prompt, and audio for [some models](SPEC-engine.md#a-voice-sample) |
 | `transcribe` | Transcribe | audio | text | model, language, output, url | audio or url |
 | `cleanvoice` | Clean voice | audio, video | audio | model, url | audio, video or url |
+| `splitsong` | Split song | audio | vocals, drums, bass, guitar, piano, other | model | audio, as [a public link](SPEC-engine.md#split-song-and-sound-for-video) |
+| `videosound` | Sound for video | video | video, audio | model, prompt | prompt, and video as [a public link](SPEC-engine.md#split-song-and-sound-for-video) |
 
 - A video model takes some of the ports of its step, not all. [The catalog says which](SPEC-engine.md#the-extra-inputs-of-a-video-step).
-- On `model3d`, a text wire into `model` picks the model, also one from a `split` or a `decide`, whatever its port is called. A 3D wire into `model` supplies a mesh to work on.
+- On `model3d`, a text wire into `model` picks the model, also one from a `split`, a `compare` or a `decide`, whatever its port is called. A 3D wire into `model` supplies a mesh to work on.
 - A model takes only some of these fields. [Which ones go out](SPEC-engine.md#settings-that-only-some-models-take) is up to its row in the catalog, which can also give `num_samples` another name.
-- `edit` and `inpaint` may hold `steps`, `guidance` and `promptExpansion` too. They go out like those of `image`, but they are no settings and take no wire.
+- `picture1` to `picture99` are the pictures of [a set](SPEC-engine.md#picture-sets) one by one.
+- `edit` and `inpaint` may hold `sel`, `steps`, `guidance` and `promptExpansion` too. They count like those of `image`, but they are no settings and take no wire.
 - `assets` is JSON text that lists every companion file with its label, link and kind.
 - `modelOpts` is an object and `loras` a list. By wire they arrive [as JSON text](SPEC-io.md#how-values-are-read).
 

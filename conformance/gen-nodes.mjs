@@ -11,11 +11,13 @@ if (!existsSync(at("../src/graph.mjs"))) {
   console.error("gen-nodes.mjs needs the nanoodle-js source. Run it there, then copy nodes.json with sync.mjs.");
   process.exit(2);
 }
+const { RUN_IF } = await import("../src/branches.mjs");
 const { NODE_TYPES, MAX_FRAMES, isInputPort, materialize, wireIssue } = await import("../src/graph.mjs");
 const { INPUT_SPECS, SETTING_SPECS } = await import("../src/io-specs.mjs");
 const { SPLIT_MAX, SPLIT_NAMES } = await import("../src/split-text.mjs");
 const { MODEL3D_IMAGE_DEFAULT } = await import("../src/catalog.mjs");
 const { CLEANVOICE_DEFAULT_MODEL } = await import("../src/cleanvoice.mjs");
+const { SONG_SPLITTER, VIDEO_SOUND_MODEL } = await import("../src/linked-sound.mjs");
 const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
 
 /* ---------- facts the JS tables do not hold ---------- */
@@ -33,6 +35,7 @@ const REQUIRED = {
   mupload: [{ ports: ["model"], fields: ["model", "url"], unless: "optional" }],
   dupload: [{ ports: ["document"], fields: ["document"], unless: "optional" }],
   split: [{ ports: ["text"], when: "missing is stop" }],
+  compare: [{ ports: ["text"] }, { ports: ["value"], fields: ["value"] }],
   resize: [{ ports: ["image"] }],
   mask: [{ ports: ["image"] }],
   vision: [{ ports: ["image"] }],
@@ -55,6 +58,8 @@ const REQUIRED = {
   tts: [{ ports: ["audio"], when: "the model has no voices of its own, and extraJson holds no sample" }],
   transcribe: [{ ports: ["audio", "url"], fields: ["url"] }],
   cleanvoice: [{ ports: ["audio", "video", "url"], fields: ["url"] }],
+  splitsong: [{ ports: ["audio"] }],
+  videosound: [{ ports: ["video"] }, { ports: ["prompt"], fields: ["prompt"] }],
   trim: [{ ports: ["audio"] }],
   extractaudio: [{ ports: ["video"] }],
   vframes: [{ ports: ["video"] }],
@@ -83,7 +88,9 @@ const SVG = [{ program: "chrome", when: "a picture is an SVG" }];
 const NEEDS_WHEN = {
   combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }],
   upload: [{ program: "chrome", when: "its picture is drawn from a Texture maker recipe, the texture field" }],
-  qr: [{ program: "chrome", when: "look is not plain, or the picture is an SVG. The default look is not plain" }],
+  qr: [{ program: "chrome", when: "look is not plain, a side has a texture, a color or a picture of its own, or the picture is an SVG. The default look is not plain" }],
+  transcribe: [{ program: "ffmpeg", when: "the recording goes in parts and is no WAV" }],
+  videosound: [{ program: "ffmpeg", when: "its audio output is wired. Without ffmpeg the step gives only the video" }],
   tts: [{ program: "ffmpeg", when: "the voice sample is a file of another kind than WAV, for a model that gets the file" }],
   resize: SVG, mask: SVG, composite: SVG, inpaint: SVG, depthshift: SVG, decide: SVG,
 };
@@ -95,7 +102,7 @@ const OUTPUT_NAMES = { split: { field: "names", default: SPLIT_NAMES, max: SPLIT
 const NEVER_WIRED = ["onError", "branch"];
 
 // Used when the model field is blank. Every other paid step without a model is refused (no-model).
-const DEFAULT_MODEL = { model3d: MODEL3D_IMAGE_DEFAULT, cleanvoice: CLEANVOICE_DEFAULT_MODEL };
+const DEFAULT_MODEL = { model3d: MODEL3D_IMAGE_DEFAULT, cleanvoice: CLEANVOICE_DEFAULT_MODEL, splitsong: SONG_SPLITTER, videosound: VIDEO_SOUND_MODEL };
 
 const ALIASES = { tts: [{ type: "audio" }], decide: [{ type: "decide-branch", sets: { branch: true } }] };
 const PORT_ALIASES = { tts: { text: "prompt" }, music: { text: "prompt" } };
@@ -146,6 +153,7 @@ const FAMILIES = [
   (b) => ({ pattern: `^${b}\\d*$` }),
   (b) => ({ pattern: `^${b}(?:[2-9]|[1-9]\\d+)$` }),
   (b) => ({ pattern: `^${b}[1-9]\\d*$` }),
+  (b) => ({ pattern: `^${b}[1-9]\\d?$` }),
   (b) => ({ pattern: `^${b}[1-9]\\d*$`, max: MAX_FRAMES }), // the table gives maxFrames once, at the top
 ];
 const SUFFIXES = ["", "0", "1", "2", "9", "10", "19", "20", "01", "48", "49", "123"];
@@ -166,7 +174,7 @@ function namesAndFamilies(candidates, accepts, type) {
 }
 
 // Every quoted word in the port code is a possible port name, so new ones are found without a list here.
-const words = new Set(["graph.mjs", "io-specs.mjs", "setting-ports.mjs"].flatMap((f) =>
+const words = new Set(["graph.mjs", "io-specs.mjs", "picture-sets.mjs", "setting-ports.mjs"].flatMap((f) =>
   [...readFileSync(at(`../src/${f}`), "utf8").matchAll(/"([A-Za-z_][\w]*)"|\/\^([a-z]+)/g)].map((m) => m[1] ?? m[2])));
 
 const wire = (from, fromPort, to, toPort) => wireIssue(
@@ -200,6 +208,7 @@ function describe(type) {
     unsupportedInputPorts: inputs.names.filter((p) => wire("text", "text", type, p) === "unsupported-target-port"),
     wireableFields: target.names.filter((p) => !inputs.names.includes(p)),
     ...(optionPorts(type).length ? { wireableFieldFamilies: optionPorts(type) } : {}),
+    runIf: !wire("text", "text", type, RUN_IF),
     outputs: main,
     extraOutputPorts: sources.names.filter((p) => !main.some((o) => o.name === p) && !sources.families.some((f) => new RegExp(f).test(p))),
     outputPortFamilies: sources.families,

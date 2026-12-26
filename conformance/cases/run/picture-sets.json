@@ -1,0 +1,1164 @@
+[
+  {
+    "name": "one-output-each",
+    "note": "every picture has an output of its own, by its place in the answer. image is the first, and images all of them",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}},
+        {"id": "b", "type": "upload", "name": "B", "fields": {}},
+        {"id": "c", "type": "upload", "name": "C", "fields": {}},
+        {"id": "d", "type": "upload", "name": "D", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "picture1"}, "to": {"node": "a", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "picture2"}, "to": {"node": "b", "port": "image"}},
+        {"id": "3", "from": {"node": "i", "port": "picture3"}, "to": {"node": "c", "port": "image"}},
+        {"id": "4", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}, {"b64_json": "{{b64:blue}}"}],
+          "cost": 0.06
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "A": {"$media": "image/png", "same": "{{data:red}}"},
+        "B": {"$media": "image/png", "same": "{{data:green}}"},
+        "C": {"$media": "image/png", "same": "{{data:blue}}"},
+        "D": {"$media": "image/png", "same": "{{data:red}}"}
+      },
+      "costUsd": 0.06,
+      "requests": [{"path": "/v1/images/generations", "body": {"n": 3}}]
+    }
+  },
+  {
+    "name": "edit-and-inpaint",
+    "note": "Edit and Inpaint make variations too, and count them as Image does: never more than the model makes",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "four", "prompt": "p1", "variations": "2"}},
+        {"id": "f", "type": "edit", "fields": {"model": "four", "prompt": "p2"}},
+        {"id": "g", "type": "edit", "fields": {"model": "four", "prompt": "p3", "variations": 9}},
+        {"id": "n", "type": "inpaint", "fields": {"model": "two", "prompt": "p4", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}},
+        {"id": "b", "type": "upload", "name": "B", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "f", "port": "image"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "g", "port": "image"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "5", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "mask"}},
+        {"id": "6", "from": {"node": "e", "port": "picture2"}, "to": {"node": "a", "port": "image"}},
+        {"id": "7", "from": {"node": "n", "port": "picture2"}, "to": {"node": "b", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}, "B": {"$media": "image/png", "same": "{{data:green}}"}},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "n": 2}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "n": 1}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p3", "n": 4}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p4", "n": 2}}
+      ]
+    }
+  },
+  {
+    "name": "the-chosen-one",
+    "note": "sel chooses which picture image brings, on Edit and Inpaint as on Image. The outputs with a number stay as they are",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "four", "prompt": "p", "variations": 2, "sel": 1}},
+        {"id": "n", "type": "inpaint", "fields": {"model": "four", "prompt": "p", "variations": 2, "sel": 1}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}},
+        {"id": "b", "type": "upload", "name": "B", "fields": {}},
+        {"id": "c", "type": "upload", "name": "C", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "mask"}},
+        {"id": "4", "from": {"node": "e", "port": "image"}, "to": {"node": "a", "port": "image"}},
+        {"id": "5", "from": {"node": "e", "port": "picture1"}, "to": {"node": "b", "port": "image"}},
+        {"id": "6", "from": {"node": "n", "port": "image"}, "to": {"node": "c", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "A": {"$media": "image/png", "same": "{{data:green}}"},
+        "B": {"$media": "image/png", "same": "{{data:red}}"},
+        "C": {"$media": "image/png", "same": "{{data:green}}"}
+      },
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "one-too-many",
+    "note": "a wire from a picture that will not be made stops the run before the other step is paid",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 2}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "variations-not-set",
+    "note": "one picture is made when nothing says how many",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p"}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 2: Cats is set to make 1. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "more-than-the-model-makes",
+    "note": "the number is held to what the model makes",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "two", "prompt": "p", "variations": 8}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "row-without-a-number",
+    "note": "a model that names no number makes one",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "one", "prompt": "p", "variations": 8}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 2: Cats is set to make 1. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "for-one-run",
+    "note": "a number that is set for the run counts",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 4}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "settings": {"Cats.variations": "2"},
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "number-by-wire",
+    "note": "and so does one that a wire surely brings",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "2"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 4}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "variations"}},
+        {"id": "2", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "to-an-optional-input",
+    "note": "the wire is never left out, not even where the step would do without it",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 2}},
+        {"id": "e", "type": "edit", "fields": {"model": "four", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "picture3"}, "to": {"node": "e", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}
+      },
+      "refused": "e"
+    }
+  },
+  {
+    "name": "converted-into-lines",
+    "note": "a picture that is made into a vector stays one picture",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "ideogram/vector", "supported_parameters": {"max_output_images": 4, "max_input_images": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {
+          "id": "e",
+          "type": "edit",
+          "name": "Lines",
+          "fields": {"model": "ideogram/vector", "variations": 4, "modelOpts": {"vector_operation": "convert"}}
+        },
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "e", "port": "picture2"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 2: Lines is set to make 1. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "a-set-of-its-own",
+    "note": "a model that always makes the same number is asked for that number, whatever is set",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "set", "prompt": "p", "variations": 1}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}, {"b64_json": "{{b64:blue}}"}],
+          "cost": 0.06
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:blue}}"}},
+      "requests": [{"path": "/v1/images/generations", "body": {"n": 3}}]
+    }
+  },
+  {
+    "name": "beyond-the-set",
+    "note": "that number is known, too",
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "set", "prompt": "p", "variations": 8}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture4"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 4: Cats is set to make 3. Change that or remove the wire."}
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "list-is-asked-for",
+    "note": "a second picture asks for the list of image models first, once and without the key, since it says how many a model makes",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 4}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": [{"id": "four", "supported_parameters": {"max_output_images": 2}}]}},
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}},
+      "requests": [
+        {"method": "GET", "path": "/api/v1/image-models", "auth": false},
+        {"path": "/v1/images/generations", "body": {"n": 2}}
+      ]
+    }
+  },
+  {
+    "name": "list-stops-the-run",
+    "note": "and what the list says can stop the run",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 4}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": [{"id": "four", "supported_parameters": {"max_output_images": 2}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}
+      },
+      "requests": [{"method": "GET", "path": "/api/v1/image-models", "auth": false}]
+    }
+  },
+  {
+    "name": "model-nobody-lists",
+    "note": "a model that the list does not have is asked for the number that is set",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "new", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": []}},
+      {
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}, {"b64_json": "{{b64:blue}}"}],
+          "cost": 0.06
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:blue}}"}},
+      "requests": [{"method": "GET", "path": "/api/v1/image-models"}, {"path": "/v1/images/generations", "body": {"n": 3}}]
+    }
+  },
+  {
+    "name": "list-does-not-come",
+    "note": "and so it is when the list does not come",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "status": 404, "json": {"error": "no"}},
+      {
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}, {"b64_json": "{{b64:blue}}"}],
+          "cost": 0.06
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:blue}}"}},
+      "requests": [{"method": "GET", "path": "/api/v1/image-models"}, {"path": "/v1/images/generations", "body": {"n": 3}}]
+    }
+  },
+  {
+    "name": "fewer-than-asked-for",
+    "note": "the model made fewer: the step that waits for the missing one fails and sends nothing, the others run",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}},
+        {"id": "v", "type": "vision", "name": "See", "fields": {"model": "eyes", "q": "what?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "picture1"}, "to": {"node": "a", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "picture3"}, "to": {"node": "v", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:red}}"}},
+      "errors": [
+        {
+          "nodeId": "v",
+          "code": "missing-input",
+          "message": {"$contains": "There is no picture 3: Cats made 2. Wire another picture or remove the wire."}
+        }
+      ],
+      "costUsd": 0.06,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "fewer-for-an-optional-input",
+    "note": "also where the step could do without the picture",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 2}},
+        {"id": "e", "type": "edit", "fields": {"model": "four", "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "picture2"}, "to": {"node": "e", "port": "image2"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}], "cost": 0.06}}],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {
+          "nodeId": "e",
+          "code": "missing-input",
+          "message": {"$contains": "There is no picture 2: Cats made 1. Wire another picture or remove the wire."}
+        }
+      ],
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "skipped-set",
+    "note": "a step whose failure is skipped brings none of its pictures, and the next one runs without them",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {
+          "id": "i",
+          "type": "image",
+          "name": "Cats",
+          "fields": {"model": "four", "prompt": "p1", "variations": 2, "onError": "skip"}
+        },
+        {"id": "e", "type": "edit", "name": "Out", "fields": {"model": "four", "prompt": "p2"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "picture2"}, "to": {"node": "e", "port": "image2"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "match": "\"p1\"", "status": 400, "json": {"error": {"message": "no"}}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:blue}}"}], "cost": 0.06}}
+    ],
+    "expect": {
+      "outputs": {"Out": {"$media": "image/png", "same": "{{data:blue}}"}},
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "imageDataUrl": "{{data:red}}"}}
+      ]
+    }
+  },
+  {
+    "name": "split-into-layers",
+    "note": "how many layers a picture has is known only afterwards, so the wire is not stopped",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [{"id": "bytedance/seedream-v5.5/layer-decomposition", "supported_parameters": {"max_input_images": 1}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {
+          "id": "e",
+          "type": "edit",
+          "name": "Layers",
+          "fields": {"model": "bytedance/seedream-v5.5/layer-decomposition", "prompt": "p"}
+        },
+        {"id": "a", "type": "upload", "name": "A", "fields": {}},
+        {"id": "b", "type": "upload", "name": "B", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"id": "2", "from": {"node": "e", "port": "picture3"}, "to": {"node": "a", "port": "image"}},
+        {"id": "3", "from": {"node": "e", "port": "picture4"}, "to": {"node": "b", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}, {"b64_json": "{{b64:blue}}"}],
+          "cost": 0.06
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:blue}}"}},
+      "errors": [
+        {
+          "nodeId": "b",
+          "code": "missing-input",
+          "message": {"$contains": "There is no picture 4: Layers made 3. Wire another picture or remove the wire."}
+        }
+      ],
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "a-series-in-one-go",
+    "note": "a model that makes a series chooses the number itself while one is asked for",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {"image": [{"id": "acme/seedream-sequential", "supported_parameters": {"max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Story", "fields": {"model": "acme/seedream-sequential", "prompt": "p"}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}},
+      "requests": [{"path": "/v1/images/generations", "body": {"n": 1}}]
+    }
+  },
+  {
+    "name": "number-from-a-model",
+    "note": "a number that a model still has to write is no reason to stop",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "llm", "fields": {"model": "chat", "prompt": "how many?"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 1}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "variations"}},
+        {"id": "2", "from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "say": "2"},
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}
+      }
+    ],
+    "expect": {
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}},
+      "requests": [{"path": "/api/v1/chat/completions"}, {"path": "/v1/images/generations", "body": {"n": 2}}]
+    }
+  },
+  {
+    "name": "lost-picture",
+    "note": "a picture that cannot be downloaded leaves the numbers of the others alone. The step that waits for it says why it is missing",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "two", "supported_parameters": {"max_output_images": 2}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}},
+        {"id": "b", "type": "upload", "name": "B", "fields": {}},
+        {"id": "c", "type": "upload", "name": "C", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "picture1"}, "to": {"node": "a", "port": "image"}},
+        {"id": "2", "from": {"node": "i", "port": "picture2"}, "to": {"node": "b", "port": "image"}},
+        {"id": "3", "from": {"node": "i", "port": "picture3"}, "to": {"node": "c", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [{"b64_json": "{{b64:red}}"}, {"url": "/v1/media/content?id=gone"}, {"b64_json": "{{b64:blue}}"}],
+          "cost": 0.06
+        }
+      },
+      {"path": "^/v1/media/content", "status": 404, "json": {"error": "no"}, "record": false}
+    ],
+    "expect": {
+      "exit": 1,
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:red}}"}, "C": {"$media": "image/png", "same": "{{data:blue}}"}},
+      "errors": [
+        {
+          "nodeId": "b",
+          "code": "download",
+          "message": "the picture2 file of \"Cats\" could not be downloaded, so this step was not run"
+        }
+      ],
+      "warnings": [{"code": "download", "nodeId": "i"}],
+      "costUsd": 0.06
+    }
+  },
+  {
+    "name": "a-later-picture-opens-a-step",
+    "note": "“run only if” takes a picture by its number as every other input does",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "four", "supported_parameters": {"max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "go"}}
+      ],
+      "links": [{"from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "runIf"}}]
+    },
+    "routes": [
+      {
+        "path": "^/v1/images/generations$",
+        "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:red}}"}], "cost": 0.02}
+      },
+      {"path": "/chat/completions$", "say": "done"}
+    ],
+    "expect": {"outputs": {"Out": "done"}, "statuses": {"i": "done", "a": "done"}}
+  },
+  {
+    "name": "a-picture-that-was-not-made-opens-nothing",
+    "note": "the model makes one picture fewer than it was asked for. The step that waits for that one is skipped, and the run succeeds",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "four", "supported_parameters": {"max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "go"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "go on"}}
+      ],
+      "links": [
+        {"from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "runIf"}},
+        {"from": {"node": "i", "port": "picture3"}, "to": {"node": "b", "port": "runIf"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:red}}"}], "cost": 0.02}},
+      {"path": "/chat/completions$", "say": "done"}
+    ],
+    "expect": {
+      "exit": 0,
+      "statuses": {"i": "done", "a": "done", "b": "skipped"},
+      "nodes": {"b": {"skipReason": "branch"}},
+      "errors": []
+    }
+  },
+  {
+    "name": "a-picture-nobody-makes-opens-nothing",
+    "note": "a step that would wait for a picture that is never made stops the run before anything is paid, although it may not run",
+    "catalog": {"image": [{"id": "four", "supported_parameters": {"max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 2}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "go"}}
+      ],
+      "links": [{"from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "runIf"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "There will be no picture 3: Cats is set to make 2. Change that or remove the wire."}},
+      "refused": "a"
+    }
+  },
+  {
+    "name": "order-in-the-file-is-nothing",
+    "note": "a step is checked with the settings that a wire brings to the step before it, also when that one comes later in the file",
+    "catalog": {"image": [{"id": "four", "supported_parameters": {"max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "d", "type": "decide", "fields": {"model": "m", "mode": "pick", "question": "best?"}},
+        {"id": "i", "type": "image", "fields": {"model": "four", "prompt": "p", "variations": 4}},
+        {"id": "t", "type": "text", "fields": {"text": "1"}}
+      ],
+      "links": [
+        {"from": {"node": "i", "port": "images"}, "to": {"node": "d", "port": "img1"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "variations"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "two images"}}, "refused": "d"}
+  },
+  {
+    "name": "layers-by-a-setting",
+    "note": "the same for a model that takes a picture apart as one of its jobs",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "nano-banana-3",
+          "supported_parameters": {"max_input_images": 4, "nano_banana_3_mode": {"options": ["edit", "layer-decomposition"], "default": "edit", "settings": {}}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "nano-banana-3", "prompt": "p", "modelOpts": {"nano_banana_3_mode": "layer-decomposition"}}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"from": {"node": "e", "port": "picture2"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}}],
+    "expect": {"outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}}}
+  },
+  {
+    "name": "model-from-a-model",
+    "note": "which model it will be is not known yet, so the number of the saved one stops nothing",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "which"}},
+        {"id": "i", "type": "image", "fields": {"model": "one", "prompt": "p", "variations": 2}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "i", "port": "model"}},
+        {"from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "four"}}], "usage": {"cost": 0.01}}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}}
+    ],
+    "expect": {"outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}}, "requests": [{}, {"body": {"model": "four", "n": 2}}]}
+  },
+  {
+    "name": "conversion-from-a-model",
+    "note": "nor is it known while a wire decides whether the picture becomes lines",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {"image": [{"id": "ideogram/vector", "supported_parameters": {"max_output_images": 4, "max_input_images": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "which"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {
+          "id": "e",
+          "type": "edit",
+          "fields": {"model": "ideogram/vector", "prompt": "p", "variations": 2, "modelOpts": {"vector_operation": "convert"}}
+        },
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "e", "port": "modelOpts.vector_operation"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"from": {"node": "e", "port": "picture2"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "generate"}}], "usage": {"cost": 0.01}}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}}
+    ],
+    "expect": {"outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}}, "requests": [{}, {"body": {"n": 2, "vector_operation": "generate"}}]}
+  },
+  {
+    "name": "number-from-a-model-for-a-set",
+    "note": "but when the model always makes the same number, no text changes it",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "how many"}},
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "set", "prompt": "p"}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "i", "port": "variations"}},
+        {"from": {"node": "i", "port": "picture4"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "There will be no picture 4: Cats is set to make 3."}}, "refused": "a"}
+  },
+  {
+    "name": "list-for-a-number",
+    "note": "the list is asked for when a step is set to make several pictures, whether they are wired or not",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 4}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": [{"id": "four", "supported_parameters": {"max_output_images": 2}}]}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}}
+    ],
+    "expect": {
+      "requests": [{"method": "GET", "path": "/api/v1/image-models", "auth": false}, {"path": "/v1/images/generations", "body": {"n": 2}}],
+      "outputs": {"Cats": {"$media": "image/png", "same": "{{data:red}}"}}
+    }
+  },
+  {
+    "name": "list-for-a-wire",
+    "note": "and when a second picture is wired, whether the step is set to make it or not",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p"}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "i", "port": "picture2"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models$", "json": {"data": [{"id": "four", "supported_parameters": {"fixed_image_count": 2}}]}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}}
+    ],
+    "expect": {
+      "requests": [{"method": "GET", "path": "/api/v1/image-models", "auth": false}, {"path": "/v1/images/generations", "body": {"n": 2}}],
+      "outputs": {"A": {"$media": "image/png", "same": "{{data:green}}"}}
+    }
+  },
+  {
+    "name": "more-from-an-edit",
+    "note": "an edit can bring more than it was asked for, so one picture is not held against a Decide that needs two",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ],
+      "decision": [{"id": "d", "decision_input": {"image_input": true}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "one", "prompt": "p"}},
+        {"id": "d", "type": "decide", "name": "Best", "fields": {"model": "d", "mode": "pick", "question": "q"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}},
+        {"from": {"node": "e", "port": "images"}, "to": {"node": "d", "port": "img1"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"b64_json": "{{b64:green}}"}], "cost": 0.06}},
+      {
+        "path": "/decisions$",
+        "json": {"answers": {"answer": {"type": "choice", "choice": "image_2", "probabilities": {"image_1": 0.5, "image_2": 0.5}}}, "usage": {"cost": 0.001}}
+      }
+    ],
+    "expect": {"requestCount": 3, "outputs": {"Best": "image 1"}}
+  },
+  {
+    "name": "a-step-that-may-not-run",
+    "note": "a picture that nobody makes stops the run only for a step that is sure to run",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "one", "prompt": "p"}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "again?"}},
+        {"id": "e", "type": "edit", "fields": {"model": "one", "prompt": "e"}}
+      ],
+      "links": [
+        {"from": {"node": "i", "port": "picture2"}, "to": {"node": "e", "port": "image"}},
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "e", "port": "runIf"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": " "}}], "usage": {"cost": 0.01}}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}], "cost": 0.06}}
+    ],
+    "expect": {"requestCount": 2, "nodes": {"e": {"skipReason": "branch"}}}
+  },
+  {
+    "name": "lost-and-not-made",
+    "note": "a lost picture counts as made",
+    "assets": {"red": {"png": [8, 6, "#ff0000"]}, "green": {"png": [8, 6, "#00ff00"]}, "blue": {"png": [8, 6, "#0000ff"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"max_output_images": 4, "max_input_images": 4}},
+        {"id": "one", "supported_parameters": {"max_input_images": 4}},
+        {"id": "set", "supported_parameters": {"fixed_image_count": 3}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "name": "Cats", "fields": {"model": "four", "prompt": "p", "variations": 3}},
+        {"id": "a", "type": "upload", "name": "A", "fields": {}}
+      ],
+      "links": [
+        {"from": {"node": "i", "port": "picture3"}, "to": {"node": "a", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:red}}"}, {"url": "/v1/media/content?id=gone"}], "cost": 0.06}},
+      {"path": "^/v1/media/content", "status": 404, "json": {"error": "no"}, "record": false}
+    ],
+    "expect": {"exit": 1, "errors": [{"nodeId": "a", "code": "missing-input", "message": {"$contains": "There is no picture 3: Cats made 2."}}]}
+  },
+  {
+    "name": "number-that-the-model-fixes",
+    "note": "a wire into the variations of a model that always makes four, or of a conversion that makes one, changes nothing",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "four", "supported_parameters": {"resolutions": ["1k"], "fixed_image_count": 4}},
+        {"id": "ideogram/vector", "supported_parameters": {"resolutions": ["auto"], "max_input_images": 1, "max_output_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "a few"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "a", "type": "image", "fields": {"model": "four", "prompt": "a"}},
+        {"id": "b", "type": "edit", "fields": {"model": "ideogram/vector", "prompt": "b", "modelOpts": {"vector_operation": "convert"}}}
+      ],
+      "links": [
+        {"from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "variations"}},
+        {"from": {"node": "s", "port": "text"}, "to": {"node": "b", "port": "variations"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "b", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"statuses": {"a": "done", "b": "done"}, "requestCount": 2}
+  }
+]

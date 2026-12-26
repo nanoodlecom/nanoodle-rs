@@ -349,5 +349,32 @@
     },
     "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"model": "elsewhere"}}]}
+  },
+  {
+    "name": "temperature-of-its-own",
+    "note": "a wired model with a temperature of its own does not get the saved one, which was chosen for another model",
+    "catalog": {"chat": [{"id": "openai/gpt-5.2", "capabilities": {"reasoning": true}}, {"id": "c2", "capabilities": {"reasoning": true}}]},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "openai/gpt-5.2"}},
+        {"id": "x", "type": "text", "fields": {"text": "c2"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "one", "temperature": "0.2"}},
+        {"id": "b", "type": "llm", "fields": {"model": "m", "prompt": "two", "temperature": "0.2"}},
+        {"id": "c", "type": "llm", "fields": {"model": "openai/gpt-5.2", "prompt": "three", "temperature": "0.2"}}
+      ],
+      "links": [
+        {"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "model"}},
+        {"from": {"node": "x", "port": "text"}, "to": {"node": "b", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"body": {"model": "openai/gpt-5.2", "temperature": 0.8, "messages": {"$contains": {"role": "user", "content": "one"}}}},
+        {"body": {"model": "c2", "temperature": 0.2, "messages": {"$contains": {"role": "user", "content": "two"}}}},
+        {"body": {"model": "openai/gpt-5.2", "temperature": 0.2, "messages": {"$contains": {"role": "user", "content": "three"}}}}
+      ]
+    }
   }
 ]

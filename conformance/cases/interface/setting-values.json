@@ -580,5 +580,33 @@
       },
       "refused": true
     }
+  },
+  {
+    "name": "new-choices-of-the-drawing-steps",
+    "note": "the ground and the shape of Lettering are choices from a list",
+    "graph": {"nodes": [{"id": "l", "type": "lettering", "fields": {"text": "Hi"}}], "links": []},
+    "settings": {"l.backing": "glass", "l.shape": "round"},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": ["color, transparent", "background, square"]}},
+      "requests": []
+    }
+  },
+  {
+    "name": "variations-of-an-edit",
+    "note": "the number of pictures of Edit and Inpaint is a setting, as that of Image",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "m", "prompt": "p1"}},
+        {"id": "n", "type": "inpaint", "fields": {"model": "m", "prompt": "p2", "image": "{{data:pic}}", "mask": "{{data:pic}}"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "settings": {"e.variations": "3", "n.variations": 2},
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"body": {"prompt": "p1", "n": 3}}, {"body": {"prompt": "p2", "n": 2}}]}
   }
 ]

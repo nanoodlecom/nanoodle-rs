@@ -84,5 +84,30 @@
         }
       ]
     }
+  },
+  {
+    "name": "video-of-a-still-stack",
+    "note": "the same for Sprite stack render without a turntable. Slice 3D makes a strip with a single pose",
+    "assets": {"m": {"fixture": "fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "s", "type": "slice-3d", "fields": {"layers": 4}},
+        {"id": "r", "type": "sprite-stack-render", "fields": {}},
+        {"id": "n", "type": "vedit", "name": "Out", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "p-prompt", "from": {"node": "p", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "m-model", "from": {"node": "m", "port": "model"}, "to": {"node": "s", "port": "model"}},
+        {"id": "s-sheet", "from": {"node": "s", "port": "sheet"}, "to": {"node": "r", "port": "sheet"}},
+        {"id": "r-video", "from": {"node": "r", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Sprite stack render made a still picture. Turn on “Record turntable” to use its video."}},
+      "refused": "n"
+    }
   }
 ]

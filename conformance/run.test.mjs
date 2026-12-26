@@ -226,6 +226,14 @@ test("a second run has to send the same bytes and end the same way", async () =>
   assert.deepEqual(places(await go("tired", { again: true })), ["again.exit"]);
 });
 
+test("a second run in the same folder has expectations of its own", async () => {
+  const then = { requests: [{ method: "POST" }, { origin: "other" }] };
+  assert.deepEqual((await go("good", { then })).failures, []);
+  assert.deepEqual(places(await go("good", { then: { ...then, exit: 1 } })), ["then.exit"]);
+  assert.deepEqual(places(await go("good", { then: { requestCount: 1 } })), ["then.requestCount"]);
+  assert.deepEqual(checkCase({ ...GOOD, then: { request: [] } }), ['then: unknown key "request"']);
+});
+
 test("text on stdout", async () => {
   const text = (stdoutText) => go("--version", { argv: [], expect: { ...Object.fromEntries(Object.keys(GOOD.expect).map((k) => [k, undefined])), stdoutText } });
   assert.deepEqual((await text({ $re: "1\\.2\\.3" })).failures, []);

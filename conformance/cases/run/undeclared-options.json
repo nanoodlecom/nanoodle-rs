@@ -1,0 +1,234 @@
+[
+  {
+    "name": "by-wire",
+    "note": "the catalog names no quality and no background for these models, which take both. A wire can bring them",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "gpt-image-1", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
+        {"id": "gpt-image-2", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
+        {"id": "openai/gpt-image-2.5/sun", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "q", "type": "text", "fields": {"text": "LOW"}},
+        {"id": "b", "type": "text", "fields": {"text": "Transparent"}},
+        {"id": "m", "type": "text", "fields": {"text": "max"}},
+        {"id": "i", "type": "image", "fields": {"model": "gpt-image-1", "prompt": "p1"}},
+        {"id": "j", "type": "image", "fields": {"model": "gpt-image-2", "prompt": "p2"}},
+        {"id": "k", "type": "image", "fields": {"model": "openai/gpt-image-2.5/sun", "prompt": "p3"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "q", "port": "text"}, "to": {"node": "i", "port": "modelOpts.quality"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "i", "port": "modelOpts.background"}},
+        {"id": "3", "from": {"node": "q", "port": "text"}, "to": {"node": "j", "port": "modelOpts.quality"}},
+        {"id": "4", "from": {"node": "m", "port": "text"}, "to": {"node": "k", "port": "modelOpts.quality"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"prompt": "p1", "quality": "low", "background": "transparent"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p2", "quality": "low"}},
+        {"path": "/v1/images/generations", "body": {"prompt": "p3", "quality": "max"}}
+      ]
+    }
+  },
+  {
+    "name": "level-of-another-model",
+    "note": "each model has its own levels",
+    "catalog": {"image": [{"id": "gpt-image-1", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "m", "type": "text", "fields": {"text": "max"}},
+        {"id": "i", "type": "image", "fields": {"model": "gpt-image-1", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "m", "port": "text"}, "to": {"node": "i", "port": "modelOpts.quality"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "low, medium, high"}}, "refused": "i"}
+  },
+  {
+    "name": "no-background",
+    "note": "gpt-image-2 always draws a background",
+    "catalog": {"image": [{"id": "gpt-image-2", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "b", "type": "text", "fields": {"text": "transparent"}},
+        {"id": "i", "type": "image", "fields": {"model": "gpt-image-2", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "b", "port": "text"}, "to": {"node": "i", "port": "modelOpts.background"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "background"}}, "refused": "i"}
+  },
+  {
+    "name": "the-catalog-comes-first",
+    "note": "what the catalog says about an option wins",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "gpt-image-1",
+          "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4, "quality": ["draft", "final"]}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "q", "type": "text", "fields": {"text": "Final"}},
+        {"id": "i", "type": "image", "fields": {"model": "gpt-image-1", "prompt": "p1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "q", "port": "text"}, "to": {"node": "i", "port": "modelOpts.quality"}}]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"quality": "final"}}]}
+  },
+  {
+    "name": "not-sent-by-itself",
+    "note": "their defaults are for people who look at the settings. Nothing is sent that nobody chose",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {"image": [{"id": "gpt-image-1", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}]},
+    "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "gpt-image-1", "prompt": "p1"}}], "links": []},
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {"model": "gpt-image-1", "prompt": "p1", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+        }
+      ]
+    }
+  },
+  {
+    "name": "another-model-by-wire",
+    "note": "options saved for one model go to another as far as that one takes them",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {"id": "openai/gpt-image-2.5/sun", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
+        {"id": "gpt-image-1", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
+        {"id": "gpt-image-2", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "text", "fields": {"text": "gpt-image-1"}},
+        {"id": "b", "type": "text", "fields": {"text": "gpt-image-2"}},
+        {
+          "id": "i",
+          "type": "image",
+          "fields": {
+            "model": "openai/gpt-image-2.5/sun",
+            "prompt": "p1",
+            "modelOpts": {"quality": "low", "background": "transparent"}
+          }
+        },
+        {
+          "id": "j",
+          "type": "image",
+          "fields": {
+            "model": "openai/gpt-image-2.5/sun",
+            "prompt": "p2",
+            "modelOpts": {"quality": "medium", "background": "transparent"}
+          }
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "i", "port": "model"}},
+        {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "requests": [
+        {"path": "/v1/images/generations", "body": {"model": "gpt-image-1", "quality": "low", "background": "transparent"}},
+        {
+          "path": "/v1/images/generations",
+          "body": {"model": "gpt-image-2", "quality": "medium", "background": {"$absent": true}}
+        }
+      ]
+    }
+  },
+  {
+    "name": "convert-by-wire",
+    "note": "ideogram/vector can turn a picture into lines, which no catalog says. That makes one picture",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "ideogram/vector",
+          "supported_parameters": {"resolutions": ["auto"], "max_input_images": 1, "max_output_images": 4}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "c", "type": "text", "fields": {"text": "convert"}},
+        {"id": "s", "type": "text", "fields": {"text": "Simple"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "ideogram/vector", "prompt": "p1", "variations": 3}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "e", "port": "modelOpts.vector_operation"}},
+        {"id": "2", "from": {"node": "s", "port": "text"}, "to": {"node": "e", "port": "modelOpts.mode"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "requests": [{"path": "/v1/images/generations", "body": {"vector_operation": "convert", "mode": "simple", "n": 1}}]
+    }
+  },
+  {
+    "name": "mode-without-convert",
+    "note": "the mode is only for a conversion, so without one it is not sent",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "ideogram/vector",
+          "supported_parameters": {"resolutions": ["auto"], "max_input_images": 1, "max_output_images": 4}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "simple"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "ideogram/vector", "prompt": "p1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "text"}, "to": {"node": "e", "port": "modelOpts.mode"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {"requests": [{"path": "/v1/images/generations", "body": {"mode": {"$absent": true}, "n": 1}}]}
+  },
+  {
+    "name": "a-choice-with-inputs-of-its-own",
+    "note": "a choice of which each value comes with inputs and prices of its own cannot be set by a wire",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "image": [
+        {
+          "id": "m1",
+          "supported_parameters": {"resolutions": ["1k"], "tool": {"values": ["plain", "upscale"], "settings": {"upscale": {"scale": [2, 4]}}}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "s", "type": "text", "fields": {"text": "upscale"}},
+        {"id": "e", "type": "image", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "s", "port": "text"}, "to": {"node": "e", "port": "modelOpts.tool"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "e"}
+  }
+]

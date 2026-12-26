@@ -119,7 +119,7 @@
   },
   {
     "name": "portrait-not-supported",
-    "note": "a portrait wired to a model that the catalog says takes none is refused before paying",
+    "note": "a portrait wired to a model that needs none stays home, with a warning",
     "graph": {
       "nodes": [
         {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
@@ -131,9 +131,22 @@
         {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}
       ]
     },
-    "catalog": {"video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "capabilities": {"image_to_video": false}}]},
+    "catalog": {
+      "video": [{"id": "m1", "supported_parameters": {"parameters": {"duration": {}}}, "capabilities": {"image_to_video": false}}]
+    },
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
-    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v"}
+    "expect": {
+      "nodes": {"v": {"status": "done", "runId": "run-1"}},
+      "warnings": ["input-dropped"],
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "prompt": "p", "audioUrl": "https://cdn.example/in.mp3"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ]
   },
   {
     "name": "portrait-for-a-model-that-says-nothing",
@@ -1176,5 +1189,223 @@
       "requests": [{"method": "POST", "path": "/api/generate-video", "times": 2}]
     }
   },
-  {"name": "only-the-video", "note": "the other files of the job are no output of this step", "graph": {"nodes": [{"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}}, {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}}, {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1"}}], "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}, {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}, "processing_assets": [{"label": "matte", "url": "{{other}}/matte.mp4"}, {"label": "cutout", "url": "{{other}}/cutout.mov"}]}}}}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "outputs": {"Clip": {"$media": "video/mp4"}}, "outside": []}}
+  {"name": "only-the-video", "note": "the other files of the job are no output of this step", "graph": {"nodes": [{"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}}, {"id": "a", "type": "text", "fields": {"text": "https://cdn.example/in.mp3"}}, {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1"}}], "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}, {"id": "l2", "from": {"node": "a", "port": "text"}, "to": {"node": "v", "port": "audio"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}, "processing_assets": [{"label": "matte", "url": "{{other}}/matte.mp4"}, {"label": "cutout", "url": "{{other}}/cutout.mov"}]}}}}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "outputs": {"Clip": {"$media": "video/mp4"}}, "outside": []}},
+  {
+    "name": "longer-than-the-model-takes",
+    "note": "the catalog says how long the sound may be, so a longer file is refused before an earlier step is paid",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "image", "name": "Photo", "fields": {"model": "m", "prompt": "a face"}},
+        {"id": "a", "type": "aupload", "name": "Voice", "fields": {"audio": "{{data:voice}}"}},
+        {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "p", "port": "image"}, "to": {"node": "v", "port": "image"}}, {"id": "l2", "from": {"node": "a", "port": "audio"}, "to": {"node": "v", "port": "audio"}}]
+    },
+    "catalog": {"video": [{"id": "m1", "pricing": {"maximum_input_audio_seconds": 2}, "capabilities": {"image_to_video": true, "audio_input": true}}]},
+    "assets": {"voice": {"wav": {"seconds": 2.5}}},
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "v", "stderr": {"$re": "This audio is 3 s long\\. The model takes up to 2 s\\. Trim the audio or pick another model\\."}}
+  },
+  {
+    "name": "a-longer-sound-by-link",
+    "note": "a link is measured by the step. The limit can stand in a sentence about the sound",
+    "graph": {
+      "nodes": [{"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}}, {"id": "a", "type": "aupload", "name": "Voice", "fields": {"audio": "{{other}}/voice.wav"}}, {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}, {"id": "l2", "from": {"node": "a", "port": "audio"}, "to": {"node": "v", "port": "audio"}}]
+    },
+    "catalog": {"video": [{"id": "m1", "description": "Makes faces talk for 90 seconds. Clips up to 1 second, or a portrait with 1–2 seconds of audio.", "capabilities": {"image_to_video": true, "audio_input": true}}]},
+    "assets": {"voice": {"wav": {"seconds": 2.5}}},
+    "routes": [{"origin": "other", "path": "^/voice\\.wav$", "asset": "voice", "record": false}],
+    "expect": {"exit": 1, "errors": [{"nodeId": "v", "code": "unsupported-model-input", "message": {"$re": "This audio is 3 s long\\. The model takes up to 2 s\\."}}], "requestCount": 0}
+  },
+  {
+    "name": "as-long-as-the-model-takes",
+    "note": "0.2 seconds more still go out, because encoders round a length up. The longest length that is billed is no limit",
+    "graph": {
+      "nodes": [{"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}}, {"id": "a", "type": "aupload", "name": "Voice", "fields": {"audio": "{{other}}/voice.wav"}}, {"id": "v", "type": "lipsync", "name": "Clip", "fields": {"model": "m1", "prompt": "p"}}],
+      "links": [{"id": "l1", "from": {"node": "i", "port": "text"}, "to": {"node": "v", "port": "image"}}, {"id": "l2", "from": {"node": "a", "port": "audio"}, "to": {"node": "v", "port": "audio"}}]
+    },
+    "catalog": {"video": [{"id": "m1", "pricing": {"maximum_billable_duration": 1}, "supported_parameters": {"parameters": {"audio": {"description": "A voice of up to 2 seconds"}}}, "capabilities": {"image_to_video": true, "audio_input": true}}]},
+    "assets": {"voice": {"wav": {"seconds": 2.2}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"origin": "other", "path": "^/voice\\.wav$", "asset": "voice", "record": false},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {"nodes": {"v": {"status": "done"}}, "requests": [{"method": "POST", "path": "/api/generate-video"}]}
+  },
+  {
+    "name": "what-is-no-limit",
+    "note": "a length counts only in a sentence about the sound, only as an upper one, and only for a model that is known to take a sound. A minute is 60 seconds",
+    "assets": {"a": {"wav": {"seconds": 10}}, "v": {"mp4": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "clips", "type": "lipsync", "fields": {"model": "clips", "prompt": "p"}},
+        {"id": "minutes", "type": "lipsync", "fields": {"model": "minutes", "prompt": "p"}},
+        {"id": "least", "type": "lipsync", "fields": {"model": "least", "prompt": "p"}},
+        {"id": "unsaid", "type": "lipsync", "fields": {"model": "unsaid", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "clips", "port": "audio"}},
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "minutes", "port": "audio"}},
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "least", "port": "audio"}},
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "unsaid", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "clips", "description": "Makes clips of up to 5 seconds. Takes audio.", "capabilities": {"audio_input": true}},
+        {"id": "minutes", "description": "Audio of up to 1 minute.", "capabilities": {"audio_input": true}},
+        {"id": "least", "description": "Clips of 5 seconds with audio.", "capabilities": {"audio_input": true}},
+        {"id": "unsaid", "description": "Audio of up to 5 seconds."}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {
+        "method": "GET",
+        "path": "^/api/video/status",
+        "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}},
+        "record": false
+      },
+      {"origin": "other", "path": "^/v.mp4$", "record": false, "asset": "v"}
+    ],
+    "expect": {
+      "statuses": {"clips": "done", "minutes": "done", "least": "done", "unsaid": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "times": 4}]
+    }
+  },
+  {
+    "name": "limit-of-the-setting-itself",
+    "note": "what the entry says about the sound setting wins over its general text",
+    "assets": {"a": {"wav": {"seconds": 10}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "n", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "description": "Audio of up to 5 minutes.",
+          "supported_parameters": {"parameters": {"audio": {"description": "Up to 5 seconds"}}},
+          "capabilities": {"audio_input": true}
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "second-voice-is-too-long",
+    "note": "the limit holds for each voice of two people",
+    "assets": {"a": {"wav": {"seconds": 1}}, "b": {"wav": {"seconds": 10}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "b", "type": "aupload", "fields": {"audio": "{{data:b}}"}},
+        {"id": "n", "type": "lipsync", "fields": {"model": "m1", "prompt": "p", "modelOpts": {"people": "two"}}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}},
+        {"from": {"node": "b", "port": "audio"}, "to": {"node": "n", "port": "audio2"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "description": "Audio of up to 5 seconds.",
+          "supported_parameters": {
+            "parameters": {
+              "people": {"options": [{"value": "single"}, {"value": "two"}], "default": "single"},
+              "left_audio": {},
+              "right_audio": {"showWhen": {"people": "two"}}
+            }
+          },
+          "capabilities": {"audio_input": true}
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": "unsupported-model-input", "refused": "n"}
+  },
+  {
+    "name": "a-reference-is-no-voice",
+    "note": "the length of a reference sound is not checked: what the entry says is about the voice",
+    "assets": {"a": {"wav": {"seconds": 10}}, "v": {"mp4": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "n", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "refaudio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "m1",
+          "description": "Audio of up to 5 seconds.",
+          "supported_parameters": {"parameters": {"reference_audios": {}}},
+          "capabilities": {"text_to_video": true, "audio_input": true}
+        }
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {
+        "method": "GET",
+        "path": "^/api/video/status",
+        "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}},
+        "record": false
+      },
+      {"origin": "other", "path": "^/v.mp4$", "record": false, "asset": "v"}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "body": {"reference_audios": [{"$media": "audio/wav", "seconds": 10}]}}]
+    }
+  },
+  {
+    "name": "sound-of-unknown-length",
+    "note": "a sound whose length nobody can tell goes out, and the provider decides",
+    "assets": {"a": {"bytes": 1000, "mime": "audio/mpeg"}, "v": {"mp4": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "b", "type": "aupload", "fields": {"audio": "{{other}}/gone.wav"}},
+        {"id": "n", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}},
+        {"id": "o", "type": "lipsync", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}},
+        {"from": {"node": "b", "port": "audio"}, "to": {"node": "o", "port": "audio"}}
+      ]
+    },
+    "catalog": {"video": [{"id": "m1", "description": "Audio of up to 5 seconds.", "capabilities": {"audio_input": true}}]},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.1}},
+      {
+        "method": "GET",
+        "path": "^/api/video/status",
+        "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}},
+        "record": false
+      },
+      {"origin": "other", "path": "^/v.mp4$", "record": false, "asset": "v"},
+      {"origin": "other", "path": "^/gone.wav$", "status": 404, "json": {"error": "gone"}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done", "o": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "body": {"audioDataUrl": {"$any": true}}},
+        {"method": "POST", "path": "/api/generate-video", "body": {"audioUrl": "{{other}}/gone.wav"}}
+      ]
+    }
+  }
 ]

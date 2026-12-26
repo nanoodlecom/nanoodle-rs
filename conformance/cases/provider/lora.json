@@ -510,7 +510,7 @@
   },
   {
     "name": "flux-3-klein-edit-image",
-    "note": "this model takes no LoRA, so none is sent",
+    "note": "LoRA keys for this family; rows without a link are skipped",
     "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
     "graph": {
       "nodes": [
@@ -538,7 +538,19 @@
       "requests": [
         {
           "path": "/v1/images/generations",
-          "bodyExact": {"model": "flux-3/klein/edit-image", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json"}
+          "bodyExact": {
+            "model": "flux-3/klein/edit-image",
+            "prompt": "cat",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8,
+            "lora_url_2": "https://h.example/y.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/z.safetensors",
+            "lora_scale_3": 1.5
+          }
         }
       ]
     }

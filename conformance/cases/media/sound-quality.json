@@ -189,7 +189,7 @@
   },
   {
     "name": "for-speech-and-more",
-    "note": "one such step is enough, whatever else takes the sound",
+    "note": "each step gets a copy of its own: the small one for speech does not make the other one worse",
     "assets": { "a": { "wav": { "seconds": 1, "rate": 44100, "channels": 2 } } },
     "graph": {
       "nodes": [
@@ -221,9 +221,9 @@
         {
           "method": "POST",
           "path": "/api/v1/audio/speech",
-          "body": { "audio": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5 } }
+          "body": { "audio": { "$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 0.5 } }
         },
-        { "method": "POST", "path": "/api/v1/audio/transcriptions" }
+        { "method": "POST", "path": "/api/v1/audio/transcriptions", "form": { "file": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 0.5 } } }
       ]
     }
   },
@@ -265,7 +265,7 @@
   },
   {
     "name": "too-long-for-a-request",
-    "note": "when that is too large for a request, it becomes 16 kHz mono",
+    "note": "when that is too large for a request, the best mono copy that fits goes out, and the step says so",
     "assets": { "a": { "wav": { "seconds": 40, "rate": 24000, "channels": 2 } } },
     "graph": {
       "nodes": [
@@ -290,11 +290,12 @@
     ],
     "expect": {
       "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "report": { "warnings": [{ "code": "sound-reduced", "nodeId": "n", "message": "Sound sent in mono at 24 kHz to fit the size limit." }] },
       "requests": [
         {
           "method": "POST",
           "path": "/api/v1/audio/speech",
-          "body": { "audio": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 40 } }
+          "body": { "audio": { "$media": "audio/wav", "rate": 24000, "channels": 1, "seconds": 40 } }
         }
       ]
     }
@@ -327,13 +328,35 @@
     ],
     "expect": {
       "outputs": { "Out": { "$media": "audio/mpeg" } },
+      "report": { "warnings": [{ "code": "sound-reduced", "nodeId": "n", "message": "Sound sent in mono at 24 kHz to fit the size limit." }] },
       "requests": [
         {
           "method": "POST",
           "path": "/api/v1/audio/speech",
-          "body": { "audio": { "$media": "audio/wav", "rate": 16000, "channels": 1, "seconds": 40 } }
+          "body": { "audio": { "$media": "audio/wav", "rate": 24000, "channels": 1, "seconds": 40 } }
         }
       ]
+    }
+  },
+  {
+    "name": "for-run-only-if",
+    "note": "a wire that only decides whether an LLM runs takes no sound, so the cut keeps its quality",
+    "assets": {"a": {"wav": {"seconds": 1, "rate": 44100, "channels": 2}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "t", "type": "trim", "name": "Out", "fields": {"length": 0.5}},
+        {"id": "l", "type": "llm", "fields": {"model": "m", "prompt": "one"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "t", "port": "audio"}},
+        {"from": {"node": "t", "port": "audio"}, "to": {"node": "l", "port": "runIf"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "ok"}],
+    "expect": {
+      "outputs": {"Out": {"$media": "audio/wav", "rate": 44100, "channels": 2, "seconds": 0.5, "tol": 0.01}},
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "one"}}}}]
     }
   }
 ]

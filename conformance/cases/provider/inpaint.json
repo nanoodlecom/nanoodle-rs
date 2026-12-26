@@ -248,5 +248,403 @@
         }
       ]
     }
+  },
+  {
+    "name": "mask-cutout",
+    "note": "a cutout has see-through parts and colors: its shape is the mask, so what is seen of it is painted anew. Half see-through stays half",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAAVklEQVR42u3YQQ0AIAwEwUqpNKRUWp2Bhb5IIHPJCpjvRXyyXFmTAhgYGBgYGBj4WXCu3pO6chQwMDAwMDAwMDAwMDAwMDAwMLATDxgYGBgYGBj4EvgAjTtdvLRqSqEAAAAASUVORK5CYII=",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 0], [35, 20, "#ffffffff", 0], [5, 5, "#000000ff", 0], [55, 20, "#808080ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-cutout-of-one-tone",
+    "note": "so does one flat tone that is not white",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAAOklEQVR42u3PAQkAAAgEMSN9/3JaQgRhgwtwVQAAPJGkNzNs2LBhw4YNGzZs2LBhw4YNGzZsGACAIwMZFW+PvdljiAAAAABJRU5ErkJggg==",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 0], [5, 5, "#000000ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-cutout-larger",
+    "note": "it is looked at in the size of the source",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [120, 80, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAAVklEQVR42u3YQQ0AIAwEwUqpNKRUWp2Bhb5IIHPJCpjvRXyyXFmTAhgYGBgYGBj4WXCu3pO6chQwMDAwMDAwMDAwMDAwMDAwMLATDxgYGBgYGBj4EvgAjTtdvLRqSqEAAAAASUVORK5CYII=",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 120,
+              "height": 80,
+              "pixels": [[50, 40, "#ffffffff", 0], [70, 40, "#ffffffff", 0], [10, 10, "#000000ff", 0], [110, 40, "#808080ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-brushed",
+    "note": "white strokes on nothing stay as they are",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAATklEQVR42u3YwQkAIBADwZRm/03FFnyIcDILKWC+ST6p7TpZgIGBgYGBgYHHgns5YGBgYGBgYGBgYGBgYGBgYGBgJx4wMDAwMDAw8CPwBuGxSbYNQIN0AAAAAElFTkSuQmCC",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 0], [5, 5, "#000000ff", 0], [55, 20, "#404040ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-drawn",
+    "note": "a mask in black, grey and white keeps its greys, also with see-through parts",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAATUlEQVR42u3YwQkAIBADwZSezrWFe4gozEIKmG+SeevltR0twMDAwMDAwMDfgk8HDAwMDAwMDAwMDAwMDAwMDAzsxAMGBgYGBgYGvgTeuUfMU4bTeD0AAAAASUVORK5CYII=",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 0], [5, 5, "#000000ff", 0], [45, 20, "#000000ff", 0], [55, 20, "#808080ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-with-a-speck",
+    "note": "one colored dot makes no cutout, and neither does a color that hardly shows",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAAT0lEQVR42u3YwQkAMAgDQPdfWj8doI8iaC+QAY78EnGfXFJgYGBgYGBg4KHg1wEGBgYGBgYGBu4Ep4WBgYGBgYGBvwR7LYGBgYGBgYGBTwuS0HU0kihGcgAAAABJRU5ErkJggg==",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 0], [15, 20, "#000000ff", 0], [45, 20, "#ff0000ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-with-a-faint-color",
+    "note": "a color that hardly shows is no color",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAATUlEQVR42u3YQQkAIAAEwQ1h/6pawYcIyhxsgPles8ZO1fwiYGBgYGBgYOBnwacHDAwMDAwMDAwMDAwMDAwMDAzsxAMGBgYGBgYGvtQCnkMiAyxLXX8AAAAASUVORK5CYII=",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 0], [15, 20, "#000000ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-without-clear-parts",
+    "note": "a picture without see-through parts is no cutout, whatever its colors",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "base64": "iVBORw0KGgoAAAANSUhEUgAAADwAAAAoCAYAAACiu5n/AAAAS0lEQVR42u3YQQ0AMAwDsUAKf3IdiWnSVD8OgL+XtrOpAAMDAwMDAwN/C57kasDAwMDAwMDAwMDAwMDAwMDAwCYeMDAwMDAwMPCjDv+LSvIgrSDxAAAAAElFTkSuQmCC",
+        "mime": "image/png",
+        "ext": "png"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ff0000ff", 0], [5, 5, "#303030ff", 0]]
+            }
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-cutout-webp",
+    "note": "the same for a file that is no PNG",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {
+        "ffmpeg": [
+          "-f",
+          "lavfi",
+          "-i",
+          "color=c=0x2060c0:s=60x40,format=rgba,geq=r='32':g='96':b='192':a='255*between(X,20,39)*between(Y,10,29)'",
+          "-frames:v",
+          "1",
+          "-c:v",
+          "libwebp",
+          "-lossless",
+          "1"
+        ],
+        "ext": "webp"
+      }
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "body": {
+            "maskDataUrl": {
+              "$media": "image/png",
+              "width": 60,
+              "height": 40,
+              "pixels": [[25, 20, "#ffffffff", 2], [5, 5, "#000000ff", 2]]
+            }
+          }
+        }
+      ]
+    }
   }
 ]
