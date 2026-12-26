@@ -146,6 +146,33 @@ fn node_run(node_type: &str, ctx: &Ctx) -> std::result::Result<RunResult, super:
 }
 
 #[test]
+fn a_paid_request_does_not_use_a_connection_that_the_server_is_about_to_close() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let ctx = fixture_ctx(&format!("http://{}", listener.local_addr().unwrap()), "fixture");
+    // Each connection answers for 4 seconds only.
+    thread::spawn(move || for stream in listener.incoming() {
+        let (mut stream, since) = (stream.unwrap(), Instant::now());
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        loop {
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") && reader.read_line(&mut head).is_ok_and(|read| read > 0) {}
+            if head.is_empty() || since.elapsed() > Duration::from_secs(4) {
+                break;
+            }
+            let length = head.to_ascii_lowercase().split("content-length: ").nth(1).map_or(0, |rest| rest.lines().next().unwrap().parse().unwrap());
+            reader.by_ref().take(length).read_to_end(&mut Vec::new()).unwrap();
+            let answer = r#"{"choices":[{"message":{"content":"hi"}}],"cost":0.01}"#;
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{answer}", answer.len()).unwrap();
+        }
+    });
+    for wait in [4200, 0] {
+        let result = node_run("llm", &ctx).unwrap_or_else(|error| panic!("{}", error.message));
+        assert_eq!(result.outputs["work"], "hi");
+        thread::sleep(Duration::from_millis(wait));
+    }
+}
+
+#[test]
 fn custom_endpoint_prompt_can_be_supplied_by_a_text_wire() {
     let reply = r#"{"choices":[{"message":{"content":"offline reply"}}]}"#;
     for port in ["text", "prompt"] {

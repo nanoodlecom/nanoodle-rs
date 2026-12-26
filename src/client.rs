@@ -764,9 +764,14 @@ pub(crate) fn media_agents() -> &'static Agents {
     AGENTS.get_or_init(Agents::default)
 }
 
+/// How long a connection without a request is kept. Many servers close one
+/// after 5 seconds. A paid request that left at that moment would be lost.
+const IDLE: Duration = Duration::from_secs(4);
+
 fn new_agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
+        .max_idle_age(IDLE)
         .timeout_resolve(Some(CONNECT_TIMEOUT))
         .timeout_connect(Some(CONNECT_TIMEOUT))
         .build()

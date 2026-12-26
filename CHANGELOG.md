@@ -30,7 +30,7 @@
 - When a wire names a chat model with a temperature of its own, the saved temperature is left out.
 - **A wired file that the model does not take stops the run before anything is paid.** It used to be left out with the warning `input-dropped`, and the rest was paid for. That goes for a reference, an end frame, a character, a background and a keyframe of a video step, for more of them or more pictures of an `edit` than the model takes, and for a 3D file for a model that builds from scratch. A portrait for an avatar model that needs none is now left out with that warning. It used to stop the run.
 - **A saved mode of another step stops the run**, such as `extend` on Text→Video. The model would make a plain clip instead. A saved `task` of `edit` or `extend` is left out there.
-- **A file for an input that takes only a public link is refused before the run**, also when a step such as Resize or Mix audio is sure to make one. A saved link to your own network counts as a file here. `minimax/music-cover` takes only a link too.
+- **A file for an input that takes only a public link is refused before the run**, also when a step such as Resize or Mix audio is sure to make one, or a Speech step that joins the parts of a long text. A saved link to your own network counts as a file here. `minimax/music-cover` takes only a link too.
 - **A text that brings a link to your own network to a paid step is refused before the run.** The step used to fail, after others were paid for.
 - A video model that puts a person into a clip is refused without a picture of that person, and Meshy N1 without a picture.
 - An `extend-song` model is refused without lyrics, and so is any song model that needs them on a Speech step.
@@ -49,6 +49,7 @@
 - **A sound that is longer than a video model takes is refused** when the catalog names the limit. It is not sent, and a file in the graph stops the run before anything is paid. `lipsync` used to send it, and cut it when the provider named a limit. It still does that for a model whose entry says nothing.
 
 ### Fixed
+- The type of a recording in a graph, such as `audio/wav`, can no longer add lines to the request of `transcribe`.
 - A cut of an MP3 or an M4A begins with its sound. The first moments, up to a tenth of a second, were silent.
 - The sound of a WebM clip that is cut from its start is complete. Its first 20 ms were missing.
 - `combine` keeps the level of a clip whose sound has one channel. It was 3 dB quieter than the others.

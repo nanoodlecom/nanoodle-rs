@@ -141,9 +141,12 @@ fn sound_file(source: &str) -> Result<SoundFile> {
     Ok((bytes, if mime.is_empty() { "audio/mpeg".into() } else { mime }))
 }
 
-/// A multipart form with the file and the settings: its type, and itself.
+/// A multipart form with the file and the settings: its type, and itself. The
+/// type of the file can come from a graph, and adds no line to the form.
 fn form((bytes, mime): SoundFile, params: &Map<String, Value>) -> (String, Vec<u8>) {
     let extension = mime.split('/').nth(1).filter(|part| !part.is_empty()).unwrap_or("mp3");
+    let extension = extension.replace('\r', "%0D").replace('\n', "%0A").replace('"', "%22");
+    let mime = if mime.bytes().all(|byte| matches!(byte, b' '..=b'~')) { mime.to_ascii_lowercase() } else { "application/octet-stream".into() };
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_nanos());
     let boundary = format!("----nanoodleRsBoundary{:x}{nanos:x}", std::process::id());
     let mut body = Vec::with_capacity(bytes.len() + 1024);
@@ -205,6 +208,19 @@ mod tests {
     fn a_blank_output_or_a_list_of_nothing_is_the_text() {
         for blank in [json!(null), json!(" "), json!([]), json!([null])] {
             assert!(matches!(Output::of(Some(&blank)), Ok(Output::Text)), "{blank}");
+        }
+    }
+
+    #[test]
+    fn the_type_of_a_file_adds_no_header_and_no_field_to_the_form() {
+        for (stated, head) in [
+            ("audio/x\"\r\nX-More: 1\r\n\r\nz", "audio.x%22%0D%0AX-More: 1%0D%0A%0D%0Az\"\r\nContent-Type: application/octet-stream"),
+            ("audio/../../A", "audio...\"\r\nContent-Type: audio/../../a"),
+            ("audio/WAV", "audio.WAV\"\r\nContent-Type: audio/wav"),
+        ] {
+            let (_, body) = form((vec![1], stated.into()), &Map::new());
+            let body = String::from_utf8(body).unwrap();
+            assert!(body.contains(&format!("name=\"file\"; filename=\"{head}\r\n\r\n\u{1}\r\n")), "{body}");
         }
     }
 

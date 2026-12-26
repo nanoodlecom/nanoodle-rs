@@ -90,10 +90,16 @@ fn first_units(text: &str, cap: usize) -> &str {
 fn speech_texts(text: &str, cap: Option<usize>) -> Vec<String> {
     let mut parts = Vec::new();
     let mut rest = js_trim(text);
-    while let Some(cap) = cap.filter(|cap| *cap > 0 && length_of(rest) > *cap) {
+    while let Some(cap) = cap.filter(|cap| *cap > 0) {
+        // Only this start is read for each part, so that a long text takes no
+        // longer than its length.
+        let start = first_units(rest, cap).len();
+        if start == rest.len() {
+            break;
+        }
         let is_far_enough = |end: &usize| length_of(&rest[..*end]) as f64 >= cap as f64 * LEAST;
         let end = [End::Sentence, End::Clause, End::Word].iter().find_map(|end| end.last(rest, cap).filter(is_far_enough));
-        let (part, more) = rest.split_at(end.unwrap_or_else(|| first_units(rest, cap).len()));
+        let (part, more) = rest.split_at(end.unwrap_or(start));
         parts.push(js_trim(part).to_owned());
         rest = js_trim(more);
     }
@@ -187,6 +193,13 @@ mod tests {
         assert_eq!(parts("ab\u{1f600}cd", 3), ["ab", "\u{1f600}c", "d"]);
         assert_eq!(parts("\u{1f600}\u{1f600}", 1), ["\u{1f600}", "\u{1f600}"]);
         assert_eq!(parts("one\ntwo three", 7), ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn a_very_long_text_is_cut_in_time() {
+        let start = std::time::Instant::now();
+        assert_eq!(speech_texts(&"One two three. ".repeat(400_000), Some(200)).len(), 30_770);
+        assert!(start.elapsed().as_secs() < 60, "{:?}", start.elapsed());
     }
 
     #[test]

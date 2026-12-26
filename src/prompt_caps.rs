@@ -88,7 +88,7 @@ fn prompt_cap(node: &Node, ctx: &Ctx) -> Option<usize> {
 
 /// The limit that the catalog row of a sound model states.
 pub(crate) fn listed_cap(row: Option<&Value>) -> Option<usize> {
-    row?.pointer("/supported_parameters/max_chars")?.as_u64().filter(|cap| *cap > 0).map(|cap| cap as usize)
+    row?.pointer("/supported_parameters/max_chars")?.as_f64().filter(|cap| *cap >= 1.0).map(|cap| cap as usize)
 }
 
 /// The limit of a Speech model with this row.
