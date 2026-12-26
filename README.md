@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.5.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.6.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 

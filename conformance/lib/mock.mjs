@@ -123,6 +123,7 @@ export async function startMock() {
   // A route whose origin is a host name plays that host for plain http requests, which come here through the proxy variables.
   const played = (host) => routes.some((r) => r.origin === host), stages = [];
   const trap = createServer((req, res) => {
+    if (!URL.canParse(req.url)) { res.writeHead(400).end(); return; } // not through a proxy: another program tried this port
     const { host, pathname, search } = new URL(req.url);
     if (!played(host)) { state.outside.push(host); res.writeHead(403).end(); return; }
     req.url = pathname + search;
@@ -137,7 +138,7 @@ export async function startMock() {
       stage.emit("connection", socket);
       return;
     }
-    state.outside.push(req.url);
+    state.outside.push(host); // some versions of Node open a tunnel for plain http too
     socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
   });
   const [basePort, otherPort, trapPort] = await Promise.all([base, other, trap].map(listen));

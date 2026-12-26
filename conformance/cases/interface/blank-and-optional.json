@@ -150,5 +150,6 @@
     "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi", "locked": true, "system": ""}}], "links": []},
     "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"outputs": {"Out": "ok"}, "requests": [{"body": {"messages": [{"role": "user", "content": "hi"}]}}]}
-  }
+  },
+  {"name": "optional-that-a-step-decides", "note": "whether a locked and empty input step may stay empty can be known only in the run", "graph": {"nodes": [{"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "p"}}, {"id": "k", "type": "upload", "fields": {"locked": true}}, {"id": "l", "type": "llm", "name": "Out", "fields": {"model": "m2", "prompt": "see"}}], "links": [{"id": "2", "from": {"node": "a", "port": "text"}, "to": {"node": "k", "port": "optional"}}, {"id": "4", "from": {"node": "k", "port": "image"}, "to": {"node": "l", "port": "img2"}}]}, "routes": [{"method": "POST", "path": "/chat/completions$", "json": {"choices": [{"message": {"content": "true"}}]}}], "expect": {"outputs": {"Out": "true"}, "statuses": {"k": "done"}}}
 ]

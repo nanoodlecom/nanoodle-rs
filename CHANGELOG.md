@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.0 (unreleased)
+## 0.6.0 (2026-12-26)
 
 ### New
 - **The Document input runs.** `dupload` takes a PDF, or a `.txt`, `.md` or `.csv` file, from the graph, from `--input Document=@report.pdf` or from `media_from_file("report.pdf")`. Its output `document` goes into the new port `document` of an LLM step: a PDF as a file, the words of a text file under the prompt. Its output `text` goes anywhere that takes text. A file that cannot be read or is too large, a PDF whose text is wired, a model that cannot read documents, and a request that would be over the limit are refused before anything is paid.
@@ -25,7 +25,7 @@
 - `false`, `0` and `[null]` in `extraJson` count as not set. They used to stop the step.
 - `size` of a custom endpoint goes out as it is saved, so a number stays a number.
 
-## 0.5.0 (2026-12-25)
+## 0.5.0 (2026-12-26)
 
 ### New
 - **The steps `game`, `draw2d` and `build3d` run.** A chat model writes a browser game, a drawing with a sprite sheet or a 3D model as code. The step runs that in Chromium, shows the model what went wrong, and applies its repairs. Wire in pictures, and for a game also 3D models, videos and a sound. Wire a finished one into another step of its kind to change it. The prompts, checks and repairs are the code of nanoodle-js itself, which runs in a closed page. What a model wrote gets its own Chromium, with the sandbox on and without a network. When the sandbox cannot start, the step ends with `missing-tool` before its model is asked; `NANOODLE_CHROME_NO_SANDBOX=1` turns it off, for a container.

@@ -245,5 +245,6 @@
       "outputs": { "Reply": "ok" },
       "requests": [{ "method": "POST", "origin": "other", "path": "/x", "bodyExact": { "text": "p" } }]
     }
-  }
+  },
+  {"name": "wired-path-with-a-semicolon", "note": "a wired path keeps the ; at its end", "graph": {"nodes": [{"id": "u", "type": "text", "fields": {"text": "/post;"}}, {"id": "e", "type": "endpoint", "name": "Reply", "fields": {"url": "{{other}}/v1/x", "mode": "json", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "u", "port": "text"}, "to": {"node": "e", "port": "url"}}]}, "routes": [{"origin": "other", "path": "^/", "json": {"text": "ok"}}], "expect": {"outputs": {"Reply": "ok"}, "requests": [{"method": "POST", "origin": "other", "path": "/post;"}]}}
 ]

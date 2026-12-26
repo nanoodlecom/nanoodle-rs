@@ -44,11 +44,11 @@ if (mode === "chats") {
   console.error(JSON.stringify(said));
 }
 if (mode === "hang") await new Promise((r) => setTimeout(r, 60000));
-if (mode === "wait") await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { clearTimeout(t); r(); }); post({ model: "m", n: 1 }); });
+if (mode === "wait") await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { clearTimeout(t); setTimeout(r, 300); }); post({ model: "m", n: 1 }); });
 const reply = mode === "wait" ? { text: "hi", file: null } : await post(mode === "changing" ? { model: "m", n: 1, run: out.endsWith("again") } : mode === "float" ? '{"model":"m","n":1.0}' : { model: mode === "body" ? "wrong" : "m", n: 1, ...(mode === "extrakey" ? { more: true } : {}) });
 if (mode === "extra") await post({ model: "m", n: 1 });
 if (mode === "unrouted") await fetch(base + "/surprise");
-if (mode === "hosts") for (const host of ["a.example", "b.example"]) await fetch("http://" + host + "/x?y=1", { headers: { "x-note": key } }).then(async (r) => console.error(await r.text()), () => console.error("refused"));
+if (mode === "hosts") for (const host of ["a.example", "b.example"]) await fetch("http://" + host + "/x?y=1", { headers: { "x-note": key } }).then(async (r) => console.error(r.ok ? await r.text() : "refused"), () => console.error("refused"));
 if (mode === "outside") await fetch("https://provider.invalid/v1").catch(() => {});
 if (mode === "parallel") await Promise.all([1, 2, 3].map(() => post({ model: "m", n: 1 })));
 let file = null;
@@ -110,7 +110,8 @@ async function go(mode, change = {}, options = {}) {
   mkdirSync(cases);
   const { expect, ...rest } = change;
   writeFileSync(join(cases, "one.json"), JSON.stringify({ ...GOOD, ...rest, expect: { ...GOOD.expect, ...expect } }));
-  const cmd = { ...parseCommand(`"${process.execPath}" "${FAKE}" ${mode}`), name: "fake", ...options };
+  // Node 22 warns on stderr that its support for proxies is new.
+  const cmd = { ...parseCommand(`"${process.execPath}" --no-warnings "${FAKE}" ${mode}`), name: "fake", ...options };
   const result = await runAll({ cmds: [cmd], cases, jobs: 1 });
   return { ...result.cases[0].results.fake, ok: result.ok };
 }
@@ -293,7 +294,7 @@ const ONLY_REPORT = { requests: undefined, files: undefined };
 const posix = { skip: process.platform === "win32" };
 
 test("several signals can be sent, and a command that quits need not report", posix, async () => {
-  const twice = await go("wait", { interrupt: [{ delayMs: 300 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
+  const twice = await go("wait", { interrupt: [{ requests: 1 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
   assert.deepEqual(twice.failures, []);
   const silent = await go("silent", { expect: { ...ONLY_REPORT, stdout: "optional" } });
   assert.deepEqual(silent.failures, []);
@@ -328,7 +329,7 @@ test("a lost link is kept in url only", async () => {
 
 test("a host on the internet can be played", async () => {
   const routes = [...GOOD.routes, { origin: "a.example", path: "^/x\\?y=1$", text: "played" }];
-  const r = await go("hosts", { routes, expect: { requests: [...GOOD.expect.requests, { origin: "a.example", path: "/x?y=1" }], outside: ["b.example:80"], stderr: { $re: "played\nrefused" } } });
+  const r = await go("hosts", { routes, expect: { requests: [...GOOD.expect.requests, { origin: "a.example", path: "/x?y=1" }], outside: ["b.example"], stderr: { $re: "played\nrefused" } } });
   assert.deepEqual(places(r), ["credentials"], JSON.stringify(r.failures)); // a key is as wrong there as at {{other}}
 });
 
