@@ -11,6 +11,7 @@ use crate::values::{has_prefix, hex_color, is_blank, is_word, js_string, lines, 
 use crate::documents::{check_document, store_document, wrong_kind};
 use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
+use crate::public_link::link_of;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -177,7 +178,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
         let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
         let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
             // The public link of a 3D input stands in for the file.
-            let link = node.field_str("url").filter(|_| node.ty == "mupload").map(|url| js_trim(&url).to_owned()).filter(|url| !url.is_empty());
+            let link = Some(node).filter(|node| node.ty == "mupload").and_then(link_of);
             entries.push(InputEntry {
                 node: index,
                 field,
@@ -372,7 +373,10 @@ pub(crate) fn sound_ports<'p>(ports: impl Iterator<Item = &'p str>) -> impl Iter
 }
 
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
-    let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
+    let mut wired: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for link in &graph.links {
+        wired.entry(&link.to_node).or_default().insert(&link.to_port);
+    }
     let wiring = Wiring::new(graph);
     let mut settings = Vec::new();
     for (index, node) in graph.nodes.iter().enumerate() {
@@ -394,7 +398,8 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         };
         let stored = |field: &str| stored(node, field).cloned();
         // A wired setting is decided upstream.
-        let is_wired = |field: &str| wired.contains(&(node.id.as_str(), field));
+        let ports = wired.get(node.id.as_str());
+        let is_wired = |field: &str| ports.is_some_and(|ports| ports.contains(field));
         let preset = node.field_str("preset");
         for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
             // The number of stills may not drop below the highest wired one.
@@ -413,7 +418,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             });
         }
         if node.ty == "mixaudio" {
-            for number in sound_ports(wiring.inbound[index].iter().map(|&link| graph.links[link].to_port.as_str())).map(|port| &port["audio".len()..]) {
+            for number in sound_ports(ports.into_iter().flatten().copied()).map(|port| &port["audio".len()..]) {
                 let nth = if number.is_empty() { "1" } else { number };
                 let mut offer = |name: &str, label: String, default: &str, when| {
                     let field = format!("{name}{number}");

@@ -337,7 +337,7 @@ pub(crate) fn node_spec(ty: &str) -> Option<&'static NodeSpec> {
     table().types.get(ty)
 }
 
-/// Is this a field that takes no wire on any node?
+/// Is this a field that takes no wire? Only a Decide has a `branch`.
 pub(crate) fn is_never_wired(field: &str) -> bool {
     table().never_wired.contains(&field)
 }

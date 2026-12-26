@@ -19,7 +19,7 @@ use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::transcribe::check_upload;
 use crate::transcript::{public_link, Output};
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_blank, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
+use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, whole_number, Reading};
 use crate::model3d::{check_json_settings, model3d_input_mods, model3d_model, plan_pictures, Wired};
 use crate::video::{model_opts, video_input_mods};
 use crate::video_reference::{is_set, VideoModel};
@@ -75,7 +75,7 @@ pub(crate) fn mesh_source(model: Option<&Value>, url: Option<&Value>) -> Result<
     if !is_blank(model) {
         return Ok(value_text(model.unwrap_or_default()));
     }
-    let link = url.map(value_text).unwrap_or_default();
+    let link = url.map(js_string).unwrap_or_default();
     let link = js_trim(&link);
     if !link.is_empty() && !has_prefix(link, "https://") {
         return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "the link to the 3D file must start with https://"));

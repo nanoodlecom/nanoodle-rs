@@ -46,6 +46,13 @@ fn a_saved_empty_list_is_no_value() {
     }
 }
 
+#[test]
+fn a_sound_has_its_settings_also_when_the_step_that_brings_it_is_gone() {
+    let workflow = load(graph(&[node("m", "mixaudio", json!({}))], &["gone.audio > m.audio2"]));
+    let keys: Vec<_> = workflow.settings().into_iter().map(|setting| setting.key).collect();
+    assert_eq!(keys, ["m.mode", "m.volume2", "m.start2"]);
+}
+
 /// JavaScript drops the mark at the start of a file, but not U+0085.
 #[test]
 fn a_name_loses_the_white_space_that_javascript_drops() {
@@ -212,6 +219,7 @@ fn a_wrong_wire_is_a_warning_until_the_run() {
         ("v.video > n.onError", ErrorCode::UnsupportedTargetPort),
         ("v.nope > n.prompt", ErrorCode::InvalidSourcePort),
         ("v.video > n.nope", ErrorCode::InvalidTargetPort),
+        ("v.video > n.branch", ErrorCode::InvalidTargetPort),
         ("gone.text > n.prompt", ErrorCode::MissingWireNode),
     ] {
         let workflow = provider.workflow(graph(&nodes, &[wire]));

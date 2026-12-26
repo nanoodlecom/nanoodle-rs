@@ -48,6 +48,18 @@ fn a_program_gives_a_document_as_a_file_with_its_name() {
     assert_eq!(sent(json!({ "data": "aGk=", "mime": "text/markdown" })).unwrap(), "Sum up\n\ndocument.md:\nhi");
 }
 
+/// Only Image, Audio, Video and 3D inputs can hold a link.
+#[test]
+fn a_link_saved_in_a_document_input_is_no_document() {
+    let mut graph = reader();
+    graph["nodes"][0]["fields"] = json!({ "url": "https://files.example/a.pdf" });
+    let provider = Provider::echo();
+    let workflow = provider.workflow(graph);
+    assert_eq!(workflow.inputs()[0].default, None);
+    assert_eq!(workflow.run(RunOptions::new()).unwrap_err().code, Some(ErrorCode::MissingInput));
+    assert!(provider.requests().is_empty());
+}
+
 #[test]
 fn a_document_without_a_name_to_tell_its_kind_is_refused_and_the_message_says_how_to_give_one() {
     for (value, words) in [

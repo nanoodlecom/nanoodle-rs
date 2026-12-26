@@ -180,12 +180,12 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
             "{link} uses undeclared source port \"{}\" on {}", link.from_port, source.display_name()
         ));
     }
-    if is_never_wired(&link.to_port) {
+    let spec = target.spec()?;
+    if is_never_wired(&link.to_port) && (link.to_port != "branch" || target.ty == "decide") {
         return issue(ErrorCode::UnsupportedTargetPort, format!(
             "{link} sets \"{}\" on {}, which takes no wire", link.to_port, target.display_name()
         ));
     }
-    let spec = target.spec()?;
     if !spec.accepts_wire(&link.to_port) {
         return issue(ErrorCode::InvalidTargetPort, format!(
             "{link} uses undeclared target port \"{}\" on {}", link.to_port, target.display_name()
