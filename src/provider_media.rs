@@ -10,13 +10,14 @@ use crate::result_files::ResultFiles;
 use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
 use crate::step::Step;
-use crate::unset::js_number;
+use crate::unset::{js_number, js_trim};
 use crate::{Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
 
-/// Fetch what a finished step made when only the provider's key opens it.
+/// Fetch what a finished step made, or what an input step holds, when only the
+/// provider's key opens it.
 ///
 /// All of it was paid for, so what can be fetched is kept. A picture of a
 /// batch or a file beside the result that cannot is left out with a warning,
@@ -26,17 +27,19 @@ use url::Url;
 /// stay in the step's record, and so do pictures that were there when the run
 /// was stopped.
 pub(super) fn resolve_outputs(files: &ResultFiles, ty: &str, out: &mut Map<String, Value>) -> Result<()> {
-    let Some(spec) = node_spec(ty).filter(|spec| spec.runs == Runs::Network) else { return Ok(()) };
-    if ty == "decide" {
-        return Ok(()); // it hands on pictures it was given
-    }
+    // A Decide step hands on pictures it was given. An input step can hold a
+    // link of the provider, and hands on a text that is no link. An endpoint
+    // must not choose what the key opens.
+    let holds_link = || out.values().filter_map(Value::as_str).any(|file| absolute(files.step, js_trim(file)).is_some_and(|link| Url::parse(&link).is_ok()));
+    let has_links = |runs| runs == Runs::Network && ty != "decide" || ty.ends_with("upload") && !files.step.foreign && holds_link();
+    let Some(spec) = node_spec(ty).filter(|spec| has_links(spec.runs)) else { return Ok(()) };
     let mut ports: Vec<String> = out.keys().filter(|port| spec.emits_media(port)).cloned().collect();
     ports.sort_by_key(|port| spec.outputs.iter().position(|output| output.name == *port).unwrap_or(usize::MAX));
     let main = Some(spec.outputs[0].name.as_str()).filter(|main| ty != "model3d" || out.contains_key(*main));
     let texts: Vec<String> = ports.iter().flat_map(|port| match &out[port] {
         Value::Array(items) => items.iter().collect(),
         item => vec![item],
-    }).filter_map(|item| Some(item.as_str()?.trim().to_owned())).collect();
+    }).filter_map(|item| Some(js_trim(item.as_str()?).to_owned())).collect();
 
     let result = keep_what_arrives(files, main, &ports, out);
     if result.is_err() {
@@ -136,7 +139,7 @@ pub(crate) fn file_id(link: &str) -> Option<String> {
 /// A link with its site, if it is one.
 pub(crate) fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
     if is_hosted(link) {
-        return Some(link.to_owned());
+        return Some(Url::parse(link).map_or_else(|_| link.to_owned(), Into::into));
     }
     let path = Some(link).filter(|link| link.starts_with('/') && !link.starts_with("//"))?;
     Some(Url::parse(&ctx.base_url).ok()?.join(path).ok()?.into())
@@ -243,7 +246,7 @@ fn resolve_url(ctx: &Ctx, raw: &str, json: bool) -> Result<String> {
         let request = ctx.authorized_file(Request::get(current.as_str()));
         let response = fetch(Request { redirects: Redirects::Manual, ..request }, &ctx.agents, &current)?;
         if !matches!(response.status, 300..=399) {
-            return file_url(response, &current, json);
+            return file_url(response, &current, json, false);
         }
         let next = response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| current.join(to).ok());
         current = next.ok_or_else(|| refused(format!("{} redirected to no usable location", shown_url(&current))))?;
@@ -255,18 +258,18 @@ fn resolve_url(ctx: &Ctx, raw: &str, json: bool) -> Result<String> {
     Err(refused(format!("{} keeps redirecting and did not lead to a file", shown_url(&current))))
 }
 
-/// A sound or clip as a `data:` URL, for a request that takes no link to it.
-/// It is downloaded without any provider credentials, even if the file
-/// redirects onto the API origin.
-pub(super) fn download_recording(raw: &str) -> Result<String> {
+/// A sound or clip, or with `page` a web page, as a `data:` URL, for a request
+/// that takes no link to it. It is downloaded without any provider
+/// credentials, even if the file redirects onto the API origin.
+pub(super) fn download_recording(raw: &str, page: bool) -> Result<String> {
     // The link can be signed, so it is no part of the message.
-    fetch_recording(raw).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
+    fetch_recording(raw, page).map_err(|error| if error.code == Some(ErrorCode::Download) { error.with_url(raw) } else { error })
 }
 
-fn fetch_recording(raw: &str) -> Result<String> {
+fn fetch_recording(raw: &str, page: bool) -> Result<String> {
     let link = Url::parse(raw).map_err(|_| refused("expected a link to a file"))?;
     check_file_url(&link)?;
-    file_url(fetch(Request::get(link.as_str()), media_agents(), &link)?, &link, false)
+    file_url(fetch(Request::get(link.as_str()), media_agents(), &link)?, &link, false, page)
 }
 
 fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Response> {
@@ -278,8 +281,9 @@ fn fetch(request: Request, agents: &Agents, url: &Url) -> Result<Response> {
     })
 }
 
-/// The file in an answer, as a `data:` URL. It can be JSON only with `json`.
-fn file_url(response: Response, url: &Url, json: bool) -> Result<String> {
+/// The file in an answer, as a `data:` URL. It can be JSON only with `json`,
+/// and a page only with `page`.
+fn file_url(response: Response, url: &Url, json: bool, page: bool) -> Result<String> {
     let shown = shown_url(url);
     // Nothing asked for a part of the file.
     if !response.ok() || response.status == 206 {
@@ -290,7 +294,7 @@ fn file_url(response: Response, url: &Url, json: bool) -> Result<String> {
     if bytes.is_empty() {
         return Err(refused(format!("{shown} answered with an empty file")));
     }
-    if is_no_file(&bytes, &mime, json) {
+    if is_no_file(&bytes, &mime, json, page) {
         return Err(refused(format!("{shown} answered with a page or message instead of a media file")));
     }
     let usable = !is_generic(&mime) && mime.bytes().all(|b| b.is_ascii_alphanumeric() || b"+-./_".contains(&b));

@@ -10,7 +10,7 @@
 use crate::inputs::Ports;
 use crate::media::{bytes_to_data_url, download, is_generic, is_no_file, sniff_mime};
 use crate::once::Once;
-use crate::spec::{node_spec, Runs};
+use crate::spec::{node_spec, port_number, Runs};
 use crate::unset::js_trim;
 use crate::values::has_prefix;
 use crate::{client::redacted, stop, Ctx, ErrorCode, NanoodleError, Node, Result};
@@ -164,22 +164,25 @@ impl LocalFiles {
 fn kind_of(port: &str) -> &'static str {
     match port {
         "model" => "model",
+        "game" => "text",
+        _ if port_number(port, "mesh").is_some() => "model",
         _ if port.contains("audio") => "audio",
-        _ if port.contains("video") => "video",
+        _ if port.contains("vid") => "video",
         _ => "image",
     }
 }
 
-/// The file behind a link as a `data:` URL of that kind. None when it cannot
-/// be read or is something else.
+/// The file behind a link as a `data:` URL of that kind, `text` for a page.
+/// None when it cannot be read or is something else.
 fn read_file_of_kind(link: &str, kind: &str) -> Option<String> {
-    let (bytes, stated) = download(link).ok().filter(|(bytes, stated)| !is_no_file(bytes, stated, false))?;
+    let (bytes, stated) = download(link).ok().filter(|(bytes, stated)| !is_no_file(bytes, stated, false, kind == "text"))?;
     // A recording may be stated as video.
     let fits = |mime: &&str| mime.split_once('/').is_some_and(|(family, _)| family == kind || kind == "audio" && family == "video");
     let usual = match kind {
         "video" => "video/mp4",
         "audio" => "audio/mpeg",
         "model" => "model/gltf-binary",
+        "text" => "text/html",
         _ => "image/png",
     };
     let mime = [stated.as_str(), sniff_mime(&bytes)].into_iter().find(fits).or(is_generic(&stated).then_some(usual))?;

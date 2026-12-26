@@ -14,20 +14,22 @@ use crate::values::{object, value_text};
 use crate::{Node, Result};
 
 pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    // A saved file can have spaces around it.
+    let file = |saved: String| if js_trim(&saved).len() < saved.len() { js_trim(&saved).to_owned() } else { saved };
     let (port, value) = match node.ty.as_str() {
         "upload" => ("image", match node.fields.get("image").and_then(texture_recipe) {
             Some(recipe) => step.drawings.picture(recipe)?,
-            None => input_media(node, "image")?,
+            None => file(input_media(node, "image")?),
         }),
-        "aupload" => ("audio", input_media(node, "audio")?),
-        "vupload" => ("video", input_media(node, "video")?),
-        "mupload" => ("model", mesh_source(node.fields.get("model"), node.fields.get("url"))?),
+        "aupload" => ("audio", file(input_media(node, "audio")?)),
+        "vupload" => ("video", file(input_media(node, "video")?)),
+        "mupload" => ("model", file(mesh_source(node.fields.get("model"), node.fields.get("url"))?)),
         "dupload" => {
-            let document = node.field_str("document").unwrap_or_default();
-            let document = js_trim(&document);
-            let mut out = object("document", document);
+            let document = file(node.field_str("document").unwrap_or_default());
             // A PDF has no text.
-            out.extend(document_text(document).map(|text| ("text".to_owned(), text.into())));
+            let text = document_text(&document);
+            let mut out = object("document", document);
+            out.extend(text.map(|text| ("text".to_owned(), text.into())));
             return Ok(NodeOutcome::Done(out));
         }
         "split" => {

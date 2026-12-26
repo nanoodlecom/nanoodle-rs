@@ -106,7 +106,7 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
             if let Some(sound) = media("audio").map(value_text) {
                 // The message carries the sound itself, so a link is followed
                 // first, without anybody's login.
-                let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound)?) } else { Cow::Borrowed(&*sound) };
+                let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound, false)?) } else { Cow::Borrowed(&*sound) };
                 let data = sound.strip_prefix("data:").map_or(&*sound, |rest| rest.split_once(',').map_or("", |(_, data)| data));
                 let format = Some(sound_format(&sound)).filter(|format| !format.is_empty()).unwrap_or_else(|| "wav".into());
                 parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": format } }));

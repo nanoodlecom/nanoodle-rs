@@ -475,5 +475,6 @@
       "errors": [{"nodeId": "d", "code": "invalid-input", "message": "Couldn’t read this document. Choose the file again."}],
       "requests": [{"body": {"messages": [{"role": "user", "content": "hi"}]}}]
     }
-  }
+  },
+  {"name": "accents-in-the-name", "note": "letters made of several characters stay whole", "assets": {"pdf": {"text": "%PDF-1.4\n%%EOF"}}, "graph": {"nodes": [{"id": "d", "type": "dupload", "fields": {"document": "data:application/pdf;name=Re%CC%81sume%CC%81.pdf;base64,{{b64:pdf}}"}}, {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}], "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "document"}}]}, "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}], "expect": {"outputs": {"Out": "ok"}, "requests": [{"bodyText": {"$contains": "Résumé.pdf"}}]}}
 ]

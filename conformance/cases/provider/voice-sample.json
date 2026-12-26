@@ -514,5 +514,7 @@
       "costUsd": 0,
       "requests": [{"method": "GET", "path": "/api/v1/audio-models", "auth": false}]
     }
-  }
+  },
+  {"name": "link-with-a-space", "note": "white space around a link does not count", "assets": {"song": {"wav": {}}}, "graph": {"nodes": [{"id": "a", "type": "aupload", "fields": {"audio": " https://cdn.example/me.mp3"}}, {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy"}}], "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}], "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": "https://cdn.example/me.mp3"}}]}},
+  {"name": "list-in-the-extra-settings", "note": "of any shape: the provider judges it", "assets": {"song": {"wav": {}}}, "graph": {"nodes": [{"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy", "extraJson": "{\"ref_audio_url\": [\"https://cdn.example/b.wav\"]}"}}], "links": []}, "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}], "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": ["https://cdn.example/b.wav"]}}]}}
 ]

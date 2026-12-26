@@ -129,8 +129,9 @@ impl StepHost<'_> {
     /// The file on a port as a `data:` URL.
     fn inline(&self, port: &str) -> Result<Cow<'_, str>> {
         let file = self.files[port];
-        let is_page = port == "game" && file.trim_start_matches(js_space).starts_with('<');
-        if is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file).map(Cow::from) }
+        let game = port == "game";
+        let is_page = game && file.trim_start_matches(js_space).starts_with('<');
+        if is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file, game).map(Cow::from) }
     }
 }
 

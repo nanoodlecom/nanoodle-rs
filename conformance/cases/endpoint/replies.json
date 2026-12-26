@@ -291,5 +291,6 @@
       "files": [],
       "requests": [{"method": "POST", "origin": "other", "path": "/x", "auth": false}]
     }
-  }
+  },
+  {"name": "provider-link-through-an-input-gets-no-key", "note": "nor when the link comes as text and an input step hands it on", "graph": {"nodes": [{"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "chat"}}, {"id": "i", "type": "vupload", "name": "Reply", "fields": {}}], "links": [{"id": "1", "from": {"node": "e", "port": "text"}, "to": {"node": "i", "port": "video"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "routes": [{"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "{{base}}/api/generate-video/content?id=1"}}]}}, {"origin": "base", "path": "^/api/generate-video/content", "asset": "clip"}], "expect": {"outputs": {"Reply": {"$media": "video/mp4", "same": "{{data:clip}}"}}, "forbidden": [{"path": {"$contains": "content"}, "auth": true}], "noCredentialsAtOther": true}}
 ]

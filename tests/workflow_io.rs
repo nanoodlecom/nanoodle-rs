@@ -6,6 +6,8 @@ use common::{chat, graph, node, Provider};
 use nanoodle::{media_from_file, ErrorCode, Kind, RunOptions, Workflow};
 use serde_json::{json, Value};
 
+const PIC: &str = "data:image/png;base64,iVBORw0KGgo=";
+
 fn load(graph: Value) -> Workflow {
     Workflow::from_json(&graph.to_string()).unwrap()
 }
@@ -150,6 +152,14 @@ fn share_links_open_like_files() {
         assert_eq!(workflow.warnings()[0].code, Some(ErrorCode::ShareLinkRecovered));
     }
     assert_eq!(Workflow::load("#j=%%%").unwrap_err().code, Some(ErrorCode::InvalidGraph));
+}
+
+#[test]
+fn a_saved_file_is_listed_as_it_is_and_handed_on_without_the_space_around_it() {
+    let saved = format!("\n{PIC} ");
+    let workflow = load(graph(&[node("u", "upload", json!({ "image": saved }))], &[]));
+    assert_eq!(workflow.inputs()[0].default, Some(json!(saved)));
+    assert_eq!(workflow.run(RunOptions::new()).unwrap().outputs["u"], PIC);
 }
 
 #[test]

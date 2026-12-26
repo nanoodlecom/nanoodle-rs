@@ -322,9 +322,9 @@ fn no_repair_is_paid_for_once_the_browser_has_ended() {
         (said, asked, made.is_ok())
     };
     let told = |said: &str, asked, made| (format!("{said}game: Chromium disconnected"), asked, made);
-    assert_eq!(make(Maker::Draw2d, json!({}), &[SMALL], 0), told("empty-result: the drawing does not run: ", 1, false));
+    assert_eq!(make(Maker::Draw2d, json!({}), &[SMALL], 0), told("media-failed: the drawing does not run: ", 1, false));
     assert_eq!(make(Maker::Draw2d, json!({}), &[SMALL, DIFF], 1), told("", 2, true));
-    assert_eq!(make(Maker::Game, json!({ "game": "x" }), &[], 0), told("empty-result: the change could not be made: ", 0, false));
+    assert_eq!(make(Maker::Game, json!({ "game": "x" }), &[], 0), told("media-failed: the change could not be made: ", 0, false));
     assert_eq!(make(Maker::Game, json!({}), &["```html\n<canvas></canvas>\n```"], 0), told("", 1, true));
 }
 

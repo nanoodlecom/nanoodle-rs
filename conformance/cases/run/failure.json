@@ -179,5 +179,9 @@
       "runError": { "message": { "$contains": ["First", "Second"] } },
       "errors": [{ "nodeId": "a", "code": "http" }, { "nodeId": "b", "code": "http" }]
     }
-  }
+  },
+  {"name": "link-that-is-none", "note": "text that only starts like a link is not sent to a paid step", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "https://[bad"}}, {"id": "e", "type": "edit", "fields": {"model": "m", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "image"}}]}, "expect": {"exit": 1, "runError": "invalid-input", "costUsd": 0, "requests": []}},
+  {"name": "link-without-a-host", "note": "nor is a link without a host", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "http://"}}, {"id": "e", "type": "edit", "fields": {"model": "m", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "image"}}]}, "expect": {"exit": 1, "runError": "invalid-input", "costUsd": 0, "requests": []}},
+  {"name": "damaged-file-in-an-input-step", "note": "a file that cannot be read is not saved as an empty one", "apiKey": null, "graph": {"nodes": [{"id": "u", "type": "upload", "fields": {"image": "data:image/png;base64,***"}}], "links": []}, "expect": {"exit": 1, "runError": "output-save-failed", "requests": []}},
+  {"name": "error-that-states-the-balance", "note": "a balance in the answer does not mean that it is too low", "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi"}}], "links": []}, "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "status": 404, "json": {"error": "no such model", "remainingBalance": 3}}], "expect": {"exit": 1, "runError": "http", "costUsd": 0}}
 ]

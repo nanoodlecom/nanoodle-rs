@@ -3,7 +3,7 @@
 use crate::local_links::Writers;
 use crate::spec::port_number;
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_blank, is_hosted, value_text};
+use crate::values::{has_prefix, is_blank, is_link, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
@@ -78,7 +78,7 @@ impl Inputs {
             return Ok(());
         }
         let is_media = |value: &Value| value.as_str().is_some_and(|link| {
-            is_hosted(link) || ["data:", "blob:"].iter().any(|scheme| has_prefix(link, scheme)) || from.writers.is_none() && is_provider_path(link)
+            is_link(link) || ["data:", "blob:"].iter().any(|scheme| has_prefix(link, scheme)) || from.writers.is_none() && is_provider_path(link)
         });
         let supplied = match value {
             Value::Array(items) => {

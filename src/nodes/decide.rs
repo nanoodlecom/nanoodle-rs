@@ -235,10 +235,13 @@ pub(crate) fn run_decide(node: &Node, inputs: &Inputs, step: &Step) -> Result<No
 /// Average the pick probabilities of two runs that saw the pictures in
 /// opposite orders. The cost is null unless both runs stated one.
 fn merge_orders(forward: &Value, reversed: &Value, count: usize) -> Result<(Value, Option<Value>)> {
-    let probabilities = |answer: &'_ Value| answer.pointer("/answers/answer/probabilities").filter(|p| p.is_object()).cloned().ok_or_else(no_answer);
+    let probabilities = |answer: &'_ Value| {
+        let given = answer.pointer("/answers/answer/probabilities").and_then(Value::as_object);
+        given.filter(|given| given.values().any(|p| number(p).is_some())).cloned().ok_or_else(no_answer)
+    };
     let (first, second) = (probabilities(forward)?, probabilities(reversed)?);
     let averages: Vec<f64> = (0..count).map(|i| {
-        figure(first.get(format!("image_{}", i + 1))) / 2.0 + figure(second.get(format!("image_{}", count - i))) / 2.0
+        figure(first.get(&format!("image_{}", i + 1))) / 2.0 + figure(second.get(&format!("image_{}", count - i))) / 2.0
     }).collect();
     let best = (0..count).fold(0, |best, i| if averages[i] > averages[best] { i } else { best });
     let table: Map<String, Value> = averages.iter().enumerate().map(|(i, p)| (format!("image_{}", i + 1), json_number(*p))).collect();
@@ -279,7 +282,9 @@ fn read_answer(mode: Mode, answer: &Value, question: &Value) -> (String, usize, 
             // round up, as in the editor.
             let score = figure(answer.get("score")) + 1.0;
             let levels = criteria.as_array().map(Vec::as_slice).unwrap_or_default();
-            let chances: Vec<f64> = (0..levels.len()).map(|i| probability(&i.to_string())).collect();
+            // By position: a list, or an object with the keys 0, 1, 2.
+            let chance = |i: usize| answer["probabilities"].as_array().map_or_else(|| probability(&i.to_string()), |list| figure(list.get(i)));
+            let chances: Vec<f64> = (0..levels.len()).map(chance).collect();
             let top = (0..levels.len()).fold(0, |top, i| if chances[i] > chances[top] { i } else { top });
             let table = levels.iter().enumerate().map(|(i, level)| row(format!("{} · {}", i + 1, value_text(level)), chances[i], i == top)).collect();
             let detail = [rows(table), ("score".into(), json_number(score)), ("levels".into(), json!(levels.len()))];

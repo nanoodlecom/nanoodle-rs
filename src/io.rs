@@ -262,9 +262,11 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
     }
 }
 
-/// The lines to choose from. A list or an object holds none.
+/// The lines to choose from. A list or an object holds none, and neither does
+/// false or zero, as in JavaScript.
 pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
-    lines(&field.filter(|field| !field.is_array() && !field.is_object()).map(value_text).unwrap_or_default())
+    let holds_some = |field: &&Value| !field.is_array() && !field.is_object() && **field != false && field.as_f64() != Some(0.0);
+    lines(&field.filter(holds_some).map(value_text).unwrap_or_default())
 }
 
 pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {
@@ -587,8 +589,12 @@ fn locked_target<'g>(graph: &'g Graph, given: &str) -> Option<&'g Node> {
         return None;
     }
     let entries = input_entries(&unlocked, None);
-    let index = InputNames::new(&unlocked, &entries).find(given).ok()?;
-    let id = &unlocked.nodes[entries[index].node].id;
+    let names = InputNames::new(&unlocked, &entries);
+    let node = match names.unlisted_image(given, None) {
+        Some(entry) => entry.node,
+        None => entries[names.find(given).ok()?].node,
+    };
+    let id = &unlocked.nodes[node].id;
     graph.nodes.iter().find(|node| node.id == *id)
 }
 

@@ -19,10 +19,6 @@
 
 ### Fixed
 - A text that a branching Decide or a Split text step brings to the `model` of a 3D step picks the model. It used to be taken for a mesh, and the step failed after the Decide was paid for.
-- A step that a Decide's Yes or No wire opens is refused before anything is paid when another wire goes into the same input. It used to stop after the Decide was paid for.
-- A link that a text brings to a media input can have spaces around it.
-- The text on a wire into a custom endpoint loses the same white space as in nanoodle-js: a byte-order mark at its start goes, and U+0085 stays.
-- Whether a model lists more than one shape is decided as in nanoodle-js, also for `5:8` beside `63:100`.
 
 ## 0.5.0 (2026-12-25)
 
@@ -121,6 +117,15 @@
 - Reference pictures of a video are made smaller when the request would be too large. The step was refused before.
 - **3D files whose link does not say what they are, such as NanoGPT's own links, reach the right output.** Before, a depth map or a mesh could be left out without a word.
 - A file of a 3D model that cannot be downloaded no longer costs you the others. A step that needs it stops before it is paid for.
+- **A NanoGPT link to a finished file works in an image, audio, video or 3D input.** It is opened once, with your key. Saving it used to fail with 401, and each step that used it downloaded it again. One that a custom endpoint wrote is never opened with your key.
+- A link to a file may have spaces, umlauts and other letters in it. Such a file could not be opened. A text with a file or a link may have white space around it.
+- Text that only starts like a link, such as `http://`, is refused with `invalid-input` before a step sends its request, like other text in place of a file. It was a failed download.
+- **A 3D file from your computer works with the Meshy models.** They refused it, because the request named its type.
+- An error answer that states your balance and says something else is no longer reported as "out of balance".
+- A file whose base64 text is damaged has the code `invalid-input`. It was `media-failed`.
+- A `timeoutMs` that is `false` or an empty list is refused with `invalid-timeout`, as every other value that is no time. It used to mean no limit.
+- A Decide step in `score` mode reads the chances of its levels also when the answer lists them without names. They all showed as 0. A `pick` whose answers have no chances fails with `empty-result`. It used to choose the first picture.
+- An Image step takes pictures only from `data` in the answer, as the other executors do, and no longer hands on `layers`.
 - When a request is too large, the message names what takes the room: the 3D file, video, sound, pictures or text.
 - Signed links to finished files are used as they are, without your key, and without a download when it is known what they are.
 - `render3d` and `slice-3d` say what kind of file they were given and which kinds they open, and say when the file behind a link cannot be read.

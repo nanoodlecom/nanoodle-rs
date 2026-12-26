@@ -119,7 +119,7 @@ pub(crate) fn b64_decode(text: &str) -> Result<Vec<u8>> {
     } else {
         text.as_bytes().into()
     };
-    BASE64.decode(&compact).map_err(|_| NanoodleError::with_code(ErrorCode::MediaFailed, "invalid base64 in data: URL"))
+    BASE64.decode(&compact).map_err(|_| NanoodleError::with_code(ErrorCode::InvalidInput, "this file is damaged: its base64 text cannot be read"))
 }
 
 /// Bytes as a `data:` URL. Without a type, their first bytes tell it.
@@ -304,9 +304,9 @@ pub(crate) fn is_page(mime: &str) -> bool {
 }
 
 /// Did a server answer with no file: with nothing, or with a page? With
-/// `json` the file may be JSON.
-pub(crate) fn is_no_file(bytes: &[u8], mime: &str, json: bool) -> bool {
-    bytes.is_empty() || is_page(mime) && !(json && mime.ends_with("json"))
+/// `json` the file may be JSON, and with `page` it is a page.
+pub(crate) fn is_no_file(bytes: &[u8], mime: &str, json: bool, page: bool) -> bool {
+    bytes.is_empty() || is_page(mime) && !(if mime.ends_with("json") { json } else { page })
 }
 
 /// The type a file is named after. Hosts commonly call a 3D file binary, text
@@ -675,9 +675,9 @@ mod tests {
         ] {
             assert_eq!(data_url_bytes(url).unwrap(), (bytes.to_vec(), mime.to_owned()), "{url}");
         }
-        use ErrorCode::{InvalidInput, MediaFailed};
+        use ErrorCode::InvalidInput;
         for (url, code) in [
-            ("data:image/png;base64,!?", MediaFailed), ("data:image/png;base64,A", MediaFailed), ("data:nothing", InvalidInput), ("https://x.test/a,b", InvalidInput),
+            ("data:image/png;base64,!?", InvalidInput), ("data:image/png;base64,A", InvalidInput), ("data:nothing", InvalidInput), ("https://x.test/a,b", InvalidInput),
         ] {
             assert_eq!(data_url_bytes(url).unwrap_err().code, Some(code), "{url}");
         }

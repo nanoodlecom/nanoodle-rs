@@ -409,6 +409,9 @@ impl Request {
         let failed = |error| SendError::Transport { error, sent: delivery.was_sent() };
         let deadline = self.timeout.and_then(|limit| Instant::now().checked_add(limit));
         let start = Url::parse(&self.url).ok();
+        if let Some(start) = &start {
+            self.url = start.to_string(); // a space or an umlaut in a link has to be escaped
+        }
         let is_download = self.redirects == Redirects::Any;
         for _ in 0..if is_download { DOWNLOAD_REDIRECTS + 1 } else { MAX_HOPS } {
             let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
@@ -943,7 +946,8 @@ pub(crate) fn remaining_balance(headers: &HeaderMap, answer: Option<&Value>) -> 
 
 pub(crate) fn http_error(status: u16, headers: &HeaderMap, body: &[u8]) -> NanoodleError {
     let body = String::from_utf8_lossy(body);
-    let low = body.to_ascii_lowercase();
+    // The name of the field that states the balance is no complaint about it.
+    let low = body.replace("\"remainingBalance\"", "").to_ascii_lowercase();
     let challenged = || headers.get("x-vercel-mitigated").is_some_and(|value| value == "challenge")
         || low.contains("<title>") && low.contains("vercel security checkpoint");
     if status == 403 && challenged() {

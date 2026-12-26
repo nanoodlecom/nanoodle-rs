@@ -525,24 +525,31 @@ This is the only list. Anything else that differs is a bug.
 | --- | --- | --- | --- |
 | Without `--json`, `run` prints on stdout | the same JSON report | text for people | its older JSON report, with files as `data:` URLs |
 | A saved file in the report | path | `{"url", "mime", "file"}` | path |
+| A result in `outputs` that cannot be saved | `null` | the same object, with `file` and `mime` as `null` | `null` |
 | `--json` without `--out` | saves to `./noodle-out` | saves nothing and gives the file in `url` | saves to `./noodle-out` |
-| Extra keys in the report | — | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
+| Stderr with `--json` | no progress | no progress | the id of each video job once it is submitted, so that a paid job can be found when the program is killed |
+| Extra keys in the report | `nodeType` in the error about a step type that it does not know | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
 | `outputs` of a refused run | empty | every key with `null` | empty |
 | `--timeout N` | milliseconds, the same as `--timeout-ms` | seconds. `0` starts no work | not there. Use `--timeout-ms` |
 | `--env-file` | Node.js reads this flag too, and stops with exit code 9 when the file is missing. `node -- bin/nanoodle.mjs` avoids that. | the other variables of the file are used as well | — |
 | Pay per run without an account (x402, `--pay`) | yes, with a QR code | yes | no |
 | SIGHUP that was ignored at the start | Node.js forgets it. It is noticed when the parent process ignores SIGHUP, and for `nohup` started from bash, zsh or ksh. | stays ignored | stays ignored |
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
-| Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart | its own. A few levels apart |
+| The estimate for a video model whose price in the catalog is only a minimum or a part of the real one | the price in the catalog, with a guess that says so when it is a minimum | for nine of them the price per second that was measured | — |
+| Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart, more at the edges between colors of a JPEG | its own. A few levels apart, more at the edges between colors of a JPEG |
 | The sound of `soundtrack` with `keepSound` | — | a sample may differ by one step before it is encoded, and the encoder makes more of it | the same |
-| The last digits of the sizes in the `layout` of Slice 3D, for a model that moves | — | may differ | may differ |
-| A local step with a good link on one port and a bad value on another | it may download the link before it fails | it may fail at once | it may fail at once |
+| The pictures of `depthshift` | — | a color value may differ by one before the film is encoded, and the encoder makes more of it | the same |
+| Slice 3D: the last digits of the sizes in the `layout`, and single points on the edge of a layer in the sheet, mostly for a model that moves | — | may differ | may differ |
+| `--input` with a value that is no picture, for the `image` of a `model3d`, which the list of inputs leaves out | `unknown-input` | `invalid-input` | `unknown-input` |
+| A local step with a good link on one port, and on another a link that cannot be one, such as `http://` | it may download the first before it fails | it may fail at once | it may fail at once |
 | A picture without see-through pixels that is made smaller to fit into a request | a JPEG. A PNG stays one when the optional package `sharp` is missing | a JPEG | a JPEG |
-| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering` and a `qr` that Chromium draws | its first picture is used | `media-failed` | its first picture is used |
+| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render` | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
-| A Slice 3D step with a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
-| `competing-input-wires` warnings on a graph that is refused anyway | one | sometimes more than one | one |
+| A Slice 3D step with two problems, such as a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | A picture count that is far too large to be real, such as 1e300 | sent as it is | sent as it is | sent as the largest whole number it can hold |
+| A number too large to be one, such as 1e400, in the JSON that Split text reads | `Infinity` | `Infinity` | `null`, so the name counts as missing |
+| Half of an emoji in an answer | stays half | stays half | becomes U+FFFD |
+| White space around a saved link in `inspect` | shown | shown | left out |
 | An object that a step hands on as JSON text | keys that are whole numbers come first. Numbers beyond 2^53 are rounded | its own order. Numbers beyond 2^53 are rounded | its own order. Whole numbers up to 2^64 stay exact |
 | Longest wait for a video job | none | none | 60 minutes |
 | Extra commands | `init` writes a starter workflow | none | `load` counts steps and lists problems |

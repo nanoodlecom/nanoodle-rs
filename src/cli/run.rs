@@ -151,6 +151,7 @@ fn submitted_line(workflow: &Workflow, progress: &Progress, run_id: &str) -> Str
     let kind = match node.map_or("", |node| &node.ty) {
         "model3d" => "3D",
         "music" | "tts" | "remix" | "cleanvoice" => "audio",
+        "transcribe" => "transcription",
         _ => "video",
     };
     let name: String = progress.name.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();

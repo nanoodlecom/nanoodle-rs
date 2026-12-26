@@ -895,7 +895,7 @@ fn only_provider_media_ports_are_resolved() {
             "text":file, "audio":file, "layers":[file], "model2":"/static/side.glb",
             "image":hosted, "depth":"data:image/png;base64,AA=="
         }).as_object().unwrap().clone();
-        for ty in ["endpoint", "upload", "text"] {
+        for ty in ["endpoint", "resize", "text"] {
             super::provider_media::resolve_outputs(&crate::result_files::ResultFiles::new(&crate::step::Step::detached(ctx)), ty, &mut out).unwrap();
             assert_eq!(out["audio"], file);
         }

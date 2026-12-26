@@ -345,5 +345,7 @@
       "requests": [{"origin": "other", "path": "/x"}, {"origin": "other", "path": "/i.png"}]
     },
     "killAfterMs": 20000
-  }
+  },
+  {"name": "limit-that-is-false", "note": "false is no time limit, and not the same as none", "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "timeoutMs": false}}], "links": []}, "expect": {"exit": 1, "runError": "invalid-timeout", "refused": "w"}},
+  {"name": "limit-that-is-a-list", "note": "nor is an empty list", "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "hi", "timeoutMs": []}}], "links": []}, "expect": {"exit": 1, "runError": "invalid-timeout", "refused": "w"}}
 ]

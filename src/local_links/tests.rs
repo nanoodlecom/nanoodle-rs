@@ -85,6 +85,22 @@ fn the_provider_gets_the_file_behind_a_link_on_the_users_own_network() {
 }
 
 #[test]
+fn a_file_on_the_users_own_network_is_read_as_what_its_port_takes() {
+    let link = "http://192.168.1.5/file";
+    for (ty, port, mime) in [
+        ("game", "image", "image/png"), ("game", "image2", "image/png"), ("game", "audio", "audio/mpeg"), ("game", "vid1", "video/mp4"),
+        ("game", "mesh", "model/gltf-binary"), ("game", "mesh2", "model/gltf-binary"), ("build3d", "mesh", "model/gltf-binary"), ("game", "game", "text/html"),
+    ] {
+        let _net = Net::new(move |_| Reply::file(mime, "file"));
+        let user = &crate::materialize(&graph(&[node("u", "upload", json!({ "image": link }))], &[])).unwrap().nodes[0];
+        let open = |files: LocalFiles| files.open(&Ctx::new("https://nano-gpt.com", "k"), ty, port, link.into(), Origin::Step).map(Cow::into_owned);
+        assert_eq!(open(LocalFiles::new([user].into_iter())).unwrap(), format!("data:{mime};base64,ZmlsZQ=="), "{ty}.{port}");
+        // One that no input step holds may have come from a model.
+        assert_eq!(open(LocalFiles::default()).unwrap_err().code, Some(ErrorCode::Download));
+    }
+}
+
+#[test]
 fn a_public_link_goes_on_as_it_is_and_so_does_a_local_one_to_a_provider_on_the_same_network() {
     for (link, at_home) in [("https://pictures.example/pic.png", false), ("http://127.0.0.1:3000/pic.png", true)] {
         let (asked, read, result) = look(link, ("upload", "image"), at_home, png);

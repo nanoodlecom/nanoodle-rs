@@ -48,6 +48,8 @@ pub(crate) struct Step<'a> {
     pub local_files: Arc<LocalFiles>,
     /// The wires that take this step's results, and the steps they lead to.
     pub leads_to: Vec<(&'a Link, &'a Node)>,
+    /// A custom endpoint may have written what this step hands on.
+    pub foreign: bool,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
     refusal: RefCell<Refusal>,
@@ -124,7 +126,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
+        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), foreign: false, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
@@ -246,7 +248,10 @@ impl<'a> Step<'a> {
             let free = !redirected && job.is_none() && !price.is_some_and(|usd| usd > 0.0);
             self.refusal.replace(Refusal { free: Some(response.status).filter(|_| free), job: job.map(str::to_owned) });
             match price {
-                Some(usd) => self.paid(usd),
+                Some(usd) => {
+                    self.told_balance(headers, Some(&answer));
+                    self.paid(usd);
+                }
                 // The provider checks these before it starts any work. After
                 // a redirect the status is about another address.
                 None if !redirected && matches!(response.status, 401..=404) => self.settled(),

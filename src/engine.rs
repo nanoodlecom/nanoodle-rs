@@ -358,7 +358,8 @@ impl<'g> Run<'_, 'g> {
         let mut step = Step::new(self.ctx, &node.id, &name, &report);
         step.drawings = self.drawings.clone();
         step.local_files = self.local_files.clone();
-        let Plan { graph, wiring, .. } = self.plan;
+        let Plan { graph, wiring, foreign, .. } = self.plan;
+        step.foreign = !foreign[index].is_empty();
         step.leads_to = wiring.outbound[index].iter().map(|&link| &graph.links[link]).map(|link| (link, &graph.nodes[wiring.target(link)])).collect();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.

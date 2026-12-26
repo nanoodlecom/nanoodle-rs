@@ -148,7 +148,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
 | local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint*, vision, decide†, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts (also in the voice of a recording), transcribe, cleanvoice§, game¶, draw2d¶, build3d¶ |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint*, vision, decide‖, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts (also in the voice of a recording), transcribe, cleanvoice§, game¶, draw2d¶, build3d¶ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
@@ -172,7 +172,7 @@ The link has to start with `https://`, and it must not lead to your own computer
   with `dedup: false` work without FFmpeg. Other files, and steps that make a film or mix
   sounds, need `ffmpeg` and `ffprobe` on your `PATH`. An SVG needs Chromium.
 - \* **inpaint:** white in the mask is painted, black is kept.
-- † **decide:** picks a picture, chooses a label, scores, or answers yes or no.
+- ‖ **decide:** picks a picture, chooses a label, scores, or answers yes or no.
   [It can also stop or route a workflow](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#gates-and-routes).
 - ‡ **model3d:** turns pictures or a prompt into a 3D file, or works on a file you have.
   The output port is `model`, and models that also give depth, masks, points or a report
@@ -320,3 +320,5 @@ In a checkout, `cargo test --locked` runs everything against a local mock. No ke
 MIT, see [LICENSE](https://github.com/nanoodlecom/nanoodle-rs/blob/main/LICENSE). Not affiliated with NanoGPT. The packaged AVIF decoder includes
 libavif, dav1d and libyuv with their own licenses. See
 [codec notices and revisions](https://github.com/nanoodlecom/nanoodle-rs/blob/main/vendor/avif/README.md).
+The pages for Chromium include [three.js](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/render3d-assets/LICENSE.three), under MIT, and
+[fonts, drawing code and Patchling with their own licenses](https://github.com/nanoodlecom/nanoodle-rs/blob/main/src/page-assets/README.md#licences).

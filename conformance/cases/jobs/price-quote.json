@@ -108,5 +108,6 @@
       {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
     ],
     "expect": {"requests": [{"path": "/api/generate-video", "body": {"model": "may-quote", "quote_token": {"$absent": true}}}]}
-  }
+  },
+  {"name": "token-of-zero", "note": "nor is 0", "catalog": {"video": [{"id": "upscale", "supported_parameters": {"parameters": {"quote_token": {"type": "text", "required": true}, "factor": {"type": "select", "default": "2", "options": [{"value": "2"}, {"value": "4"}]}}}, "architecture": {"input_modalities": ["video"]}}, {"id": "may-quote", "supported_parameters": {"parameters": {"quote_token": {"type": "text"}}}}]}, "graph": {"nodes": [{"id": "u", "type": "vupload", "fields": {"video": "https://cdn.example/in.mp4"}}, {"id": "v", "type": "vedit", "fields": {"model": "upscale", "prompt": "sharper", "modelOpts": {"quote_token": 0}}}], "links": [{"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "v", "port": "video"}}]}, "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This model needs a price quote, which nanoodle can’t ask for yet. Pick another model."}}, "refused": "v"}}
 ]

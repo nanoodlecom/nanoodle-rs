@@ -511,5 +511,6 @@
         { "method": "GET", "path": "/api/generate-video/content?id=1", "auth": true, "times": { "min": 1, "max": 2 } }
       ]
     }
-  }
+  },
+  {"name": "link-in-an-input-step", "note": "a content link that you saved yourself is opened with the key, and only once for all who need it", "requires": ["ffmpeg"], "assets": {"pic": {"png": [8, 6, "#ff0000"]}}, "graph": {"nodes": [{"id": "u", "type": "upload", "fields": {"image": "{{base}}/api/images/content?id=7"}}, {"id": "r", "type": "resize", "name": "Out", "fields": {"width": 4, "height": 3, "mode": "exact"}}, {"id": "q", "type": "resize", "name": "Too", "fields": {"width": 4, "height": 3, "mode": "exact"}}], "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}}, {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "q", "port": "image"}}]}, "routes": [{"path": "^/api/images/content\\?id=7$", "asset": "pic"}], "expect": {"outputs": {"Out": {"$media": "image/*", "width": 4, "height": 3}, "Too": {"$media": "image/*", "width": 4, "height": 3}}, "costUsd": 0, "requests": [{"method": "GET", "path": "/api/images/content?id=7", "auth": true, "times": 1}]}}
 ]

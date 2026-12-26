@@ -399,6 +399,23 @@ fn a_connection_is_used_again_but_a_paid_request_is_not() {
     assert_eq!(connections, [0, 0, 0]);
 }
 
+/// A link as a browser spells it, and any other text as it came.
+#[test]
+fn the_error_about_a_lost_result_names_its_link() {
+    for (link, url) in [
+        ("/api/images/content?id=ü 1\n", "BASE/api/images/content?id=%C3%BC%201"), ("  no link ", "  no link "),
+        ("BASE/api/images/content?id=ü 1", "BASE/api/images/content?id=%C3%BC%201"),
+    ] {
+        let provider = Provider::start(move |request| match &*request.method {
+            "POST" => json!({ "data": [{ "url": link.replace("BASE", &format!("http://{}", request.header("host").unwrap())) }] }).into(),
+            _ => Reply::status(404),
+        });
+        let failure = run(&provider, step("image")).unwrap_err();
+        let error = &failure.result.unwrap().errors[0];
+        assert_eq!((error.code, error.url.as_deref()), (Some(ErrorCode::Download), Some(&*url.replace("BASE", &provider.url))));
+    }
+}
+
 #[test]
 fn a_picture_link_from_the_provider_is_fetched_with_the_key() {
     let provider = Provider::start(|request| match &*request.method {

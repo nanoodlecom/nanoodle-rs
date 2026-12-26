@@ -525,6 +525,26 @@ fn pick_asks_both_orders_at_once_and_counts_both() {
 }
 
 #[test]
+fn a_pick_without_a_single_probability_is_no_answer() {
+    for chances in [json!({}), json!({ "image_1": "x" }), json!({ "image_1": null, "image_2": " " })] {
+        let answer = json!({ "answers": { "answer": { "type": "choice", "choice": "image_2", "probabilities": chances } }, "usage": { "cost": 0.01 } });
+        let provider = Provider::start(move |_| answer.clone());
+        let failure = run(&provider, json!({}), step("decide", json!({ "mode": "pick" })), &[("img1", PIC), ("img2", PIC)]).unwrap_err();
+        assert_eq!((failure.code, failure.result.unwrap().cost_usd), (Some(ErrorCode::EmptyResult), 0.02));
+    }
+}
+
+#[test]
+fn a_refusal_with_a_price_tells_the_balance_too() {
+    for ty in ["llm", "tvideo", "music"] {
+        let refusal = json!({ "error": "no", "x_nanogpt_pricing": { "costUsd": 0.02, "remainingBalance": 4 } });
+        let provider = Provider::start(move |_| Reply { status: 500, body: refusal.clone(), ..Reply::default() });
+        let result = run(&provider, json!({}), step(ty, json!({ "prompt": "p" })), &[]).unwrap_err().result.unwrap();
+        assert_eq!((result.cost_usd, result.remaining_balance), (0.02, Some(4.0)), "{ty}");
+    }
+}
+
+#[test]
 fn a_half_score_rounds_up_as_in_the_editor() {
     let provider = Provider::start(|_| json!({ "answers": { "answer": { "type": "score", "score": -3.125, "probabilities": {} } } }));
     let result = run(&provider, json!({}), step("decide", json!({ "mode": "score", "question": "q" })), &[]).unwrap();
@@ -601,6 +621,37 @@ fn silence(seconds: u32, rate: u32) -> String {
     wav.extend(samples.to_le_bytes());
     wav.resize(wav.len() + samples as usize, 0);
     data_url("audio/wav", &wav)
+}
+
+#[test]
+fn the_chances_of_a_score_are_read_from_a_list_or_an_object() {
+    for chances in [json!([0.1, 0.2, "0.7"]), json!({ "0": 0.1, "1": 0.2, "2": "0.7" })] {
+        let answer = json!({ "answers": { "answer": { "type": "score", "score": 1.6, "probabilities": chances } }, "usage": { "cost": 0.01 } });
+        let provider = Provider::start(move |_| answer.clone());
+        let result = run(&provider, json!({}), step("decide", json!({ "mode": "score", "levels": "poor\nokay\ngood" })), &[("img1", PIC)]).unwrap();
+        assert_eq!(result.nodes["n"].out["text"], "2.6");
+        assert_eq!(result.nodes["n"].out["decision"]["rows"], json!([
+            { "label": "1 · poor", "p": 0.1, "win": false }, { "label": "2 · okay", "p": 0.2, "win": false }, { "label": "3 · good", "p": 0.7, "win": true },
+        ]));
+    }
+}
+
+#[test]
+fn the_notes_about_layers_come_with_an_edit_only() {
+    let provider = Provider::start(|_| json!({ "data": [{ "url": PIC }, { "url": PIC, "layer": { "name": "sky" } }], "cost": 0.01 }));
+    for (ty, layers) in [("image", None), ("edit", Some(json!([null, { "name": "sky" }]))), ("inpaint", Some(json!([null, { "name": "sky" }])))] {
+        let wires: &[_] = match ty { "image" => &[], "edit" => &[("image", PIC)], _ => &[("image", PIC), ("mask", PIC)] };
+        let result = run(&provider, json!({}), step(ty, json!({})), wires).unwrap();
+        assert_eq!(result.nodes["n"].out.get("layers"), layers.as_ref(), "{ty}");
+        assert_eq!(result.nodes["n"].out["images"], json!([PIC, PIC]), "{ty}");
+    }
+}
+
+#[test]
+fn a_picture_counts_only_where_the_contract_has_it() {
+    let provider = Provider::start(|_| json!({ "url": PIC, "image_url": PIC, "data": [], "cost": 0.01 }));
+    let failure = run(&provider, json!({}), step("image", json!({})), &[]).unwrap_err();
+    assert_eq!((failure.code, failure.result.unwrap().cost_usd), (Some(ErrorCode::EmptyResult), 0.01));
 }
 
 /// Answers a submit like this, then finishes any job.

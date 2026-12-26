@@ -4,6 +4,7 @@ use crate::branches::BranchPlan;
 use crate::nodes::successor;
 use crate::split_text::split_names;
 use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
+use crate::unset::js_trim;
 use crate::values::{has_prefix, is_true, number_text, value_text};
 use crate::wires::static_competing_wires;
 use crate::{json_text, ErrorCode, NanoodleError, Result};
@@ -432,7 +433,7 @@ const MEDIA_FIELD_KEYS: [&str; 4] = ["image", "mask", "audio", "video"];
 
 /// Can the field hold this? A document is never a link.
 fn is_stored_file(key: &str, s: &str) -> bool {
-    if key == "document" { has_prefix(s, "data:") } else { ["data:", "http:", "https:"].iter().any(|scheme| has_prefix(s.trim_start(), scheme)) }
+    if key == "document" { has_prefix(s, "data:") } else { ["data:", "http:", "https:"].iter().any(|scheme| has_prefix(js_trim(s), scheme)) }
 }
 
 fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<Warning>) {
@@ -446,14 +447,7 @@ fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<Warning>) {
         let v = match n.fields.get(k) {
             None | Some(Value::Null) => continue,
             Some(Value::String(s)) if s.is_empty() => continue,
-            Some(Value::String(s)) if is_stored_file(k, s) => {
-                let url = s.trim();
-                if k != "document" && url.len() < s.len() {
-                    let url = Value::from(url);
-                    n.fields.insert(k.to_owned(), url);
-                }
-                continue;
-            }
+            Some(Value::String(s)) if is_stored_file(k, s) => continue,
             Some(Value::String(s)) if k != "document" && s.strip_prefix("examples/").is_some_and(|path| {
                 !path.is_empty() && !path.contains("..") &&
                     path.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b))

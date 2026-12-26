@@ -1,7 +1,31 @@
 <!doctype html>
 <!-- Written by scripts/makers-page.mjs in nanoodle-js. Do not edit. What it is and how to use it: README.md -->
+<!-- It contains Patchling:
+
+MIT License
+
+Copyright (c) 2026 255BITS
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-ADJ5SWYlzTQgU3HCQXPRl8t+SkN7JX2FPmxDEpjBD3U='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xXo4FvT5TgxhzUOKf1G7i91ZhrBnxoShzRVPciwu7Uk='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -106,7 +130,11 @@ function dataUrlBytes(url) {
   const head = url.slice(5, comma);
   const mime = (head.split(";")[0] || "application/octet-stream") || "application/octet-stream";
   const body = url.slice(comma + 1);
-  if (/;base64$/i.test(head) || /;base64;/i.test(head + ";")) return { bytes: base64ToBytes(body), mime };
+  if (/;base64$/i.test(head) || /;base64;/i.test(head + ";")) {
+    const bytes = base64ToBytes(body);
+    if (!bytes.length && body.trim()) throw new NanoodleError("this file is damaged: its base64 text cannot be read", { code: "invalid-input" });
+    return { bytes, mime };
+  }
   return { bytes: percentBytes(body), mime };
 }
 return { get bytesToBase64() { return bytesToBase64; }, get base64ToBytes() { return base64ToBytes; }, get isDataUrl() { return isDataUrl; }, get dataUrlBytes() { return dataUrlBytes; } };
@@ -1532,7 +1560,7 @@ async function buildGame({ brief, start, art = {}, images = [], three = null, vi
     else trouble = "\nYour last diff made it worse and was undone:\n" + gameReport(result).split("\n").filter((line) => /^(?:FAIL|error)/.test(line)).join("\n");
   }
   live.end();
-  if (wish) throw new NanoodleError("the change could not be made: " + (stopped || trouble.trim() || "the model sent no edit"), { code: "empty-result" });
+  if (wish) throw new NanoodleError("the change could not be made: " + (stopped || trouble.trim() || "the model sent no edit"), { code: stopped ? "media-failed" : "empty-result" });
   return { ...best, stopped };
 }
 return { get GAME_ROUNDS_MAX() { return GAME_ROUNDS_MAX; }, get GAME_REPAIR_MODEL() { return GAME_REPAIR_MODEL; }, get EMPTY() { return EMPTY; }, get gamePageOf() { return gamePageOf; }, get playtestGame() { return playtestGame; }, get gameFinished() { return gameFinished; }, get gameReport() { return gameReport; }, get applyParts() { return applyParts; }, get buildGame() { return buildGame; } };
@@ -1716,8 +1744,8 @@ async function craft({ kind, brief, start, about = "", art = {}, images = [], pi
     else trouble = "\nYour last diff made it worse and was undone:\n" + craftReport(result, kind).split("\n").filter((line) => /^(?:FAIL|error)/.test(line)).join("\n");
   }
   live.end();
-  if (wish) throw new NanoodleError("the change could not be made: " + (stopped || trouble.trim() || "the model sent no edit"), { code: "empty-result" });
-  if (!best.result.checks.runs) throw new NanoodleError(`the ${k.what} does not run: ` + (best.result.errors[0] || "unknown error"), { code: "empty-result" });
+  if (wish) throw new NanoodleError("the change could not be made: " + (stopped || trouble.trim() || "the model sent no edit"), { code: stopped ? "media-failed" : "empty-result" });
+  if (!best.result.checks.runs) throw new NanoodleError(`the ${k.what} does not run: ` + (best.result.errors[0] || "unknown error"), { code: stopped ? "media-failed" : "empty-result" });
   return { ...best, stopped };
 }
 return { get CRAFT_ROUNDS_MAX() { return CRAFT_ROUNDS_MAX; }, get craftCodeOf() { return craftCodeOf; }, get inspectCraft() { return inspectCraft; }, get craftFinished() { return craftFinished; }, get craftReport() { return craftReport; }, get craft() { return craft; } };

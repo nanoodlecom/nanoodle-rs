@@ -6,6 +6,7 @@ use crate::unset::{js_number, js_space, js_trim};
 use serde_json::ser::{CompactFormatter, Formatter, PrettyFormatter};
 use serde_json::{Map, Value};
 use std::io;
+use url::Url;
 
 /// A value as the text a prompt or a text output holds: numbers and booleans
 /// in JavaScript spelling, null as nothing, a list or object as compact JSON.
@@ -260,6 +261,11 @@ pub(crate) fn has_prefix(text: &str, prefix: &str) -> bool {
 
 pub(crate) fn is_hosted(url: &str) -> bool {
     has_prefix(url, "http:") || has_prefix(url, "https:")
+}
+
+/// Can this address be opened? "http://" only starts like one.
+pub(crate) fn is_link(url: &str) -> bool {
+    is_hosted(url) && Url::parse(url).is_ok()
 }
 
 /// The lines of a list field such as Choice's options, trimmed, blanks dropped.

@@ -373,6 +373,20 @@ fn a_local_step_names_the_address_of_a_file_that_it_cannot_download_but_not_what
     }
 }
 
+/// JavaScript keeps half of an emoji in a text. A Rust text shows U+FFFD.
+#[test]
+fn a_text_cut_in_an_emoji_is_shown_with_a_replacement_character() {
+    let provider = Provider::start(|_| Reply::file("audio/mpeg", "ID3"));
+    let run = |ty: &str, fields: Value| {
+        let graph = graph(&[node("n", ty, fields)], &[]).to_string().replace("CUT", r"\ud83d");
+        Workflow::from_json(&graph).unwrap().with_ctx(provider.ctx()).run(RunOptions::new())
+    };
+    let refused = run("music", json!({ "model": "CUT/generate-song", "prompt": "p" })).unwrap_err();
+    assert!(refused.message.starts_with("\u{fffd}/generate-song needs Lyrics"), "{refused}");
+    let speech = run("tts", json!({ "model": "mCUT", "prompt": "p", "language": "en" })).unwrap();
+    assert!(speech.warnings[0].message.contains("that m\u{fffd} takes it"), "{:?}", speech.warnings);
+}
+
 #[test]
 fn a_batch_goes_on_with_the_pictures_that_arrived() {
     for (urls, place) in [(&[PNG_URL, "/v1/media/content?rid=PAID"], 2), (&["/v1/media/content?rid=PAID", PNG_URL], 1)] {

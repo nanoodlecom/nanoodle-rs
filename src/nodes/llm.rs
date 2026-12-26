@@ -90,7 +90,7 @@ fn chat(step: &Step, model: &str, messages: Value, options: &ChatOptions) -> Res
 
 /// A wired sound or clip as a `data:` URL that a chat request can carry.
 fn inline_clip<'a>(url: &'a str, what: &str) -> Result<Cow<'a, str>> {
-    let clip = if is_hosted(url) { Cow::Owned(download_recording(url)?) } else { Cow::Borrowed(url) };
+    let clip = if is_hosted(url) { Cow::Owned(download_recording(url, false)?) } else { Cow::Borrowed(url) };
     check_inline_clip(&clip, what)?;
     Ok(clip)
 }
