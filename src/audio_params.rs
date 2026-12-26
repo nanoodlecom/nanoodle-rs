@@ -9,17 +9,19 @@ use crate::model_settings::{clamp, is_same, samples_of, supported, Settings};
 use crate::nodes::model_of;
 use crate::step::Step;
 use crate::unset::{is_unset, js_trim};
-use crate::values::{is_blank, is_hosted, is_true, is_word, json_number, number, value_text};
+use crate::values::{is_blank, is_hosted, is_true, is_word, js_string, json_number, number, truthy, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
 /// The request fields an author wrote by hand.
 pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
     let refused = |why| NanoodleError::with_code(ErrorCode::InvalidSetting, format!("advanced params: {why}"));
-    let parsed = match node.fields.get("extraJson") {
-        field if is_blank(field) => return Ok(Map::new()),
-        Some(Value::String(text)) => crate::json_text::parse(text).map_err(|_| refused("invalid JSON in extraJson"))?,
-        field => field.cloned().unwrap_or_default(),
+    let Some(saved) = truthy(node.fields.get("extraJson")).filter(|saved| !js_trim(&js_string(saved)).is_empty()) else {
+        return Ok(Map::new());
+    };
+    let parsed = match saved {
+        Value::String(text) => crate::json_text::parse(text).map_err(|_| refused("invalid JSON in extraJson"))?,
+        other => other.clone(),
     };
     match parsed {
         Value::Object(extra) => Ok(extra),

@@ -7,7 +7,7 @@ use super::media_failed;
 use super::picture::js_round;
 use crate::media::{bytes_to_data_url, media_bytes};
 use crate::spec::MAX_FRAMES;
-use crate::values::{is_blank, number, number_text, whole_number};
+use crate::values::{is_blank, number, number_text, truthy, whole_number};
 use crate::{NanoodleError, Node, Result};
 use serde_json::Value;
 use std::path::Path;
@@ -54,7 +54,7 @@ impl Request {
         Ok(Request {
             count: whole_number(node.fields.get("frames"), 1).clamp(1, MAX_FRAMES) as usize,
             gap: node.fields.get("gap").and_then(number).unwrap_or(DEFAULT_GAP).max(0.0),
-            from_end: node.field_str("dir").is_none_or(|dir| dir.is_empty() || dir == "end"),
+            from_end: truthy(node.fields.get("dir")).is_none_or(|dir| dir == "end"),
             range,
         })
     }

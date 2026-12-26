@@ -11,7 +11,7 @@
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
 use crate::spec::{node_spec, port_number};
 use crate::unset::js_trim;
-use crate::values::{compact_json, is_hosted, number, value_text};
+use crate::values::{compact_json, is_hosted, number, truthy, value_text};
 use crate::video::{parameters, video_input_mods};
 use crate::wording::{follows, is_word, joint_limit, most_files, most_images, named_modes, says, starts_word};
 use crate::{cat_item, json_text, ErrorCode, Kind, NanoodleError, Result};
@@ -443,8 +443,8 @@ impl<'c> VideoModel<'c> {
     /// A saved one that has a token still goes out.
     pub fn check_quote(&self, options: &Map<String, Value>) -> Result<()> {
         let is_asked = self.parameter("quote_token").is_some_and(|token| !matches!(token["required"], Value::Null | Value::Bool(false)));
-        let is_token = |token: &Value| *token != false && token.as_f64() != Some(0.0) && !js_trim(&value_text(token)).is_empty();
-        if is_asked && !options.get("quote_token").is_some_and(is_token) {
+        let token = truthy(options.get("quote_token")).map(value_text).unwrap_or_default();
+        if is_asked && js_trim(&token).is_empty() {
             return Err(NanoodleError::with_code(
                 ErrorCode::InvalidSetting, "This model needs a price quote, which nanoodle can’t ask for yet. Pick another model.",
             ));

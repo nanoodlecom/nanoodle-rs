@@ -54,7 +54,8 @@ use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
 use crate::spec::port_number;
 use crate::step::Step;
-use crate::values::{is_blank, number, object, value_text};
+use crate::unset::js_trim;
+use crate::values::{js_string, number, object, value_text};
 use crate::texture_recipe::texture_recipe;
 use crate::voice_sample::needs_converting;
 use crate::{chromium, lettering, qr_code, render3d, ErrorCode, NanoodleError, Node, Result};
@@ -164,11 +165,11 @@ pub(crate) fn missing_tool(tool: Tool) -> Result<Option<NanoodleError>> {
 /// the step says no.
 fn drops_seams(node: &Node) -> bool {
     let value = node.fields.get("dedup");
-    is_blank(value) || is_on(value)
+    value.is_none_or(|value| js_trim(&js_string(value)).is_empty()) || is_on(value)
 }
 
 fn is_on(value: Option<&Value>) -> bool {
-    value.is_some_and(|value| matches!(value_text(value).trim().to_ascii_lowercase().as_str(), "true" | "1"))
+    value.is_some_and(|value| matches!(js_string(value).trim().to_ascii_lowercase().as_str(), "true" | "1"))
 }
 
 // ---------------------------------------------------------------- the steps
@@ -177,8 +178,10 @@ fn media<'a>(inputs: &'a Inputs, port: &str) -> &'a str {
     inputs.text(port).unwrap_or_default()
 }
 
+/// A field of the step as text. A list or an object comes as JSON, which is no
+/// option of any list.
 fn text(node: &Node, field: &str) -> String {
-    node.field_str(field).unwrap_or_default()
+    node.fields.get(field).map(value_text).unwrap_or_default()
 }
 
 fn field_number(node: &Node, field: &str) -> Option<f64> {

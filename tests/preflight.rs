@@ -39,6 +39,7 @@ fn a_step_that_cannot_work_stops_the_run() {
         (step("decide", json!({ "model": "m", "question": "q" })), &["paid.text > broken.branch"], ErrorCode::UnsupportedTargetPort),
         (step("join", json!({})), &["paid.text > broken.onError"], ErrorCode::UnsupportedTargetPort),
         (step("sprite-stack-render", json!({ "pitch": 91 })), &["pic.image > broken.sheet"], ErrorCode::InvalidSetting),
+        (step("vlettering", json!({ "text": "I", "finish": ["a"] })), &[], ErrorCode::InvalidSetting),
         (step("tts", json!({ "model": "m", "prompt": "p", "extraJson": "[1]" })), &[], ErrorCode::InvalidSetting),
         (step("tts", json!({ "model": "m", "prompt": "p", "extraJson": [1] })), &[], ErrorCode::InvalidSetting),
         (step("decide", json!({ "model": "m", "question": "q" })), &["pic.image > broken.img1"], ErrorCode::MissingInput),

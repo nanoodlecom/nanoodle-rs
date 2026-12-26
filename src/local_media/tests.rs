@@ -18,6 +18,33 @@ fn data_url_from_file(path: &Path, mime: Option<&str>) -> Result<String> {
     ffmpeg::read_output(path).map(|bytes| bytes_to_data_url(&bytes, mime))
 }
 
+#[test]
+fn a_yes_in_a_list_is_read_as_javascript_writes_the_list() {
+    for (saved, on) in [(json!("true"), true), (json!([true]), true), (json!(["true"]), true), (json!([]), false), (json!(["a"]), false)] {
+        assert_eq!(is_on(Some(&saved)), on, "{saved}");
+    }
+    let drops = |dedup: Value| drops_seams(&Node { id: "c".into(), ty: "combine".into(), name: None, fields: object("dedup", dedup), unknown: false });
+    assert_eq!([json!(null), json!([]), json!([null]), json!([true]), json!(["a"])].map(drops), [true, true, true, true, false]);
+}
+
+/// What is not fit fills the size.
+#[test]
+fn an_empty_list_is_no_way_to_resize() {
+    let dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    for (mode, size) in [(json!("fit"), [1, 1]), (json!(null), [1, 1]), (json!("fill"), [8, 4]), (json!([]), [8, 4])] {
+        let graph = json!({
+            "nodes": [
+                {"id": "dot", "type": "upload", "fields": {"image": dot}},
+                {"id": "sized", "type": "resize", "fields": {"width": 8, "height": 4, "mode": mode}},
+            ],
+            "links": [{"from": {"node": "dot", "port": "image"}, "to": {"node": "sized", "port": "image"}}],
+        });
+        let result = run_graph(&materialize(&graph).unwrap(), &Ctx::new("", "")).unwrap();
+        let (picture, _) = data_url_bytes(result.nodes["sized"].out["image"].as_str().unwrap()).unwrap();
+        assert_eq!([picture[19], picture[23]], size, "{mode}");
+    }
+}
+
 /// The samples of a WAV.
 fn mono(bytes: &[u8]) -> Vec<f32> {
     let wav = sound::parse_wav(bytes).unwrap();
@@ -161,6 +188,8 @@ fn video_frames_count_from_the_picture_when_sound_lasts_longer() {
         assert_eq!(indexed_colors(&video, same).unwrap(), [23, 23, 23]);
         let head = json!({"frames": 3, "gap": 0.5, "dir": "start"});
         assert_eq!(indexed_colors(&video, head).unwrap(), [0, 12, 23]);
+        let unknown = json!({"frames": 3, "gap": 0.5, "dir": [null]});
+        assert_eq!(indexed_colors(&video, unknown).unwrap(), [0, 12, 23]);
     }
 }
 

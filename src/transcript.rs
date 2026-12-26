@@ -4,7 +4,7 @@
 use crate::media::is_https;
 use crate::step::{answer_text, empty_result};
 use crate::unset::{js_parse_float, js_trim};
-use crate::values::value_text;
+use crate::values::{js_string, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{json, Map, Value};
 
@@ -29,9 +29,9 @@ pub(crate) enum Output {
 }
 
 impl Output {
-    /// The choice in the step's field. Blank and an empty list are the text.
+    /// The choice in the step's field. Blank is the text.
     pub fn of(field: Option<&Value>) -> Result<Self> {
-        let text = field.filter(|field| **field != json!([])).map(value_text).unwrap_or_default();
+        let text = field.map(js_string).unwrap_or_default();
         Ok(match js_trim(&text) {
             "" | "text" => Output::Text,
             "times" => Output::Times,

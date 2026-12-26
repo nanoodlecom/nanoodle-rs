@@ -21,6 +21,9 @@
 - A text that a branching Decide or a Split text step brings to the `model` of a 3D step picks the model. It used to be taken for a mesh, and the step failed after the Decide was paid for.
 - **A time limit that a Text brings to `vlettering` is checked before anything is paid.** A bad one used to stop the step when its turn came.
 - A wire into `branch` of a step that is no Decide has the code `invalid-target-port`, like one into any other name that the step does not have. It was `unsupported-target-port`.
+- A list or an object that is saved where a choice belongs is read as in the other executors: like a word that is not in the list. `upAxis` of `slice-3d`, `clipAxis` of `render3d` and `finish` of `vlettering` refuse it before the step draws anything. It used to count as not set.
+- `false`, `0` and `[null]` in `extraJson` count as not set. They used to stop the step.
+- `size` of a custom endpoint goes out as it is saved, so a number stays a number.
 
 ## 0.5.0 (2026-12-25)
 

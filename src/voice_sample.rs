@@ -9,7 +9,7 @@ use crate::model_rules::{lookup, VoiceSample, VOICE_SAMPLES};
 use crate::nodes::model_of;
 use crate::step::Step;
 use crate::unset::js_trim;
-use crate::values::has_prefix;
+use crate::values::{has_prefix, truthy};
 use crate::wired_settings::unread;
 use crate::{cat_item, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -38,12 +38,6 @@ pub(crate) fn is_unknown_sampler(model: &str, catalog: Option<&Value>) -> bool {
     row.is_none() && sample_of(model, row).is_none()
 }
 
-/// Is this value of a request a sample? Every value counts that JavaScript
-/// takes for a yes, so a list or an object does too.
-fn is_sample(value: Option<&Value>) -> bool {
-    value.is_some_and(|value| !value.is_null() && *value != false && *value != "" && value.as_f64() != Some(0.0))
-}
-
 /// Refuse a sample that this model cannot use, or its absence where the model
 /// has no other voice. `sound` is what the wire brings, when there is one, and
 /// None in it is not known yet. `known_extra`: extraJson is known, which can
@@ -60,7 +54,7 @@ pub(crate) fn check_voice_sample(node: &Node, sound: Option<Option<&str>>, known
         (Some(Some(sound)), Some(sample)) if sample.link && !sound.is_empty() && !has_prefix(js_trim(sound), "https:") => unsupported(format!(
             "{name} only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model."
         )),
-        (None, Some(sample)) if sample.only && known_extra && !is_sample(extra_json(node)?.get(sample.key)) => Err(NanoodleError::with_code(
+        (None, Some(sample)) if sample.only && known_extra && truthy(extra_json(node)?.get(sample.key)).is_none() => Err(NanoodleError::with_code(
             ErrorCode::MissingInput, format!("{name} needs a voice sample. Connect an Audio input with a public link to a recording."),
         )),
         _ => Ok(()),
@@ -96,7 +90,7 @@ pub(crate) fn with_voice_sample(node: &Node, sound: Option<&str>, mut params: Ma
         };
         params.insert(sample.key.to_owned(), sent.into());
     }
-    if is_sample(params.get(sample.key)) {
+    if truthy(params.get(sample.key)).is_some() {
         params.shift_remove("voice");
     }
     Ok(params)

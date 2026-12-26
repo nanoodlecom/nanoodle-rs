@@ -21,6 +21,19 @@ fn a_relative_link_belongs_to_the_endpoint() {
 }
 
 #[test]
+fn the_size_of_a_picture_goes_to_the_endpoint_as_it_is_saved() {
+    let server = Provider::start(|_| json!({ "data": [{ "b64_json": "iVBORw0KGgo=" }] }));
+    let sizes = [(json!("8x8"), json!("8x8")), (json!(512), json!(512)), (json!([8, 8]), json!([8, 8])), (json!(0), json!("1024x1024"))];
+    for (saved, _) in &sizes {
+        let mut step = endpoint(&server, "image");
+        step["fields"]["size"] = saved.clone();
+        server.workflow(graph(&[step], &[])).run(RunOptions::new()).unwrap();
+    }
+    let sent: Vec<_> = server.requests().iter().map(|request| request.body["size"].clone()).collect();
+    assert_eq!(sent, sizes.map(|(_, sent)| sent));
+}
+
+#[test]
 fn an_endpoint_cannot_choose_what_the_key_opens() {
     let provider = Provider::echo();
     let secret = format!("{}/api/images/content?id=1", provider.url);

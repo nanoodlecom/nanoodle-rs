@@ -7,7 +7,7 @@ use crate::spec::{port_number, Kind, MAX_FRAMES};
 use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
-use crate::values::{has_prefix, hex_color, is_blank, is_word, js_string, lines, value_text, whole_number, yes_no_word};
+use crate::values::{has_prefix, hex_color, is_blank, is_word, js_string, lines, truthy, value_text, whole_number, yes_no_word};
 use crate::documents::{check_document, store_document, wrong_kind};
 use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
@@ -267,8 +267,8 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
 /// The lines to choose from. A list or an object holds none, and neither does
 /// false or zero, as in JavaScript.
 pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
-    let holds_some = |field: &&Value| !field.is_array() && !field.is_object() && **field != false && field.as_f64() != Some(0.0);
-    lines(&field.filter(holds_some).map(value_text).unwrap_or_default())
+    let holds_lines = |field: &&Value| !field.is_array() && !field.is_object();
+    lines(&truthy(field).filter(holds_lines).map(value_text).unwrap_or_default())
 }
 
 pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {

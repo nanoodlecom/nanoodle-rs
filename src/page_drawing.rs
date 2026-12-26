@@ -12,7 +12,7 @@ use crate::media::{bytes_to_data_url, media_bytes_within, sniff_mime};
 use crate::nodes::NodeOutcome;
 use crate::once::Once;
 use crate::unset::js_trim;
-use crate::values::{compact_json, object, value_text};
+use crate::values::{compact_json, js_string, object};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -138,7 +138,7 @@ pub(crate) fn draw_qr(node: &Node, picture: Option<&str>) -> Result<String> {
 
 /// An option as the drawing modules spell it.
 pub(crate) fn word(value: Option<&Value>) -> String {
-    js_trim(&value.map(value_text).unwrap_or_default()).to_lowercase()
+    js_trim(&value.map(js_string).unwrap_or_default()).to_lowercase()
 }
 
 /// Run a job of the page whose `pictures` it loads by name.
@@ -179,6 +179,13 @@ mod tests {
 
     /// The page asks for them by name, and one that is missing is a font that
     /// silently looks different.
+    #[test]
+    fn an_option_is_spelled_as_the_drawing_modules_do() {
+        for (saved, spelled) in [(json!(" Varsity "), "varsity"), (json!(["varsity"]), "varsity"), (json!([]), ""), (json!(null), "")] {
+            assert_eq!(word(Some(&saved)), spelled, "{saved}");
+        }
+    }
+
     #[test]
     fn every_file_of_the_page_is_packed() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/page-assets");

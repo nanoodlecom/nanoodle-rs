@@ -206,7 +206,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
                 lettering::check_film_words(&node.field_str("text").unwrap_or_default())?;
             }
             if check.known("finish") {
-                lettering::check_finish(&node.field_str("finish").unwrap_or_default())?;
+                lettering::check_finish(&node.fields.get("finish").map(js_string).unwrap_or_default())?;
             }
         }
         _ => {}
@@ -577,15 +577,16 @@ pub(crate) fn planned_pictures(node: &Node, pending: &[&str], catalog: Option<&V
 /// Bring one stored field to the type its step reads: `Ok(None)` when it is
 /// right as it stands, else the value to use, where None means unset. A
 /// number or color that cannot be read counts as unset, as does a blank yes/no
-/// or choice. A word that is not in the list stays as it is. A list or object
-/// where text belongs has no single meaning, so it is refused.
+/// or choice. A word that is not in the list stays as it is, and so do a list
+/// and an object there. Where text belongs they have no single meaning, so
+/// they are refused.
 pub(crate) fn normal_field(node: &str, field: &str, reading: Reading, value: &Value) -> Result<Option<Option<Value>>> {
     if let Some((read, _)) = reader(reading) {
         return Ok(if matches!(reading, Reading::Number) && value.is_number() { None } else { Some(read(value)) });
     }
     let shape = not_scalar(value);
     if let Reading::YesNo | Reading::OneOf(_) = reading {
-        if is_blank(Some(value)) {
+        if shape.is_none() && is_blank(Some(value)) {
             return Ok(Some(None));
         }
         let word = reading.word(&value_text(value)).filter(|word| shape.is_none() && !value.is_boolean() && value != word);

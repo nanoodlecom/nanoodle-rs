@@ -168,6 +168,13 @@ mod tests {
     }
 
     #[test]
+    fn a_blank_output_or_a_list_of_nothing_is_the_text() {
+        for blank in [json!(null), json!(" "), json!([]), json!([null])] {
+            assert!(matches!(Output::of(Some(&blank)), Ok(Output::Text)), "{blank}");
+        }
+    }
+
+    #[test]
     fn a_link_that_the_provider_refuses_is_uploaded_once_without_the_key_at_the_files_host() {
         hear(|request| match request.method.as_str() {
             "GET" => Reply::file("audio/webm;codecs=opus", [1, 2, 3]),

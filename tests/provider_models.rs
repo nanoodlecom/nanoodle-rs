@@ -278,6 +278,14 @@ fn a_language_goes_out_unless_the_editor_may_have_filled_it_in() {
 }
 
 #[test]
+fn false_zero_and_a_list_of_nothing_are_no_extra_keys() {
+    let plain = sent(json!({}), step("tts", json!({})), &[]);
+    for nothing in [json!(false), json!(0), json!([]), json!([null])] {
+        assert_eq!(sent(json!({}), step("tts", json!({ "extraJson": nothing })), &[]), plain, "{nothing}");
+    }
+}
+
+#[test]
 fn the_catalog_limits_how_many_pictures_go_out_and_come_back() {
     let catalog = |limits: Value| json!({ "image": [{ "id": "m", "supported_parameters": limits }] });
     for (catalog, n) in [(json!({}), 4), (catalog(json!({ "max_output_images": 2 })), 2), (catalog(json!({})), 1), (json!({ "image": [{ "id": "m" }] }), 1)] {

@@ -15,7 +15,8 @@ use crate::local_media::TempDir;
 use crate::media::{b64_decode, bytes_to_data_url, url_bytes_within};
 use crate::mesh_file::open_mesh;
 use crate::nodes::NodeOutcome;
-use crate::values::{has_prefix, is_true, number, object};
+use crate::unset::js_trim;
+use crate::values::{has_prefix, is_true, js_string, number, object, truthy, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
@@ -67,16 +68,17 @@ pub(crate) fn makes_video(node: &Node) -> bool {
 impl Plan {
     pub(crate) fn from_node(node: &Node) -> Result<Plan> {
         let field = |key: &str, unset: f64| node.fields.get(key).and_then(number).unwrap_or(unset);
-        let text = |key: &str| node.field_str(key).map(|text| text.trim().to_owned()).filter(|text| !text.is_empty());
+        let text = |key: &str| node.fields.get(key).map(|value| js_trim(&js_string(value)).to_owned()).filter(|text| !text.is_empty());
         let side = |key: &str, unset: f64| (field(key, unset) + 0.5).floor().max(*SIDES.start());
         let (width, height) = (side("width", 800.0), side("height", 600.0));
         let mut scene = Map::new();
         for (key, unset) in [("azimuth", 35.0), ("elevation", 18.0), ("distance", 1.9), ("explode", 0.0), ("animTime", 0.0)] {
             scene.insert(key.into(), json!(field(key, unset)));
         }
-        scene.insert("background".into(), json!(text("background").unwrap_or_else(|| "dark".into())));
+        let background = truthy(node.fields.get("background")).map(|value| js_trim(&value_text(value)).to_owned());
+        scene.insert("background".into(), json!(background.unwrap_or_else(|| "dark".into())));
         match text("clipAxis").as_deref() {
-            None | Some("none") if !node.fields.get("clipAxis").is_some_and(Value::is_object) => {}
+            None | Some("none") => {}
             Some(axis @ ("x" | "y" | "z")) => {
                 scene.insert("clipAxis".into(), json!(axis));
                 scene.insert("clipPos".into(), json!(field("clipPos", 0.0)));
@@ -223,10 +225,13 @@ mod tests {
         }
         let scene = plan(json!({"clipAxis": "none", "width": 3})).unwrap().scene;
         assert_eq!((scene.get("clipAxis"), scene.get("isolate"), &scene["width"]), (None, None, &json!(16)));
-        for axis in [json!("w"), json!({})] {
+        for axis in [json!("w"), json!({}), json!(["a"])] {
             let error = plan(json!({"clipAxis": axis})).err().unwrap();
             assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::InvalidSetting), "render3d clipAxis must be none, x, y or z"));
         }
+
+        // A list is none of the choices, also not the one that it holds.
+        assert_eq!(plan(json!({"background": ["light"]})).unwrap().scene["background"], r#"["light"]"#);
 
         // A blank turntable goes around once, and 0 keeps the camera still.
         for (turntable, last) in [(json!(""), 395.0), (json!(0), 35.0), (json!("90"), 125.0)] {

@@ -239,6 +239,12 @@ pub(crate) fn is_true(v: Option<&Value>) -> bool {
     }
 }
 
+/// What JavaScript's `value || other` takes: nothing for a value that is
+/// missing, null, false, zero or empty text. A list or an object is something.
+pub(crate) fn truthy(v: Option<&Value>) -> Option<&Value> {
+    v.filter(|v| !v.is_null() && **v != false && **v != "" && v.as_f64() != Some(0.0))
+}
+
 /// Nothing there: missing, null, an empty list or blank text.
 pub(crate) fn is_blank(v: Option<&Value>) -> bool {
     match v {
