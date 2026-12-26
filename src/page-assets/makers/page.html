@@ -25,7 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-vM9t2tguiRgoYZglRMghhrfhjjoF+6c1qI6QEBXL9lE='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xXo4FvT5TgxhzUOKf1G7i91ZhrBnxoShzRVPciwu7Uk='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -1239,11 +1239,20 @@ const AUDIO_FORMAT_MODELS = [
 const AUDIO_LANGUAGE_RE = /qwen[^/]*tts|seed-(?:speech-)?tts|^async\/tts-pro|^heygen\/heygen-voice/i;
 /** Of those → the language that the editor used to fill in by itself. The others have a default, which is "Auto" or blank. */
 const FILLED_IN_LANGUAGES = [[/^heygen\/heygen-voice/i, "ar"]];
+/**
+ * Speech models that copy the voice of a recording although the catalog does not say so → the key it goes out under. link:
+ * only as a public link. only: they have no voices of their own. The catalog also calls Zonos 2 and Chatterbox voice
+ * cloners, but the provider refuses them.
+ */
+const VOICE_SAMPLES = {
+  "voxtral-mini-tts-3-0": { key: "ref_audio", link: false, only: false },
+  "f5-tts": { key: "ref_audio_url", link: true, only: true },
+};
 /** Keys that order more than one track. The steps keep one, so none is ever sent. */
 const SONG_COUNT_RE = /^n$|^number_of_songs$|generation_count|num_?songs|song_?count/i;
 /** Covers a hosted source given as audio_url; other remix models take it as audio. */
 const AUDIO_URL_MODELS = new Set(["minimax/music-cover"]);
-return { get ruleFor() { return ruleFor; }, get FIXED_SAMPLING_MODELS() { return FIXED_SAMPLING_MODELS; }, get RETIRED_DECIDE_MODELS() { return RETIRED_DECIDE_MODELS; }, get GAME_ROUNDS() { return GAME_ROUNDS; }, get CRAFT_ROUNDS() { return CRAFT_ROUNDS; }, get CRAFT_EFFORT() { return CRAFT_EFFORT; }, get GAME_BUILDERS() { return GAME_BUILDERS; }, get ASPECT_RATIO_MODELS() { return ASPECT_RATIO_MODELS; }, get EXTRA_IMAGE_SIZES() { return EXTRA_IMAGE_SIZES; }, get IMG_INPUT_ROLES() { return IMG_INPUT_ROLES; }, get PICTURE_SIDES() { return PICTURE_SIDES; }, get PICTURE_BLOCKS() { return PICTURE_BLOCKS; }, get SVG_MODELS() { return SVG_MODELS; }, get MESH_MODE_MODELS() { return MESH_MODE_MODELS; }, get LORA_FAMILIES() { return LORA_FAMILIES; }, get LORA_SLOTS() { return LORA_SLOTS; }, get IMAGE_LORA_RE() { return IMAGE_LORA_RE; }, get IMAGE_NO_LORA_RE() { return IMAGE_NO_LORA_RE; }, get CUSTOM_AIR_MODEL() { return CUSTOM_AIR_MODEL; }, get AIR_MODEL_RE() { return AIR_MODEL_RE; }, get AIR_NO_NEGATIVE_RE() { return AIR_NO_NEGATIVE_RE; }, get SAMPLE_COUNT_MODELS() { return SAMPLE_COUNT_MODELS; }, get AUDIO_PROMPT_MODEL_RE() { return AUDIO_PROMPT_MODEL_RE; }, get AUDIO_STYLE_MODEL_RE() { return AUDIO_STYLE_MODEL_RE; }, get AUDIO_LYRICS_MODEL_RE() { return AUDIO_LYRICS_MODEL_RE; }, get SOUND_EFFECT_RE() { return SOUND_EFFECT_RE; }, get AUDIO_FORMAT_MODELS() { return AUDIO_FORMAT_MODELS; }, get AUDIO_LANGUAGE_RE() { return AUDIO_LANGUAGE_RE; }, get FILLED_IN_LANGUAGES() { return FILLED_IN_LANGUAGES; }, get SONG_COUNT_RE() { return SONG_COUNT_RE; }, get AUDIO_URL_MODELS() { return AUDIO_URL_MODELS; } };
+return { get ruleFor() { return ruleFor; }, get FIXED_SAMPLING_MODELS() { return FIXED_SAMPLING_MODELS; }, get RETIRED_DECIDE_MODELS() { return RETIRED_DECIDE_MODELS; }, get GAME_ROUNDS() { return GAME_ROUNDS; }, get CRAFT_ROUNDS() { return CRAFT_ROUNDS; }, get CRAFT_EFFORT() { return CRAFT_EFFORT; }, get GAME_BUILDERS() { return GAME_BUILDERS; }, get ASPECT_RATIO_MODELS() { return ASPECT_RATIO_MODELS; }, get EXTRA_IMAGE_SIZES() { return EXTRA_IMAGE_SIZES; }, get IMG_INPUT_ROLES() { return IMG_INPUT_ROLES; }, get PICTURE_SIDES() { return PICTURE_SIDES; }, get PICTURE_BLOCKS() { return PICTURE_BLOCKS; }, get SVG_MODELS() { return SVG_MODELS; }, get MESH_MODE_MODELS() { return MESH_MODE_MODELS; }, get LORA_FAMILIES() { return LORA_FAMILIES; }, get LORA_SLOTS() { return LORA_SLOTS; }, get IMAGE_LORA_RE() { return IMAGE_LORA_RE; }, get IMAGE_NO_LORA_RE() { return IMAGE_NO_LORA_RE; }, get CUSTOM_AIR_MODEL() { return CUSTOM_AIR_MODEL; }, get AIR_MODEL_RE() { return AIR_MODEL_RE; }, get AIR_NO_NEGATIVE_RE() { return AIR_NO_NEGATIVE_RE; }, get SAMPLE_COUNT_MODELS() { return SAMPLE_COUNT_MODELS; }, get AUDIO_PROMPT_MODEL_RE() { return AUDIO_PROMPT_MODEL_RE; }, get AUDIO_STYLE_MODEL_RE() { return AUDIO_STYLE_MODEL_RE; }, get AUDIO_LYRICS_MODEL_RE() { return AUDIO_LYRICS_MODEL_RE; }, get SOUND_EFFECT_RE() { return SOUND_EFFECT_RE; }, get AUDIO_FORMAT_MODELS() { return AUDIO_FORMAT_MODELS; }, get AUDIO_LANGUAGE_RE() { return AUDIO_LANGUAGE_RE; }, get FILLED_IN_LANGUAGES() { return FILLED_IN_LANGUAGES; }, get VOICE_SAMPLES() { return VOICE_SAMPLES; }, get SONG_COUNT_RE() { return SONG_COUNT_RE; }, get AUDIO_URL_MODELS() { return AUDIO_URL_MODELS; } };
 })();
 
 // ---------- game.mjs

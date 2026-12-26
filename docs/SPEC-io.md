@@ -26,6 +26,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `text`, `lettering`, `vlettering`, `qr` | `text` |
 | `choice` | `selected`: one of the lines in `options`. When a wire brings the lines, they are not known yet: the input is optional, lists none and shows the saved choice. |
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
+| `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
 | `image`, `tvideo`, `music`, `remix`, `tts`, `draw2d`, `build3d` | `prompt` |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
@@ -70,7 +71,7 @@ The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An inpu
 
 ## How values are read
 
-These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire.
+These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting of a model](SPEC-engine.md#text-wires-into-settings), or into the `start` or `length` of a cut, is read in another way.
 
 | Kind | Rule |
 | --- | --- |
@@ -82,6 +83,7 @@ These rules hold for saved values, for `--input` and `--set`, and for values tha
 | `modelOpts`, `loras` | A JSON object, and a list. By wire they arrive as JSON text, and blank text means not set. In the file, text in their place sends nothing. |
 | Option of a `choice` step | Exactly one of its lines. Case and spaces count. |
 | File | A `data:` URL, an `http(s)` URL, or a file read with `@`. Other text is refused with `invalid-input`. |
+| Document | A [saved document](SPEC-format.md#documents), or a file read with `@`, whose [name says what it is](SPEC-engine.md#documents). An `http(s)` URL and other text are refused with `invalid-input`. |
 
 What happens to a value that cannot be used:
 
@@ -93,7 +95,7 @@ What happens to a value that cannot be used:
 
 A choice that is not in the list goes to the step unchanged, whether it was saved or wired. `clipAxis` of `render3d`, `upAxis` of `slice-3d` and `output` of `transcribe` are then refused with `invalid-setting`. `background` of `render3d` and `composite` can be a color such as `#ff8800`. An unknown `mode` of `decide` is `pick`, and with an unknown `dir` a `vframes` step begins at the start.
 
-A wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
+Any other wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
 
 `--set` always accepts the value that is already saved.
 
@@ -103,7 +105,7 @@ A wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `
 
 - A blank setting means "not set". The default applies. That holds for a yes/no and a choice too: a blank `outline` of `slice-3d` is a yes, because that is its default.
 - A blank value for a required input keeps the saved one. A blank value for an optional input clears it.
-- A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message, unless the wire comes from an [optional Text step](SPEC-engine.md#wires-that-leave-a-field-alone).
+- A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message, unless the wire comes from an [optional Text or Document input](SPEC-engine.md#wires-that-leave-a-field-alone).
 - For lengths, sizes and token limits, zero also means "not set": the empty text, `false`, `0`, `"0"`, and anything that is not text or a number. The step then uses its default or sends nothing. See [requests](SPEC-engine.md#empty-lengths-and-sizes).
 
 ### Files and the `@` sign
@@ -114,7 +116,7 @@ A wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `
 | `--input Text=@notes.txt` | Read the file as UTF-8 text. |
 | `--input "Text=@@home"` | The text `@home`. |
 
-The input decides how the file is read, not the file's name: text for a text input, bytes for a picture, sound, video or 3D input. A name with the ending of a picture, sound, video or 3D file says which type it is. Otherwise its first bytes do. The lists are the ones for [saved files](SPEC-report.md#file-endings). `--set` reads files in the same way.
+The input decides how the file is read, not the file's name: text for a text input, bytes for a picture, sound, video, 3D or document input. A name with the ending of a picture, sound, video or 3D file says which type it is. Otherwise its first bytes do. The lists are the ones for [saved files](SPEC-report.md#file-endings). `--set` reads files in the same way.
 
 A missing file has the code `file-not-found`. A folder or an unreadable file has `file-unreadable`. A file for a text input that is not UTF-8 has `invalid-input`, and for a text setting `invalid-setting`.
 
@@ -124,7 +126,7 @@ An output is a step with output ports and no outgoing wire. A comment is never a
 
 - Its key is the step's custom name, or the title of its type: `Greeting`, `Image`. Equal keys get a number, in the order of the run.
 - The library also finds an output by step id.
-- The value is the step's first output port. Text is always a string. Everything else that the step returned, such as more pictures, a matte or the frames of `vframes`, is reported beside it. See [all results of a step](SPEC-report.md#all-results-of-a-step).
+- The value is the step's first output port. Text is always a string. Everything else that the step returned, such as more pictures, a matte, the frames of `vframes` or the other names of `split`, is reported beside it. See [all results of a step](SPEC-report.md#all-results-of-a-step).
 - For the results of a step in the middle of the workflow, use `--save-step ID`.
 - An output behind a closed gate or on a route that was not taken has no value. That is not an error.
 
@@ -257,6 +259,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `soundtrack` | keepSound | boolean | `false` | true, false |
 | `soundtrack` | videoVolume | number | `100` | — (when keepSound is true) |
 | `soundtrack` | audioVolume | number | `100` | — (when keepSound is true) |
+| `split` | missing | select | `stop` | stop, empty |
 | `sprite-stack-render` | yaw | number | `35` | — |
 | `sprite-stack-render` | pitch | number | `30` | 0 to 90 |
 | `sprite-stack-render` | spacing | number | `1` | 0 to 4 |

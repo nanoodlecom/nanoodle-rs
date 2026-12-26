@@ -16,7 +16,7 @@ use crate::provider_media::download_recording;
 use crate::spec::{Kind, Port};
 use crate::step::Step;
 use crate::unset::js_trim;
-use crate::values::{is_hosted, json_bytes, value_text};
+use crate::values::{is_hosted, json_bytes, truthy, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
@@ -122,8 +122,8 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
             body.insert("temperature".into(), json!(0.8));
         }
         Mode::Image => {
-            let size = node.field_str("size").filter(|size| !size.is_empty()).unwrap_or_else(|| "1024x1024".into());
-            body.extend([("size".into(), json!(size)), ("n".into(), json!(1)), ("response_format".into(), json!("b64_json"))]);
+            let size = truthy(node.fields.get("size")).cloned().unwrap_or_else(|| "1024x1024".into());
+            body.extend([("size".into(), size), ("n".into(), json!(1)), ("response_format".into(), json!("b64_json"))]);
             if !prompt.is_empty() {
                 body.insert("prompt".into(), json!(prompt));
             }

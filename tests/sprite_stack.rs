@@ -1,6 +1,6 @@
 mod common;
 
-use nanoodle::{materialize, run, Ctx};
+use nanoodle::{materialize, run, Ctx, ErrorCode};
 use serde_json::Value;
 
 #[test]
@@ -21,6 +21,15 @@ fn splat_graph_runs_with_just_the_sheet_wire() {
     assert_eq!(sliced["image"], rendered["image"]);
     assert!(!rendered.contains_key("video"));
     assert_eq!(result.cost_usd, 0.0);
+}
+
+/// It is no choice that was left blank.
+#[test]
+fn an_empty_list_is_none_of_the_axes() {
+    let mut data: Value = serde_json::from_str(include_str!("fixtures/sprite-stack.json")).unwrap();
+    data["nodes"][1]["fields"]["upAxis"] = Value::Array(Vec::new());
+    let error = run(&materialize(&data).unwrap(), &Ctx::new("", "")).err().unwrap();
+    assert_eq!(error.code, Some(ErrorCode::InvalidSetting), "{error}");
 }
 
 #[test]

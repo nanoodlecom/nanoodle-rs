@@ -4,6 +4,7 @@
 //! and shared unchanged by the three executors, so there is no Rust copy of
 //! it to keep in step. It is read once, on first use.
 
+use crate::setting_ports::option_key;
 use crate::values::{is_word, Reading};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -44,6 +45,8 @@ pub enum Kind {
     Model3d,
     /// A browser game: an HTML page with everything in it.
     Game,
+    /// A PDF or a text file, with its name.
+    Document,
 }
 
 impl Kind {
@@ -63,18 +66,19 @@ impl Kind {
             Kind::Video => "video",
             Kind::Model3d => "model3d",
             Kind::Game => "game",
+            Kind::Document => "document",
         }
     }
 
     /// Is it a file, rather than text or a number?
     pub fn is_media(self) -> bool {
-        matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game)
+        matches!(self, Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game | Kind::Document)
     }
 
     fn parse(text: &str) -> Kind {
         [
             Kind::Text, Kind::Textarea, Kind::Model, Kind::Number, Kind::Boolean, Kind::Select,
-            Kind::Color, Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d, Kind::Game,
+            Kind::Color, Kind::Choice, Kind::Image, Kind::Audio, Kind::Video, Kind::Model3d, Kind::Game, Kind::Document,
         ]
         .into_iter()
         .find(|kind| kind.as_str() == text)
@@ -154,7 +158,7 @@ impl FieldSpec {
             Kind::Color => Some(Reading::Color),
             Kind::Boolean => Some(Reading::YesNo),
             Kind::Select if !self.options.is_empty() && !self.open => Some(Reading::OneOf(&self.options)),
-            Kind::Select | Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game => None,
+            Kind::Select | Kind::Image | Kind::Audio | Kind::Video | Kind::Model3d | Kind::Game | Kind::Document => None,
         }
     }
 }
@@ -172,6 +176,8 @@ pub(crate) struct NodeSpec {
     input_ports: Vec<&'static str>,
     input_families: Vec<Family>,
     wireable: Vec<&'static str>,
+    /// A wire can fill one option of the model.
+    pub wireable_options: bool,
     extra_outputs: Vec<&'static str>,
     output_families: Vec<Family>,
     presets: Option<&'static Value>,
@@ -204,11 +210,18 @@ impl NodeSpec {
                 "edit" => &["negativePrompt"],
                 "inpaint" => &["prompt", "negativePrompt"],
                 "endpoint" => &["system"],
+                "split" => &["names"],
+                "upload" | "aupload" | "vupload" => &["url"],
                 _ => &[],
             },
             input_ports: texts(node, "inputPorts"),
             input_families: families("inputPortFamilies"),
             wireable: texts(node, "wireableFields"),
+            wireable_options: match texts(node, "wireableFieldFamilies")[..] {
+                [] => false,
+                [r"^modelOpts\.[0-9A-Za-z_][0-9A-Za-z_-]*$"] => true,
+                ref other => panic!("nodes.json has unknown fields to wire {other:?}"),
+            },
             extra_outputs: texts(node, "extraOutputPorts"),
             output_families: families("outputPortFamilies"),
             presets: node.get("presetDefaults"),
@@ -228,7 +241,7 @@ impl NodeSpec {
     }
 
     pub fn accepts_wire(&self, port: &str) -> bool {
-        self.is_input_port(port) || self.wireable.contains(&port)
+        self.is_input_port(port) || self.wireable.contains(&port) || self.wireable_options && option_key(port).is_some()
     }
 
     /// Could this port carry a value in some mode of the step?
@@ -325,7 +338,7 @@ pub(crate) fn node_spec(ty: &str) -> Option<&'static NodeSpec> {
     table().types.get(ty)
 }
 
-/// Is this a field that takes no wire on any node?
+/// Is this a field that takes no wire? Only a Decide has a `branch`.
 pub(crate) fn is_never_wired(field: &str) -> bool {
     table().never_wired.contains(&field)
 }
@@ -389,7 +402,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 45);
+        assert_eq!(node_type_names().len(), 47);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -418,7 +431,7 @@ mod coverage {
                 assert_eq!(inputs::is_media_port(input.field), is_media, "{ty}.{}", input.field);
             }
             for port in &spec.input_ports {
-                let text = ["text", "prompt", "system", "a", "b", "in"].contains(port) || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
+                let text = ["text", "prompt", "system", "a", "b", "in", "document"].contains(port) || JSON_PORTS.contains(port) || spec.runs == Runs::Never;
                 assert_ne!(inputs::is_media_port(port), text, "{ty}.{port}: is it media?");
             }
         }
@@ -441,12 +454,12 @@ mod coverage {
     fn the_programs_of_every_local_step_are_decided() {
         for (ty, _) in specs().filter(|(_, spec)| spec.runs == Runs::Local) {
             let graph: Graph = crate::materialize(&serde_json::json!({ "nodes": [{ "id": "n", "type": ty }], "links": [] })).unwrap();
-            let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true).is_empty();
+            let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
                 | "mixaudio" | "trimvideo" => true,
-                "aupload" | "choice" | "composite" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "sprite-stack-render" | "text"
-                | "trim" | "upload" | "vupload" => false,
+                "aupload" | "choice" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
+                | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),
             };
             assert_eq!(needs, expected, "{ty}");

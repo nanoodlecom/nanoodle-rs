@@ -2,6 +2,7 @@
 
 use crate::chat_stream::Hear;
 use crate::client::chat_model_can;
+use crate::documents::{check_document_fits, document_too_much, with_document};
 use crate::inputs::Inputs;
 use crate::media::{check_inline_clip, clip_type, sound_format, Sizes};
 use crate::model_rules::FIXED_SAMPLING_MODELS;
@@ -83,8 +84,8 @@ pub(crate) fn ask(step: &Step, model: &str, messages: Value, options: &ChatOptio
     Ok(out)
 }
 
-fn chat(step: &Step, model: &str, messages: Vec<Value>, options: &ChatOptions) -> Result<NodeOutcome> {
-    ask(step, model, messages.into(), options, None).map(NodeOutcome::Done)
+fn chat(step: &Step, model: &str, messages: Value, options: &ChatOptions) -> Result<NodeOutcome> {
+    ask(step, model, messages, options, None).map(NodeOutcome::Done)
 }
 
 /// A wired sound or clip as a `data:` URL that a chat request can carry.
@@ -117,7 +118,12 @@ fn video_part(url: &str) -> Result<Value> {
 }
 
 pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let prompt = prompt_of(node);
+    let mut prompt = prompt_of(node);
+    let document = inputs.text("document").filter(|document| !document.is_empty());
+    let mut file = None;
+    if let Some(document) = document {
+        (prompt, file) = with_document(&prompt, document)?;
+    }
     let audio = inputs.text("audio").map(audio_part).transpose()?;
     let video = inputs.text("video").map(video_part).transpose()?;
     let pictures: Vec<Named> = inputs.numbered("img").into_iter().map(|url| (Some(url), "wired image")).collect();
@@ -128,29 +134,34 @@ pub(crate) fn run_llm(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeO
     let options = ChatOptions::of(node, own.remove("reasoning_effort"));
     // A chat model reads whole documents, so here the text needs room too.
     let mut beside = Sizes { text: text_length(&prompt) + text_length(&system), ..Sizes::default() };
-    audio.iter().chain(&video).for_each(|part| beside.add_files(part));
+    let parts: Vec<Value> = audio.into_iter().chain(video).chain(file).collect();
+    parts.iter().for_each(|part| beside.add_files(part));
     send_pictures(step, node, &pictures, beside, |images| {
-        let content = if images.is_empty() && audio.is_none() && video.is_none() {
+        let content = if images.is_empty() && parts.is_empty() {
             json!(prompt)
         } else {
             let images = images.into_iter().map(|url| json!({ "type": "image_url", "image_url": { "url": url } }));
-            std::iter::once(json!({ "type": "text", "text": prompt })).chain(images).chain(audio.clone()).chain(video.clone()).collect()
+            std::iter::once(json!({ "type": "text", "text": prompt })).chain(images).chain(parts.iter().cloned()).collect()
         };
         let system = Some(&system).filter(|system| !system.is_empty()).map(|system| json!({ "role": "system", "content": system }));
-        chat(step, &model, system.into_iter().chain([json!({ "role": "user", "content": content })]).collect(), &options)
-    }, |_| None)
+        let messages = system.into_iter().chain([json!({ "role": "user", "content": content })]).collect();
+        if document.is_some() {
+            check_document_fits(&messages)?;
+        }
+        chat(step, &model, messages, &options)
+    }, |_| document.map(|_| document_too_much()))
 }
 
 pub(crate) fn run_vision(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let question = Some(trimmed(node, "q")).filter(|q| !q.is_empty()).unwrap_or_else(|| "Describe this image.".into());
     send_pictures(step, node, &[(inputs.text("image"), "image")], Sizes { text: text_length(&question), ..Sizes::default() }, |images| {
-        let messages = vec![json!({
+        let messages = json!([{
             "role": "user",
             "content": [
                 { "type": "text", "text": question },
                 { "type": "image_url", "image_url": { "url": images[0] } }
             ]
-        })];
+        }]);
         chat(step, &model_of(node), messages, &ChatOptions::default())
     }, |_| None)
 }

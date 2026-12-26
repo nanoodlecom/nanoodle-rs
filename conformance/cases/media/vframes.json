@@ -537,5 +537,143 @@
     "apiKey": null,
     "graph": {"nodes": [{"id": "x", "type": "vframes", "name": "Out", "fields": {}}], "links": []},
     "expect": {"exit": 1, "runError": "missing-input", "refused": "x"}
+  },
+  {
+    "name": "webm-range-from-start",
+    "note": "a range of a WebM goes by what is on screen at startSec and each gap after it, as in a browser",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"frames": 3, "gap": 0.2, "dir": "start", "startSec": 0.2}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "frame3"}, "to": {"node": "f3", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
+    "expect": {
+      "outputs": {"F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#232323ff", 9]]}, "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#3a3a3aff", 9]]}, "F3": {"$media": "image/jpeg", "pixels": [[16, 16, "#808080ff", 9]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "webm-range-from-end",
+    "note": "from the end it starts a millisecond before the end of the clip, or at endSec",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"frames": 3, "gap": 0.15, "startSec": 0.3, "endSec": 0.7}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "frame3"}, "to": {"node": "f3", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
+    "expect": {
+      "outputs": {"F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#979797ff", 9]]}, "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#808080ff", 9]]}, "F3": {"$media": "image/jpeg", "pixels": [[16, 16, "#3a3a3aff", 9]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "webm-range-to-the-end",
+    "note": "with only a start, the last picture is the one on screen just before the clip ends",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"frames": 2, "gap": 0.1, "startSec": 0.1}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
+    "expect": {"outputs": {"F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#c6c6c6ff", 9]]}, "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#afafafff", 9]]}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "webm-range-past-end",
+    "note": "a start after the end is an error",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"startSec": 3}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}}]
+    },
+    "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
+    "expect": {"exit": 1, "runError": {"code": "media-failed", "message": {"$contains": "No video frames in the requested range"}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "webm-counted",
+    "note": "with a stride, or without a gap, the pictures of a WebM are counted like those of any clip",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"frames": 3, "stride": 2, "dir": "start", "startSec": 0.2}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}},
+        {"id": "f3", "type": "upload", "name": "F3", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}},
+        {"id": "4", "from": {"node": "x", "port": "frame3"}, "to": {"node": "f3", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
+    "expect": {
+      "outputs": {"F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#3a3a3aff", 9]]}, "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#696969ff", 9]]}, "F3": {"$media": "image/jpeg", "pixels": [[16, 16, "#979797ff", 9]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "webm-without-a-gap",
+    "note": "with a gap of 0 each picture counts",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "u1", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "x", "type": "vframes", "name": "Out", "fields": {"frames": 2, "gap": 0, "dir": "start", "startSec": 0.2}},
+        {"id": "f1", "type": "upload", "name": "F1", "fields": {}},
+        {"id": "f2", "type": "upload", "name": "F2", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u1", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "x", "port": "frame1"}, "to": {"node": "f1", "port": "image"}},
+        {"id": "3", "from": {"node": "x", "port": "frame2"}, "to": {"node": "f2", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"fixture": "fixtures/recorded.webm"}},
+    "expect": {"outputs": {"F1": {"$media": "image/jpeg", "pixels": [[16, 16, "#3a3a3aff", 9]]}, "F2": {"$media": "image/jpeg", "pixels": [[16, 16, "#525252ff", 9]]}}, "costUsd": 0, "requests": []}
   }
 ]

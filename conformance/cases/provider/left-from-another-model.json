@@ -102,5 +102,124 @@
     },
     "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
     "expect": {"statuses": {"n": "done"}, "warnings": 0, "requests": [{"body": {"model": "m", "size": "1024x1024", "aspect_ratio": {"$absent": true}}}]}
+  },
+  {
+    "name": "options-of-a-video",
+    "note": "when a wire names another video model, options that it does not describe stay out, and so does one that needs a choice which is not made. A value that it does not list becomes its default, the first where it names none, or the nearest where the default is not listed. One listed value is no choice. The rest goes out as saved",
+    "assets": {"clip": {"bytes": 2000, "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "old",
+          "supported_parameters": {"parameters": {"task": {"type": "select", "options": [{"value": "generate"}, {"value": "edit"}]}}}
+        },
+        {
+          "id": "new",
+          "supported_parameters": {
+            "defaults": {"style": "film"},
+            "parameters": {
+              "duration": {"type": "select", "options": [{"value": "4"}, {"value": "8"}], "default": "4"},
+              "style": {"type": "select", "label": "Look", "options": [{"value": "film"}, {"value": "ink"}]},
+              "motion": {"type": "string", "options": [{"value": "2"}, {"value": "6"}]},
+              "tempo": {"type": "string", "default": "", "options": [{"value": "60"}, {"value": "90"}, {"value": "120"}]},
+              "task": {"type": "string", "options": [{"value": "animate"}]},
+              "grain": {"type": "integer", "min": 0, "max": 9, "showWhen": {"style": ["ink"]}},
+              "negative_prompt": {"type": "text"},
+              "shots": {"type": "array"}
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "new"}},
+        {
+          "id": "v",
+          "type": "tvideo",
+          "name": "Clip",
+          "fields": {
+            "model": "old",
+            "prompt": "p",
+            "duration": "8",
+            "modelOpts": {"task": "generate", "pace": "slow", "style": "oil", "motion": "5", "tempo": "100", "grain": 4, "negative_prompt": "rain", "shots": ["a"]}
+          }
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "new", "prompt": "p", "duration": "8", "style": "film", "motion": "2", "tempo": "90", "negative_prompt": "rain", "shots": ["a"]}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
+  },
+  {
+    "name": "options-of-the-saved-video-model",
+    "note": "for the model that is saved in the step they all go out",
+    "assets": {"clip": {"bytes": 2000, "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {
+          "id": "old",
+          "supported_parameters": {"parameters": {"task": {"type": "select", "options": [{"value": "generate"}, {"value": "edit"}]}}}
+        },
+        {
+          "id": "new",
+          "supported_parameters": {
+            "defaults": {"style": "film"},
+            "parameters": {
+              "duration": {"type": "select", "options": [{"value": "4"}, {"value": "8"}], "default": "4"},
+              "style": {"type": "select", "label": "Look", "options": [{"value": "film"}, {"value": "ink"}]},
+              "motion": {"type": "string", "options": [{"value": "2"}, {"value": "6"}]},
+              "tempo": {"type": "string", "default": "", "options": [{"value": "60"}, {"value": "90"}, {"value": "120"}]},
+              "task": {"type": "string", "options": [{"value": "animate"}]},
+              "grain": {"type": "integer", "min": 0, "max": 9, "showWhen": {"style": ["ink"]}},
+              "negative_prompt": {"type": "text"},
+              "shots": {"type": "array"}
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "new"}},
+        {
+          "id": "v",
+          "type": "tvideo",
+          "name": "Clip",
+          "fields": {"model": "new", "prompt": "p", "duration": "8", "modelOpts": {"task": "generate", "style": "oil", "grain": 4}}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "new", "prompt": "p", "duration": "8", "style": "oil", "task": "generate", "grain": 4}
+        },
+        {"method": "GET", "path": "/api/video/status?requestId=run-1"}
+      ]
+    }
   }
 ]

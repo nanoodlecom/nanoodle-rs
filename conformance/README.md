@@ -246,7 +246,7 @@ A file in `estimates/` is named after a list of the catalog: `video`, `image`, `
 { "note": "ten minutes", "type": "transcribe", "fields": { "model": "m" }, "wires": { "audio": { "type": "aupload", "fields": { "duration": 600 } } }, "usd": 0.1, "basis": "catalog" }
 ```
 
-`wires` gives, for each input port, the upload step to connect to it: its type (`upload`, `vupload`, `aupload` or `mupload`), or an object with its type and `fields`. With only the type the step is empty and has `optional: true`, and still counts as filled. A picture is a PNG that ends after its header, which has the size. `usd` and `basis` are what the estimate says for the step when the catalog has only that row, in the list that the file is named after. `tests/estimate-cases.test.mjs` runs them for JavaScript.
+`wires` gives, for each port, the step to connect to it: the type of an upload step (`upload`, `vupload`, `aupload` or `mupload`), or an object with its type and `fields`. For a setting that is a `text` or a `choice`. With only the type the step is empty and has `optional: true`, and still counts as filled. A picture is a PNG that ends after its header, which has the size. `usd` and `basis` are what the estimate says for the step when the catalog has only that row, in the list that the file is named after. `tests/estimate-cases.test.mjs` runs them for JavaScript.
 
 ## Add a case
 

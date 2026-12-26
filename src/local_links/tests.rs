@@ -240,7 +240,7 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
     for (ty, spec) in table["nodes"].as_object().unwrap().iter().filter(|(ty, _)| *ty != "endpoint") {
         let names = |key: &str| spec[key].as_array().unwrap().iter().map(|name| name.as_str().unwrap()).collect::<Vec<_>>();
         let mut fixed = names("inputPorts");
-        fixed.retain(|port| !["a", "b", "text", "multi_prompt", "keyframes", "element_list"].contains(port));
+        fixed.retain(|port| !["a", "b", "text", "document", "multi_prompt", "keyframes", "element_list"].contains(port));
         let families: Vec<_> = names("inputPortFamilies").iter().map(|family| family[1..].split(|c: char| !c.is_ascii_lowercase()).next().unwrap()).collect();
         let numbered = |number: u32| families.iter().map(move |family| format!("{family}{number}"));
         for port in fixed.iter().map(|port| (*port).to_owned()).chain([2, 3, 12].into_iter().flat_map(numbered)) {
@@ -248,6 +248,9 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
             let beside: Vec<_> = fixed.iter().map(|port| (*port).to_owned()).chain(numbered(4)).filter(|other| *other != port).collect();
             let codes = [&[][..], &beside].map(|others| {
                 let mut nodes = vec![endpoint("a", STRANGER, kind(&port)), node("s", ty, fields.clone())];
+                if ty == "tts" {
+                    nodes[1]["fields"]["model"] = "f5-tts".into(); // Not every model takes a recording.
+                }
                 let mut wires = vec![format!("a.{} > s.{port}", kind(&port))];
                 for (number, other) in others.iter().enumerate() {
                     nodes.push(node(&format!("t{number}"), "text", json!({ "text": file(other) })));
@@ -271,9 +274,18 @@ fn a_sound_that_goes_into_a_chat_is_not_opened_for_an_endpoint_either() {
 
 #[test]
 fn a_link_that_passed_through_other_steps_keeps_the_rule_of_the_endpoint_it_came_from() {
-    let joined = |url| pass(&[endpoint("a", url, "image"), node("j", "join", json!({})), vision()], &["a.image > j.a", "j.text > v.image"], LAN);
-    check(joined(STRANGER), &[], &[ASKED], REFUSED);
-    check(joined(AT_HOME), &[LAN], &["make: nothing", &format!("{CHAT}: file")], None);
+    for (step, wires) in [
+        (node("j", "join", json!({})), ["a.image > j.a", "j.text > v.image"]),
+        (node("j", "split", json!({ "names": "1" })), ["a.image > j.text", "j.1 > v.image"]),
+    ] {
+        let passed = |url| pass(&[endpoint("a", url, "image"), step.clone(), vision()], &wires, LAN);
+        check(passed(STRANGER), &[], &[ASKED], REFUSED);
+        check(passed(AT_HOME), &[LAN], &["make: nothing", &format!("{CHAT}: file")], None);
+    }
+    // This model gets the file of a voice sample, so the step reads the link itself.
+    let speech = node("t", "tts", json!({ "model": "voxtral-mini-tts-3-0", "prompt": "p" }));
+    let sample = [endpoint("a", STRANGER, "audio"), node("j", "split", json!({ "names": "1" })), speech];
+    check(pass(&sample, &["a.audio > j.text", "j.1 > t.audio"], LAN), &[], &[ASKED], REFUSED);
 }
 
 #[test]

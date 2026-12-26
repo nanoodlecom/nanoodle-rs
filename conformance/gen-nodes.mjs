@@ -13,6 +13,7 @@ if (!existsSync(at("../src/graph.mjs"))) {
 }
 const { NODE_TYPES, MAX_FRAMES, isInputPort, materialize, wireIssue } = await import("../src/graph.mjs");
 const { INPUT_SPECS, SETTING_SPECS } = await import("../src/io-specs.mjs");
+const { SPLIT_MAX, SPLIT_NAMES } = await import("../src/split-text.mjs");
 const { MODEL3D_IMAGE_DEFAULT } = await import("../src/catalog.mjs");
 const { CLEANVOICE_DEFAULT_MODEL } = await import("../src/cleanvoice.mjs");
 const { CHARACTER_SLICE_DEFAULTS } = await import("../src/sprite-slices.mjs");
@@ -30,6 +31,8 @@ const REQUIRED = {
   aupload: [{ ports: ["audio"], fields: ["audio", "url"], unless: "optional" }],
   vupload: [{ ports: ["video"], fields: ["video", "url"], unless: "optional" }],
   mupload: [{ ports: ["model"], fields: ["model", "url"], unless: "optional" }],
+  dupload: [{ ports: ["document"], fields: ["document"], unless: "optional" }],
+  split: [{ ports: ["text"], when: "missing is stop" }],
   resize: [{ ports: ["image"] }],
   mask: [{ ports: ["image"] }],
   vision: [{ ports: ["image"] }],
@@ -49,6 +52,7 @@ const REQUIRED = {
     { ports: ["image"], fields: ["image"], when: "the model takes only an image" },
   ],
   remix: [{ ports: ["audio"] }],
+  tts: [{ ports: ["audio"], when: "the model has no voices of its own, and extraJson holds no sample" }],
   transcribe: [{ ports: ["audio", "url"], fields: ["url"] }],
   cleanvoice: [{ ports: ["audio", "video", "url"], fields: ["url"] }],
   trim: [{ ports: ["audio"] }],
@@ -80,8 +84,12 @@ const NEEDS_WHEN = {
   combine: [{ program: "ffmpeg", when: "dedup is on, which is the default" }],
   upload: [{ program: "chrome", when: "its picture is drawn from a Texture maker recipe, the texture field" }],
   qr: [{ program: "chrome", when: "look is not plain, or the picture is an SVG. The default look is not plain" }],
+  tts: [{ program: "ffmpeg", when: "the voice sample is a file of another kind than WAV, for a model that gets the file" }],
   resize: SVG, mask: SVG, composite: SVG, inpaint: SVG, depthshift: SVG, decide: SVG,
 };
+
+// Steps whose output ports are called like the lines of a field, max at most. SPEC-engine "Split text" has the rules.
+const OUTPUT_NAMES = { split: { field: "names", default: SPLIT_NAMES, max: SPLIT_MAX } };
 
 // Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
 const NEVER_WIRED = ["onError", "branch"];
@@ -158,12 +166,21 @@ function namesAndFamilies(candidates, accepts, type) {
 }
 
 // Every quoted word in the port code is a possible port name, so new ones are found without a list here.
-const words = new Set(["graph.mjs", "io-specs.mjs"].flatMap((f) =>
+const words = new Set(["graph.mjs", "io-specs.mjs", "setting-ports.mjs"].flatMap((f) =>
   [...readFileSync(at(`../src/${f}`), "utf8").matchAll(/"([A-Za-z_][\w]*)"|\/\^([a-z]+)/g)].map((m) => m[1] ?? m[2])));
 
 const wire = (from, fromPort, to, toPort) => wireIssue(
   { from: { node: "s", port: fromPort }, to: { node: "t", port: toPort } },
   new Map([["s", { id: "s", type: from, fields: {} }], ["t", { id: "t", type: to, fields: {} }]]))?.code;
+
+// A wire into one option of the model. No list holds those names, because they come from the catalog.
+const OPTION_PORTS = "^modelOpts\\.[0-9A-Za-z_][0-9A-Za-z_-]*$";
+function optionPorts(type) {
+  const taken = ["modelOpts.quality", "modelOpts.2x-fast"].map((p) => wire("text", "text", type, p) !== "invalid-target-port");
+  const odd = ["modelOpts.", "modelOpts.-a", "modelOpts.a.b", "modelOpts.a b", "modelOpts.é", "modelopts.a"].filter((p) => wire("text", "text", type, p) !== "invalid-target-port");
+  if (odd.length || new Set(taken).size > 1) throw new Error(`${type}: cannot describe the ports ${odd}`);
+  return taken[0] ? [OPTION_PORTS] : [];
+}
 
 const spec = ({ f, def, ...rest }) => ({ field: f, ...rest, ...(def !== undefined ? { default: def } : {}) });
 
@@ -171,7 +188,7 @@ function describe(type) {
   const t = NODE_TYPES[type], node = { type };
   const inputs = namesAndFamilies(words, (p) => !!isInputPort(node, p), type);
   const target = namesAndFamilies(words, (p) => !NEVER_WIRED.includes(p) && wire("text", "text", type, p) !== "invalid-target-port", type);
-  const sources = namesAndFamilies(words, (p) => wire(type, p, "join", "a") !== "invalid-source-port", type);
+  const sources = namesAndFamilies(words, (p) => !OUTPUT_NAMES[type] && wire(type, p, "join", "a") !== "invalid-source-port", type);
   const main = (t.outputs || []).map((o) => ({ ...o }));
   return {
     title: t.title,
@@ -182,9 +199,11 @@ function describe(type) {
     inputPortFamilies: inputs.families,
     unsupportedInputPorts: inputs.names.filter((p) => wire("text", "text", type, p) === "unsupported-target-port"),
     wireableFields: target.names.filter((p) => !inputs.names.includes(p)),
+    ...(optionPorts(type).length ? { wireableFieldFamilies: optionPorts(type) } : {}),
     outputs: main,
     extraOutputPorts: sources.names.filter((p) => !main.some((o) => o.name === p) && !sources.families.some((f) => new RegExp(f).test(p))),
     outputPortFamilies: sources.families,
+    ...(OUTPUT_NAMES[type] ? { outputNames: OUTPUT_NAMES[type] } : {}),
     required: REQUIRED[type] ?? [],
     needs: NEEDS[type] ?? [],
     ...(NEEDS_WHEN[type] ? { needsWhen: NEEDS_WHEN[type] } : {}),

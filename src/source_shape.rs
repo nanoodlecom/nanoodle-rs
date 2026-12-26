@@ -4,7 +4,6 @@
 
 use crate::model_rules::lookup;
 use crate::unset::{js_space, js_trim};
-use std::collections::HashSet;
 
 /// Shapes this close to the nearest one count as equally near, as a
 /// difference of ln(width / height).
@@ -47,7 +46,7 @@ pub(crate) struct Shape {
     /// Width over height.
     pub ratio: f64,
     /// None for a bare ratio.
-    pixels: Option<f64>,
+    pub pixels: Option<f64>,
 }
 
 impl Shape {
@@ -72,20 +71,38 @@ fn is_tier(value: &str) -> bool {
     value.strip_suffix(['k', 'K']).is_some_and(|number| !number.is_empty() && number.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).is_empty())
 }
 
-/// The ratio as toFixed(2) in JavaScript writes it, which rounds a middle up.
-/// `{:.2}` alone rounds it to the even side.
-fn two_decimals(ratio: f64) -> String {
-    format!("{:.2}", if ratio * 8.0 % 2.0 == 1.0 { ratio.next_up() } else { ratio })
+/// Are these ratios of more than one shape? They count to two decimals, as
+/// toFixed() writes them. It rounds a number in the middle up, `{:.2}` to the
+/// even side.
+pub(crate) fn several_shapes(ratios: impl IntoIterator<Item = f64>) -> bool {
+    let mut ratios = ratios.into_iter().map(|ratio| format!("{:.2}", if ratio * 8.0 % 2.0 == 1.0 { ratio.next_up() } else { ratio }));
+    let first = ratios.next();
+    ratios.any(|ratio| Some(ratio) != first)
+}
+
+/// The listed values that are shapes: 1k and 2k are sizes. None when they all
+/// have the same one.
+fn shapes_of(listed: &[String]) -> Vec<(&String, Shape)> {
+    let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
+    if several_shapes(shapes.iter().map(|(_, shape)| shape.ratio)) { shapes } else { Vec::new() }
+}
+
+/// Which of the `listed` values stands for the shape of the picture: the
+/// automatic one, or an empty text when the picture decides. None when a list
+/// has no shapes.
+pub(crate) fn source_choice(listed: &[String]) -> Option<&str> {
+    let automatic = listed.iter().map(String::as_str).find(|value| is_automatic(value));
+    automatic.or_else(|| (!shapes_of(listed).is_empty()).then_some(""))
 }
 
 /// What goes out of the `listed` values. `size` tells how large the picture
 /// is, and is only asked when that decides. None when the chosen value stays.
 pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl FnOnce() -> Option<(u32, u32)>) -> Option<String> {
-    if let Some(automatic) = listed.iter().find(|value| is_automatic(value)) {
-        return Some(automatic.clone());
+    if let Some(automatic) = source_choice(listed).filter(|choice| !choice.is_empty()) {
+        return Some(automatic.to_owned());
     }
-    let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
-    if shapes.iter().map(|(_, shape)| two_decimals(shape.ratio)).collect::<HashSet<_>>().len() < 2 {
+    let shapes = shapes_of(listed);
+    if shapes.is_empty() {
         return None;
     }
     let (width, height) = size()?;
@@ -105,8 +122,8 @@ mod tests {
 
     #[test]
     fn a_ratio_counts_to_two_decimals_and_a_middle_goes_up() {
-        for (listed, chosen) in [(["63:100", "5:8"], None), (["62:100", "5:8"], Some("62:100")), (["113:100", "9:8"], None), (["2:3", "3:2"], Some("2:3"))] {
-            assert_eq!(source_shape(&listed.map(str::to_owned), None, || Some((62, 100))).as_deref(), chosen, "{listed:?}");
+        for (listed, want) in [(["63:100", "5:8"], None), (["62:100", "5:8"], Some("")), (["113:100", "9:8"], None), (["2:3", "3:2"], Some(""))] {
+            assert_eq!(source_choice(&listed.map(str::to_owned)), want, "{listed:?}");
         }
     }
 }

@@ -39,10 +39,38 @@ fn inputs_and_settings_reach_the_request() {
 
 #[test]
 fn a_saved_empty_list_is_no_value() {
-    let graph = graph(&[node("n", "llm", json!({ "model": "m", "prompt": [], "temperature": [] }))], &[]);
-    let workflow = Workflow::from_json(&graph.to_string()).unwrap();
-    assert_eq!(workflow.inputs()[0].default, None);
-    assert_eq!(workflow.find_setting("n.temperature").unwrap().default, Some(json!("0.8")));
+    for empty in [json!([]), json!([null])] {
+        let workflow = load(graph(&[node("n", "llm", json!({ "model": "m", "prompt": empty, "temperature": empty }))], &[]));
+        assert_eq!(workflow.inputs()[0].default, None);
+        assert_eq!(workflow.find_setting("n.temperature").unwrap().default, Some(json!("0.8")));
+    }
+}
+
+#[test]
+fn a_sound_has_its_settings_also_when_the_step_that_brings_it_is_gone() {
+    let workflow = load(graph(&[node("m", "mixaudio", json!({}))], &["gone.audio > m.audio2"]));
+    let keys: Vec<_> = workflow.settings().into_iter().map(|setting| setting.key).collect();
+    assert_eq!(keys, ["m.mode", "m.volume2", "m.start2"]);
+}
+
+/// JavaScript drops the mark at the start of a file, but not U+0085.
+#[test]
+fn a_name_loses_the_white_space_that_javascript_drops() {
+    for (saved, shown) in [("\u{feff}Topic ", "Topic"), ("\u{85}", "\u{85}"), ("\u{feff}", "Text")] {
+        let input = &load(graph(&[json!({ "id": "t", "type": "text", "name": saved })], &[])).inputs()[0];
+        assert_eq!((&*input.key, &*input.title), (shown, shown));
+    }
+}
+
+/// JavaScript keeps half of an emoji. A Rust text shows U+FFFD.
+#[test]
+fn choices_and_ports_cut_in_an_emoji_are_shown_with_a_replacement_character() {
+    let nodes = [node("c", "choice", json!({ "options": "CUT" })), node("s", "split", json!({ "names": "CUT" })), node("j", "join", json!({}))];
+    let json = graph(&nodes, &["c.text > s.text", "s.CUT > j.a"]).to_string().replace("CUT", r"\ud83d");
+    let workflow = Workflow::from_json(&json).unwrap();
+    assert_eq!(workflow.inputs()[0].options, ["\u{fffd}"]);
+    assert_eq!(workflow.graph().nodes[1].outputs()[0].name, "\u{fffd}");
+    assert!(workflow.warnings().is_empty(), "{:?}", workflow.warnings());
 }
 
 #[test]
@@ -191,6 +219,7 @@ fn a_wrong_wire_is_a_warning_until_the_run() {
         ("v.video > n.onError", ErrorCode::UnsupportedTargetPort),
         ("v.nope > n.prompt", ErrorCode::InvalidSourcePort),
         ("v.video > n.nope", ErrorCode::InvalidTargetPort),
+        ("v.video > n.branch", ErrorCode::InvalidTargetPort),
         ("gone.text > n.prompt", ErrorCode::MissingWireNode),
     ] {
         let workflow = provider.workflow(graph(&nodes, &[wire]));

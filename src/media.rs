@@ -8,7 +8,7 @@ use crate::{ErrorCode, Kind, NanoodleError, Result};
 use base64::alphabet;
 use base64::engine::{general_purpose::GeneralPurposeConfig, DecodePaddingMode, GeneralPurpose};
 use base64::Engine as _;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -139,7 +139,7 @@ pub(crate) fn data_url_bytes(url: &str) -> Result<(Vec<u8>, String)> {
     Ok((bytes, mime.to_owned()))
 }
 
-fn percent_decode(text: &str) -> Vec<u8> {
+pub(crate) fn percent_decode(text: &str) -> Vec<u8> {
     let bytes = text.as_bytes();
     let hex = |at: usize| (*bytes.get(at)? as char).to_digit(16);
     let mut out = Vec::with_capacity(bytes.len());
@@ -276,7 +276,7 @@ const EXTENSIONS: &[(&str, &str)] = &[
     ("glb", "model/gltf-binary"), ("gltf", "model/gltf+json"),
     ("ply", "model/ply"), ("ply", "application/ply"), ("ply", "application/x-ply"),
     ("fbx", "model/fbx"), ("obj", "model/obj"), ("stl", "model/stl"), ("usdz", "model/vnd.usdz+zip"), ("3mf", "model/3mf"),
-    ("txt", "text/plain"), ("json", "application/json"), ("html", "text/html"),
+    ("pdf", "application/pdf"), ("txt", "text/plain"), ("md", "text/markdown"), ("csv", "text/csv"), ("json", "application/json"), ("html", "text/html"),
 ];
 
 /// The ending for a type, without a dot. `bin` when unknown.
@@ -284,11 +284,11 @@ pub(crate) fn extension_for(mime: &str) -> &'static str {
     EXTENSIONS.iter().find(|(_, listed)| listed.eq_ignore_ascii_case(mime)).map_or("bin", |(extension, _)| extension)
 }
 
-/// The type a file's ending stands for. Text, JSON and pages are no media,
-/// whatever they are called.
+/// The type a file's ending stands for. Documents, JSON and pages are no
+/// media, whatever they are called.
 fn media_type_for(extension: &str) -> Option<&'static str> {
     EXTENSIONS.iter().find(|(listed, _)| listed.eq_ignore_ascii_case(extension)).map(|(_, mime)| *mime)
-        .filter(|mime| !matches!(*mime, "text/plain" | "application/json" | "text/html"))
+        .filter(|mime| ["image/", "audio/", "video/", "model/"].iter().any(|family| mime.starts_with(family)))
 }
 
 pub(crate) fn is_generic(mime: &str) -> bool {
@@ -313,6 +313,10 @@ pub(crate) fn is_no_file(bytes: &[u8], mime: &str, json: bool, page: bool) -> bo
 /// or something of their own. Then its first bytes tell what it is, and after
 /// them the ending of its link.
 fn file_type(stated: String, bytes: &[u8], url: &str) -> String {
+    let head = url.split_once(',').map_or("", |(head, _)| head);
+    if stated.eq_ignore_ascii_case("text/plain") && has_prefix(head, "data:") && head.split(';').skip(1).any(|part| has_prefix(part, "name=")) {
+        return stated; // the text file of a Document input
+    }
     if is_generic(&stated) || stated.eq_ignore_ascii_case("text/plain") {
         let seen = sniff_mime(bytes);
         if !is_generic(seen) {
@@ -508,13 +512,16 @@ impl fmt::Debug for MediaFile {
 #[derive(Clone, PartialEq)]
 pub struct MediaRef<'a> {
     url: Cow<'a, str>,
+    /// Of a local file whose ending says nothing about media. Only documents
+    /// use it.
+    name: Option<String>,
 }
 
 impl<'a> MediaRef<'a> {
     /// Text that is not a `data:` or http(s) URL is not media.
     pub fn new(url: impl Into<Cow<'a, str>>) -> Option<Self> {
         let url = url.into();
-        (has_prefix(&url, "data:") || is_hosted(&url)).then_some(MediaRef { url })
+        (has_prefix(&url, "data:") || is_hosted(&url)).then_some(MediaRef { url, name: None })
     }
 
     /// The `data:` URL or address itself.
@@ -589,12 +596,17 @@ impl fmt::Debug for MediaRef<'_> {
 
 impl From<MediaRef<'_>> for Value {
     fn from(media: MediaRef) -> Value {
-        Value::String(media.url.into_owned())
+        match (&media.name, media.url.split_once(',')) {
+            (Some(name), Some((_, data))) => json!({ "data": data, "mime": media.mime(), "name": name }),
+            _ => Value::String(media.url.into_owned()),
+        }
     }
 }
 
 /// Read a local file as a media input. Its extension tells the type, or
-/// else its first bytes.
+/// else its first bytes. A document, which is a PDF or a `.txt`, `.md` or
+/// `.csv` file, keeps its name. For one that is no file yet, pass
+/// `json!({ "data": BASE64, "name": "report.txt" })`.
 ///
 /// ```
 /// use nanoodle::{media_from_file, RunOptions, Workflow};
@@ -610,7 +622,9 @@ pub fn media_from_file(path: impl AsRef<Path>) -> Result<MediaRef<'static>> {
     let bytes = std::fs::read(path)
         .map_err(|e| NanoodleError::unreadable(format_args!("cannot read {}", path.display()), &e))?;
     let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
-    Ok(MediaRef { url: bytes_to_data_url(&bytes, media_type_for(extension)).into() })
+    let mime = media_type_for(extension);
+    let name = path.file_name().filter(|_| mime.is_none()).map(|name| name.to_string_lossy().into_owned());
+    Ok(MediaRef { url: bytes_to_data_url(&bytes, mime).into(), name })
 }
 
 #[cfg(test)]

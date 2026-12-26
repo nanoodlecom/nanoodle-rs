@@ -6,6 +6,7 @@ use super::{
     sprite_stack::{flag, number},
     PngImage,
 };
+use crate::values::{js_string, truthy};
 use crate::{stop, Result};
 use serde_json::{json, Map, Value};
 use std::rc::Rc;
@@ -557,15 +558,7 @@ pub(super) fn slice_model(
         let scene = gltf::Scene::open(raw, decode, clip, count)?;
         (Model::Mesh(scene.pose(0)?), Some(scene), "mesh", "y")
     };
-    let axis = match fields.get("upAxis") {
-        None | Some(Value::Null | Value::Bool(false)) => default_axis,
-        Some(value) => match value.as_str() {
-            Some("auto" | "") => default_axis,
-            Some(axis) => axis,
-            None if value.as_f64() == Some(0.) => default_axis,
-            None => "not an axis", // the grid refuses it
-        },
-    };
+    let axis = truthy(fields.get("upAxis")).filter(|axis| **axis != "auto").map_or_else(|| default_axis.to_owned(), js_string);
     // One bounding pass fixes the ground plane for every pose without storing the entire clip.
     let mut bounds = Bounds {
         min: [f64::INFINITY; 3],
@@ -577,7 +570,7 @@ pub(super) fn slice_model(
             bounds.include(&Model::Mesh(scene.pose(i)?));
         }
     }
-    let grid = Grid::new(bounds, axis, settings.size, settings.layers)?;
+    let grid = Grid::new(bounds, &axis, settings.size, settings.layers)?;
     let mut layout = json!({"version":1,"order":"bottom-to-top","columns":grid.layers,"rows":1,"tileWidth":grid.size,"tileHeight":grid.size,"upAxis":axis,"source":source,"bounds":{"min":grid.min,"max":grid.max},"pixelSize":grid.unit,"layerHeight":grid.step});
     let first = rasterize(&first_pose, &grid, settings, palette)?;
     drop(first_pose);
@@ -662,20 +655,19 @@ mod tests {
             "meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],
             "nodes":[{"translation":[3,4,5],"mesh":0}]
         }).to_string();
-        let fields = json!({"resolution":16, "slices":8,"outline":true,"palette":0});
-        let fields = fields.as_object().unwrap();
+        let slice = |fields: Value| {
+            let fields = fields.as_object().unwrap();
+            slice_model(mesh.as_bytes(), fields, &SliceSettings::new(fields).unwrap(), None, &|_| panic!("untextured primitive"))
+        };
+        for axis in [json!("w"), json!(["a"]), json!([])] {
+            let error = slice(json!({"resolution":16, "slices":8,"upAxis":axis})).err().unwrap();
+            assert_eq!(error.message, "Up axis must be auto, x, y or z.");
+        }
         let Sliced {
             first: image,
             layout,
             ..
-        } = slice_model(
-            mesh.as_bytes(),
-            fields,
-            &SliceSettings::new(fields).unwrap(),
-            None,
-            &|_| panic!("untextured primitive"),
-        )
-        .unwrap();
+        } = slice(json!({"resolution":16, "slices":8,"outline":true,"palette":0})).unwrap();
         assert_eq!((image.width, image.height), (128, 16));
         assert_eq!(layout["upAxis"], "y");
         assert_eq!(layout["bounds"]["min"][1].as_f64(), Some(4.));

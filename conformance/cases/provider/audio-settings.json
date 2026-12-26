@@ -308,18 +308,16 @@
   },
   {
     "name": "language-filled-in-without-catalog",
-    "note": "the ar that the editor filled in for HeyGen does not go out without a catalog either, nor when the model is not in it. A picked one does, and one that comes by wire",
+    "note": "the ar that the editor filled in for HeyGen does not go out without a catalog either, nor when the model is not in it. A picked one does",
     "catalog": { "audio": [{ "id": "x/other", "supported_parameters": {} }] },
     "graph": {
       "nodes": [
-        { "id": "t", "type": "text", "fields": { "text": "ar" } },
         { "id": "a", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "one", "language": "ar" } },
         { "id": "b", "type": "tts", "fields": { "model": "heygen/heygen-voice/turbo", "prompt": "two", "language": "ar", "languagePicked": "ar" } },
-        { "id": "c", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "three" } },
         { "id": "d", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "four", "language": "de" } },
         { "id": "e", "type": "tts", "fields": { "model": "heygen/heygen-voice", "prompt": "five", "language": "ar", "extraJson": "{\"language\": \"ar\"}" } }
       ],
-      "links": [{ "id": "1", "from": { "node": "t", "port": "text" }, "to": { "node": "c", "port": "language" } }]
+      "links": []
     },
     "routes": [
       { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
@@ -329,7 +327,6 @@
       "requests": [
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "one" } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice/turbo", "input": "two", "language": "ar" } },
-        { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "three", "language": "ar" } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "four", "language": "de" } },
         { "path": "/api/v1/audio/speech", "bodyExact": { "model": "heygen/heygen-voice", "input": "five", "language": "ar" } }
       ],

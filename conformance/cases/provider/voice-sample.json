@@ -1,0 +1,520 @@
+[
+  {
+    "name": "link",
+    "note": "this model opens the recording itself, so it gets the link. The sample takes the place of the voice",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/me.mp3"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": "https://cdn.example/me.mp3"}}]}
+  },
+  {
+    "name": "file",
+    "note": "this one gets the file as plain base64, without data: in front",
+    "assets": {"memo": {"wav": {}}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi", "voice": "amy", "speed": "1.5"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "voxtral-mini-tts-3-0", "input": "hi", "ref_audio": "{{b64:memo}}", "speed": 1.5}}]}
+  },
+  {
+    "name": "file-behind-a-link",
+    "note": "a link is opened for it",
+    "assets": {"memo": {"wav": {}}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{other}}/me.wav"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"origin": "other", "path": "^/me\\.wav$", "asset": "memo"}, {"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"requests": [{"origin": "other", "path": "/me.wav", "auth": false}, {"path": "/api/v1/audio/speech", "body": {"ref_audio": "{{b64:memo}}"}}]}
+  },
+  {
+    "name": "key-of-the-catalog",
+    "note": "the catalog can name the key. Only a key with an entry of its own counts",
+    "assets": {"memo": {"wav": {}}, "song": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "copy", "name": "Copy Two", "supported_parameters": {"voices": ["amy", "bob"], "ref_audio": {"type": "string"}, "ref_audio_url": "see the docs"}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "copy", "prompt": "hi", "voice": "bob"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "copy", "input": "hi", "ref_audio": "{{b64:memo}}"}}]}
+  },
+  {
+    "name": "link-key-of-the-catalog",
+    "note": "a key that ends in _url takes a link",
+    "assets": {"song": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "clone", "name": "Clone One", "supported_parameters": {"voices": ["amy"], "reference_audio_url": {"type": "string", "required": true}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/me.mp3"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "clone", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "clone", "input": "hi", "reference_audio_url": "https://cdn.example/me.mp3"}}]}
+  },
+  {
+    "name": "a-little-over",
+    "note": "a WAV of up to 30.5 seconds goes out as it is",
+    "assets": {"memo": {"wav": {"seconds": 30.4}}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "voxtral-mini-tts-3-0", "input": "hi", "ref_audio": "{{b64:memo}}"}}]}
+  },
+  {
+    "name": "long",
+    "note": "of a longer one the first 30 seconds go out, as a mono WAV of 24 kHz",
+    "assets": {"memo": {"wav": {"seconds": 40, "channels": 2}}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": ["audio-trimmed"], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": 1920060}}}]}
+  },
+  {
+    "name": "large",
+    "note": "one that is too large for a request goes out that way too, also when it is given for the run. Nothing is cut off, so there is no warning",
+    "inputs": {"Me": "@{{file:memo}}"},
+    "assets": {"memo": {"wav": {"seconds": 25, "rate": 48000, "channels": 2}}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "name": "Me", "fields": {}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": 1600060}}}]}
+  },
+  {
+    "name": "mp3",
+    "note": "a short MP3 goes out as it is",
+    "requires": ["ffmpeg"],
+    "assets": {"memo": {"fixture": "../media/fixtures/tone.mp3"}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "voxtral-mini-tts-3-0", "input": "hi", "ref_audio": "{{b64:memo}}"}}]}
+  },
+  {
+    "name": "another-kind",
+    "note": "a sound of another kind becomes such a WAV",
+    "requires": ["ffmpeg"],
+    "assets": {"memo": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1"], "ext": "flac"}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": {"min": 64060, "max": 64200}}}}]}
+  },
+  {
+    "name": "another-kind-without-ffmpeg",
+    "note": "that takes ffmpeg, which is known before an earlier step is paid for",
+    "hide": ["ffmpeg"],
+    "assets": {"memo": {"bytes": 3000, "mime": "audio/flac"}},
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "what to say?"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "p", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-tool", "message": {"$contains": "ffmpeg"}}, "refused": "s"}
+  },
+  {
+    "name": "empty-input",
+    "note": "an optional Audio input that was left empty is no wire: the voice is sent, and no list of models is asked for",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"optional": true}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "any-voice", "prompt": "hi", "voice": "amy"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "any-voice", "input": "hi", "voice": "amy"}}]}
+  },
+  {
+    "name": "in-the-extra-settings",
+    "note": "a sample in extraJson counts too, and the voice stays out",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [{"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy", "extraJson": "{\"ref_audio_url\": \"https://cdn.example/b.wav\"}"}}],
+      "links": []
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": "https://cdn.example/b.wav"}}]}
+  },
+  {
+    "name": "beside-the-extra-settings",
+    "note": "a wired sample wins over it",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/me.mp3"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "extraJson": "{\"ref_audio_url\": \"https://cdn.example/b.wav\", \"voice\": \"amy\"}"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": "https://cdn.example/me.mp3"}}]}
+  },
+  {
+    "name": "wired-voice",
+    "note": "the sample takes the place of a wired voice too",
+    "assets": {"memo": {"wav": {}}, "song": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "copy", "name": "Copy Two", "supported_parameters": {"voices": ["amy", "bob"], "ref_audio": {"type": "string"}, "ref_audio_url": "see the docs"}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Bob"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "copy", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "t", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "voice"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "copy", "input": "hi", "ref_audio": "{{b64:memo}}"}}]}
+  },
+  {
+    "name": "wired-voice-that-nobody-has",
+    "note": "but a wired voice that fits nothing still stops the run",
+    "assets": {"memo": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "copy", "name": "Copy Two", "supported_parameters": {"voices": ["amy", "bob"], "ref_audio": {"type": "string"}, "ref_audio_url": "see the docs"}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "a deep voice"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "copy", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "t", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "voice"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Voice got “a deep voice”"}}, "refused": "s"}
+  },
+  {
+    "name": "model-from-a-wire",
+    "note": "the model that a wire names decides",
+    "assets": {"memo": {"wav": {}}, "song": {"wav": {}}},
+    "catalog": {
+      "audio": [{"id": "plain", "name": "Plain Voice", "supported_parameters": {"voices": ["amy", "bob"]}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "voxtral-mini-tts-3-0\n"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "plain", "prompt": "hi", "voice": "amy"}}
+      ],
+      "links": [
+        {"id": "t", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "model"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"requests": [{"body": {"model": "voxtral-mini-tts-3-0", "ref_audio": "{{b64:memo}}", "voice": {"$absent": true}}}]}
+  },
+  {
+    "name": "list-is-asked-for",
+    "note": "a model that nothing is known of is looked up",
+    "assets": {"memo": {"wav": {}}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "copy", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio-models$", "json": [{"id": "copy", "supported_parameters": {"ref_audio": {"type": "string"}}}]}, {"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"requests": [{"method": "GET", "path": "/api/v1/audio-models", "auth": false}, {"path": "/api/v1/audio/speech", "body": {"ref_audio": "{{b64:memo}}"}}]}
+  },
+  {
+    "name": "unknown-model",
+    "note": "and a sample for one that nobody lists stops the run",
+    "assets": {"memo": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "nobody", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio-models$", "json": {"data": [{"id": "copy", "supported_parameters": {"ref_audio": {"type": "string"}}}]}, "record": false}],
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This model’s settings are not known"}}, "refused": "s"}
+  },
+  {
+    "name": "only-by-link",
+    "note": "a file for a model that takes only a link stops the run before an earlier step is paid for",
+    "assets": {"memo": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "what to say?"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "p", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "f5-tts only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "cut-is-no-link",
+    "note": "a cut sound is a file too",
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "what to say?"}},
+        {"id": "u", "type": "aupload", "fields": {"url": "https://cdn.example/me.mp3"}},
+        {"id": "a", "type": "trim", "fields": {}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "p", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "u", "from": {"node": "u", "port": "audio"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "f5-tts only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "late-file",
+    "note": "a song that comes back as a file is only known to be one when it is there",
+    "assets": {"song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "music", "fields": {"model": "song", "prompt": "la"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"exit": 1, "statuses": {"a": "done", "s": "error"}, "errors": [{"nodeId": "s", "code": "unsupported-model-input"}], "costUsd": 0.03, "requestCount": 1}
+  },
+  {
+    "name": "needed",
+    "note": "a model without voices of its own needs a sample",
+    "graph": {
+      "nodes": [{"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy"}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "f5-tts needs a voice sample. Connect an Audio input with a public link to a recording."}}, "refused": "s"}
+  },
+  {
+    "name": "needed-by-the-catalog",
+    "note": "the catalog can say so. An empty input is no sample",
+    "catalog": {
+      "audio": [{"id": "clone", "name": "Clone One", "supported_parameters": {"voices": ["amy"], "reference_audio_url": {"type": "string", "required": true}}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"optional": true}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "clone", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "Clone One needs a voice sample. Connect an Audio input with a public link to a recording."}}, "refused": "s"}
+  },
+  {
+    "name": "needed-by-a-wired-model",
+    "note": "also for a model that a wire names",
+    "catalog": {
+      "audio": [
+        {"id": "plain", "name": "Plain Voice", "supported_parameters": {"voices": ["amy", "bob"]}},
+        {"id": "clone", "name": "Clone One", "supported_parameters": {"voices": ["amy"], "reference_audio_url": {"type": "string", "required": true}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "clone"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "plain", "prompt": "hi"}}
+      ],
+      "links": [{"id": "t", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "model"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "Clone One needs a voice sample. Connect an Audio input with a public link to a recording."}}, "refused": "s"}
+  },
+  {
+    "name": "not-for-this-model",
+    "note": "a sample for a model that copies no voice stops the run",
+    "catalog": {
+      "audio": [{"id": "plain", "name": "Plain Voice", "supported_parameters": {"voices": ["amy", "bob"]}}]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "what to say?"}},
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/me.mp3"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "plain", "prompt": "hi", "voice": "amy"}}
+      ],
+      "links": [
+        {"id": "p", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "Plain Voice can’t use a voice sample. Pick another model."}}, "refused": "s"}
+  },
+  {
+    "name": "aac-that-says-mp3",
+    "note": "a bare AAC stream starts with the same bits as an MP3, but the model cannot read it",
+    "requires": ["ffmpeg"],
+    "assets": {"memo": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1"], "ext": "aac", "mime": "audio/mpeg"}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": {"min": 64000, "max": 70000}}}}]}
+  },
+  {
+    "name": "mp3-of-unknown-length",
+    "note": "an MP3 whose length nobody can tell goes out as a WAV too",
+    "requires": ["ffmpeg"],
+    "programs": {"ffprobe": "#!/bin/sh\nexit 1\n"},
+    "assets": {"memo": {"fixture": "../media/fixtures/tone.mp3"}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": [], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": {"min": 6000, "max": 700000}}}}]}
+  },
+  {
+    "name": "long-mp3-of-unknown-length",
+    "note": "and when that fills all 30 seconds, there was more",
+    "requires": ["ffmpeg"],
+    "programs": {"ffprobe": "#!/bin/sh\nexit 1\n"},
+    "assets": {"memo": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=33", "-b:a", "32k"], "ext": "mp3"}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {"warnings": ["audio-trimmed"], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": {"min": 1920000, "max": 1921000}}}}]}
+  },
+  {
+    "name": "list-says-ffmpeg-is-needed",
+    "note": "when only the list says that the model takes a file, a missing ffmpeg is still known before an earlier step is paid for",
+    "hide": ["ffmpeg"],
+    "assets": {"memo": {"bytes": 3000, "mime": "audio/flac"}},
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "what to say?"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "copy", "prompt": "hi"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/audio-models$", "json": [{"id": "copy", "supported_parameters": {"ref_audio": {"type": "string"}}}]},
+      {"path": "/chat/completions$", "match": "\"chat\"", "json": {"choices": [{"message": {"content": "hello"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-tool", "message": {"$contains": "ffmpeg"}},
+      "costUsd": 0,
+      "requests": [{"method": "GET", "path": "/api/v1/audio-models", "auth": false}]
+    }
+  },
+  {
+    "name": "unknown-model-from-a-wire",
+    "note": "nor is a model known that a Text step names and the list does not have",
+    "assets": {"memo": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "chat", "prompt": "what to say?"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "t", "type": "text", "fields": {"text": "nobody"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "s", "port": "prompt"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "model"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/audio-models$", "json": [{"id": "copy"}]},
+      {"path": "/chat/completions$", "match": "\"chat\"", "json": {"choices": [{"message": {"content": "hello"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "This model’s settings are not known"}},
+      "costUsd": 0,
+      "requests": [{"method": "GET", "path": "/api/v1/audio-models", "auth": false}]
+    }
+  },
+  {"name": "link-with-a-space", "note": "white space around a link does not count", "assets": {"song": {"wav": {}}}, "graph": {"nodes": [{"id": "a", "type": "aupload", "fields": {"audio": " https://cdn.example/me.mp3"}}, {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy"}}], "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}], "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": "https://cdn.example/me.mp3"}}]}},
+  {"name": "list-in-the-extra-settings", "note": "of any shape: the provider judges it", "assets": {"song": {"wav": {}}}, "graph": {"nodes": [{"id": "s", "type": "tts", "name": "Out", "fields": {"model": "f5-tts", "prompt": "hi", "voice": "amy", "extraJson": "{\"ref_audio_url\": [\"https://cdn.example/b.wav\"]}"}}], "links": []}, "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}], "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "f5-tts", "input": "hi", "ref_audio_url": ["https://cdn.example/b.wav"]}}]}}
+]

@@ -4,28 +4,24 @@
 //! model that the catalog does not list keeps everything.
 
 use crate::image_options::fit_options;
-use crate::model_settings::{reasons, refused_effort, shape_field};
+use crate::model_lists::list_of;
+use crate::model_settings::{choices_of, from_list, reasons, refused_effort, shape_field};
 use crate::nodes::model_of;
 use crate::preflight::Changes;
 use crate::source_shape::is_automatic;
 use crate::unset::is_unset;
-use crate::{Ctx, Node};
-use serde_json::Value;
-
-/// The catalog list with the models of a step type.
-fn list_of(ty: &str) -> Option<&'static str> {
-    match ty {
-        "llm" => Some("chat"),
-        "image" | "edit" | "inpaint" => Some("image"),
-        _ => None,
-    }
-}
+use crate::values::value_text;
+use crate::video::model_opts;
+use crate::video_reference::VideoModel;
+use crate::{cat_item, Node};
+use serde_json::{Map, Value};
 
 /// What to change in `node`, which has the model of the wire, and what to say
 /// about it. `saved` is the step before any wire replaced a field, and `wired`
 /// are the ports that a wire brought something to.
-pub(crate) fn fit(ctx: &Ctx, saved: &Node, node: &Node, wired: &[&str]) -> (Changes, Option<String>) {
-    let row_of = |node: &Node| ctx.cat_item(list_of(&node.ty)?, &model_of(node));
+pub(crate) fn fit(catalog: Option<&Value>, saved: &Node, node: &Node, wired: &[&str]) -> (Changes, Option<String>) {
+    let kind = list_of(&node.ty);
+    let row_of = |node: &Node| cat_item(catalog?, kind?, &model_of(node));
     let mut changes = Changes::new();
     let Some(row) = row_of(node).filter(|_| model_of(node) != model_of(saved)) else { return (changes, None) };
     if node.ty == "llm" {
@@ -39,6 +35,13 @@ pub(crate) fn fit(ctx: &Ctx, saved: &Node, node: &Node, wired: &[&str]) -> (Chan
         }
         return (changes, refused);
     }
+    if kind == Some("video") && !wired.contains(&"modelOpts") {
+        let model = VideoModel::new(&node.ty, catalog, row["id"].as_str().unwrap_or_default());
+        changes.insert("modelOpts".into(), Some(for_clips(&model_opts(node), &model).into()));
+    }
+    if kind != Some("image") {
+        return (changes, None);
+    }
     // The settings in modelOpts were chosen for the saved model, and so was
     // the shape. An older graph keeps its shape among the settings.
     let options = node.fields.get("modelOpts");
@@ -50,12 +53,35 @@ pub(crate) fn fit(ctx: &Ctx, saved: &Node, node: &Node, wired: &[&str]) -> (Chan
         changes.insert("modelOpts".into(), Some(fit_options(options, row.get("supported_parameters"), node.fields.get("size")).into()));
     }
     // A shape that is left to the saved model is a wish: the next model may
-    // name it differently. One that came by wire was chosen for the next one.
-    let next = shape_field(node, row);
-    let chosen = if wired.contains(&next) { Some(next) } else { row_of(saved).map(|row| shape_field(node, row)) };
+    // name it differently.
+    let chosen = row_of(saved).map(|row| shape_field(saved, row));
     let is_left_open = chosen.and_then(|field| node.fields.get(field)?.as_str()).is_some_and(is_automatic);
     if node.ty != "image" && node.fields.get("matchSource") != Some(&Value::Bool(false)) && is_left_open {
         changes.insert("matchSource".into(), Some(true.into()));
     }
     (changes, None)
+}
+
+/// The options that the new model describes too, each with one of its values.
+/// One that needs another choice goes with that choice.
+fn for_clips(options: &Map<String, Value>, model: &VideoModel) -> Map<String, Value> {
+    let mut fitted = Map::new();
+    for (key, value) in options.iter().filter(|(_, value)| !value.is_null() && **value != "") {
+        let Some(listed) = model.parameter(key).filter(|listed| listed.is_object() || listed.is_array()) else { continue };
+        let is_list = matches!(listed["type"].as_str(), Some("select" | "string" | "text"));
+        let values: Vec<String> = Some(listed).filter(|_| is_list).into_iter().flat_map(|listed| choices_of(listed, None)).map(|(value, _)| value).collect();
+        if values.is_empty() || values.contains(&value_text(value)) {
+            fitted.insert(key.clone(), value.clone());
+        } else if values.len() > 1 {
+            let default = model.default(key).map_or_else(|| values[0].clone(), value_text);
+            fitted.insert(key.clone(), from_list(value, &values, Some(&default)));
+        } // One value alone is no choice, so it is left to the model.
+    }
+    // Each is taken away at once, so that one that needed it goes too.
+    for key in fitted.keys().cloned().collect::<Vec<_>>() {
+        if !model.is_shown(&fitted, &key) {
+            fitted.shift_remove(&key);
+        }
+    }
+    fitted
 }

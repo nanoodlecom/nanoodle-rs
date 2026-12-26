@@ -1,10 +1,12 @@
-//! Steps that only pass on or join stored values.
+//! Steps that only pass on, join or split texts and stored values.
 
+use crate::documents::document_text;
 use crate::inputs::Inputs;
 use crate::io::choice_options;
 use crate::nodes::NodeOutcome;
 use crate::public_link::input_media;
 use crate::requirements::mesh_source;
+use crate::split_text::split_text;
 use crate::step::Step;
 use crate::texture_recipe::texture_recipe;
 use crate::unset::js_trim;
@@ -22,6 +24,18 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         "aupload" => ("audio", file(input_media(node, "audio")?)),
         "vupload" => ("video", file(input_media(node, "video")?)),
         "mupload" => ("model", file(mesh_source(node.fields.get("model"), node.fields.get("url"))?)),
+        "dupload" => {
+            let document = file(node.field_str("document").unwrap_or_default());
+            // A PDF has no text.
+            let text = document_text(&document);
+            let mut out = object("document", document);
+            out.extend(text.map(|text| ("text".to_owned(), text.into())));
+            return Ok(NodeOutcome::Done(out));
+        }
+        "split" => {
+            let parts = split_text(&node.fields, inputs.text("text").unwrap_or_default())?;
+            return Ok(NodeOutcome::Done(parts.into_iter().map(|(name, text)| (name, text.into())).collect()));
+        }
         "choice" => ("text", chosen_option(node)),
         "join" => {
             // Written in a one-line field, so a line break arrives as "\n".

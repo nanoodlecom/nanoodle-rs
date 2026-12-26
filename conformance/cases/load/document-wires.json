@@ -1,0 +1,232 @@
+[
+  {
+    "name": "document-into-a-prompt",
+    "note": "a document goes only into a port called document. As a prompt, megabytes of base64 would be paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,SGk="}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "system"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "document-into-a-prompt-inspect",
+    "note": "inspect shows it as a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,SGk="}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "system"}},
+        {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "d.document"}}]}}
+  },
+  {
+    "name": "document-into-a-join",
+    "note": "the same for a step that costs nothing",
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,SGk="}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "document-into-a-join-inspect",
+    "note": "inspect shows it as a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,SGk="}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "j", "port": "a"}}]
+    },
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "d.document"}}]}}
+  },
+  {
+    "name": "text-into-the-document-port",
+    "note": "the port document of an LLM takes only a document",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "text-into-the-document-port-inspect",
+    "note": "inspect shows it as a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "fields": {"text": "hi"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "document"}}
+      ]
+    },
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "n.document"}}]}}
+  },
+  {
+    "name": "split-has-no-such-name",
+    "note": "a wire starts at a name that the step has. This one was renamed",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "s", "type": "split", "fields": {"names": "title"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "titel"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-source-port", "refused": true}
+  },
+  {
+    "name": "split-has-no-such-name-inspect",
+    "note": "inspect shows it as a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "s", "type": "split", "fields": {"names": "title"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "titel"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"report": {"warnings": [{"code": "invalid-source-port", "message": {"$contains": "s.titel"}}]}}
+  },
+  {
+    "name": "split-names-take-no-wire",
+    "note": "the names decide which wires exist, so they come from the file only",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}},
+        {"id": "s", "type": "split", "fields": {"names": "a"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "names"}},
+        {"id": "2", "from": {"node": "s", "port": "a"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "invalid-target-port", "refused": true}
+  },
+  {
+    "name": "split-names-take-no-wire-inspect",
+    "note": "inspect shows it as a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}},
+        {"id": "s", "type": "split", "fields": {"names": "a"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "names"}},
+        {"id": "2", "from": {"node": "s", "port": "a"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "s.names"}}]}}
+  },
+  {
+    "name": "two-names-into-one-input",
+    "note": "two outputs of one step into one input always compete",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}}, {"id": "s", "type": "split", "fields": {"names": "a\nb"}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "a"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "s", "port": "b"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}
+  },
+  {
+    "name": "two-names-into-one-input-inspect",
+    "note": "inspect shows it as a warning",
+    "command": "inspect",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}}, {"id": "s", "type": "split", "fields": {"names": "a\nb"}}, {"id": "j", "type": "join", "fields": {}}],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "a"}, "to": {"node": "j", "port": "a"}},
+        {"id": "3", "from": {"node": "s", "port": "b"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {"report": {"warnings": [{"code": "competing-input-wires", "message": {"$contains": "s.a"}}]}}
+  },
+  {
+    "name": "inspect-split",
+    "note": "the outputs of a step are its names, without quotes, blank and double lines, and at most eight. Its names are no setting",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "s", "type": "split", "fields": {"names": " a \n\nb.0.c\n\"d\"\na\ne\nf\ng\nh\ni\nj"}}], "links": []},
+    "expect": {
+      "warnings": 0,
+      "report": {
+        "inputs": [],
+        "outputs": [
+          {
+            "$exact": {
+              "key": "Split text",
+              "nodeId": "s",
+              "type": "split",
+              "ports": [
+                {"name": "a", "type": "text"},
+                {"name": "b.0.c", "type": "text"},
+                {"name": "d", "type": "text"},
+                {"name": "e", "type": "text"},
+                {"name": "f", "type": "text"},
+                {"name": "g", "type": "text"},
+                {"name": "h", "type": "text"},
+                {"name": "i", "type": "text"}
+              ]
+            }
+          }
+        ],
+        "settings": [
+          {
+            "$exact": {
+              "key": "s.missing",
+              "nodeId": "s",
+              "field": "missing",
+              "kind": "select",
+              "label": "If one is missing",
+              "title": "Split text",
+              "options": ["stop", "empty"],
+              "def": "stop"
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "inspect-split-without-names",
+    "note": "a step that was never touched has title and prompt. One whose names were erased has no output",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "s", "type": "split", "fields": {}}, {"id": "e", "type": "split", "fields": {"names": " \n"}}], "links": []},
+    "expect": {"warnings": 0, "report": {"outputs": [{"nodeId": "s", "ports": [{"name": "title"}, {"name": "prompt"}]}]}}
+  }
+]

@@ -343,5 +343,62 @@
     },
     "routes": [{"path": "/chat/completions$", "match": "\"m1\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"statuses": {"c": "skipped", "a": "done"}}
+  },
+  {
+    "name": "wired-model-that-cannot-see",
+    "note": "the model that a Choice names is checked like a saved one, before an earlier step is paid for",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "catalog": {"chat": [{"id": "blind", "capabilities": {"vision": false}}, {"id": "sees", "capabilities": {"vision": true}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "c", "type": "choice", "fields": {"options": "sees\nblind", "selected": "blind"}},
+        {"id": "broken", "type": "llm", "name": "Broken", "fields": {"model": "sees"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "paid", "port": "text"}, "to": {"node": "broken", "port": "prompt"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "img1"}},
+        {"id": "3", "from": {"node": "c", "port": "text"}, "to": {"node": "broken", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "blind cannot see images"}}, "refused": "broken"}
+  },
+  {
+    "name": "wired-model-that-can-see",
+    "note": "and the saved one does not count then",
+    "assets": {"pic": {"png": [4, 4, "#ff0000"]}},
+    "catalog": {"chat": [{"id": "blind", "capabilities": {"vision": false}}, {"id": "sees", "capabilities": {"vision": true}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "c", "type": "choice", "fields": {"options": "sees\nblind", "selected": "sees"}},
+        {"id": "a", "type": "llm", "fields": {"model": "blind", "prompt": "what is it?"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "img1"}},
+        {"id": "2", "from": {"node": "c", "port": "text"}, "to": {"node": "a", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"sees\"", "json": {"choices": [{"message": {"content": "a dot"}}], "cost": 0.01}}],
+    "expect": {"statuses": {"a": "done"}, "requests": [{"body": {"model": "sees"}}]}
+  },
+  {
+    "name": "wired-blank-model",
+    "note": "a Text step without a text that is not optional names no model",
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": " "}},
+        {"id": "broken", "type": "image", "name": "Broken", "fields": {"model": "m1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "paid", "port": "text"}, "to": {"node": "broken", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "broken", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {"exit": 1, "runError": "no-model", "refused": "broken"}
   }
 ]

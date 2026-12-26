@@ -2,7 +2,7 @@
 //! share: the same keys whether a run finished, failed or never started.
 
 use super::save::Saved;
-use nanoodle::{ErrorCode, NanoodleError, NodeRecord, RunResult, Setting, Warning, Workflow};
+use nanoodle::{ErrorCode, NanoodleError, Node, NodeRecord, RunResult, Setting, Warning, Workflow};
 use serde_json::{json, Map, Value};
 
 const CONTRACT: u32 = 1;
@@ -38,7 +38,7 @@ fn warnings<'a>(warnings: impl Iterator<Item = &'a Warning>) -> Value {
     }).collect()
 }
 
-fn node_entry(record: &NodeRecord) -> Value {
+fn node_entry(node: &Node, record: &NodeRecord) -> Value {
     let mut entry = json!({
         "status": record.status.as_str(), "ms": record.ms, "costUsd": record.cost.map(number),
         "error": record.error, "runId": record.run_id,
@@ -52,7 +52,7 @@ fn node_entry(record: &NodeRecord) -> Value {
     if let Some(gate) = &record.gated_by {
         entry["gatedBy"] = json!(gate);
     }
-    if let Some(thinking) = record.out.get("thinking") {
+    if let Some(thinking) = record.out.get("thinking").filter(|_| node.ty == "llm") {
         entry["thinking"] = thinking.clone();
     }
     entry
@@ -93,7 +93,7 @@ pub fn run_report(workflow: &Workflow, result: &RunResult, saved: Saved, error: 
     report["warnings"] = warnings(workflow.warnings().iter().chain(&result.warnings));
     report["runError"] = json!(error.map(run_error));
     let nodes: Map<String, Value> = workflow.graph().nodes.iter()
-        .filter_map(|node| Some((node.id.clone(), node_entry(result.nodes.get(&node.id)?)))).collect();
+        .filter_map(|node| Some((node.id.clone(), node_entry(node, result.nodes.get(&node.id)?)))).collect();
     report["nodes"] = nodes.into();
     report
 }

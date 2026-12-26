@@ -244,6 +244,8 @@ mod tests {
             assert_eq!(error.code, Some(ErrorCode::InvalidInput));
             assert_eq!(error.message, "the image port needs a link to a file or the file itself, but Pics gave something else");
         }
+        assert_eq!(wired("edit", "image", json!(format!(" {PIC}\n")), false).unwrap().get("image"), Some(&json!(PIC)));
+        assert!(wired("edit", "image", json!(format!(" {PIC}")), true).is_err());
         // The endpoint would choose what the key opens.
         assert!(wired("edit", "image", json!([PIC, "/v1/media/content?id=1"]), true).is_err());
         assert!(wired("edit", "image", json!([PIC, PIC]), true).is_ok());

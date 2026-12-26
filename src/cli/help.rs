@@ -28,7 +28,7 @@ commands:
 
 what to run:
   --input k=v   set a workflow input (\"Text=hello\", \"n2.system=@notes.txt\"). @path reads a file:
-                text for a text input, the bytes for a picture, sound, video or 3D input.
+                text for a text input, the bytes for a picture, sound, video, 3D file or document.
                 To send text that starts with @, double it: \"Text=@@home\" is the text @home
   --set k=v     override a setting (\"n3.sep=, \", \"n3.size=2k\"). @path and @@ work here too
   --catalog file

@@ -53,6 +53,11 @@ fn adapters(node: &Node) -> Vec<(String, f64)> {
     rows.into_iter().filter(|(url, _)| !url.is_empty()).collect()
 }
 
+/// Does the step name an adapter?
+pub(crate) fn has_lora(node: &Node) -> bool {
+    !adapters(node).is_empty()
+}
+
 /// Do the step's LoRAs go out? The catalog row of a video model lists them.
 /// The rows of image models never do, so there the id decides.
 fn takes_lora(node: &Node, id: &str, catalog: Option<&Value>) -> bool {

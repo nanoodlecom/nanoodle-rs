@@ -1,0 +1,821 @@
+[
+  {
+    "name": "fields-of-an-object",
+    "note": "keys, paths, numbers, yes or no, whole objects and a key with a dot in it",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"title\":\"Fox\",\"n\":3.50,\"ok\":false,\"none\":null,\"scenes\":[{\"prompt\":\"a\"},{\"prompt\":\"b\"}],\"a.b\":\"dot\"}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": "title\nn\nok\nscenes.1.prompt\nscenes.0\nscenes\na.b"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "outputs": {"Split text": "Fox"},
+      "report": {
+        "extraOutputs": {
+          "$exact": {"s": {"n": "3.5", "ok": "false", "scenes.1.prompt": "b", "scenes.0": "{\"prompt\":\"a\"}", "scenes": "[{\"prompt\":\"a\"},{\"prompt\":\"b\"}]", "a.b": "dot"}}
+        }
+      },
+      "requests": []
+    }
+  },
+  {
+    "name": "numbers-as-text",
+    "note": "numbers are written as JavaScript does",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"a\":1e21,\"b\":-0,\"c\":0.0000005,\"d\":12345678901234567890,\"e\":1.0,\"f\":123456789012345680000,\"g\":0.1}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": "a\nb\nc\nd\ne\nf\ng"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "outputs": {"Split text": "1e+21"},
+      "report": {"extraOutputs": {"$exact": {"s": {"b": "0", "c": "5e-7", "d": "12345678901234567000", "e": "1", "f": "123456789012345680000", "g": "0.1"}}}},
+      "requests": []
+    }
+  },
+  {
+    "name": "compact-json",
+    "note": "an object comes out as JavaScript writes it: whole numbers as keys come first, the last of two equal keys counts, and only what must be is escaped",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"x\": {\"b\": 1, \"2\": 2.0, \"a\": \"é/\\u2028\\u0007\\ud800\", \"1\": [ ], \"b\": null, \"01\": true}}"}},
+        {"id": "s", "type": "split", "fields": {"names": "x"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "{\"1\":[],\"2\":2,\"b\":null,\"a\":\"é/ \\u0007\\ud800\",\"01\":true}"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "prompt-and-title-are-the-usual-names",
+    "note": "a step without names takes title and prompt",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"title\":\"Fox\",\"prompt\":\"a red fox\"}"}}, {"id": "s", "type": "split", "fields": {}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "Fox"}, "report": {"extraOutputs": {"$exact": {"s": {"prompt": "a red fox"}}}}, "requests": []}
+  },
+  {
+    "name": "code-fence",
+    "note": "talk around a fenced answer does not count, nor a bracket before it",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Here it is [1]:\n```json\n{\"title\":\"a } b\"}\n```\nHope {this} helps."}},
+        {"id": "s", "type": "split", "fields": {"names": "title"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "a } b"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "json-in-a-sentence",
+    "note": "an object without keys and a list without a text, an object or a list are passed over",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "The [ ] and [1, 2] and { } lists are [\"x\",\"y\"]."}}, {"id": "s", "type": "split", "fields": {"names": "2"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "y"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "brackets-in-text",
+    "note": "brackets and quotes inside a text do not end it",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "So: {\"a\":\"}\\\"]\",\"b\":{\"c\":\"]\"}} ok"}}, {"id": "s", "type": "split", "fields": {"names": "a\nb.c"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "}\"]"}, "report": {"extraOutputs": {"$exact": {"s": {"b.c": "]"}}}}, "requests": []}
+  },
+  {
+    "name": "template-before-the-answer",
+    "note": "what is between the fences counts, not the example before them",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Like {\"title\":\"…\"}:\n```json\n{\"title\":\"Fox\"}\n```"}},
+        {"id": "s", "type": "split", "fields": {"names": "title"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "Fox"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "json-before-a-fence",
+    "note": "a name that is not between the fences is looked for in the whole text",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"title\":\"Fox\"}\nRun:\n```\nnpm start\n```"}}, {"id": "s", "type": "split", "fields": {"names": "title"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "Fox"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "lines-of-a-list",
+    "note": "with two list rows or more, only those are lines. Their markers are taken off, also after spaces",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Three titles:\n1. Red\n 2) Blue \n- Green\n* 4\n• five\n1234. six\nEnjoy!"}},
+        {"id": "s", "type": "split", "fields": {"names": "1\n3\n4\n5"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "Red"}, "report": {"extraOutputs": {"$exact": {"s": {"3": "Green", "4": "4", "5": "five"}}}}, "requests": []}
+  },
+  {
+    "name": "plain-lines",
+    "note": "without list rows every row with something in it is a line",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "red\n\n blue \r\n- green\n ﻿\nend"}}, {"id": "s", "type": "split", "fields": {"names": "2\n3\n4"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "blue"}, "report": {"extraOutputs": {"$exact": {"s": {"3": "green", "4": "end"}}}}, "requests": []}
+  },
+  {
+    "name": "lines-in-a-fence",
+    "note": "lines between fences, also when the last one ends with the backticks",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Two:\r\n```text\r\n\r\nred\r\nblue```\r\nNotes:\r\n- short\r\n- plain"}},
+        {"id": "s", "type": "split", "fields": {"names": "1\n2"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "red"}, "report": {"extraOutputs": {"$exact": {"s": {"2": "blue"}}}}, "requests": []}
+  },
+  {
+    "name": "fence-in-a-list",
+    "note": "a fence after a list row is part of the list",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "1. red\n```\nx\n```\n2. blue\n```\ny\n```"}}, {"id": "s", "type": "split", "fields": {"names": "1\n2"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "red"}, "report": {"extraOutputs": {"$exact": {"s": {"2": "blue"}}}}, "requests": []}
+  },
+  {
+    "name": "empty-fence",
+    "note": "a fence without a filled row does not count",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "red\n```\n\n```\nblue"}}, {"id": "s", "type": "split", "fields": {"names": "1\n2"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "red"}, "report": {"extraOutputs": {"$exact": {"s": {"2": "blue"}}}}, "requests": []}
+  },
+  {
+    "name": "json-in-list-rows",
+    "note": "a list that quotes some JSON is still a list, also when that is broken",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "1. Say hi\n2. Use [\"a\",\"b\"] here\n3. Use {\"a here"}},
+        {"id": "s", "type": "split", "fields": {"names": "1\n2\n3"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "Say hi"}, "report": {"extraOutputs": {"$exact": {"s": {"2": "Use [\"a\",\"b\"] here", "3": "Use {\"a here"}}}}, "requests": []}
+  },
+  {
+    "name": "list-on-a-row-of-its-own",
+    "note": "a JSON list that starts a row wins over list rows after it",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "The names:\n[\"x\",\"y\"]\n- short\n- plain"}}, {"id": "s", "type": "split", "fields": {"names": "2"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "y"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "numbers-of-a-json-list",
+    "note": "a number counts from 1, and in a path from 0",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "[{\"t\":\"x\"},{\"t\":\"y\"}]"}}, {"id": "s", "type": "split", "fields": {"names": "2\n0.t\n02"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "{\"t\":\"y\"}"}, "report": {"extraOutputs": {"$exact": {"s": {"0.t": "x", "02": "{\"t\":\"y\"}"}}}}, "requests": []}
+  },
+  {
+    "name": "number-as-a-key",
+    "note": "a number is a key first when the object has it",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "So: {\"1\":\"one\"}\nend"}}, {"id": "s", "type": "split", "fields": {"names": "1\n2"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "one"}, "report": {"extraOutputs": {"$exact": {"s": {"2": "end"}}}}, "requests": []}
+  },
+  {
+    "name": "lines-of-json",
+    "note": "several objects under each other are lines",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":1}\n{\"a\":2}"}}, {"id": "s", "type": "split", "fields": {"names": "2\na"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "{\"a\":2}"}, "report": {"extraOutputs": {"$exact": {"s": {"a": "1"}}}}, "requests": []}
+  },
+  {
+    "name": "names-as-typed",
+    "note": "quotes and backslashes are taken out of a name, double names count once, and there are eight at most",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"a\":\"A\",\"b\":\"B\",\"c\":\"C\",\"d\":\"D\",\"e\":\"E\",\"f\":\"F\",\"g\":\"G\",\"h\":\"H\",\"i\":\"I\",\"j\":\"J\"}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": " \"a\" \n\na\n\\b\nc\nd\ne\nf\ng\nh\ni"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "outputs": {"Split text": "A"},
+      "report": {"extraOutputs": {"$exact": {"s": {"b": "B", "c": "C", "d": "D", "e": "E", "f": "F", "g": "G", "h": "H"}}}},
+      "requests": []
+    }
+  },
+  {
+    "name": "names-of-every-object",
+    "note": "a name that every object of a language has counts only when the JSON has it too",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"constructor\":\"c\",\"__proto__\":\"p\"}"}},
+        {"id": "s", "type": "split", "fields": {"names": "constructor\n__proto__"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "c"}, "report": {"extraOutputs": {"$exact": {"s": {"__proto__": "p"}}}}, "requests": []}
+  },
+  {
+    "name": "deep-json",
+    "note": "100 objects and lists inside each other can be read",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":[]}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+          }
+        },
+        {
+          "id": "s",
+          "type": "split",
+          "fields": {
+            "names": "a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a"
+          }
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "[]"}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "json-too-deep",
+    "note": "deeper JSON counts as broken, so that no reader runs out of memory",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":{\"a\":[]}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+          }
+        },
+        {"id": "s", "type": "split", "fields": {"names": "a"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "The JSON in this text is cut off or broken. Run the step it comes from again, or ask for a shorter answer."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "cut-off",
+    "note": "an answer that was cut off is not read as a list, and is not empty either",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"title\":\"Fox\",\"scenes\":[{\"title\":\"Scene A\"},{\"title\":\"Scene B\",\"pro"}},
+        {"id": "s", "type": "split", "fields": {"names": "title", "missing": "empty"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "The JSON in this text is cut off or broken. Run the step it comes from again, or ask for a shorter answer."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "one-comma-too-many",
+    "note": "no guess about JSON with a comma too many",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"title\":\"Fox\",\"cover\":{\"title\":\"Cover text\"},}"}},
+        {"id": "s", "type": "split", "fields": {"names": "title"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "The JSON in this text is cut off or broken. Run the step it comes from again, or ask for a shorter answer."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "line-feed-in-a-text",
+    "note": "a line feed inside a text is no JSON",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"title\":\"Fox\nred\"}"}}, {"id": "s", "type": "split", "fields": {"names": "1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "The JSON in this text is cut off or broken. Run the step it comes from again, or ask for a shorter answer."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "single-quotes",
+    "note": "single quotes are no JSON. What is inside them is not taken for the answer",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Here: {title: 'Fox', cover: {\"title\": \"Cover text\"}}"}},
+        {"id": "s", "type": "split", "fields": {"names": "title"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "The JSON in this text is cut off or broken. Run the step it comes from again, or ask for a shorter answer."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "no-such-name",
+    "note": "a name that is missing lists what there is",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"title\":\"Fox\",\"n\":3.50,\"ok\":false,\"none\":null,\"scenes\":[{\"prompt\":\"a\"},{\"prompt\":\"b\"}],\"a.b\":\"dot\"}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": "titel"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "There is no “titel” in this text. It has: title, n, ok, scenes.0.prompt, scenes.1.prompt, a.b"}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "null-counts-as-missing",
+    "note": "null is no value",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"title\":\"Fox\",\"n\":3.50,\"ok\":false,\"none\":null,\"scenes\":[{\"prompt\":\"a\"},{\"prompt\":\"b\"}],\"a.b\":\"dot\"}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": "none"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no “none” in this text."}}, "refused": "s"}
+  },
+  {
+    "name": "no-such-name-in-a-list",
+    "note": "a plain item of a list is listed by its number, and only the first twelve",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "[\"x\", {\"a\": 1}, \"y\", \"y\", \"y\", \"y\", \"y\", \"y\", \"y\", \"y\", \"y\", \"y\", \"y\", \"y\"]"}},
+        {"id": "s", "type": "split", "fields": {"names": "b"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "It has: 1, 1.a, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 …"}}, "refused": "s"}
+  },
+  {
+    "name": "nothing-in-it",
+    "note": "an object without a value has nothing to list",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":null}"}}, {"id": "s", "type": "split", "fields": {"names": "a"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no “a” in this text. It has: {}"}}, "refused": "s"}
+  },
+  {
+    "name": "not-an-own-name",
+    "note": "length and toString are no names of a list or an object",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "[[\"a\"]]"}}, {"id": "s", "type": "split", "fields": {"names": "length"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no “length” in this text. It has: 0.0"}}, "refused": "s"}
+  },
+  {
+    "name": "line-too-high",
+    "note": "a number over the last line",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "a\nb"}}, {"id": "s", "type": "split", "fields": {"names": "3"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no line 3 in this list of 2."}}, "refused": "s"}
+  },
+  {
+    "name": "line-zero",
+    "note": "lines count from 1",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "a\nb"}}, {"id": "s", "type": "split", "fields": {"names": "0"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no line 0 in this list of 2."}}, "refused": "s"}
+  },
+  {
+    "name": "no-json",
+    "note": "a name needs JSON",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "a\nb"}}, {"id": "s", "type": "split", "fields": {"names": "title"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {"$contains": "This text has no JSON in it, so there is no “title”. Set the LLM’s output format to JSON, or type line numbers."}
+      },
+      "refused": "s"
+    }
+  },
+  {
+    "name": "another-digit",
+    "note": "only 0 to 9 are digits",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "a\nb"}}, {"id": "s", "type": "split", "fields": {"names": "１"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "This text has no JSON in it, so there is no “１”. Set the LLM’s output format to JSON, or type line numbers."}},
+      "refused": "s"
+    }
+  },
+  {
+    "name": "no-text",
+    "note": "a text of white space and fences is no text",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": " \n```\n```js"}}, {"id": "s", "type": "split", "fields": {"names": "1"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "There is no text to split."}}, "refused": "s"}
+  },
+  {
+    "name": "no-names",
+    "note": "a step whose names were erased is refused, also when missing ones may be empty",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "a"}}, {"id": "s", "type": "split", "fields": {"names": " \n\"", "missing": "empty"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Type at least one name."}}, "refused": "s"}
+  },
+  {
+    "name": "missing-ones-may-be-empty",
+    "note": "with empty a missing name, line or path is an empty text, and so is null",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"title\":\"Fox\",\"n\":3.50,\"ok\":false,\"none\":null,\"scenes\":[{\"prompt\":\"a\"},{\"prompt\":\"b\"}],\"a.b\":\"dot\"}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": "title\nnone\nx.y\n9", "missing": "empty"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": "Fox"}, "report": {"extraOutputs": {"$exact": {"s": {"none": "", "x.y": "", "9": ""}}}}, "requests": []}
+  },
+  {
+    "name": "empty-text-may-be-empty",
+    "note": "with empty, a text without a row gives empty texts",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": " "}}, {"id": "s", "type": "split", "fields": {"names": "a\n1", "missing": "empty"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": ""}, "report": {"extraOutputs": {"$exact": {"s": {"1": ""}}}}, "requests": []}
+  },
+  {
+    "name": "names-that-are-a-list",
+    "note": "names are one text with a line for each",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}}, {"id": "s", "type": "split", "fields": {"names": ["a", "b"]}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "s"}
+  },
+  {
+    "name": "no-wire",
+    "note": "a step without a text is refused before anything is paid",
+    "graph": {"nodes": [{"id": "s", "type": "split", "fields": {"names": "a"}}, {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}}], "links": []},
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "There is no text to split."}}, "refused": "s"}
+  },
+  {
+    "name": "no-wire-may-be-empty",
+    "note": "with empty it gives empty texts",
+    "graph": {"nodes": [{"id": "s", "type": "split", "fields": {"names": "a\nb", "missing": "empty"}}], "links": []},
+    "expect": {"outputs": {"Split text": ""}, "report": {"extraOutputs": {"$exact": {"s": {"b": ""}}}}, "requests": []}
+  },
+  {
+    "name": "saved-word-in-any-case",
+    "note": "the setting is read like every choice from a fixed list, also from --set",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}}, {"id": "s", "type": "split", "fields": {"names": "b"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "settings": {"s.missing": "EMPTY"},
+    "expect": {"outputs": {"Split text": ""}, "report": {"extraOutputs": {"$absent": true}}, "requests": []}
+  },
+  {
+    "name": "missing-from-a-wire",
+    "note": "a Text step can set what happens. Its word is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}},
+        {"id": "m", "type": "text", "fields": {"text": "stop"}},
+        {"id": "s", "type": "split", "fields": {"names": "b", "missing": "empty"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "3", "from": {"node": "m", "port": "text"}, "to": {"node": "s", "port": "missing"}},
+        {"id": "4", "from": {"node": "s", "port": "b"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no “b” in this text. It has: a"}}, "refused": "s"}
+  },
+  {
+    "name": "each-value-to-its-own-step",
+    "note": "one paid answer feeds several steps, each from its own output. A name with dots is one port",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "s", "type": "split", "fields": {"names": "title\nscenes.0.prompt"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}},
+        {"id": "j", "type": "join", "name": "Both", "fields": {"sep": "+"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "title"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "3", "from": {"node": "s", "port": "scenes.0.prompt"}, "to": {"node": "j", "port": "b"}},
+        {"id": "4", "from": {"node": "s", "port": "title"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": {"choices": [{"message": {"content": "{\"title\":\"Fox\",\"prompt\":\"a red fox\",\"scenes\":[{\"prompt\":\"s0\"}]}"}}], "cost": 0.01}
+      }
+    ],
+    "expect": {
+      "outputs": {"Both": "Fox+s0"},
+      "costUsd": 0.02,
+      "requests": [{"body": {"messages": {"$contains": {"role": "user", "content": "first"}}}}, {"body": {"messages": [{"role": "user", "content": "Fox"}]}}]
+    }
+  },
+  {
+    "name": "name-that-the-answer-lacks",
+    "note": "what a model answered is only known in the run. The step fails, and nothing after it is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "s", "type": "split", "fields": {"names": "titel"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "titel"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": {"choices": [{"message": {"content": "{\"title\":\"Fox\",\"prompt\":\"a red fox\",\"scenes\":[{\"prompt\":\"s0\"}]}"}}], "cost": 0.01}
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"w": "done", "s": "error", "n": "error"},
+      "errors": {"$contains": {"nodeId": "s", "code": "invalid-input", "message": "There is no “titel” in this text. It has: title, prompt, scenes.0.prompt"}},
+      "costUsd": 0.01,
+      "requests": [{}]
+    }
+  },
+  {
+    "name": "onerror-skip",
+    "note": "with onError skip the others go on without the step",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "s", "type": "split", "fields": {"names": "titel", "onError": "skip"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "titel"}, "to": {"node": "n", "port": "system"}},
+        {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": {"choices": [{"message": {"content": "{\"title\":\"Fox\",\"prompt\":\"a red fox\",\"scenes\":[{\"prompt\":\"s0\"}]}"}}], "cost": 0.01}
+      }
+    ],
+    "expect": {"statuses": {"s": "skipped", "n": "done"}, "errors": [{"nodeId": "s", "code": "invalid-input"}], "requests": [{}, {}]}
+  },
+  {
+    "name": "text-of-a-choice",
+    "note": "the chosen line of a Choice is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "t", "type": "choice", "fields": {"options": "red\nblue", "selected": "blue"}},
+        {"id": "s", "type": "split", "fields": {"names": "2"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "3", "from": {"node": "s", "port": "2"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no line 2 in this list of 1."}}, "refused": "s"}
+  },
+  {
+    "name": "text-of-a-document",
+    "note": "so is the text of a document",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "m", "prompt": "first"}},
+        {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,cmVkCmJsdWU="}},
+        {"id": "s", "type": "split", "fields": {"names": "3"}},
+        {"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "Sum up", "system": " "}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"id": "2", "from": {"node": "d", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "3", "from": {"node": "s", "port": "3"}, "to": {"node": "n", "port": "system"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "There is no line 3 in this list of 2."}}, "refused": "s"}
+  },
+  {
+    "name": "locked",
+    "note": "a locked step runs, and its setting cannot be changed",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}}, {"id": "s", "type": "split", "fields": {"names": "b", "locked": true}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "settings": {"s.missing": "empty"},
+    "expect": {"exit": 1, "runError": "locked", "refused": true}
+  },
+  {
+    "name": "saved-step",
+    "note": "every value of --save-step is a .txt file, whatever its name is. Signs that a file name cannot have become one underscore, and equal names get a number",
+    "saveSteps": ["s"],
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "{\"a/b\":\"1\",\"a b\":\"2\",\"layout\":\"3\",\"images\":\"4\",\"thinking\":\"5\",\"título\":\"6\",\"..\":\"7\"}"}
+        },
+        {"id": "s", "type": "split", "fields": {"names": "a/b\na b\nlayout\nimages\nthinking\ntítulo\n.."}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "images"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {
+      "outputs": {"Out": "4"},
+      "report": {
+        "stepFiles": {
+          "$exact": {
+            "s": {
+              "a/b": {"$media": "text/plain", "same": "data:text/plain;base64,MQ==", "filename": {"$re": "/step-s\\.txt$"}},
+              "a b": {"$media": "text/plain", "same": "data:text/plain;base64,Mg==", "filename": {"$re": "/step-s_a_b\\.txt$"}},
+              "layout": {"$media": "text/plain", "same": "data:text/plain;base64,Mw==", "filename": {"$re": "/step-s_layout\\.txt$"}},
+              "images": {"$media": "text/plain", "same": "data:text/plain;base64,NA==", "filename": {"$re": "/step-s_images\\.txt$"}},
+              "thinking": {"$media": "text/plain", "same": "data:text/plain;base64,NQ==", "filename": {"$re": "/step-s_thinking\\.txt$"}},
+              "título": {"$media": "text/plain", "same": "data:text/plain;base64,Ng==", "filename": {"$re": "/step-s_t_tulo\\.txt$"}},
+              "..": {"$media": "text/plain", "same": "data:text/plain;base64,Nw==", "filename": {"$re": "/step-s_\\.\\.\\.txt$"}}
+            }
+          }
+        },
+        "nodes": {"s": {"status": "done", "thinking": {"$absent": true}}}
+      }
+    }
+  },
+  {
+    "name": "two-names-one-file-name",
+    "note": "two names that make the same file name get different files",
+    "saveSteps": ["s"],
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"x\":\"0\",\"a b\":\"1\",\"a?b\":\"2\"}"}},
+        {"id": "s", "type": "split", "fields": {"names": "x\na b\na?b"}},
+        {"id": "j", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "x"}, "to": {"node": "j", "port": "a"}}
+      ]
+    },
+    "expect": {
+      "report": {
+        "stepFiles": {
+          "s": {
+            "a b": {"$media": "text/plain", "filename": {"$re": "/step-s_a_b\\.txt$"}},
+            "a?b": {"$media": "text/plain", "same": "data:text/plain;base64,Mg==", "filename": {"$re": "/step-s_a_b_2\\.txt$"}}
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "name-of-a-3d-model",
+    "note": "a text wired to the port model of a 3D step picks the model, whatever the port is called that it comes from",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "{\"model\":\"mesh-1\"}"}},
+        {"id": "s", "type": "split", "fields": {"names": "model"}},
+        {"id": "m", "type": "model3d", "name": "Out", "fields": {"prompt": "a fox"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}},
+        {"id": "2", "from": {"node": "s", "port": "model"}, "to": {"node": "m", "port": "model"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/generate-video$", "status": 400, "json": {"error": "no"}}],
+    "expect": {"exit": 1, "requests": [{"path": "/api/generate-video", "body": {"model": "mesh-1", "prompt": "a fox"}}]}
+  },
+  {
+    "name": "3d-model-from-a-branch",
+    "note": "the same for the yes of a branching Decide, which hands on its text",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "mesh-1"}},
+        {"id": "q", "type": "decide", "fields": {"model": "d", "mode": "yesno", "question": "ok?", "branch": true}},
+        {"id": "m", "type": "model3d", "name": "Out", "fields": {"prompt": "a fox"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "q", "port": "text"}},
+        {"id": "2", "from": {"node": "q", "port": "yes"}, "to": {"node": "m", "port": "model"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"method": "POST", "path": "^/api/generate-video$", "status": 400, "json": {"error": "no"}}
+    ],
+    "expect": {"exit": 1, "requests": [{"path": "/api/v1/decisions"}, {"path": "/api/generate-video", "body": {"model": "mesh-1", "prompt": "a fox"}}]}
+  },
+  {
+    "name": "a-million-backticks",
+    "note": "text of a model may be anything. A row of a million backticks takes no time",
+    "assets": {"row": {"text": "`", "repeat": 1000000}},
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{{text:row}}\n{{text:row}}x"}}, {"id": "s", "type": "split", "fields": {"names": "1", "missing": "empty"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {"outputs": {"Split text": ""}}
+  },
+  {
+    "name": "a-million-brackets",
+    "note": "nor do a million brackets, open or closed",
+    "assets": {"open": {"text": "[", "repeat": 1000000}, "closed": {"text": "]", "repeat": 1000000}},
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "{{text:open}}{{text:closed}}"}}, {"id": "s", "type": "split", "fields": {"names": "a", "missing": "empty"}}],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "The JSON in this text is cut off or broken. Run the step it comes from again, or ask for a shorter answer."}},
+      "refused": "s"
+    }
+  },
+  {"name": "time-limit-from-a-wire", "note": "a Text step can set the time limit of this free step. One that is none is known before the run", "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "first"}}, {"id": "t", "type": "text", "fields": {"text": "{\"a\":1}"}}, {"id": "l", "type": "text", "fields": {"text": "60s"}}, {"id": "s", "type": "split", "fields": {"names": "a"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}, {"id": "2", "from": {"node": "l", "port": "text"}, "to": {"node": "s", "port": "timeoutMs"}}]}, "expect": {"exit": 1, "runError": "invalid-timeout", "refused": "s"}},
+  {"name": "time-limit-of-a-document-input", "note": "the same for a Document input", "graph": {"nodes": [{"id": "w", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "first"}}, {"id": "l", "type": "text", "fields": {"text": "60s"}}, {"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,cmVkCmJsdWU="}}], "links": [{"id": "1", "from": {"node": "l", "port": "text"}, "to": {"node": "d", "port": "timeoutMs"}}]}, "expect": {"exit": 1, "runError": "invalid-timeout", "refused": "d"}},
+  {"name": "saved-word-below-an-empty-wire", "note": "a wire that brings nothing leaves the saved setting, which is read as it is without the wire", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "1. cat"}}, {"id": "m", "type": "text", "fields": {"text": "", "optional": true}}, {"id": "s", "type": "split", "name": "Out", "fields": {"names": "a\nb", "missing": " Empty "}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "s", "port": "text"}}, {"id": "2", "from": {"node": "m", "port": "text"}, "to": {"node": "s", "port": "missing"}}]}, "expect": {"statuses": {"s": "done"}, "requests": []}}
+]

@@ -4,10 +4,14 @@ use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
 use crate::spec::{port_number, Kind, MAX_FRAMES};
+use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
-use crate::values::{hex_color, is_word, lines, value_text, whole_number, yes_no_word};
+use crate::values::{has_prefix, hex_color, is_blank, is_word, js_string, lines, truthy, value_text, whole_number, yes_no_word};
+use crate::documents::{check_document, store_document, wrong_kind};
+use crate::media::{b64_decode, bytes_to_data_url};
 use crate::model3d::model3d_input_mods;
+use crate::public_link::link_of;
 use crate::{json_text, ErrorCode, Graph, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -160,9 +164,10 @@ pub(crate) struct InputEntry<'g> {
     pub options: Vec<String>,
 }
 
-/// What a saved graph holds in a field. An empty text or list is nothing.
+/// What a saved graph holds in a field. An empty text or list is nothing, and
+/// so is a list of nothing.
 fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
-    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !value.as_array().is_some_and(Vec::is_empty))
+    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !(value.is_array() && js_string(value).is_empty()))
 }
 
 pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
@@ -173,7 +178,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
         let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
         let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
             // The public link of a 3D input stands in for the file.
-            let link = node.field_str("url").filter(|_| node.ty == "mupload").map(|url| js_trim(&url).to_owned()).filter(|url| !url.is_empty());
+            let link = Some(node).filter(|node| node.ty == "mupload").and_then(link_of);
             entries.push(InputEntry {
                 node: index,
                 field,
@@ -250,7 +255,7 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
             .into_iter().flatten().map(move |address| (address, Some(index)))
     });
     let wires = graph.links.iter().map(|link| (format!("{}.{}", link.to_node, link.to_port), None));
-    let mut names = KeyAllocator::new(claims.chain(wires).map(|(address, owner)| (address.trim().to_lowercase(), owner)));
+    let mut names = KeyAllocator::new(claims.chain(wires).map(|(address, owner)| (clean(&address), owner)));
     for (index, entry) in entries.iter_mut().enumerate() {
         let (all, required) = asked[&entry.node];
         let names_it = if required == 0 { all == 1 } else { required == 1 && !entry.optional };
@@ -262,8 +267,8 @@ fn name_inputs(graph: &Graph, entries: &mut [InputEntry]) {
 /// The lines to choose from. A list or an object holds none, and neither does
 /// false or zero, as in JavaScript.
 pub(crate) fn choice_options(field: Option<&Value>) -> Vec<String> {
-    let holds_some = |field: &&Value| !field.is_array() && !field.is_object() && **field != false && field.as_f64() != Some(0.0);
-    lines(&field.filter(holds_some).map(value_text).unwrap_or_default())
+    let holds_lines = |field: &&Value| !field.is_array() && !field.is_object();
+    lines(&truthy(field).filter(holds_lines).map(value_text).unwrap_or_default())
 }
 
 pub(crate) fn derive_inputs(graph: &Graph, catalog: Option<&Value>) -> Vec<Input> {
@@ -286,7 +291,7 @@ fn describe(graph: &Graph, entry: InputEntry) -> Input {
         label: entry.label.to_owned(),
         optional: entry.optional,
         default: entry.default.map(Cow::into_owned).map(shown),
-        options: entry.options,
+        options: entry.options.iter().map(|option| json_text::readable(option).into_owned()).collect(),
         title: node.display_name(),
     }
 }
@@ -324,7 +329,7 @@ pub(crate) fn outputs_in_order(graph: &Graph, wiring: &Wiring, order: &[usize]) 
     let leaves: HashSet<&str> = graph.links.iter().map(|link| link.from_node.as_str()).collect();
     let sinks: Vec<_> = order.iter().copied()
         .filter(|&node| !leaves.contains(graph.nodes[node].id.as_str()))
-        .filter(|&node| graph.nodes[node].spec().is_some_and(|spec| !spec.outputs.is_empty()))
+        .filter(|&node| !graph.nodes[node].outputs().is_empty())
         .collect();
     // Every sink's id addresses it, so no other sink may take that id as its key.
     let mut names = KeyAllocator::new(sinks.iter().map(|&node| (graph.nodes[node].id.to_lowercase(), Some(node))));
@@ -347,6 +352,7 @@ fn output_ports(node: &Node, least_frames: i64) -> Vec<Port> {
             (1..=stored.max(least_frames)).map(|n| Port { name: format!("frame{n}"), kind: Kind::Image }).collect()
         }
         "endpoint" => vec![endpoint::stored_output_port(node)],
+        "split" => split_names(&node.fields).into_iter().map(|name| Port { name, kind: Kind::Text }).collect(),
         "render3d" if node.field_str("mode").is_some_and(|mode| is_word(&mode, "video")) => spec.outputs.iter().rev().cloned().collect(),
         _ => spec.outputs.clone(),
     }
@@ -367,7 +373,10 @@ pub(crate) fn sound_ports<'p>(ports: impl Iterator<Item = &'p str>) -> impl Iter
 }
 
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
-    let wired: HashSet<(&str, &str)> = graph.links.iter().map(|l| (l.to_node.as_str(), l.to_port.as_str())).collect();
+    let mut wired: HashMap<&str, HashSet<&str>> = HashMap::new();
+    for link in &graph.links {
+        wired.entry(&link.to_node).or_default().insert(&link.to_port);
+    }
     let wiring = Wiring::new(graph);
     let mut settings = Vec::new();
     for (index, node) in graph.nodes.iter().enumerate() {
@@ -389,7 +398,8 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         };
         let stored = |field: &str| stored(node, field).cloned();
         // A wired setting is decided upstream.
-        let is_wired = |field: &str| wired.contains(&(node.id.as_str(), field));
+        let ports = wired.get(node.id.as_str());
+        let is_wired = |field: &str| ports.is_some_and(|ports| ports.contains(field));
         let preset = node.field_str("preset");
         for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
             // The number of stills may not drop below the highest wired one.
@@ -408,7 +418,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
             });
         }
         if node.ty == "mixaudio" {
-            for number in sound_ports(wiring.inbound[index].iter().map(|&link| graph.links[link].to_port.as_str())).map(|port| &port["audio".len()..]) {
+            for number in sound_ports(ports.into_iter().flatten().copied()).map(|port| &port["audio".len()..]) {
                 let nth = if number.is_empty() { "1" } else { number };
                 let mut offer = |name: &str, label: String, default: &str, when| {
                     let field = format!("{name}{number}");
@@ -432,7 +442,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
 // ---------------------------------------------------------------- looking names up
 
 fn clean(text: &str) -> String {
-    text.trim().to_lowercase()
+    js_trim(text).to_lowercase()
 }
 
 /// Lowercase name → what goes by it. A name an item has twice counts once.
@@ -512,7 +522,7 @@ impl<'a, 'g> InputNames<'a, 'g> {
     /// Order: listed key, `nodeId.field`, node id, the step's name, then a
     /// label or field name that only one input has.
     pub fn find(&self, given: &str) -> Result<usize> {
-        let spelling = given.trim();
+        let spelling = js_trim(given);
         let name = clean(given);
         let found = |groups: &HashMap<String, Vec<usize>>| groups.get(&name).cloned().unwrap_or_default();
         if let [index] = found(&self.keys)[..] {
@@ -622,7 +632,7 @@ impl<'a> SettingNames<'a> {
     /// Order: `nodeId.field`, then "Step name.field", then a field or label
     /// that only one setting has.
     pub fn find(&self, given: &str) -> Result<usize> {
-        let spelling = given.trim();
+        let spelling = js_trim(given);
         let name = clean(given);
         let several = |keys: Vec<String>| ambiguous("setting", given, keys, "");
         let key = |index: usize| self.settings[index].key.clone();
@@ -670,8 +680,8 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
         return Ok(Value::Null);
     }
     let text = value_text(value);
-    let trimmed = text.trim();
-    let is_stored = trimmed == stored.map(value_text).unwrap_or_default().trim();
+    let trimmed = js_trim(&text);
+    let is_stored = trimmed == js_trim(&stored.map(value_text).unwrap_or_default());
     if trimmed.is_empty() {
         return Ok(text.into());
     }
@@ -692,18 +702,50 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
     }
 }
 
+/// The bytes of a file that comes with its name, as [`media_from_file`](crate::media_from_file)
+/// gives one whose ending says nothing about media: `{"data": base64, "name": …, "mime": …}`.
+fn named_file(value: &Value) -> Option<(Vec<u8>, &str, Option<&str>)> {
+    let text = |key: &str| value.get(key).and_then(Value::as_str);
+    Some((b64_decode(text("data")?).ok()?, text("name").unwrap_or_default(), text("mime")))
+}
+
+/// Only documents use the name of a file.
+fn file_value(value: Value) -> Value {
+    named_file(&value).map(|(bytes, _, mime)| bytes_to_data_url(&bytes, mime).into()).unwrap_or(value)
+}
+
+/// A supplied document as a graph keeps it: a file with its name, or a `data:`
+/// URL that the editor made.
+fn document_value(key: &str, value: Value) -> Result<Value> {
+    let refused = |error: NanoodleError| NanoodleError { message: format!("input \"{key}\": {}", error.message), ..error };
+    if let Some((bytes, name, mime)) = named_file(&value) {
+        return store_document(&bytes, name, mime.unwrap_or_default()).map(Value::from).map_err(refused);
+    }
+    match &value {
+        // A file whose ending says what it is comes without its name.
+        Value::String(url) if ["image", "audio", "video", "model"].iter().any(|kind| has_prefix(url, &format!("data:{kind}/"))) => Err(refused(wrong_kind())),
+        Value::String(url) if has_prefix(url, "data:") => check_document(url, false).map(|()| value).map_err(refused),
+        value if is_blank(Some(value)) => Ok("".into()),
+        _ => Err(refused(NanoodleError::with_code(
+            ErrorCode::InvalidInput,
+            "expected a file with its name, as media_from_file(\"report.pdf\") gives it, or --input KEY=@report.pdf does",
+        ))),
+    }
+}
+
 /// A supplied input in the form the graph stores it.
 pub(crate) fn input_value(entry: &InputEntry, value: Value) -> Result<Value> {
     let key = &entry.key;
     let invalid = |why: String| Err(NanoodleError::with_code(ErrorCode::InvalidInput, format!("input \"{key}\"{why}")));
+    let value = if entry.kind == Kind::Document { document_value(key, value)? } else { file_value(value) };
     if entry.kind.is_media() {
         // Blank means no file, or the stored one when the step cannot go
         // without.
-        if crate::values::is_blank(Some(&value)) {
+        if is_blank(Some(&value)) {
             return Ok("".into());
         }
         return match &value {
-            Value::String(url) if ["data:", "http:", "https:"].iter().any(|scheme| crate::values::has_prefix(url, scheme)) => Ok(value),
+            Value::String(url) if ["data:", "http:", "https:"].iter().any(|scheme| has_prefix(url, scheme)) => Ok(value),
             Value::String(text) => {
                 let start: String = text.chars().take(60).collect();
                 invalid(format!(": expected a data: URL, an http(s) URL or media_from_file(path) — got a plain string. For a local file use media_from_file(\"{start}\")."))

@@ -44,7 +44,7 @@ if (mode === "chats") {
   console.error(JSON.stringify(said));
 }
 if (mode === "hang") await new Promise((r) => setTimeout(r, 60000));
-if (mode === "wait") await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { clearTimeout(t); r(); }); post({ model: "m", n: 1 }); });
+if (mode === "wait") await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { clearTimeout(t); setTimeout(r, 300); }); post({ model: "m", n: 1 }); });
 const reply = mode === "wait" ? { text: "hi", file: null } : await post(mode === "changing" ? { model: "m", n: 1, run: out.endsWith("again") } : mode === "float" ? '{"model":"m","n":1.0}' : { model: mode === "body" ? "wrong" : "m", n: 1, ...(mode === "extrakey" ? { more: true } : {}) });
 if (mode === "extra") await post({ model: "m", n: 1 });
 if (mode === "unrouted") await fetch(base + "/surprise");

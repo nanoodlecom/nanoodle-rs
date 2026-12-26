@@ -281,6 +281,19 @@ fn a_conflict_that_no_answer_avoids_is_refused_before_paying() {
 }
 
 #[test]
+fn a_wire_beside_the_one_that_opens_the_step_is_refused_before_paying() {
+    let graph = materialize(&json!({
+        "nodes": [
+            { "id": "words", "type": "text", "fields": { "text": "a" } },
+            { "id": "ask", "type": "decide", "fields": { "mode": "yesno", "question": "ok?", "branch": true } },
+            { "id": "n4", "type": "llm", "fields": {} },
+        ],
+        "links": [wire("words", "text", "n4", "prompt"), wire("ask", "yes", "n4", "prompt")],
+    })).unwrap();
+    assert_eq!(graph.warnings, ["input n4.prompt has competing wires from ask.yes, words.text. Leave one active wire for this input."]);
+}
+
+#[test]
 fn a_legacy_gate_checks_live_conflicts_before_calling_the_consumer() {
     let graph = conflict_behind("decide", "text");
     assert!(graph.warnings.is_empty(), "{:?}", graph.warnings);

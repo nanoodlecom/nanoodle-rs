@@ -7,8 +7,8 @@ use super::media_failed;
 use super::picture::js_round;
 use crate::media::{bytes_to_data_url, media_bytes};
 use crate::spec::MAX_FRAMES;
-use crate::values::{is_blank, number, number_text, whole_number};
-use crate::{Node, Result};
+use crate::values::{is_blank, number, number_text, truthy, whole_number};
+use crate::{NanoodleError, Node, Result};
 use serde_json::Value;
 use std::path::Path;
 
@@ -54,7 +54,7 @@ impl Request {
         Ok(Request {
             count: whole_number(node.fields.get("frames"), 1).clamp(1, MAX_FRAMES) as usize,
             gap: node.fields.get("gap").and_then(number).unwrap_or(DEFAULT_GAP).max(0.0),
-            from_end: node.field_str("dir").is_none_or(|dir| dir.is_empty() || dir == "end"),
+            from_end: truthy(node.fields.get("dir")).is_none_or(|dir| dir == "end"),
             range,
         })
     }
@@ -64,7 +64,7 @@ impl Request {
         let mut inside: Vec<(usize, f64)> = (0..clip.ticks.len()).map(|index| (index, clip.time(index)))
             .filter(|(_, time)| time + TIME_EPSILON >= range.start && *time <= range.end + TIME_EPSILON).collect();
         if inside.is_empty() {
-            return Err(media_failed("no video frames in the requested time range"));
+            return Err(no_frames());
         }
         if self.from_end {
             inside.reverse();
@@ -81,6 +81,31 @@ impl Request {
             far
         }).take(self.count).map(|(index, _)| index).collect())
     }
+
+    /// Frame numbers for a range of a WebM: the picture on screen at each
+    /// time. A browser gets no list of the pictures in such a file, so the
+    /// page cannot count them, and this step gives the same ones.
+    fn on_screen(&self, file: &Path, clip: &Timestamps, range: Range) -> Result<Vec<usize>> {
+        let pictures = Pictures::read(file)?;
+        let length = Clip::probe(file)?.duration.or(pictures.end).filter(|length| *length > 0.0)
+            .ok_or_else(|| media_failed("video has no readable duration"))?;
+        let last = (length - 0.001).min(range.end); // inside the last picture
+        if range.start > last {
+            return Err(no_frames());
+        }
+        let starts: Vec<f64> = clip.ticks.iter().map(|ticks| *ticks as f64 * clip.tick.0 / clip.tick.1 - pictures.start - SLACK).collect();
+        let times = (0..self.count).map(|i| if self.from_end { last - i as f64 * self.gap } else { range.start + i as f64 * self.gap });
+        Ok(times.take_while(|time| (range.start - TIME_EPSILON..=last + TIME_EPSILON).contains(time))
+            .map(|time| starts.partition_point(|start| *start <= time).saturating_sub(1)).collect())
+    }
+}
+
+fn no_frames() -> NanoodleError {
+    media_failed("No video frames in the requested range")
+}
+
+fn is_webm(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
 }
 
 /// The timestamp of every picture in display order.
@@ -186,10 +211,13 @@ fn take(file: &Path, dir: &TempDir, numbers: &[usize]) -> Result<Vec<String>> {
 /// The pictures a step asks for, as JPEG, in port order.
 pub(super) fn extract(url: &str, want: &Request) -> Result<Vec<String>> {
     let dir = TempDir::new()?;
-    let file = dir.write("video", &media_bytes(url)?, url)?;
+    let bytes = media_bytes(url)?;
+    let file = dir.write("video", &bytes, url)?;
     if let Some(range) = want.range {
         let clip = Timestamps::read(&file)?;
-        return take(&file, &dir, &want.in_range(&clip, range)?);
+        let by_time = is_webm(&bytes) && range.stride.is_none() && (want.gap > 0.0 || want.count == 1);
+        let numbers = if by_time { want.on_screen(&file, &clip, range) } else { want.in_range(&clip, range) }?;
+        return take(&file, &dir, &numbers);
     }
     let (times, start) = seek_times(&file, want)?;
     let mut pictures = Vec::with_capacity(times.len());

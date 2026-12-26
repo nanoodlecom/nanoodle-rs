@@ -45,7 +45,7 @@ pub(crate) use picture_size::PictureLimit;
 #[cfg(test)]
 pub(crate) use png::decode_png;
 pub(crate) use qr::plain_qr;
-pub(crate) use sound::{cut_sound, Quality};
+pub(crate) use sound::{cut_sound, sample_file, Quality};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 pub(crate) use stills::video_stills;
@@ -54,8 +54,10 @@ use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
 use crate::spec::port_number;
 use crate::step::Step;
-use crate::values::{is_blank, number, object, value_text};
+use crate::unset::js_trim;
+use crate::values::{js_string, number, object, value_text};
 use crate::texture_recipe::texture_recipe;
+use crate::voice_sample::needs_converting;
 use crate::{chromium, lettering, qr_code, render3d, ErrorCode, NanoodleError, Node, Result};
 use media_failed as err; // the short name in the sprite modules
 use png::PngImage;
@@ -106,9 +108,12 @@ pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Resul
 
 /// What a step cannot do without. Every local type is in the test of
 /// `spec.rs`, so that a new one is not forgotten. One not listed may still use
-/// ffmpeg for unusual files. `known` says whether a field is final, and
-/// `has` whether something is wired to a port of this family.
-pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl Fn(&str) -> bool) -> &'static [Tool] {
+/// ffmpeg for unusual files. `known` says whether a field is final, `has`
+/// whether something is wired to a port of this family, and `sound` is the
+/// wired sound, when that is known.
+pub(crate) fn needed_tools(
+    node: &Node, known: impl Fn(&str) -> bool, has: impl Fn(&str) -> bool, sound: Option<&str>, catalog: Option<&Value>,
+) -> &'static [Tool] {
     use Tool::{Chromium, Ffmpeg, Ffprobe, H264};
     match node.ty.as_str() {
         "extractaudio" | "soundtrack" | "mixaudio" => &[Ffmpeg],
@@ -127,6 +132,7 @@ pub(crate) fn needed_tools(node: &Node, known: impl Fn(&str) -> bool, has: impl 
         "game" | "draw2d" | "build3d" => &[Chromium],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
+        "tts" if known("model") && sound.is_some_and(|sound| needs_converting(node, sound, catalog)) => &[Ffmpeg],
         _ => &[],
     }
 }
@@ -159,11 +165,11 @@ pub(crate) fn missing_tool(tool: Tool) -> Result<Option<NanoodleError>> {
 /// the step says no.
 fn drops_seams(node: &Node) -> bool {
     let value = node.fields.get("dedup");
-    is_blank(value) || is_on(value)
+    value.is_none_or(|value| js_trim(&js_string(value)).is_empty()) || is_on(value)
 }
 
 fn is_on(value: Option<&Value>) -> bool {
-    value.is_some_and(|value| matches!(value_text(value).trim().to_ascii_lowercase().as_str(), "true" | "1"))
+    value.is_some_and(|value| matches!(js_string(value).trim().to_ascii_lowercase().as_str(), "true" | "1"))
 }
 
 // ---------------------------------------------------------------- the steps
@@ -172,8 +178,10 @@ fn media<'a>(inputs: &'a Inputs, port: &str) -> &'a str {
     inputs.text(port).unwrap_or_default()
 }
 
+/// A field of the step as text. A list or an object comes as JSON, which is no
+/// option of any list.
 fn text(node: &Node, field: &str) -> String {
-    node.field_str(field).unwrap_or_default()
+    node.fields.get(field).map(value_text).unwrap_or_default()
 }
 
 fn field_number(node: &Node, field: &str) -> Option<f64> {

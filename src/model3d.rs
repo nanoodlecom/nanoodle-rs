@@ -215,19 +215,17 @@ fn view(side: &str) -> String {
 
 /// When a model was wired in, the ports still show the sides of the one that
 /// was chosen in the step. Where both name their sides, each picture moves to
-/// the port that has its side on the model that runs.
-pub(crate) fn move_views(inputs: &mut Inputs, chosen: &Node, runs: &Node, catalog: Option<&Value>) -> Result<()> {
+/// the port that has its side on the model that runs. Gives the new name of a
+/// port, and None when all of them stay.
+pub(crate) fn view_mover(chosen: &Node, runs: &Node, catalog: Option<&Value>) -> Option<impl Fn(&str) -> Result<String>> {
     let sides = |node: &Node| Views::of(row_of(catalog, &model_of(node)))?.sides;
-    let (Some(from), Some(to)) = (sides(chosen), sides(runs)) else { return Ok(()) };
-    if from == to {
-        return Ok(());
-    }
-    inputs.rename(|port| {
+    let (from, to, model) = (sides(chosen)?, sides(runs)?, model_of(runs));
+    (from != to).then_some(move |port: &str| {
         let Some(side) = port_number(port, "image").and_then(|number| from.get(number.max(1) as usize - 1)) else { return Ok(port.to_owned()) };
         match to.iter().position(|other| other == side) {
             Some(0) => Ok("image".into()),
             Some(place) => Ok(format!("image{}", place + 1)),
-            None => Err(unsupported(format!("the model {} takes no {} — remove that wire, or name another model", model_of(runs), view(side)))),
+            None => Err(unsupported(format!("the model {model} takes no {} — remove that wire, or name another model", view(side)))),
         }
     })
 }

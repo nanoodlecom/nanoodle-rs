@@ -189,7 +189,7 @@
   },
   {
     "name": "size-from-a-wire",
-    "note": "a size that comes from a wire is held to the same list",
+    "note": "a size that comes from a wire goes by the list of the wired model too: its nearest size and shape",
     "assets": {"photo": {"png": [40, 30, "#00ff00"]}},
     "catalog": {
       "image": [
@@ -209,7 +209,7 @@
       ]
     },
     "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
-    "expect": {"statuses": {"n": "done"}, "warnings": ["setting-dropped"], "requests": [{"body": {"model": "new", "size": "1k", "aspect_ratio": "auto"}}]}
+    "expect": {"statuses": {"n": "done"}, "warnings": [], "requests": [{"body": {"model": "new", "size": "1k", "aspect_ratio": "16:9"}}]}
   },
   {
     "name": "not-in-the-catalog",

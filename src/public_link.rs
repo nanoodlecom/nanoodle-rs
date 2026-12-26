@@ -5,7 +5,7 @@ use crate::graph::Node;
 use crate::local_links::is_local_link;
 use crate::requirements::held_media;
 use crate::unset::js_trim;
-use crate::values::{is_blank, value_text};
+use crate::values::{is_blank, js_string};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::Value;
 use url::Url;
@@ -22,15 +22,16 @@ fn checked(link: &str) -> Result<String> {
     Ok(url.into())
 }
 
-fn link_of(node: &Node) -> Option<String> {
-    let link = node.fields.get("url").map(value_text)?;
+/// The link in the `url` of an input step.
+pub(crate) fn link_of(node: &Node) -> Option<String> {
+    let link = node.fields.get("url").map(js_string)?;
     Some(js_trim(&link).to_owned()).filter(|link| !link.is_empty())
 }
 
-/// The field for the file of an input step that holds a link and no file, and
-/// the link.
+/// The field for the file of an Image, Audio or Video input that holds a link
+/// and no file, and the link.
 pub(crate) fn saved_link(node: &Node) -> Option<(&'static str, Value)> {
-    let (field, _) = held_media(&node.ty).filter(|(field, _)| *field != "model" && is_blank(node.fields.get(*field)))?;
+    let (field, _) = held_media(&node.ty).filter(|(field, _)| matches!(*field, "image" | "audio" | "video") && is_blank(node.fields.get(*field)))?;
     Some((field, link_of(node)?.into()))
 }
 

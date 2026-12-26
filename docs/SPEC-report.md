@@ -135,20 +135,22 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `game` | `image`, `map`, `cast`, `report` |
 | `draw2d` | `sheet`, `layout`, `report` |
 | `build3d` | `image`, `sheet`, `report` |
+| `dupload` | `text`. A PDF has none. |
+| `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |
 
 - The main output is the first port of the step. For `endpoint` and `render3d` it is the port that was filled, and for `model3d` the first one that was: a job need not return a mesh.
 - A port that only repeats something is left out: `images`, whose pictures are listed one by one, the `yes` and `no` of `decide`, and the `image` of `decide` in the other modes, which is a picture it was asked about.
-- `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d` and the `report` of `game`, `draw2d` and `build3d` are `.txt` files.
+- `layout`, `layers`, `assets` and `decision` are text in JSON. In `extraOutputs` they are the text itself. From `--save-step` they are `.json` files. The `text` of `model3d` and `dupload`, the `report` of `game`, `draw2d` and `build3d`, and all results of `split`, whatever they are called, are `.txt` files.
 - `assets` lists all companion files with their links, also those without a port of their own. The links can be signed, so keep the report private.
-- An empty port is not listed. The main output of an optional upload that was left out is empty text, and there is no file.
+- An empty port is not listed, except for `split`. The main output of an optional upload that was left out is empty text, and there is no file.
 - A result beside the main one counts like any other. When it cannot be saved it is `null`, its link is in `errors`, and the run ends with `output-save-failed`.
 - In a failed or stopped run this holds for every step that finished.
 
 ### Files
 
-- Pictures, sound, video and 3D files are saved under `--out`. The report has the path as given, such as `renders/Poster.png`. Text outputs are in the report itself.
-- The name is the output key with every run of characters outside `A-Z a-z 0-9 _ . -` replaced by one `_`. Files from `--save-step` are called `step-ID`. A result beside the main one adds `_` and its port: `Poster_image2.png`, `step-n2_layout.json`.
+- Pictures, sound, video, 3D files and documents are saved under `--out`. The report has the path as given, such as `renders/Poster.png`. Text outputs are in the report itself.
+- The name is the output key with every run of characters outside `A-Z a-z 0-9 _ . -` replaced by one `_`. Files from `--save-step` are called `step-ID`. A result beside the main one adds `_` and its port, with the same characters replaced and cut to 100: `Poster_image2.png`, `step-n2_layout.json`.
 - The main results of all output steps are saved first, then the results beside them, then the steps from `--save-step`. So the name of an output is never taken by something else in the run.
 - A name is cut to 100 characters and 180 bytes, never within a character. A name that Windows keeps for a device, such as `CON` or `nul.txt`, gets a leading `_` on every system and counts it. What tells files apart, such as `_2` or `_image2`, is added after that.
 - A file is never replaced. If `Poster.png` exists, the new one is `Poster_2.png`. Use the path in the report.
@@ -166,11 +168,11 @@ The ending of a file follows from its type. A result of a 3D step is not always 
 | Sound | `mp3`: `audio/mpeg`, `audio/mp3`. `wav`: `audio/wav`, `audio/x-wav`, `audio/wave`, `audio/vnd.wave`. `ogg`: `audio/ogg`, `audio/opus`. `flac`: `audio/flac`, `audio/x-flac`. `m4a`: `audio/mp4`, `audio/m4a`, `audio/x-m4a`. `aac`: `audio/aac`. `aiff`: `audio/aiff`, `audio/x-aiff`. `webm`: `audio/webm` |
 | Video | `mp4`: `video/mp4`. `webm`: `video/webm`. `mov`: `video/quicktime`. `mkv`: `video/x-matroska` |
 | 3D | `glb`: `model/gltf-binary`. `gltf`: `model/gltf+json`. `ply`: `model/ply`, `application/ply`, `application/x-ply`. `fbx`, `obj`, `stl`, `3mf` for `model/` and the same word. `usdz`: `model/vnd.usdz+zip` |
-| Text | `txt`: `text/plain`. `json`: `application/json`. `html`: `text/html` |
+| Text | `txt`: `text/plain`. `md`: `text/markdown`. `csv`: `text/csv`. `pdf`: `application/pdf`. `json`: `application/json`. `html`: `text/html` |
 
 The type is the first of these:
 
-1. the one that the server or the `data:` URL states, when it is in the table and is not `text/plain`. A web page or a JSON answer always keeps its type.
+1. the one that the server or the `data:` URL states, when it is in the table and is not `text/plain`. A web page or a JSON answer always keeps its type, and so does a `data:` URL with a [file name](SPEC-format.md#documents) in it.
 2. when it states none, `application/octet-stream`, `binary/octet-stream` or `text/plain`: what the first bytes show. Known are PNG, JPEG, GIF, WebP, AVIF (`avif` or `avis` among the brands of the file), BMP, WAV, MP3, Ogg, FLAC, M4A (brand `M4A `), AIFF, MP4, MOV (brand `qt  `), WebM, GLB, binary FBX, PLY and [SVG](SPEC-engine.md#svg).
 3. the ending of the link's path, without the query, when it names a picture, sound, video or 3D type. Besides those in the table these are `jpeg`, `opus` and `aif`.
 4. the stated type. Without an ending in the table the file is a `.bin`.
@@ -341,7 +343,7 @@ A run stopped with Ctrl-C while a video was rendering. `runId` finds the job at 
 | `warnings` | as in the run report |
 
 - `when` is a field of the same step and a value, such as `["layout", "layer"]` or `["keepSound", true]`. The setting does something only while that field has that value. It is listed and can be set in any case.
-- `kind` of an input is `text`, `textarea`, `choice`, `image`, `audio`, `video` or `model3d`. `kind` of a setting is `model`, `number`, `select`, `boolean`, `textarea`, `text` or `color`.
+- `kind` of an input is `text`, `textarea`, `choice`, `image`, `audio`, `video`, `model3d` or `document`. `kind` of a setting is `model`, `number`, `select`, `boolean`, `textarea`, `text` or `color`.
 - `def` is the saved value or the default. For an `upload` with a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in place of a picture it is the recipe: an object with the keys `v`, `a`, `b`, `mix`, `seed` and `size`, or `v`, `a`, `b`, `pattern`, `surface`, `wear`, `seed` and `size`. `inspect` draws nothing.
 - With `open: true` the options are suggestions.
 
@@ -426,7 +428,7 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `cycle` | The wires form a loop. | Remove a wire. |
 | `missing-wire-node` | A wire names a step that does not exist. | Fix the wire. |
 | `invalid-source-port` | A wire leaves a port that the step does not have. | Fix the wire. |
-| `invalid-target-port` | A wire enters a port that the step does not have. | Fix the wire. |
+| `invalid-target-port` | A wire enters a port that the step does not have, or a [document](SPEC-format.md#what-the-loader-refuses) goes where none belongs. | Fix the wire. |
 | `unsupported-target-port` | A wire enters `onError` or `branch`, which decide how the run is planned. | Remove the wire. |
 | `competing-input-wires` | Two wires supply one input. | Remove one. |
 | `unknown-input` | No input has that name. | Use a name from the message. |
@@ -435,7 +437,7 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `wired` | A wire supplies that input or setting. | Change the step before it. |
 | `locked` | The author locked the step. | Edit the file. |
 | `missing-input` | Text, media, options or pictures that a step needs are not there. | Supply them. |
-| `invalid-input` | An input value of the wrong kind. | Fix the value. |
+| `invalid-input` | An input value of the wrong kind, or a text that lacks what a `split` takes out of it. | Fix the value. |
 | `invalid-setting` | A setting that cannot be read, is out of range or cannot work. | Fix the value. |
 | `invalid-timeout` | A time limit that is not a number of milliseconds in range. | Fix the value. |
 | `no-model` | A step has no model. | Choose one. |
@@ -492,7 +494,7 @@ A warning does not stop `inspect`. The codes in the first row refuse a run.
 | `setting-dropped` | A chosen setting did not go out as it is. It was left out, or it gave way to a value that the model offers, that the step itself holds or that the next step can open. The message names the setting and says what to do. See [which settings go out](SPEC-engine.md#settings-that-only-some-models-take). |
 | `output-missing` | The paid answer lacks what the step was set to give, such as times, speakers or a 3D file. The rest of it is handed on. |
 | `image-resized` | A picture was too large to send, or larger than the model takes, so a copy with fewer pixels went out. The message has both sizes. |
-| `audio-trimmed` | The provider takes only a shorter sound for this model, so the first part went out. The message has the seconds that were used. |
+| `audio-trimmed` | Only the first part of a sound went out, because the provider takes no more for this model, or because it is enough to copy a voice. The message has the seconds that were used. |
 | `download` | A file beside the main result, or one of several pictures, could not be collected. Its link is in `url`. The step still counts as done. |
 | `graph` | Another remark about the graph. |
 
@@ -547,6 +549,9 @@ This is the only list. Anything else that differs is a bug.
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with two problems, such as a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | A picture count that is far too large to be real, such as 1e300 | sent as it is | sent as it is | sent as the largest whole number it can hold |
+| A number too large to be one, such as 1e400, in the JSON that Split text reads | `Infinity` | `Infinity` | `null`, so the name counts as missing |
+| Half of an emoji in an answer | stays half | stays half | becomes U+FFFD |
+| White space around a saved link in `inspect` | shown | shown | left out |
 | An object that a step hands on as JSON text | keys that are whole numbers come first. Numbers beyond 2^53 are rounded | its own order. Numbers beyond 2^53 are rounded | its own order. Whole numbers up to 2^64 stay exact |
 | Longest wait for a video job | none | none | 60 minutes |
 | Extra commands | `init` writes a starter workflow | none | `load` counts steps and lists problems |

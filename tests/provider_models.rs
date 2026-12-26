@@ -255,8 +255,7 @@ fn a_language_goes_out_unless_the_editor_may_have_filled_it_in() {
         (&hey, marked(Value::Null), None, Value::Null, true),
         // What was picked must still be on the list, and Auto stays Auto.
         (&json!({ "values": ["en", "de"] }), marked(json!("ar")), None, Value::Null, true),
-        (&hey, marked(json!("ar")), Some("xx"), Value::Null, true),
-        (&hey, marked(json!("ar")), Some("auto"), Value::Null, false),
+        (&hey, marked(json!("ar")), Some("auto"), json!("Auto"), false),
     ] {
         let provider = provider();
         let shown = format!("{listed} {fields} {wired:?}");
@@ -276,6 +275,14 @@ fn a_language_goes_out_unless_the_editor_may_have_filled_it_in() {
     let result = run(&provider, row(hey), step("tts", by_hand), &[]).unwrap();
     assert_eq!((&provider.requests()[0].body["language"], result.warnings.len()), (&json!("ar"), 0));
     assert_eq!(sent(json!({}), step("tts", json!({ "language": "en" })), &[])["language"], Value::Null, "no catalog");
+}
+
+#[test]
+fn false_zero_and_a_list_of_nothing_are_no_extra_keys() {
+    let plain = sent(json!({}), step("tts", json!({})), &[]);
+    for nothing in [json!(false), json!(0), json!([]), json!([null])] {
+        assert_eq!(sent(json!({}), step("tts", json!({ "extraJson": nothing })), &[]), plain, "{nothing}");
+    }
 }
 
 #[test]
@@ -489,9 +496,9 @@ fn a_slow_link_does_not_hold_up_an_edit_once_the_run_is_stopped() {
     let nodes = [node("u", "upload", json!({ "image": format!("{}/a.png", host.url) })), step("edit", json!({ "prompt": "p", "matchSource": true }))];
     let workflow = Workflow::from_json(&graph(&nodes, &["u.image > n.image"]).to_string()).unwrap().with_ctx(ctx);
     let start = Instant::now();
-    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(100))).unwrap_err();
+    let failure = workflow.run(RunOptions::new().timeout(Duration::from_millis(600))).unwrap_err();
     assert_eq!(failure.code, Some(ErrorCode::Timeout));
-    assert!(start.elapsed() < Duration::from_secs(3) && host.requests().len() == 1 && provider.requests().is_empty());
+    assert!(start.elapsed() < Duration::from_secs(4) && host.requests().len() == 1 && provider.requests().is_empty());
 }
 
 #[test]

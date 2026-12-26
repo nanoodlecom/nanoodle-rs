@@ -19,6 +19,16 @@ pub fn value_text(v: &Value) -> String {
     }
 }
 
+/// JavaScript's String(value) for a value that is there. In a list, null is
+/// nothing.
+pub(crate) fn js_string(v: &Value) -> String {
+    match v {
+        Value::Array(items) => items.iter().map(js_string).collect::<Vec<_>>().join(","),
+        Value::Object(_) => "[object Object]".into(),
+        other => value_text(other),
+    }
+}
+
 /// JavaScript's String(number): the shortest digits that read back as the
 /// same number, without an exponent between 1e-6 and 1e21.
 pub(crate) fn number_text(x: f64) -> String {
@@ -227,6 +237,12 @@ pub(crate) fn is_true(v: Option<&Value>) -> bool {
         Some(Value::String(s)) => s == "true",
         _ => false,
     }
+}
+
+/// What JavaScript's `value || other` takes: nothing for a value that is
+/// missing, null, false, zero or empty text. A list or an object is something.
+pub(crate) fn truthy(v: Option<&Value>) -> Option<&Value> {
+    v.filter(|v| !v.is_null() && **v != false && **v != "" && v.as_f64() != Some(0.0))
 }
 
 /// Nothing there: missing, null, an empty list or blank text.

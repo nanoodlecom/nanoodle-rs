@@ -2,6 +2,7 @@
 
 use crate::branches::BranchPlan;
 use crate::nodes::successor;
+use crate::split_text::split_names;
 use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_true, number_text, value_text};
@@ -29,7 +30,7 @@ pub struct Node {
 impl Node {
     /// The author's own name for the node, trimmed, if it has one.
     pub(crate) fn own_name(&self) -> Option<&str> {
-        self.name.as_deref().map(str::trim).filter(|name| !name.is_empty())
+        self.name.as_deref().map(js_trim).filter(|name| !name.is_empty())
     }
 
     /// The author's name for the step, or the title of its type.
@@ -57,6 +58,12 @@ impl Node {
 
     pub(crate) fn spec(&self) -> Option<&'static NodeSpec> {
         node_spec(&self.ty)
+    }
+
+    /// Could this port carry a value in some mode of the step? The outputs of
+    /// a Split text step are called like what it takes.
+    pub(crate) fn emits(&self, port: &str) -> bool {
+        self.spec().is_some_and(|spec| spec.emits(port)) || self.ty == "split" && split_names(&self.fields).iter().any(|name| name == port)
     }
 
     /// A Decide that sends the run down its Yes or its No wires.
@@ -150,11 +157,12 @@ pub fn is_input_port(node: &Node, port: &str) -> bool {
 }
 
 /// Does this wire set a field of its target, rather than supply one of its data inputs?
-pub(crate) fn is_field_wire(target: &Node, link: &Link) -> bool {
+pub(crate) fn is_field_wire(target: &Node, link: &Link, source: &Node) -> bool {
     // The editor uses one name for a mesh input and the model picker. A text
-    // or Choice wire picks the model; a 3D output supplies the mesh.
+    // or Choice wire picks the model; a 3D output supplies the mesh. Every
+    // output of a Split text or a Decide is text, whatever it is called.
     !is_input_port(target, &link.to_port)
-        || (target.ty == "model3d" && link.to_port == "model" && link.from_port == "text")
+        || (target.ty == "model3d" && link.to_port == "model" && (link.from_port == "text" || matches!(source.ty.as_str(), "split" | "decide")))
 }
 
 /// The first thing wrong with a wire. Loading reports it, running refuses it.
@@ -167,21 +175,33 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
     let Some(target) = node(&link.to_node) else {
         return issue(ErrorCode::MissingWireNode, format!("{link} references missing target node \"{}\"", link.to_node));
     };
-    if source.spec().is_some_and(|spec| !spec.emits(&link.from_port)) {
+    if source.spec().is_some() && !source.emits(&link.from_port) {
         return issue(ErrorCode::InvalidSourcePort, format!(
             "{link} uses undeclared source port \"{}\" on {}", link.from_port, source.display_name()
         ));
     }
-    if is_never_wired(&link.to_port) {
+    let spec = target.spec()?;
+    if is_never_wired(&link.to_port) && (link.to_port != "branch" || target.ty == "decide") {
         return issue(ErrorCode::UnsupportedTargetPort, format!(
             "{link} sets \"{}\" on {}, which takes no wire", link.to_port, target.display_name()
         ));
     }
-    let spec = target.spec()?;
     if !spec.accepts_wire(&link.to_port) {
         return issue(ErrorCode::InvalidTargetPort, format!(
             "{link} uses undeclared target port \"{}\" on {}", link.to_port, target.display_name()
         ));
+    }
+    source.spec()?;
+    // Anywhere else the file would go out as megabytes of base64 in a paid prompt.
+    let brings = source.ty == "dupload" && link.from_port == "document";
+    let takes = target.ty == "llm" && link.to_port == "document";
+    if brings && link.to_port != "document" {
+        return issue(ErrorCode::InvalidTargetPort, format!(
+            "{link}: a document goes only into the “document” port of an LLM step — wire “text” to {}", target.display_name()
+        ));
+    }
+    if takes && !brings {
+        return issue(ErrorCode::InvalidTargetPort, format!("{link}: the “document” port takes only the “document” output of a Document input"));
     }
     None
 }
@@ -325,11 +345,11 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
 fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     let Value::Object(mut raw) = raw else { return Err("must be an object") };
     let id = match raw.get("id") {
-        Some(Value::String(id)) if !id.trim().is_empty() => json_text::readable(id).into_owned(),
+        Some(Value::String(id)) if !js_trim(id).is_empty() => json_text::readable(id).into_owned(),
         Some(Value::Number(id)) => id.as_f64().map(number_text).ok_or("has a missing or invalid id (expected a non-empty string or finite number)")?,
         _ => return Err("has a missing or invalid id (expected a non-empty string or finite number)"),
     };
-    let saved_type = raw.get("type").and_then(Value::as_str).filter(|ty| !ty.trim().is_empty())
+    let saved_type = raw.get("type").and_then(Value::as_str).filter(|ty| !js_trim(ty).is_empty())
         .ok_or("has a missing or invalid type (expected a non-empty string)")?.to_owned();
     let mut fields = match raw.get_mut("fields").map(Value::take) {
         None | Some(Value::Null) => Map::new(),
@@ -411,21 +431,24 @@ pub(crate) fn parse_graph_json(bytes: &[u8], source: &str) -> Result<Value> {
 
 const MEDIA_FIELD_KEYS: [&str; 4] = ["image", "mask", "audio", "video"];
 
-fn is_media_url(s: &str) -> bool {
-    ["data:", "http:", "https:"].iter().any(|scheme| has_prefix(js_trim(s), scheme))
+/// Can the field hold this? A document is never a link.
+fn is_stored_file(key: &str, s: &str) -> bool {
+    if key == "document" { has_prefix(s, "data:") } else { ["data:", "http:", "https:"].iter().any(|scheme| has_prefix(js_trim(s), scheme)) }
 }
 
 fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<Warning>) {
     let mut keys: Vec<&str> = MEDIA_FIELD_KEYS.to_vec();
-    if n.ty == "mupload" {
-        keys.push("model");
+    match n.ty.as_str() {
+        "mupload" => keys.push("model"),
+        "dupload" => keys.push("document"),
+        _ => {}
     }
     for k in keys {
         let v = match n.fields.get(k) {
             None | Some(Value::Null) => continue,
             Some(Value::String(s)) if s.is_empty() => continue,
-            Some(Value::String(s)) if is_media_url(s) => continue,
-            Some(Value::String(s)) if s.strip_prefix("examples/").is_some_and(|path| {
+            Some(Value::String(s)) if is_stored_file(k, s) => continue,
+            Some(Value::String(s)) if k != "document" && s.strip_prefix("examples/").is_some_and(|path| {
                 !path.is_empty() && !path.contains("..") &&
                     path.bytes().all(|b| b.is_ascii_alphanumeric() || b"_./-".contains(&b))
             }) => {
@@ -446,8 +469,8 @@ fn scrub_media_placeholders(n: &mut Node, warnings: &mut Vec<Warning>) {
         };
         n.fields.insert(k.to_string(), Value::String(String::new()));
         warnings.push(Warning::new(ErrorCode::MediaPlaceholder, format!(
-            "node {} ({}): fields.{} held {} — not a data: or http(s) URL, so it was treated as empty.",
-            n.id, n.display_name(), k, shown
+            "node {} ({}): fields.{k} held {shown} — not a data: {}URL, so it was treated as empty.",
+            n.id, n.display_name(), if k == "document" { "" } else { "or http(s) " }
         ), Some(&n.id)));
     }
 }
