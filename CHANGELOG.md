@@ -50,6 +50,7 @@
 
 ### Fixed
 - The type of a recording in a graph, such as `audio/wav`, can no longer add lines to the request of `transcribe`.
+- A connection that was idle for 4 seconds is not used again. Many servers close it after 5, and a paid request that left at that moment failed.
 - A cut of an MP3 or an M4A begins with its sound. The first moments, up to a tenth of a second, were silent.
 - The sound of a WebM clip that is cut from its start is complete. Its first 20 ms were missing.
 - `combine` keeps the level of a clip whose sound has one channel. It was 3 dB quieter than the others.
