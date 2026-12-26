@@ -16,6 +16,7 @@ use crate::media::{is_svg_url, Sizes, MEDIA_INLINE_MAX};
 use crate::missing_outputs::{check_still_render, makes_still};
 use crate::model_rules::SVG_MODELS;
 use crate::model3d::{is_mesh_link, view_mover};
+use crate::nodes::model_of;
 use crate::nodes::pictures::inline_length;
 use crate::picture_sets::{check_pictures_planned, counts_pictures, picture_number, planned_list};
 use crate::planned_settings::{
@@ -614,7 +615,7 @@ impl Plan<'_> {
             "upload" => (draws_all.unwrap_or_else(|| sends_picture(node, &link.to_port))) && self.held(link).is_some_and(is_svg_url),
             // Its result can come as a link.
             "image" | "edit" | "inpaint" => draws_all == Some(true) && (matches!(link.from_port.as_str(), "image" | "images") || picture_number(&maker.ty, &link.from_port).is_some())
-                && !pending.contains(&"model") && maker.field_str("model").is_some_and(|model| SVG_MODELS.contains(&model.trim())),
+                && !pending.contains(&"model") && SVG_MODELS.contains(&model_of(maker).as_str()),
             _ => false,
         }
     }

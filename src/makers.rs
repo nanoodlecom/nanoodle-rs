@@ -18,7 +18,7 @@ use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::spec::port_number;
 use crate::step::Step;
-use crate::unset::js_space;
+use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, number, value_text};
 use crate::{local_media, Event, Live, Node, Result};
 use loop_page::{Host, Play, Tell};
@@ -96,7 +96,7 @@ fn brings_file(port: &str) -> bool {
 /// URL, or the text of a saved page.
 fn kept_game<'a>(node: &'a Node, inputs: &Inputs) -> Option<&'a str> {
     let kept = node.fields.get("game").and_then(Value::as_str);
-    kept.filter(|game| node.ty == "game" && inputs.text("game").is_none() && !game.trim().is_empty())
+    kept.filter(|game| node.ty == "game" && inputs.text("game").is_none() && !js_trim(game).is_empty())
 }
 
 pub(crate) fn run(maker: Maker, node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {

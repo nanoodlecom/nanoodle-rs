@@ -7,6 +7,7 @@
 
 use crate::nodes::model_of;
 use crate::unset::js_trim;
+use crate::values::number;
 use crate::{Ctx, Node};
 use serde_json::Value;
 
@@ -88,7 +89,7 @@ fn prompt_cap(node: &Node, ctx: &Ctx) -> Option<usize> {
 
 /// The limit that the catalog row of a sound model states.
 pub(crate) fn listed_cap(row: Option<&Value>) -> Option<usize> {
-    row?.pointer("/supported_parameters/max_chars")?.as_f64().filter(|cap| *cap >= 1.0).map(|cap| cap as usize)
+    row?.pointer("/supported_parameters/max_chars").and_then(number).filter(|cap| *cap >= 1.0).map(|cap| cap as usize)
 }
 
 /// The limit of a Speech model with this row.
@@ -180,6 +181,7 @@ pub(crate) fn learn(node: &Node, ctx: &Ctx, message: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn a_cut_prefers_a_sentence_then_a_word_near_the_limit() {
@@ -189,6 +191,13 @@ mod tests {
         assert_eq!(fit_text("One line\nand more", 10), "One line");
         assert_eq!(fit_text("\u{1f600}\u{1f600}", 3), "\u{1f600}");
         assert_eq!(fit_text("éééé", 2), "éé");
+    }
+
+    #[test]
+    fn a_listed_limit_is_any_number_from_1() {
+        for (listed, cap) in [(json!(4096), Some(4096)), (json!(4096.0), Some(4096)), (json!("4096"), Some(4096)), (json!(0), None), (json!(-5), None), (json!(null), None)] {
+            assert_eq!(listed_cap(Some(&json!({ "supported_parameters": { "max_chars": listed } }))), cap, "{listed}");
+        }
     }
 
     #[test]

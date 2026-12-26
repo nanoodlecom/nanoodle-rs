@@ -114,7 +114,7 @@ mod tests {
     fn decision(op: Value, value: &str, text: &str) -> Result<Value> {
         let mut fields = object("op", op);
         fields.insert("value".into(), value.into());
-        let node = Node { id: "n".into(), ty: "compare".into(), name: None, fields: fields, unknown: false };
+        let node = Node { id: "n".into(), ty: "compare".into(), name: None, fields, unknown: false };
         check_value(&node)?;
         Ok(compare(&node, text)?["decision"].clone())
     }
