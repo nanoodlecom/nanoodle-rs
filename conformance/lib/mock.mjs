@@ -123,6 +123,7 @@ export async function startMock() {
   // A route whose origin is a host name plays that host for plain http requests, which come here through the proxy variables.
   const played = (host) => routes.some((r) => r.origin === host), stages = [];
   const trap = createServer((req, res) => {
+    if (!URL.canParse(req.url)) { res.writeHead(400).end(); return; } // not through a proxy: another program tried this port
     const { host, pathname, search } = new URL(req.url);
     if (!played(host)) { state.outside.push(host); res.writeHead(403).end(); return; }
     req.url = pathname + search;
