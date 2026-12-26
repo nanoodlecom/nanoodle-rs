@@ -68,7 +68,8 @@ pub(crate) fn is_plain(node: &Node) -> bool {
 /// The error of a look that lacks its browser, with the way out that needs
 /// none.
 pub(crate) fn or_plain(error: NanoodleError) -> NanoodleError {
-    let message = format!("{} Or set look to plain: that QR code needs no other program, unless it lies on an SVG.", error.message);
+    let end = if error.message.ends_with('.') { "" } else { "." };
+    let message = format!("{}{end} Or set look to plain: that QR code needs no other program, unless it lies on an SVG.", error.message);
     NanoodleError { message, ..error }
 }
 
@@ -105,6 +106,14 @@ mod tests {
 
     fn refusal(text: &str) -> (Option<ErrorCode>, String) {
         contents(text).map_err(|e| (e.code, e.message)).unwrap_err()
+    }
+
+    #[test]
+    fn the_way_out_is_a_sentence_of_its_own() {
+        for reason in ["could not reach Chromium", "install Chromium."] {
+            let message = or_plain(NanoodleError::new(reason)).message;
+            assert!(message.starts_with("could not reach Chromium. Or set look") || message.starts_with("install Chromium. Or set look"), "{message}");
+        }
     }
 
     #[test]

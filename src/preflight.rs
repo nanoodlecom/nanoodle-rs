@@ -71,8 +71,13 @@ pub(crate) fn with_changes<'n>(node: &'n Node, changes: Changes) -> Cow<'n, Node
 
 /// A step's own time limit. None or zero is no limit.
 pub(crate) fn step_limit(node: &Node) -> Result<Option<Duration>> {
+    time_limit(node.fields.get("timeoutMs")).map_err(|e| e.at_node(&node.id))
+}
+
+/// The time limit that this value of `timeoutMs` sets.
+pub(crate) fn time_limit(value: Option<&Value>) -> Result<Option<Duration>> {
     const MAX_MS: f64 = 2_147_483_647.0;
-    let limit = match node.fields.get("timeoutMs") {
+    let limit = match value {
         None | Some(Value::Null) => Some(0.0),
         Some(Value::String(text)) if js_trim(text).is_empty() => Some(0.0),
         // Text such as "1e-400" is not zero, but rounds to it.
@@ -84,9 +89,7 @@ pub(crate) fn step_limit(node: &Node) -> Result<Option<Duration>> {
     match limit.filter(|ms| (0.0..=MAX_MS).contains(ms)) {
         Some(0.0) => Ok(None),
         Some(ms) => Ok(Some(Duration::from_secs_f64(ms / 1000.0))),
-        None => Err(NanoodleError::with_code(
-            ErrorCode::InvalidTimeout, format!("timeoutMs expects milliseconds between 0 and {MAX_MS}"),
-        ).at_node(&node.id)),
+        None => Err(NanoodleError::with_code(ErrorCode::InvalidTimeout, format!("timeoutMs expects milliseconds between 0 and {MAX_MS}"))),
     }
 }
 
@@ -526,7 +529,7 @@ impl Plan<'_> {
             // behind steps that cost money. The other two are free, and what
             // they cannot do is certain.
             let brought = match node.ty.as_str() {
-                "vlettering" | "dupload" | "split" => brought_fields(node, &fields, &text_of).map_err(at_node)?,
+                "vlettering" | "dupload" | "split" => brought_fields(node, &fields, &text_of, self.defaults).map_err(at_node)?,
                 _ => Changes::new(),
             };
             let is_unlisted = self.missing_list(index, catalog).is_some();

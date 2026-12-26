@@ -340,9 +340,12 @@ fn sound_settings<'c>(node: &Node, row: &'c Value, rows: &'c [Value]) -> Vec<Con
                 add("voice", "Voice", Control { options: choices(voices), also: Some(Box::new(move |voice| one_word(voice) && !is_listed(voice))), ..Control::default() });
             }
             if let Some(mut languages) = words(&supported["language"]["values"]) {
-                let default = supported["language"]["default"].as_str().or_else(|| languages.iter().copied().find(|language| language.eq_ignore_ascii_case("auto"))).unwrap_or("");
-                if !languages.contains(&default) {
-                    languages.insert(0, default);
+                let default = match &supported["language"]["default"] {
+                    Value::Null => languages.iter().find(|language| language.eq_ignore_ascii_case("auto")).map(|auto| (*auto).to_owned()).unwrap_or_default(),
+                    stated => value_text(stated),
+                };
+                if !languages.contains(&default.as_str()) {
+                    languages.insert(0, &default);
                 }
                 let named = |language: &str| (language.to_owned(), if language.is_empty() { "Auto" } else { language }.to_owned());
                 add("language", "Language", Control { options: Some(languages.into_iter().map(named).collect()), ..Control::default() });

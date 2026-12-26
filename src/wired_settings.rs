@@ -543,6 +543,26 @@ mod tests {
     }
 
     #[test]
+    fn a_list_with_odd_values_in_it_is_read() {
+        let fill = |ty: &str, listed: Value, port: &str, text: &str| {
+            let rows = json!([{ "id": "odd", "supported_parameters": listed }]);
+            let catalog = json!({ "video": rows, "audio": rows });
+            let fields = json!({ "model": "odd" }).as_object().unwrap().clone();
+            let mut node = Node { id: "n".into(), ty: ty.into(), name: None, fields, unknown: false };
+            fill_wired_settings(&mut node, &[(port.to_owned(), text.to_owned())], SettingKit::new(ty, "odd", Some(&catalog)).as_ref()).map(|()| node.fields)
+        };
+        let style = json!({ "parameters": { "style": { "type": "select", "label": 5, "options": ["a", "b"] } } });
+        let refused = fill("tvideo", style, "modelOpts.style", "nothing").unwrap_err();
+        assert!(refused.message.starts_with("5 got “nothing” from its wire. Use one of these: a, b."), "{refused}");
+        let speech = json!({ "language": { "values": ["Auto", "German"], "default": 5 } });
+        assert_eq!(fill("tts", speech.clone(), "language", "german").unwrap()["language"], "German");
+        let refused = fill("tts", speech, "language", "x y z").unwrap_err();
+        assert!(refused.message.contains("Use one of these: 5, Auto, German."), "{refused}");
+        let mood = json!({ "parameters": { "mood": { "type": "select", "options": ["a", "b"], "showWhen": { "constructor": ["x"] } } } });
+        assert_eq!(fill("tvideo", mood, "modelOpts.mood", "b").unwrap()["modelOpts"], json!({ "mood": "b" }));
+    }
+
+    #[test]
     fn a_wire_changes_its_own_setting_and_no_other() {
         let node = fill("image", "pixels", "modelOpts.quality", "HIGH.").unwrap();
         assert_eq!(node.fields["modelOpts"], json!({ "quality": "high" }));

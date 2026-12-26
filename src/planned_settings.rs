@@ -7,7 +7,7 @@ use crate::documents::document_text;
 use crate::model_lists::list_of;
 use crate::nodes::basic::chosen_option;
 use crate::nodes::{model_of, trimmed};
-use crate::preflight::{with_changes, Changes};
+use crate::preflight::{time_limit, with_changes, Changes};
 use crate::quiet_wires::is_quiet_text;
 use crate::requirements::{stored_field, wired_field};
 use crate::setting_kit::SettingKit;
@@ -145,14 +145,17 @@ pub(crate) fn planned_settings<'n>(
 
 /// What the wires into the fields of this step are sure to bring, for steps
 /// whose fields are read before the run.
-pub(crate) fn brought_fields(node: &Node, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought) -> Result<Changes> {
+pub(crate) fn brought_fields(node: &Node, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought, defaults: bool) -> Result<Changes> {
     let mut changes = Changes::new();
     for port in wires.iter().map(|link| &link.to_port) {
         let value = match brought_to(port, wires, text_of) {
             Brought::Later => continue,
-            Brought::Nothing => node.fields.get(port).cloned(),
+            Brought::Nothing => stored_field(node, port, defaults).unwrap_or_else(|| node.fields.get(port).cloned()),
             Brought::Text(text) => wired_field(node, port, &text.into())?,
         };
+        if port == "timeoutMs" {
+            time_limit(value.as_ref())?;
+        }
         changes.insert(port.clone(), value);
     }
     Ok(changes)

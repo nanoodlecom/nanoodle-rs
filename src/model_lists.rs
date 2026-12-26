@@ -9,6 +9,9 @@ use crate::{stop, Ctx, Result};
 use serde_json::{Map, Value};
 use std::time::Duration;
 
+/// How long to wait for a list, all attempts together.
+const LIMIT: Duration = if cfg!(test) { Duration::from_millis(1500) } else { Duration::from_secs(30) };
+
 /// The catalog list with the models of a step type. None for a step that
 /// NanoGPT does not run.
 pub(crate) fn list_of(ty: &str) -> Option<&'static str> {
@@ -25,9 +28,9 @@ pub(crate) fn list_of(ty: &str) -> Option<&'static str> {
 
 /// The models of one kind. The list is public, so the key stays at home.
 fn load(ctx: &Ctx, kind: &str) -> Result<Vec<Value>> {
-    const LIMIT: Duration = Duration::from_secs(30);
+    let _loading = stop::enter(stop::current().at_most(LIMIT));
     let url = format!("{}/api/v1/{kind}-models", ctx.base_url);
-    let request = Request { timeout: Some(LIMIT), redirects: Redirects::AtHome, ..Request::get(url) }.header("User-Agent", USER_AGENT);
+    let request = Request { redirects: Redirects::AtHome, ..Request::get(url) }.header("User-Agent", USER_AGENT);
     let response = fetch_file(&request, &ctx.agents)?;
     let ok = response.ok();
     let bytes = response.body.map_err(|error| read_error(&error))?;
@@ -63,4 +66,21 @@ pub(crate) fn with_model_lists(ctx: &Ctx, kinds: &[&'static str]) -> Ctx {
         catalog.insert((*kind).to_owned(), given.into_iter().chain(list).collect());
     }
     ctx.with_catalog(catalog.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mock::{Provider, Reply};
+    use std::time::Instant;
+
+    #[test]
+    fn all_attempts_together_have_one_time_limit() {
+        let provider = Provider::start(|_| Reply { delay: LIMIT * 3 / 4, ..Reply::status(503) });
+        let start = Instant::now();
+        let ctx = with_model_lists(&provider.ctx(), &["image"]);
+        assert_eq!(ctx.catalog.unwrap()["image"], Value::Array(Vec::new()));
+        assert!(start.elapsed() < LIMIT * 2, "{:?}", start.elapsed());
+        assert!(provider.requests().len() < 3);
+    }
 }

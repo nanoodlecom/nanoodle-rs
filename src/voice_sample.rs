@@ -8,6 +8,7 @@ use crate::media::sound_format;
 use crate::model_rules::{lookup, VoiceSample, VOICE_SAMPLES};
 use crate::nodes::model_of;
 use crate::step::Step;
+use crate::unset::js_trim;
 use crate::values::has_prefix;
 use crate::wired_settings::unread;
 use crate::{cat_item, ErrorCode, NanoodleError, Node, Result};
@@ -56,7 +57,7 @@ pub(crate) fn check_voice_sample(node: &Node, sound: Option<Option<&str>>, known
     match (sound, sample) {
         (Some(_), None) if row.is_none() => Err(unread()),
         (Some(_), None) => unsupported(format!("{name} can’t use a voice sample. Pick another model.")),
-        (Some(Some(sound)), Some(sample)) if sample.link && !sound.is_empty() && !has_prefix(sound, "https:") => unsupported(format!(
+        (Some(Some(sound)), Some(sample)) if sample.link && !sound.is_empty() && !has_prefix(js_trim(sound), "https:") => unsupported(format!(
             "{name} only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model."
         )),
         (None, Some(sample)) if sample.only && known_extra && !is_sample(extra_json(node)?.get(sample.key)) => Err(NanoodleError::with_code(

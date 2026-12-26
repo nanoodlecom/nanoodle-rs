@@ -81,12 +81,13 @@ fn a_list_that_does_not_come_refuses_the_wire_before_anything_is_paid() {
         || Reply::file("application/json", "[".repeat(100_000)), || Reply::file("application/json", "[NaN]"),
         || Reply::redirect(302, "http://127.0.0.1:9/elsewhere"), || Reply { drop: true, ..Reply::default() },
     ];
-    for answer in answers {
+    for (place, answer) in answers.into_iter().enumerate() {
         let provider = Provider::start(move |_| answer());
         let failure = provider.workflow(picture("text", "1:1", &["size"])).run(RunOptions::new()).unwrap_err();
         assert_eq!(failure.code, Some(ErrorCode::InvalidSetting));
         assert!(failure.message.contains("are not known"), "{failure}");
         assert!(provider.requests().iter().all(|request| request.method == "GET"));
+        assert!(place > 5 || provider.requests().len() == 1, "an answer that is no list is not asked for again");
     }
 }
 
