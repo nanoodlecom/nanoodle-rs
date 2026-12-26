@@ -140,5 +140,6 @@
       {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}
     ],
     "expect": {"gated": ["k"], "statuses": {"v": "skipped"}}
-  }
+  },
+  {"name": "side-and-a-text", "note": "the yes of a Decide and a text that always comes share an input, so a yes brings two values", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "ask"}}, {"id": "g", "type": "decide", "fields": {"mode": "yesno", "model": "d", "question": "ok?", "branch": true}}, {"id": "v", "type": "llm", "name": "Out", "fields": {"model": "m"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "g", "port": "text"}}, {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "prompt"}}, {"id": "3", "from": {"node": "g", "port": "yes"}, "to": {"node": "v", "port": "prompt"}}]}, "expect": {"exit": 1, "runError": "competing-input-wires", "refused": true}}
 ]

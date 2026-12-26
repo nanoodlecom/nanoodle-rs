@@ -40,7 +40,6 @@ pub(crate) fn always_emits(ty: &str, port: &str) -> bool {
         "tvideo" | "ivideo" | "vedit" => port == "video",
         "sprite-stack-render" => port == "image",
         "edit" | "inpaint" => port != "layers",
-        "decide" => matches!(port, "text" | "image" | "decision"),
         _ => true,
     }
 }

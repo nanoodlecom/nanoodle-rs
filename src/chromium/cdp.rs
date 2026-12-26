@@ -454,6 +454,23 @@ mod tests {
         assert_eq!(expired.unwrap_err().kind(), io::ErrorKind::TimedOut);
     }
 
+    /// It says where it listens, and nothing listens there.
+    #[cfg(unix)]
+    #[test]
+    fn a_chromium_that_cannot_be_reached_is_as_good_as_missing() {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let profile = std::env::temp_dir().join(format!("nanoodle-unreachable-{}", std::process::id()));
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::write(profile.join("DevToolsActivePort"), format!("{port}\n/devtools/browser/abc\n")).unwrap();
+        let deadline = Some(Instant::now() + STARTUP_LIMIT);
+        let program = Chromium::launch("render3d", command(Path::new("sleep")).arg("20")).unwrap();
+        let connected = Chromium::ready("render3d", program, &profile, deadline).and_then(|chromium| chromium.connect(deadline).map(drop));
+        std::fs::remove_dir_all(&profile).unwrap();
+        let error = connected.unwrap_err();
+        assert_eq!(error.code, Some(crate::ErrorCode::MissingTool), "{error}");
+        assert!(error.message.contains("could not reach Chromium"), "{error}");
+    }
+
     #[test]
     fn stalled_cdp_commands_report_the_deadline_in_use() {
         let limit = Duration::from_millis(40);

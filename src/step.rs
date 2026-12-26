@@ -5,6 +5,7 @@ use crate::client::{
     cost_of, header_cost, http_error, is_chat_stream, media_agents, parse_json, remaining_balance, read_error, reported_usd, Delivery, Job, Request, SendError,
 };
 use crate::job_status::{failure_reason, stage, status_of, Stage};
+use crate::json_text::readable;
 use crate::local_links::LocalFiles;
 use crate::media::{Sizes, MEDIA_INLINE_MAX};
 use crate::page_drawing::Drawings;
@@ -47,6 +48,8 @@ pub(crate) struct Step<'a> {
     pub local_files: Arc<LocalFiles>,
     /// The wires that take this step's results, and the steps they lead to.
     pub leads_to: Vec<(&'a Link, &'a Node)>,
+    /// A custom endpoint may have written what this step hands on.
+    pub foreign: bool,
     ledger: RefCell<Ledger>,
     warnings: RefCell<Vec<Warning>>,
     refusal: RefCell<Refusal>,
@@ -123,7 +126,7 @@ pub(crate) enum Expect {
 
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
-        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
+        Step { ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), foreign: false, ledger: RefCell::default(), warnings: RefCell::default(), refusal: RefCell::default(), unfetched: RefCell::default(), report }
     }
 
     /// Outside a run: nobody listens for events.
@@ -161,6 +164,7 @@ impl<'a> Step<'a> {
     /// Say what the run went ahead without, or with something else than what
     /// was wired or set. It stays in the result.
     pub fn warn(&self, code: ErrorCode, message: String) {
+        let message = readable(&message).into_owned();
         self.warnings.borrow_mut().push(Warning::new(code, message.as_str(), Some(self.id)));
         self.report(Event::NodeProgress { message });
     }

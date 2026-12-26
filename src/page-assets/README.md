@@ -62,8 +62,8 @@ The page sends these requests, all POST:
 ## Licences
 
 The code and the network are nanoodle's, under the MIT licence. The network was trained on CC0 1.0 images. The fonts
-are under the SIL Open Font License, in `lettering/fonts/OFL.txt`. Its list of authors leaves out Righteous: Copyright (c) 2011 by
-Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name "Righteous". The finishes in
+are under the SIL Open Font License, in `lettering/fonts/OFL.txt`. The finishes in
 `lettering/film/` carry cut-down fonts of their own, under the same licence. `lettering/film/notices.json` names them and their
 authors, and holds the MIT licence of ParticleGAN, which painted the colors. The code writer
-in `qr/qr.mjs` is derived from Project Nayuki's QR Code generator library, also under the MIT licence. The notice is in the file.
+in `qr/qr.mjs` is derived from Project Nayuki's QR Code generator library, also under the MIT licence. The notice is in the file. `makers/page.html` contains Patchling, under the MIT licence of 255BITS,
+which stands at its top.

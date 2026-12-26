@@ -72,6 +72,12 @@ fn is_tier(value: &str) -> bool {
     value.strip_suffix(['k', 'K']).is_some_and(|number| !number.is_empty() && number.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).is_empty())
 }
 
+/// The ratio as toFixed(2) in JavaScript writes it, which rounds a middle up.
+/// `{:.2}` alone rounds it to the even side.
+fn two_decimals(ratio: f64) -> String {
+    format!("{:.2}", if ratio * 8.0 % 2.0 == 1.0 { ratio.next_up() } else { ratio })
+}
+
 /// What goes out of the `listed` values. `size` tells how large the picture
 /// is, and is only asked when that decides. None when the chosen value stays.
 pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl FnOnce() -> Option<(u32, u32)>) -> Option<String> {
@@ -79,7 +85,7 @@ pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl F
         return Some(automatic.clone());
     }
     let shapes: Vec<_> = listed.iter().filter(|value| !is_tier(value)).filter_map(|value| Some((value, Shape::of(value)?))).collect();
-    if shapes.iter().map(|(_, shape)| format!("{:.2}", shape.ratio)).collect::<HashSet<_>>().len() < 2 {
+    if shapes.iter().map(|(_, shape)| two_decimals(shape.ratio)).collect::<HashSet<_>>().len() < 2 {
         return None;
     }
     let (width, height) = size()?;
@@ -91,4 +97,16 @@ pub(crate) fn source_shape(listed: &[String], chosen: Option<&str>, size: impl F
     let grown = |shape: Shape| wanted.zip(shape.pixels).map_or(0.0, |(wanted, pixels)| far_apart(pixels, wanted));
     shapes.into_iter().filter(|(_, shape)| off(*shape) <= least + NEAR)
         .min_by(|(_, a), (_, b)| grown(*a).total_cmp(&grown(*b)).then(off(*a).total_cmp(&off(*b)))).map(|(value, _)| value.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ratio_counts_to_two_decimals_and_a_middle_goes_up() {
+        for (listed, chosen) in [(["63:100", "5:8"], None), (["62:100", "5:8"], Some("62:100")), (["113:100", "9:8"], None), (["2:3", "3:2"], Some("2:3"))] {
+            assert_eq!(source_shape(&listed.map(str::to_owned), None, || Some((62, 100))).as_deref(), chosen, "{listed:?}");
+        }
+    }
 }

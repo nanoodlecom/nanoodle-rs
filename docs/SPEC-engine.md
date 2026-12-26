@@ -16,7 +16,7 @@ Three rules come before all others:
 4. **Collect.** Steps without an outgoing wire are the outputs.
 5. **Save.** The command line writes files and prints the report.
 
-At most 32 steps work at the same time (`--max-concurrency`). A step that waits for another one does not count. A step that waits for a job at the provider does.
+At most 32 steps work at the same time (`--max-concurrency`). A step that waits for another one does not count. A step that waits for a job at the provider does. When more steps are ready than may work, nothing says which goes first.
 
 Lists in the report follow the graph, not the clock. The order is topological: a step comes after the steps it depends on. Ties go breadth first, then by position in the file.
 
@@ -36,7 +36,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | Required text or media that is neither wired, saved nor supplied | `missing-input` |
 | A song model that needs [lyrics](#sound), and there are none | `missing-input` |
 | A [`url`](SPEC-format.md#public-links) of an Image, Audio or Video input that is no full `https` link, or that only your own computer or network can open | `invalid-input` |
-| A picture, sound, video or 3D file saved as a data URL without any content, or a saved `game` that is neither a page nor a link | `invalid-input` |
+| A picture, sound, video or 3D file saved as a data URL without any content, or a saved `game` that is neither a page nor a link, unless a game is wired in | `invalid-input` |
 | A picture that is [known](#pictures-that-are-known-before-the-run) to have no see-through parts for a `mask` that goes by transparency, or to be too small for a [`qr`](#qr-codes) | `media-failed` |
 | Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes), or a text that is too long for a [`qr`](#qr-codes) | `invalid-input` |
 | Words for `vlettering` that all [start after the film ends](#video-lettering) | `invalid-input` |
@@ -173,7 +173,7 @@ The price of an answer is the first of these that is a finite number of zero or 
 5. `cost` in the body, when it is zero
 6. the headers `x-cost`, `x-nano-cost`, and `x-nanogpt-pricing` (an object as JSON text)
 
-`remainingBalance` is the last balance that the provider reported. A price or balance that is not a finite number counts as missing.
+`remainingBalance` is the last balance that the provider reported, in an answer that came through or in a refusal that names a price. A price or balance that is not a finite number counts as missing.
 
 ## Requests
 
@@ -298,7 +298,7 @@ A result can be paid for and finished, and its link can still lead nowhere. What
 - A finished result at one of the provider's content paths is fetched with the key: `/api/generate-video/content`, `/api/images/content`, `/v1/audio/content` and `/v1/media/content`. If it leads to a file host, that link is the result, and the key does not go there.
 - A link of the provider whose path ends in `/content`, with a `sig` and a time in `expires` (seconds since 1970) that is still ahead, is a finished file that opens by itself. It is the result as it stands, also when a redirect leads to it: it is not fetched to find out, and never with the key. Paths with `/images/` in them are excepted.
 - Other API addresses in an answer are never fetched. The step fails with `download`.
-- Hosted files in your graph are fetched without the key.
+- Hosted files in your graph are fetched without the key, except those at the content paths of the provider, which open only with it. Such a link counts only when you put it into an input step yourself.
 - A download follows up to 20 redirects, to other hosts too. When it starts at a public host and leads to one of [your own computer or network](#links-to-this-computer-or-its-network), it stops there with `download`, and that host is not asked. At the 21st redirect it is `download` too. The same address may come more than once. A link that starts at your own computer or network may lead anywhere. In a browser the browser follows the redirects.
 
 ### Size
@@ -553,7 +553,7 @@ It ends when every check holds, or after `rounds` repairs. The default is 3, the
 | `plays` | The game's own test plays end as they say |
 | `winnable` | The play named `win` reaches the win, and its recorded keys reach it again on a fresh page |
 
-- With a `game` wired in, or a saved one in the field `game`, the prompt is a change to that game. The wire wins. The field holds a data URL or the text of the page. A change that cannot be made is `empty-result`.
+- With a `game` wired in, or a saved one in the field `game`, the prompt is a change to that game. The wire wins. The field holds a data URL or the text of the page. A change that cannot be made is `empty-result`, or `media-failed` when the browser has ended.
 - Wired pictures, videos, sound and 3D models are put into the page. It loads nothing from the web.
 - A 3D model comes in through `mesh`, `mesh2` and so on, as a GLB file with its skins and animations. All of them together may have 30 MB. The model learns their size, their parts and the names of their clips, and sees a picture of them when it can. A page with a 3D model gets a small 3D renderer. A wired model that no play shows is an error in the report. So is a camera that loses the hero: in the plays that an autopilot steers, the thing that stands where `state().player` says may be outside the picture for at most a tenth of the time, and behind something else for at most 15%.
 - A video comes in through `vid1`, `vid2` and so on. All of them together may have 60 MB. The model learns their length, their shape and whether they have sound, and sees a few still pictures of each when it can. A page with a video gets a small player for it. In a playtest the still pictures stand in for the video, on the playtest's clock, so the same play always looks the same and Chromium needs no decoder. A wired video that no play shows is an error in the report.
@@ -640,7 +640,7 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 - An answer to `lipsync` that asks for a left and a right track ends the step with `unsupported-model-input`. The message names the port `audio2`.
 - `model3d` sends pictures, a prompt or a mesh, depending on the model. [More below](#what-a-3d-model-is-given). Without a model it uses `tripo3d/v2.5`, which takes a picture only.
 - What a 3D model takes is in its catalog row: `3d` among the input kinds is a mesh. Without a row, or with one that names no input kinds, this is known: `hyper3d/rigging` takes a mesh or a picture, `hyper3d/lowpoly` all three, `tripo3d/segment` a mesh, `tripo3d/v2.5` a picture, and `wavespeed-ai/hunyuan-3d-v3.1-rapid` a prompt or a picture. Any other model may get a prompt, a picture and a wired mesh.
-- A wired mesh goes out as `model_url`. A model that takes one needs it, or the step ends with `missing-input`. Only `hyper3d/lowpoly` also builds from a prompt or a picture: it needs a mesh only when `modelOpts` has `input_mode` set to `mesh`. A wired mesh sets its `input_mode` to `mesh`, whatever is saved.
+- A wired mesh goes out as `model_url`. For a model whose id starts with `meshy/`, a data URL says `application/octet-stream` in place of its type and parameters: Meshy refuses every other one. A model that takes a mesh needs it, or the step ends with `missing-input`. Only `hyper3d/lowpoly` also builds from a prompt or a picture: it needs a mesh only when `modelOpts` has `input_mode` set to `mesh`. A wired mesh sets its `input_mode` to `mesh`, whatever is saved.
 
 ### The extra inputs of a video step
 

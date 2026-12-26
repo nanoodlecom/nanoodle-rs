@@ -430,8 +430,8 @@ mod coverage {
             let extra = spec.extra_outputs.iter().map(|port| port.to_string());
             let numbered = spec.output_families.iter().map(|family| format!("{}{}", family.prefix, family.first.unwrap_or(1) + 1));
             for port in extra.chain(numbered) {
-                // The batch holds at least the chosen picture.
-                let always = port == "images" && ty != "endpoint" || port == "decision";
+                // The batch holds at least the chosen picture. A route that a Decide opens brings its value.
+                let always = port == "images" && ty != "endpoint" || ty == "decide";
                 assert_eq!(wires::always_emits(ty, &port), always, "{ty}.{port}");
             }
         }

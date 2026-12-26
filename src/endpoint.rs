@@ -15,6 +15,7 @@ use crate::nodes::{trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
 use crate::spec::{Kind, Port};
 use crate::step::Step;
+use crate::unset::js_trim;
 use crate::values::{is_hosted, json_bytes, value_text};
 use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
@@ -77,7 +78,7 @@ pub(crate) fn stored_output_port(node: &Node) -> Port {
 /// What to say with the request. Text on a wire wins over the stored prompt.
 fn prompt_of(node: &Node, inputs: &Inputs) -> String {
     match inputs.get("text").filter(|value| !value.is_null()) {
-        Some(text) => value_text(text).trim().to_owned(),
+        Some(text) => js_trim(&value_text(text)).to_owned(),
         None => trimmed(node, "prompt"),
     }
 }
@@ -105,7 +106,7 @@ fn request_body(mode: Mode, node: &Node, inputs: &Inputs) -> Result<Value> {
             if let Some(sound) = media("audio").map(value_text) {
                 // The message carries the sound itself, so a link is followed
                 // first, without anybody's login.
-                let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound)?) } else { Cow::Borrowed(&*sound) };
+                let sound = if is_hosted(&sound) { Cow::Owned(download_recording(&sound, false)?) } else { Cow::Borrowed(&*sound) };
                 let data = sound.strip_prefix("data:").map_or(&*sound, |rest| rest.split_once(',').map_or("", |(_, data)| data));
                 let format = Some(sound_format(&sound)).filter(|format| !format.is_empty()).unwrap_or_else(|| "wav".into());
                 parts.push(json!({ "type": "input_audio", "input_audio": { "data": data, "format": format } }));

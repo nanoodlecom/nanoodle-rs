@@ -485,5 +485,6 @@
         { "path": "/api/v1/chat/completions", "body": { "model": "perplexity/pplx-decider-v1.1-27b" } }
       ]
     }
-  }
+  },
+  {"name": "score-with-a-list-of-probabilities", "note": "the chance of each level may come as a list or by number", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": " judge "}}, {"id": "n", "type": "decide", "name": "Out", "fields": {"model": "d", "mode": "score"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "text"}}]}, "routes": [{"method": "POST", "path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "score", "score": 1, "probabilities": [0.1, "0.7", null, 0.2]}}, "usage": {"cost": 0.001}}}], "expect": {"statuses": {"n": "done"}, "costUsd": 0.001, "outputs": {"Out": {"$any": true}}, "requests": [{"path": "/api/v1/decisions", "bodyExact": {"model": "d", "state": "judge", "questions": {"answer": {"type": "score", "instructions": "How good is it?", "criteria": ["poor", "okay", "good", "great"]}}}}], "report": {"extraOutputs": {"n": {"decision": {"$json": {"rows": [{"p": 0.1}, {"p": 0.7}, {"p": 0}, {"p": 0.2}]}}}}}}}
 ]

@@ -97,7 +97,7 @@ fn sound_file(source: &str) -> Result<(Vec<u8>, Cow<'static, str>)> {
         data_url_bytes(source)?
     } else {
         let (bytes, mime) = download_within(source, MOST)?.ok_or_else(too_long)?;
-        if is_no_file(&bytes, &mime, false) {
+        if is_no_file(&bytes, &mime, false, false) {
             return Err(NanoodleError::with_code(ErrorCode::Download, "the link to the sound answered with a page or nothing instead of a file").with_url(source));
         }
         (bytes, mime)

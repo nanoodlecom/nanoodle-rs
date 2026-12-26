@@ -70,7 +70,7 @@ impl PictureLimit {
     /// None when they say nothing.
     pub fn of(ctx: &Ctx, node: &Node) -> Option<Self> {
         let list = match node.ty.as_str() {
-            "llm" | "vision" => "chat",
+            "llm" | "vision" | "game" | "draw2d" | "build3d" => "chat",
             "image" | "edit" | "inpaint" => "image",
             "model3d" => "model3d",
             _ => "video",

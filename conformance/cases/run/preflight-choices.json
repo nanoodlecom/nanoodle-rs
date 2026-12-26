@@ -195,5 +195,7 @@
       "costUsd": 0.01,
       "requests": [{"body": {"model": "m-paid"}}]
     }
-  }
+  },
+  {"name": "choice-without-options-that-may-fail", "note": "nobody can pick, so the run stops here too", "graph": {"nodes": [{"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}}, {"id": "broken", "type": "choice", "name": "Broken", "fields": {"options": "", "onError": "skip"}}], "links": []}, "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}], "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}},
+  {"name": "choice-with-false-as-options", "note": "a value that is no text holds no options", "graph": {"nodes": [{"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}}, {"id": "broken", "type": "choice", "name": "Broken", "fields": {"options": false}}], "links": []}, "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}], "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}}
 ]

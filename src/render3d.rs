@@ -76,12 +76,12 @@ impl Plan {
         }
         scene.insert("background".into(), json!(text("background").unwrap_or_else(|| "dark".into())));
         match text("clipAxis").as_deref() {
-            None | Some("none") => {}
+            None | Some("none") if !node.fields.get("clipAxis").is_some_and(Value::is_object) => {}
             Some(axis @ ("x" | "y" | "z")) => {
                 scene.insert("clipAxis".into(), json!(axis));
                 scene.insert("clipPos".into(), json!(field("clipPos", 0.0)));
             }
-            Some(_) => return Err(bad_setting("render3d clipAxis must be none, x, y or z")),
+            _ => return Err(bad_setting("render3d clipAxis must be none, x, y or z")),
         }
         // A part or clip goes by number or by name.
         for key in ["isolate", "animClip"] {
@@ -223,8 +223,10 @@ mod tests {
         }
         let scene = plan(json!({"clipAxis": "none", "width": 3})).unwrap().scene;
         assert_eq!((scene.get("clipAxis"), scene.get("isolate"), &scene["width"]), (None, None, &json!(16)));
-        let error = plan(json!({"clipAxis": "w"})).err().unwrap();
-        assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::InvalidSetting), "render3d clipAxis must be none, x, y or z"));
+        for axis in [json!("w"), json!({})] {
+            let error = plan(json!({"clipAxis": axis})).err().unwrap();
+            assert_eq!((error.code, error.message.as_str()), (Some(ErrorCode::InvalidSetting), "render3d clipAxis must be none, x, y or z"));
+        }
 
         // A blank turntable goes around once, and 0 keeps the camera still.
         for (turntable, last) in [(json!(""), 395.0), (json!(0), 35.0), (json!("90"), 125.0)] {

@@ -75,5 +75,6 @@
     },
     "routes": [{"method": "POST", "path": "/chat/completions", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"exit": 1, "runError": "missing-input", "refused": "u"}
-  }
+  },
+  {"name": "picture-of-a-3d-step", "note": "also an input that the list leaves out, such as the picture of a 3D step", "graph": {"nodes": [{"id": "w", "type": "model3d", "fields": {"model": "tripo", "prompt": "a chair", "locked": true}}], "links": []}, "inputs": {"w.image": "https://example.com/a.png"}, "expect": {"exit": 1, "runError": "locked", "refused": "w"}}
 ]

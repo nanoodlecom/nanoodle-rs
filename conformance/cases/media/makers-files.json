@@ -493,5 +493,6 @@
     }
    ]
   }
- }
+ },
+  {"name": "picture-larger-than-the-model-takes", "note": "the limits of the chat model for pictures hold here too", "requires": ["chrome"], "killAfterMs": 180000, "serial": true, "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "assets": {"game": {"fixture": "../../fixtures/small-game.html"}, "pic": {"png": [200, 100, "#ff0000"]}}, "graph": {"nodes": [{"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "g", "type": "game", "name": "Walk", "fields": {"model": "m", "prompt": "walk to the flag"}}], "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "g", "port": "image"}}]}, "routes": [{"method": "POST", "path": "/chat/completions$", "turns": ["```html\n{{text:game}}\n```"]}], "expect": {"statuses": {"g": "done"}, "requests": [{"method": "POST", "path": {"$re": "/chat/completions$"}, "body": {"messages": {"$contains": {"role": "user", "content": [{"type": "text"}, {"type": "image_url", "image_url": {"url": {"$media": "image/jpeg", "width": 64, "height": 32}}}]}}}}]}, "catalog": {"chat": [{"id": "m", "capabilities": {"vision": true}, "supported_parameters": {"input_image_constraints": {"provider": {"max_width": 64}}}}]}}
 ]

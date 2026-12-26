@@ -8,7 +8,7 @@ use crate::media::{data_url_bytes, download, download_start, is_no_file, sniff_m
 use crate::mesh_file::mesh_format;
 use crate::provider_media::{absolute, file_id, refused, resolve_file};
 use crate::step::Step;
-use crate::unset::js_space;
+use crate::unset::{js_space, js_trim};
 use crate::values::has_prefix;
 use crate::{stop, NanoodleError, Result};
 use std::cell::RefCell;
@@ -36,8 +36,8 @@ impl<'s> ResultFiles<'s> {
 
     /// With `json` the file may be a report in JSON, which is otherwise what a
     /// server says when it has no file.
-    pub fn collect(&self, link: &str, json: bool) -> Result<Found> {
-        let link = link.trim();
+    pub fn collect(&self, given: &str, json: bool) -> Result<Found> {
+        let link = js_trim(given);
         if link.is_empty() || has_prefix(link, "data:") {
             return Ok(Ok(link.to_owned()));
         }
@@ -46,7 +46,7 @@ impl<'s> ResultFiles<'s> {
         }
         let found = match resolve_file(self.step, link, json) {
             Ok(file) => Ok(file),
-            Err(error) => self.lost(link, error)?,
+            Err(error) => self.lost(given, error)?,
         };
         self.found.borrow_mut().push((link.to_owned(), found.clone()));
         Ok(found)
@@ -56,7 +56,7 @@ impl<'s> ResultFiles<'s> {
     /// and has the link, which the step's record keeps too.
     fn lost(&self, link: &str, mut error: NanoodleError) -> Result<Found> {
         stop::current().check()?;
-        let whole = absolute(self.step, link);
+        let whole = absolute(self.step, js_trim(link));
         if let Some(job) = self.step.ledger().run_id {
             error.message = format!("{} — the finished result is NanoGPT job {job}", error.message);
         } else if let Some(file) = whole.as_deref().and_then(file_id) {
@@ -86,7 +86,7 @@ impl<'s> ResultFiles<'s> {
         } else if self.stays_closed(&file) {
             Err(refused("the report is behind a link to your own computer or network, which is not opened"))
         } else {
-            download(&file).and_then(|(bytes, mime)| if is_no_file(&bytes, &mime, true) { Err(refused(NO_FILE)) } else { Ok((bytes, mime)) })
+            download(&file).and_then(|(bytes, mime)| if is_no_file(&bytes, &mime, true, false) { Err(refused(NO_FILE)) } else { Ok((bytes, mime)) })
         }.and_then(|(bytes, _)| if bytes.contains(&0) { Err(refused("the report is not text")) } else { Ok(bytes) });
         match words {
             Ok(bytes) => Ok(Ok(String::from_utf8_lossy(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes)).into_owned())),
@@ -106,13 +106,13 @@ impl<'s> ResultFiles<'s> {
             return Ok(named);
         }
         let start = download_start(&file, START_BYTES).and_then(|(bytes, mime)| {
-            if is_no_file(&bytes, &mime, json) { Err(refused(NO_FILE)) } else { Ok(file_kind(&bytes, &mime)) }
+            if is_no_file(&bytes, &mime, json, false) { Err(refused(NO_FILE)) } else { Ok(file_kind(&bytes, &mime)) }
         });
         match start {
             Ok(kind) => Ok(kind),
             Err(error) => {
                 let lost = self.lost(link, error)?;
-                self.found.borrow_mut().iter_mut().filter(|(known, _)| known == link.trim()).for_each(|(_, found)| *found = lost.clone());
+                self.found.borrow_mut().iter_mut().filter(|(known, _)| known == js_trim(link)).for_each(|(_, found)| *found = lost.clone());
                 Ok("")
             }
         }

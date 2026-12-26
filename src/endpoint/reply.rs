@@ -5,7 +5,7 @@ use super::Mode;
 use crate::client::api_message;
 use crate::media::{b64_image_mime, bytes_to_data_url, is_generic, is_no_file, sniff_mime};
 use crate::step::{empty_result, Reply};
-use crate::values::{has_prefix, is_hosted, object, one_line, pretty_json, value_text};
+use crate::values::{has_prefix, is_link, object, one_line, pretty_json, value_text};
 use crate::{ErrorCode, NanoodleError, Result};
 use serde_json::{json, Map, Value};
 use url::Url;
@@ -68,7 +68,7 @@ pub(super) fn refusal(status: u16, body: &[u8]) -> String {
 /// NanoGPT, whose key could otherwise be sent for it.
 fn link(raw: &str, endpoint: &Url) -> Result<String> {
     let raw = raw.trim();
-    if has_prefix(raw, "data:") || is_hosted(raw) && Url::parse(raw).is_ok() {
+    if has_prefix(raw, "data:") || is_link(raw) {
         return Ok(raw.to_owned());
     }
     endpoint.join(raw).ok().filter(|url| matches!(url.scheme(), "http" | "https")).map(String::from)
@@ -140,7 +140,7 @@ fn free_json(answer: &Value) -> Option<Ports> {
 pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> {
     let Reply { mime, bytes, .. } = reply;
     if mode == Mode::Audio && !mime.contains("json") {
-        if is_no_file(&bytes, mime, false) {
+        if is_no_file(&bytes, mime, false, false) {
             let got = if bytes.is_empty() { "empty" } else { mime };
             return Err(empty_result(format!("no audio in response ({got}) — return {}", shape(mode))));
         }

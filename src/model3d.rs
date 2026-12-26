@@ -13,10 +13,11 @@ use crate::result_files::ResultFiles;
 use crate::spec::port_number;
 use crate::step::Step;
 use crate::unset::js_trim;
-use crate::values::{quoted_start, value_text};
+use crate::values::{has_prefix, quoted_start, value_text};
 use crate::video::{model_opts, note, parameters, run_job, VideoJob};
 use crate::{cat_item, ErrorCode, Link, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
+use std::borrow::Cow;
 
 /// The model a 3D step uses. A blank field means the default, as in the
 /// editor.
@@ -303,12 +304,24 @@ fn glb_setting(settings: &Map<String, Value>, row: Option<&Value>) -> Option<(St
 
 // ------------------------------------------------------------------ the step
 
+/// The wired 3D file as this model takes it. Meshy refuses a `data:` URL that
+/// names a 3D type.
+fn mesh_for<'m>(model: &str, mesh: &'m str) -> Cow<'m, str> {
+    match mesh.split_once(',').filter(|_| model.starts_with("meshy/") && has_prefix(mesh, "data:")) {
+        Some((head, data)) => {
+            let base64 = if head.to_ascii_lowercase().ends_with(";base64") { ";base64" } else { "" };
+            format!("data:application/octet-stream{base64},{data}").into()
+        }
+        None => mesh.into(),
+    }
+}
+
 pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &ResultFiles) -> Result<NodeOutcome> {
     let catalog = step.catalog.as_ref();
     let model = model3d_model(node);
     let (takes_image, takes_text, takes_mesh) = model3d_input_mods(catalog, &model);
     let prompt = prompt_of(node);
-    let mesh = inputs.text("model").filter(|_| takes_mesh != Some(false));
+    let mesh = inputs.text("model").filter(|_| takes_mesh != Some(false)).map(|mesh| mesh_for(&model, mesh));
     if mesh.is_none() && inputs.text("model").is_some() {
         step.dropped("This model generates from scratch — the model wire stays, but this run ignores it.");
     }
@@ -331,7 +344,7 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &Res
         step.dropped(format!("{} view image(s) left out — without a model catalog nanoodle cannot tell how this model takes them", plan.left));
     }
     let mut settings = model_opts(node);
-    if let Some(mesh) = mesh {
+    if let Some(mesh) = &mesh {
         settings.insert("model_url".into(), json!(mesh)); // the wire wins over a static modelOpts copy
         if MESH_MODE_MODELS.contains(&&*model) {
             settings.insert("input_mode".into(), json!("mesh"));
@@ -352,7 +365,7 @@ pub(crate) fn run_model3d(node: &Node, inputs: &Inputs, step: &Step, files: &Res
     let url_of = |port: &usize| wired.iter().find(|(wired, _)| wired == port).map(|(_, url)| *url);
     let pictures: Vec<Named> = sent.iter().map(|port| (url_of(port), what)).chain(reference.map(|url| (Some(url), "reference image"))).collect();
     let returns = Returns::of(row_of(catalog, &model));
-    let finished = send_pictures(step, node, &pictures, Sizes { model: mesh.map_or(0, inline_length), text: text_length(&prompt), ..Sizes::default() }, |images| {
+    let finished = send_pictures(step, node, &pictures, Sizes { model: mesh.as_deref().map_or(0, inline_length), text: text_length(&prompt), ..Sizes::default() }, |images| {
         let image = |port: usize| json!(images[sent.iter().position(|sent| *sent == port).expect("a planned picture")]);
         run_job(step, VideoJob {
             model: model.clone(),
