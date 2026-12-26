@@ -293,19 +293,20 @@ fn short_temp(name: &str) -> PathBuf {
 fn stop_a_film(moment: &str, first: &str, end: &str) {
     let bench = Bench::new(&format!("film-{end}"));
     let hit = bench.0.join("hit");
-    let limit = if end == "step" { json!(8000) } else { Value::Null };
-    let Some((graph, path)) = film(&bench, "0.2", limit, moment, &format!("{first} touch '{}'; sleep 60; exit", hit.display())) else { return };
+    // The last two moments come after the browser has drawn, which takes its time on few cores without a graphics chip.
+    let limit = if ["rgba", "song.f32"].contains(&moment) { 40_000 } else { 8_000 };
+    let Some((graph, path)) = film(&bench, "0.2", if end == "step" { json!(limit) } else { Value::Null }, moment, &format!("{first} touch '{}'; sleep 60; exit", hit.display())) else { return };
     let temp = short_temp(end);
     let mut command = bench.command(&Provider::echo(), &graph, path);
     if end == "run" {
-        command.args(["--timeout-ms", "8000"]);
+        command.args(["--timeout-ms", &limit.to_string()]);
     }
     let mut child = command.env("TMPDIR", &temp).process_group(0).spawn().unwrap();
     while !hit.exists() && child.try_wait().unwrap().is_none() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let groups = groups_with(&temp);
-    let (start, mut patience) = (Instant::now(), 12);
+    let (start, mut patience) = (Instant::now(), limit / 1000 + 4);
     if ["INT", "TERM"].contains(&end) {
         let working = at_work(&groups);
         // The song is read before the page is opened.
@@ -323,8 +324,8 @@ fn stop_a_film(moment: &str, first: &str, end: &str) {
     assert!(start.elapsed() < Duration::from_secs(patience), "{moment}, {end}");
     assert_eq!((still, files), (Vec::new(), 0), "{moment}, {end}");
     match end {
-        "step" => assert_eq!(report["nodes"]["film"]["error"], "node timed out after 8000ms"),
-        "run" => assert_eq!(report["runError"], "run timed out after 8000ms"),
+        "step" => assert_eq!(report["nodes"]["film"]["error"], format!("node timed out after {limit}ms")),
+        "run" => assert_eq!(report["runError"], format!("run timed out after {limit}ms")),
         _ => assert_eq!(report["runError"], format!("run cancelled (SIG{end})")),
     }
 }
@@ -352,12 +353,15 @@ fn when_the_encoder_ends_in_the_middle_of_a_film_its_words_are_the_error() {
         ("kill -9 $$", "ffmpeg failed (exit by a signal): no message"),
     ] {
         let bench = Bench::new("dies");
-        let Some((graph, path)) = film(&bench, "60", Value::Null, "rgba", &format!("head -c 9000000 > /dev/null; {last}")) else { return };
-        let (start, temp) = (Instant::now(), short_temp("dies"));
+        let dead = bench.0.join("dead");
+        let script = format!("head -c 9000000 > /dev/null; touch '{}'; {last}", dead.display());
+        let Some((graph, path)) = film(&bench, "60", Value::Null, "rgba", &script) else { return };
+        let temp = short_temp("dies");
         let output = bench.command(&Provider::echo(), &graph, path).env("TMPDIR", &temp).output().unwrap();
         let (still, files) = (groups_with(&temp), std::fs::read_dir(&temp).unwrap().count());
         std::fs::remove_dir_all(&temp).unwrap();
-        assert!(start.elapsed() < Duration::from_secs(20), "it does not draw the rest");
+        let after = dead.metadata().unwrap().modified().unwrap().elapsed().unwrap();
+        assert!(after < Duration::from_secs(20), "it does not draw the rest: {after:?}");
         assert_eq!(report(&output)["nodes"]["film"]["error"], error);
         assert_eq!((still, files), (Vec::new(), 0));
     }

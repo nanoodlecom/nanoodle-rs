@@ -138,7 +138,7 @@ export async function startMock() {
       stage.emit("connection", socket);
       return;
     }
-    state.outside.push(req.url);
+    state.outside.push(host); // some versions of Node open a tunnel for plain http too
     socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n");
   });
   const [basePort, otherPort, trapPort] = await Promise.all([base, other, trap].map(listen));
