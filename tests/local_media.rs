@@ -293,8 +293,8 @@ fn short_temp(name: &str) -> PathBuf {
 fn stop_a_film(moment: &str, first: &str, end: &str) {
     let bench = Bench::new(&format!("film-{end}"));
     let hit = bench.0.join("hit");
-    // The last two moments come after the browser has drawn, which takes its time on few cores without a graphics chip.
-    let limit = if ["rgba", "song.f32"].contains(&moment) { 40_000 } else { 8_000 };
+    // All but the song wait for a browser, and the last two for its pictures. That takes time on few cores without a graphics chip.
+    let limit = match moment { "song-out.wav" => 8_000, "rawvideo pipe:1" => 25_000, _ => 40_000 };
     let Some((graph, path)) = film(&bench, "0.2", if end == "step" { json!(limit) } else { Value::Null }, moment, &format!("{first} touch '{}'; sleep 60; exit", hit.display())) else { return };
     let temp = short_temp(end);
     let mut command = bench.command(&Provider::echo(), &graph, path);
@@ -317,12 +317,17 @@ fn stop_a_film(moment: &str, first: &str, end: &str) {
         patience = 5;
     }
     let output = child.wait_with_output().unwrap();
-    let (still, files) = (at_work(&groups), std::fs::read_dir(&temp).unwrap().count());
+    let (ended, files) = (Instant::now(), std::fs::read_dir(&temp).unwrap().count());
     std::fs::remove_dir_all(&temp).unwrap();
     let report = report(&output);
     assert!(hit.exists(), "{moment} did not come: {report}");
     assert!(start.elapsed() < Duration::from_secs(patience), "{moment}, {end}");
-    assert_eq!((still, files), (Vec::new(), 0), "{moment}, {end}");
+    assert_eq!(files, 0, "{moment}, {end}");
+    // The helpers of Chrome end by themselves, a moment after it.
+    while !at_work(&groups).is_empty() {
+        assert!(ended.elapsed() < Duration::from_secs(5), "{moment}, {end}: {:?}", at_work(&groups));
+        std::thread::sleep(Duration::from_millis(10));
+    }
     match end {
         "step" => assert_eq!(report["nodes"]["film"]["error"], format!("node timed out after {limit}ms")),
         "run" => assert_eq!(report["runError"], format!("run timed out after {limit}ms")),
