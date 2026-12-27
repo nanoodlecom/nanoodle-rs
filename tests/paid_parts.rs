@@ -250,8 +250,14 @@ fn with_a_job(ending: impl Fn(&str) -> Reply + Send + Sync + 'static) -> (Provid
 #[test]
 fn a_job_is_asked_for_again_after_a_stop() {
     let (provider, workflow) = with_a_job(|host| json!({ "status": "completed", "audioUrl": format!("{host}/2.wav") }).into());
-    assert_eq!(levels(&run(&workflow).unwrap()), [1, 50, 3]);
+    let ids = Mutex::new(Vec::new());
+    let result = workflow.run(RunOptions::new().on_progress(|progress| if let Event::NodeRunId { run_id } = &progress.event {
+        ids.lock().unwrap().push(run_id.clone());
+    })).unwrap();
+    assert_eq!(levels(&result), [1, 50, 3]);
     assert_eq!(sent(&provider), ["One", "Five", "Eight"]);
+    // It is the job of this run too.
+    assert_eq!((ids.into_inner().unwrap(), result.nodes["s"].run_id.as_deref()), (vec!["r2".to_owned()], Some("r2")));
 }
 
 #[test]

@@ -6,6 +6,7 @@
 use crate::air::is_air_model;
 use crate::model_rules::{lookup, lookup_start, SampleCount, ASPECT_RATIO_MODELS, EXTRA_IMAGE_SIZES, SAMPLE_COUNT_MODELS};
 use crate::nodes::{model_of, trimmed};
+use crate::own_mask::{own_mask, OwnMask};
 use crate::source_shape::{digits, sides_of, source_shape, Shape};
 use crate::step::Step;
 use crate::unset::{is_unset, js_parse_float, js_space, js_trim};
@@ -23,7 +24,11 @@ pub(crate) struct Settings {
 
 impl Settings {
     pub fn new(node: &Node) -> Self {
-        Settings { model: model_of(node), keys: Map::new(), warnings: Vec::new() }
+        Settings::of_model(model_of(node))
+    }
+
+    pub fn of_model(model: String) -> Self {
+        Settings { model, keys: Map::new(), warnings: Vec::new() }
     }
 
     pub fn put(&mut self, key: &str, value: impl Into<Value>) {
@@ -51,6 +56,25 @@ impl Settings {
             "{field} {} is not offered by {}, so {used} is used. Change or clear the setting.{}",
             quoted_start(&value_text(chosen)), self.model, by_hand(field, chosen)
         ));
+    }
+
+    /// The setting only counts beside others, which are named here with their
+    /// values.
+    pub fn idle(&mut self, field: &str, beside: &[(String, Value)]) {
+        let named: Vec<String> = beside.iter().map(|(key, value)| {
+            let values = value.as_array().map_or(std::slice::from_ref(value), Vec::as_slice);
+            format!("{key} {}", values.iter().map(value_text).collect::<Vec<_>>().join(" or "))
+        }).collect();
+        self.warnings.push(format!(
+            "{field} was not sent, because {} takes it only with {}. Set that too, or clear {field}.", self.model, named.join(" and ")
+        ));
+    }
+
+    /// Forget what was said about this setting. False when nothing was.
+    pub fn takes_back(&mut self, field: &str) -> bool {
+        let said = self.warnings.len();
+        self.warnings.retain(|warning| warning.strip_prefix(field).is_none_or(|rest| !rest.starts_with(' ')));
+        self.warnings.len() < said
     }
 
     /// Nothing says that the model takes the setting.
@@ -81,6 +105,11 @@ impl Settings {
                 ));
             }
         }
+    }
+
+    /// The request keys so far.
+    pub fn take_keys(&mut self) -> Map<String, Value> {
+        std::mem::take(&mut self.keys)
     }
 
     /// The request keys. The step passes the warnings on.
@@ -297,15 +326,22 @@ fn texts(list: Option<&Value>) -> Vec<String> {
     list.filter(|text| !is_unset(Some(text))).filter_map(Value::as_str).map(str::to_owned).collect()
 }
 
+fn own_mask_of(node: &Node) -> Option<OwnMask> {
+    own_mask(&model_of(node)).filter(|_| node.ty == "inpaint")
+}
+
 /// What a picture model lists: its sizes, and the shapes that it takes as
 /// `aspect_ratio` beside them. A list that only repeats the sizes is none:
 /// then the size carries the shape.
-pub(crate) fn image_lists(model: &str, row: Option<&Value>) -> (Vec<String>, Option<Vec<String>>) {
+pub(crate) fn image_lists(node: &Node, row: Option<&Value>) -> (Vec<String>, Option<Vec<String>>) {
+    if own_mask_of(node).is_some() {
+        return (vec!["auto".into()], None);
+    }
     let listed = |key: &str| texts(supported(row).and_then(|supported| supported.get(key)));
     let (mut sizes, shapes) = (listed("resolutions"), listed("aspect_ratio"));
     let shapes = Some(shapes).filter(|shapes| shapes.len() > 1 && shapes.iter().any(|shape| !sizes.contains(shape)));
     if !sizes.is_empty() {
-        sizes.extend(lookup(EXTRA_IMAGE_SIZES, model).unwrap_or_default().iter().map(|&size| size.to_owned()));
+        sizes.extend(lookup(EXTRA_IMAGE_SIZES, &model_of(node)).unwrap_or_default().iter().map(|&size| size.to_owned()));
     }
     (sizes, shapes)
 }
@@ -313,7 +349,7 @@ pub(crate) fn image_lists(model: &str, row: Option<&Value>) -> (Vec<String>, Opt
 /// The field of a picture step that holds the shape for the model of this
 /// row.
 pub(crate) fn shape_field(node: &Node, row: &Value) -> &'static str {
-    if image_lists(&model_of(node), Some(row)).1.is_some() { "aspect" } else { "size" }
+    if image_lists(node, Some(row)).1.is_some() { "aspect" } else { "size" }
 }
 
 /// For a picture step. A size always goes out. `taken` are the keys that go
@@ -325,7 +361,7 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
     let row_lists = |key: &str| supported.and_then(|supported| supported.get(key));
     let chosen = |field: &str| node.fields.get(field).filter(|value| !is_unset(Some(value)));
     let model = model_of(node);
-    let (sizes, shapes) = image_lists(&model, row);
+    let ((sizes, shapes), mask) = (image_lists(node, row), own_mask_of(node));
 
     const USUAL: &str = "1024x1024";
     let mut size = match (chosen("size"), sizes.first()) {
@@ -370,10 +406,15 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
     match (chosen_aspect, shape) {
         (Some(chosen), Some(shape)) => out.choose("aspect", "aspect_ratio", chosen, shape),
         (None, Some(shape)) => out.put("aspect_ratio", shape),
-        (Some(chosen), None) if supported.is_none() && !copied => out.left_out("aspect", chosen),
+        (Some(chosen), None) if supported.is_none() && !copied && mask.is_none() => out.left_out("aspect", chosen),
         _ => {}
     }
     out.overrule(taken);
+    if let Some(mask) = mask {
+        let mut options = taken.clone();
+        options.extend(chosen("aspect").map(|aspect| ("aspect_ratio".to_owned(), aspect.clone())));
+        mask.lost(&options).into_iter().for_each(|(key, value, used)| out.replaced(key, value, used));
+    }
 
     // What goes out for a chosen value when the row lists its key like this.
     type Offer = fn(&Value, &Value) -> Option<Value>;

@@ -1,6 +1,6 @@
 //! Reading the status answers of the job queue: video, 3D and audio.
 
-use crate::values::{has_word, object, value_text};
+use crate::values::{has_word, js_string, object, truthy, value_text};
 use serde_json::{json, Map, Value};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,7 +37,7 @@ pub(crate) fn failure_reason(answer: &Value) -> Option<&str> {
 
 /// Text that is not blank. A blank link is no link, and must not hide the
 /// next place to look.
-pub(crate) fn js_str(value: &Value) -> Option<String> {
+fn js_str(value: &Value) -> Option<String> {
     value.as_str().filter(|text| !text.trim().is_empty()).map(str::to_owned)
 }
 
@@ -100,7 +100,7 @@ pub(crate) fn asset_kind(content_type: &str, url: &str) -> &'static str {
 pub(crate) fn parse_status_assets(answer: &Value) -> Vec<Asset> {
     let output = status_output(answer);
     ["model3d_assets", "processing_assets"].iter().filter_map(|key| output[*key].as_array()).flatten().filter_map(|asset| {
-        let label = ["label", "filename"].iter().find_map(|key| js_str(&asset[*key])).unwrap_or_default();
+        let label = ["label", "filename"].iter().find_map(|key| truthy(asset.get(*key))).map(js_string).unwrap_or_default();
         Some(Asset::new(label, js_str(&asset["url"])?, &value_text(&asset["contentType"])))
     }).collect()
 }

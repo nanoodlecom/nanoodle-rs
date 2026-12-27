@@ -125,6 +125,16 @@ fn spread(on: &[bool], width: usize, reach: usize, stop: &Stop) -> Result<Vec<bo
     Ok(out)
 }
 
+/// A mask with black and white turned round, for a model that changes the
+/// black part.
+pub(crate) fn turned_mask(url: &str) -> Result<String> {
+    let mut image = load_pixels(url)?;
+    for pixel in image.rgba.chunks_exact_mut(4) {
+        pixel[..3].iter_mut().for_each(|channel| *channel = 255 - *channel);
+    }
+    Ok(bytes_to_data_url(&encode_png_rgba(&image), Some("image/png")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,5 +187,12 @@ mod tests {
         let _current = stop::enter(Stop::new(token, None));
         let request = Request { by_brightness: true, least: 1.0, grow: 0, invert: false };
         assert_eq!(mask("data:image/png;base64,AA==", &request).unwrap_err().code, Some(crate::ErrorCode::Cancelled));
+    }
+
+    #[test]
+    fn a_mask_turned_round_keeps_its_size() {
+        let image = PngImage { width: 3, height: 1, rgba: vec![0, 0, 0, 255, 255, 255, 255, 255, 200, 100, 0, 255] };
+        let turned = load_pixels(&turned_mask(&bytes_to_data_url(&encode_png_rgba(&image), Some("image/png"))).unwrap()).unwrap();
+        assert_eq!((turned.width, turned.height, turned.rgba), (3, 1, vec![255, 255, 255, 255, 0, 0, 0, 255, 55, 155, 255, 255]));
     }
 }

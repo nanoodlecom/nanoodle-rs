@@ -4,21 +4,24 @@
 
 use crate::client::Job;
 use crate::inputs::Inputs;
-use crate::job_status::{js_str, parse_status_assets, status_output, Asset, Roles};
+use crate::job_status::{parse_status_assets, status_output, Asset, Roles};
 use crate::lora::lora_params;
 use crate::local_media::{self, Quality, INLINE_IMAGE_BUDGET};
 use crate::media::Sizes;
 use crate::model_settings::video_settings;
 use crate::nodes::pictures::{inline_length, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::reply::first_link;
 use crate::requirements::{needs_portrait, sound_too_long, Portrait};
 use crate::step::{empty_result, job_id, Step};
-use crate::values::{is_hosted, json_number, number, truthy};
+use crate::values::{is_hosted, json_number, truthy};
+use crate::video_jobs::{job_options, job_row, name_files};
 use crate::video_reference::{port_name, sound_key, VideoModel, Wire};
 use crate::{ErrorCode, Event, Kind, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::cmp::Ordering;
 
 /// A step's own options for its model.
 pub(crate) fn model_opts(node: &Node) -> Map<String, Value> {
@@ -40,7 +43,8 @@ pub(crate) fn parameters(item: &Value) -> &Value {
 #[derive(Clone, Default)]
 pub(crate) struct VideoJob {
     pub model: String,
-    pub prompt: String,
+    /// None when a list of shots takes its place, or when a 3D model has none.
+    pub prompt: Option<String>,
     pub settings: Map<String, Value>,
     pub lora: Map<String, Value>,
     /// The options of modelOpts, with the job that the wires ask for.
@@ -66,17 +70,15 @@ pub(crate) fn url_encode(s: &str) -> String {
 }
 
 fn video_status_url(out: &Value) -> Option<String> {
-    [&out["video"]["url"], &out["url"], &out["video"][0]["url"]].into_iter().find_map(js_str)
+    first_link(out, &["/video/url", "/url", "/video/0/url"]).map(str::to_owned)
 }
 
 /// Submit a job and wait for it. `read` takes what it made out of the last
 /// answer.
 pub(crate) fn run_job<T>(step: &Step, job: VideoJob, read: impl Fn(&Value) -> Result<T>) -> Result<T> {
     let mut body = Map::from_iter([("model".to_owned(), json!(job.model))]);
-    // 3D omits an empty prompt; video always sends it, blank included.
-    if !(job.is3d && job.prompt.is_empty()) {
-        body.insert("prompt".into(), json!(job.prompt));
-    }
+    // Video sends a blank prompt too.
+    body.extend(job.prompt.map(|prompt| ("prompt".to_owned(), prompt.into())));
     body.extend(job.lora);
     body.extend(job.extra);
     // The step's own settings and wires win over stale copies in modelOpts.
@@ -96,8 +98,11 @@ pub(crate) fn run_job<T>(step: &Step, job: VideoJob, read: impl Fn(&Value) -> Re
     step.poll_job(&Job::new(label, &id, &path, step.polling.video_interval, cap), read)
 }
 
-fn run_video(step: &Step, job: VideoJob) -> Result<NodeOutcome> {
+fn run_video(step: &Step, mut job: VideoJob) -> Result<NodeOutcome> {
     let only_video = job.only_video;
+    if let Some(row) = step.cat_item("video", &job.model) {
+        name_files(row, &mut job.extra, &mut job.wires);
+    }
     run_job(step, job, |answer| {
         let url = video_status_url(&status_output(answer)).ok_or_else(|| empty_result("completed but no video url"))?;
         let mut out = if only_video { Map::new() } else { asset_outputs(&parse_status_assets(answer), &url) };
@@ -114,52 +119,58 @@ fn asset_outputs(assets: &[Asset], url: &str) -> Map<String, Value> {
     roles.out
 }
 
-/// What every video step sends.
-fn video_job(node: &Node, inputs: &Inputs, step: &Step) -> Result<VideoJob> {
-    let model = model_of(node);
-    let wired = inputs.filled().into_iter().map(|(port, _)| port);
-    let extra = VideoModel::new(&node.ty, step.catalog.as_ref(), &model).options_for(model_opts(node), wired);
-    Ok(VideoJob {
-        settings: video_settings(node, step.cat_item("video", &model), &extra).send(step),
-        lora: lora_params(node, step.catalog.as_ref())?,
+/// What every video step sends, and the wires that only some models take, as
+/// this one takes them. Says what is left out.
+fn video_job<'i>(node: &Node, inputs: &'i Inputs, step: &Step) -> Result<(VideoJob, Vec<Wire<'i>>)> {
+    let (id, wired) = (model_of(node), inputs.filled());
+    let ports: Vec<&str> = wired.iter().map(|(port, _)| *port).collect();
+    let model = VideoModel::new(&node.ty, step.catalog.as_ref(), &id);
+    let options = model.options_for(model_opts(node), &ports);
+    let row = step.cat_item("video", &id);
+    let own_row = row.map(|row| job_row(&node.ty, row, &options));
+    let extra = match row.zip(own_row.as_deref()) {
+        Some((row, own)) => job_options(&node.ty, row, own, &options),
+        None => options.clone(),
+    };
+    let node = model.with_shot_secs(node, &options, inputs.text("multi_prompt"));
+    let job = VideoJob {
+        settings: video_settings(&node, own_row.as_deref(), &extra).send(step),
+        lora: lora_params(&node, step.catalog.as_ref())?,
         extra,
-        prompt: prompt_of(node),
+        prompt: Some(prompt_of(&node)).filter(|_| !(ports.contains(&"multi_prompt") && model.takes_shots_as_prompt(&options))),
         only_video: node.ty == "lipsync",
-        model,
+        model: id.clone(),
         ..VideoJob::default()
-    })
-}
-
-/// The wires that only some models take, as this one takes them. Says what is
-/// left out.
-fn extra_wires<'a>(node: &Node, inputs: &'a Inputs, step: &Step, job: &VideoJob) -> Result<Vec<Wire<'a>>> {
-    let model = VideoModel::new(&node.ty, step.catalog.as_ref(), &job.model);
-    model.wires(&job.extra, &inputs.filled(), &|message| step.dropped(message))
+    };
+    let wires = model.wires(&node, &options, &wired, &|message| step.dropped(message))?;
+    Ok((job, wires))
 }
 
 // ---------------------------------------------------------------- runners
 
 /// Post a video request with its extra wires. All its pictures are made to
 /// fit beside its clips and sounds. `image` is the picture that the step
-/// always sends, `keyframe` a still for one moment of a clip, and that moment.
-fn send_video(node: &Node, step: &Step, mut job: VideoJob, image: Named, keyframe: Option<(&str, Value)>, wires: Vec<Wire>) -> Result<NodeOutcome> {
+/// always sends.
+fn send_video(node: &Node, step: &Step, mut job: VideoJob, image: Named, wires: Vec<Wire>) -> Result<NodeOutcome> {
     job.extra.extend(wires.iter().filter_map(|wire| Some((wire.enables.clone()?, json!(true)))));
     let (stills, others): (Vec<Wire>, Vec<Wire>) = wires.into_iter().partition(|wire| wire.kind == Kind::Image);
     let names: Vec<String> = stills.iter().map(|wire| port_name(wire.port)).collect();
     let stills_named = stills.iter().zip(&names).map(|(wire, name)| (Some(&*wire.value), name.as_str()));
-    let (still, time) = keyframe.unzip();
-    let pictures: Vec<Named> = [image, (still, "keyframe image")].into_iter().chain(stills_named).collect();
+    let pictures: Vec<Named> = [image].into_iter().chain(stills_named).collect();
     // The clip of an edit is already in the job.
     let clip = job.wires.iter().filter_map(|(_, value)| value.as_str()).map(inline_length).sum();
-    let mut beside = Sizes { video: clip, text: text_length(&job.prompt), ..Sizes::default() };
+    let mut beside = Sizes { video: clip, text: job.prompt.as_deref().map_or(0, text_length), ..Sizes::default() };
     others.iter().for_each(|wire| beside.add_as(wire.kind, &wire.value));
     send_pictures(step, node, &pictures, beside, |urls| {
         let mut urls = urls.into_iter();
         let mut job = job.clone();
         job.wires.extend(urls.next().flatten().map(|url| ("imageDataUrl", json!(url))));
-        job.wires.extend(urls.next().flatten().map(|url| ("keyframes", json!([{ "time": time, "image_url": url }]))));
-        let sent = others.iter().map(|wire| (wire, json!(wire.value))).chain(stills.iter().zip(urls.map(|url| json!(url))));
+        let mut sent: Vec<(&Wire, Value)> = others.iter().map(|wire| (wire, json!(wire.value))).chain(stills.iter().zip(urls.map(|url| json!(url)))).collect();
+        // Keyframes go out by their times. Pictures without one keep their
+        // order.
+        sent.sort_by(|(a, _), (b, _)| a.time.partial_cmp(&b.time).unwrap_or(Ordering::Equal));
         for (wire, value) in sent {
+            let value = wire.time.map_or(value.clone(), |time| json!({ "time": json_number(time), "image_url": value }));
             // The files of a list go out under one name.
             match job.wires.iter_mut().find(|(key, _)| wire.is_list && *key == wire.key) {
                 Some((_, Value::Array(list))) => list.push(value),
@@ -171,15 +182,13 @@ fn send_video(node: &Node, step: &Step, mut job: VideoJob, image: Named, keyfram
 }
 
 pub(crate) fn run_tvideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let job = video_job(node, inputs, step)?;
-    let wires = extra_wires(node, inputs, step, &job)?;
-    send_video(node, step, job, (None, ""), None, wires)
+    let (job, wires) = video_job(node, inputs, step)?;
+    send_video(node, step, job, (None, ""), wires)
 }
 
 pub(crate) fn run_ivideo(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let job = video_job(node, inputs, step)?;
-    let wires = extra_wires(node, inputs, step, &job)?;
-    send_video(node, step, job, (inputs.text("image"), "source image"), None, wires)
+    let (job, wires) = video_job(node, inputs, step)?;
+    send_video(node, step, job, (inputs.text("image"), "source image"), wires)
 }
 
 /// The kinds of input that a row states for a video model, such as text and
@@ -193,16 +202,11 @@ pub(crate) fn input_mods(row: &Value) -> Vec<&str> {
     }
 }
 
-/// The node's keyframe timestamp in seconds (fields.keyframeTime; default 0).
-fn keyframe_time(node: &Node) -> Value {
-    json_number(node.fields.get("keyframeTime").and_then(number).unwrap_or(0.0).max(0.0))
-}
-
 pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let mut job = video_job(node, inputs, step)?;
+    let (mut job, wires) = video_job(node, inputs, step)?;
     let video = inputs.text("video").unwrap_or_default();
-    // A picture, a background or a keyframe that the model does not take was
-    // refused by now. What an earlier model left in the saved options stays
+    // A picture or a background that the model does not take was refused by
+    // now. What an earlier model left in the saved options stays
     // here.
     if let Some(row) = step.cat_item("video", &job.model) {
         if truthy(parameters(row).get("background_image")).is_none() {
@@ -215,10 +219,8 @@ pub(crate) fn run_vedit(node: &Node, inputs: &Inputs, step: &Step) -> Result<Nod
     if let Some(url) = inputs.text("background") {
         job.extra.insert("background_image".into(), json!(url));
     }
-    let wires = extra_wires(node, inputs, step, &job)?;
     job.wires.push((if is_hosted(video) { "videoUrl" } else { "videoDataUrl" }, json!(video)));
-    let keyframe = inputs.text("keyframe").map(|url| (url, keyframe_time(node)));
-    send_video(node, step, job, (inputs.text("image"), "character image"), keyframe, wires)
+    send_video(node, step, job, (inputs.text("image"), "character image"), wires)
 }
 
 pub(crate) fn note(step: &Step, message: impl Into<String>) {
@@ -271,11 +273,10 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         step.dropped("wired image ignored — this model doesn't take one");
     }
     let audio = inputs.text("audio").unwrap_or_default();
-    let job = video_job(node, inputs, step)?;
-    let wires = extra_wires(node, inputs, step, &job)?;
+    let (job, wires) = video_job(node, inputs, step)?;
     if !wires.is_empty() {
         // Two people: each voice goes out under its own name, and neither is cut.
-        return send_video(node, step, job, (picture, "portrait image"), None, wires);
+        return send_video(node, step, job, (picture, "portrait image"), wires);
     }
     // The picture as it went out last.
     let portrait = RefCell::new(None);
@@ -285,7 +286,7 @@ pub(crate) fn run_lipsync(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
         run_video(step, VideoJob { wires, ..job.clone() })
     };
     let submit = |audio: &str, refused: &dyn Fn(Option<NanoodleError>) -> Option<NanoodleError>| {
-        send_pictures(step, node, &[(picture, "portrait image")], Sizes { audio: inline_length(audio), text: text_length(&job.prompt), ..Sizes::default() }, |images| {
+        send_pictures(step, node, &[(picture, "portrait image")], Sizes { audio: inline_length(audio), text: job.prompt.as_deref().map_or(0, text_length), ..Sizes::default() }, |images| {
             portrait.replace(images.into_iter().next().flatten().map(Cow::into_owned));
             post(audio)
         }, refused)

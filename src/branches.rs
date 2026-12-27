@@ -82,6 +82,12 @@ impl BranchPlan {
         self.sets[node].iter().any(|set| !set.is_empty())
     }
 
+    /// The sets of wires of a step that each need an open one. A set without
+    /// wires asks for nothing.
+    pub fn selectors_of(&self, node: usize) -> &[Vec<usize>] {
+        &self.sets[node]
+    }
+
     /// Is the node passed over? Then with true when "run only if" said no,
     /// and false when its branch was not chosen. `closed` answers for one
     /// wire.

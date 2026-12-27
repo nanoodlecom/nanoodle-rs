@@ -6,13 +6,37 @@
 - **New step `overlayvideo`**: lays one video over another, such as a cutout or a small picture in a corner. It has the inputs `video` and `top`. `place` or `x` and `y` say where the upper one goes, `scale` how wide it is in percent, `start` when it appears, `ending` whether its last picture stays, it starts again or it goes away, and `sound` which of the two is heard. Clear parts of a WebM or MOV let the lower video through. It is free and runs with ffmpeg. The same videos and settings always give the same file.
 - A text on a wire can set `scale`, `x`, `y` and `start` of that step. `30%` counts as 30 there.
 - **Words at a place of their own.** `lettering` and `vlettering` have the settings `x` and `y`: where the middle of the words goes, in percent of the picture. 0 is the left or top edge, 100 the right or bottom one. The words stay whole, and beside an edge they get smaller or take more lines. A text on a wire can set both, `30` or `30%`. In a film `y` takes over from `place`. Without them the pictures and films are the same as before.
+- **Text wires reach the settings of about 160 more picture models**, which the catalog leaves out: steps, guidance, styles, file formats, upscale factors, reasoning and more. A wired model also keeps those of the saved settings that it has. A run without such wires sends what it sent before.
+- **More models make a portrait talk.** `lipsync` works with models that also make plain clips: Seedance 2.6, HappyWan and P-Video 2 Pro. It always asks them for that job, sends no length and no shape, and refuses a sound that is too long for it. Such a step used to get a plain clip when the mode was not saved.
+- **New lips for a clip.** `vedit` with the mode `lipsync` gives the people in a clip new lips for the sound at `audio` (P-Video 2 Pro). The run used to be refused.
+- **A list of shots in place of the prompt.** Models that take either one, such as Kling 3.0 Turbo, get the list from `multi_prompt` alone. `tvideo` then needs no prompt. The durations of the shots set the length of the clip, and a sum that the model does not make is refused before anything is paid.
+- **Several keyframes, each with its time.** `vedit` has `keyframe2`, `keyframe3` and so on, with the settings `keyframeTime2` and `keyframeTime3`, for LTX-2.5 Shot Edit. Two at the same time, or a later one without a time, are refused.
+- **Pictures in the middle.** `ivideo` has `middle1`, `middle2` and so on, for the pictures between the first and the last one (Kling 4.0).
+- **A film from a 3D layout.** `vedit` with the mode `layout-to-render` gives the video of a 3D scene the look of the picture at `look` (LTX-2.5 Upscale).
+- **Background music.** `tvideo` and `vedit` have the port `background_music` for models that load music from a link (Copycat).
+- **A picture or a video for Music.** `music` has the inputs `image` and `video`, for models whose entry in the catalog names a key for one: Lyria 3.5 takes a picture and Mirelo SFX 2.0 a video. Only a public `https` link will do. A file, a picture that an earlier step draws, and a model that takes none are refused before anything is paid.
+- **A 3D file that the next step cannot read is refused before anything is paid.** The kind of the file in a 3D input is read from its first bytes, its name, its type or its link, and the message says what the step takes: an STL is no use to `tripo3d/smart-segment/model`, and Render 3D opens GLB and glTF. A file of an unknown kind still goes out.
+- **A file for a Tripo model is refused before anything is paid**, because these models open only a public link.
 - **A cutout that is sure to be a JPEG is refused before anything is paid**, when a Mask step goes by its see-through parts.
 
 ### Changed
 - **Drawings in Chromium take turns.** `lettering`, `qr` in a decorated look and Texture maker pictures are drawn one at a time in a process, and the two minutes count from the turn of a step. Several at once could all run out of time on a computer without a graphics chip.
 - VP9 without a named matrix is read as BT.601 at any size, as a browser does. It used to be BT.709 from 720 lines on.
+- **More than one picture for a 3D model that is not in `--catalog`**: the run asks NanoGPT for its public list of 3D models, which is free, and sends all of them under the names of that model. The same goes for a picture at `reference`. When the list does not come, the run is refused before anything is paid. It used to send the first picture and pay for a result without the others.
+- **A `lipsync` step with one of the models above, new lips and a 3D layout need the entry of the model.** Without `--catalog` the run asks NanoGPT for its public list of video models, which is free. When the list does not come, the run is refused: the model would make a plain clip at full price. A step with a list of shots asks for it too.
+- **A setting of a 3D model that only counts beside another one** goes out with it alone, such as the animations of a model without its rig. When it was set, the warning `setting-dropped` names it.
+- **All pictures of a step go to more steps.** A wire from `images` brings the whole list to `composite`, `game`, `draw2d`, `build3d`, to the references and the middle pictures of a video step, and to a `model3d` model that takes several pictures and names no sides, as views of one object. So one wire is enough for a `composite`. What is over the limit of the model is left out with a warning.
+- A model with a place for each picture, such as `google/virtual-try-on`, takes the first picture of such a list in each place. The run used to stop after the pictures were paid for.
+- **More graphs that are sure to fail are refused before anything is paid.** Two wires that always bring two values into one input are now found also when a text that nobody knows yet opens both steps at `runIf`, when other parts of the workflow hold more than 8 yes-or-no answers, and when there are more than 8 before the step itself and the two wires always bring something.
+- **A known text that is no use to its step stops the run before anything is paid**: a blank one for a prompt, and words where a picture, sound, clip or 3D file belongs. The step used to fail at its turn, after others were paid for.
+- **More files are refused before the run where only a public link will do.** The run now looks through a Decide at the pictures that it can hand on, at the text that a wire brings to an input step or to the `start` of a Trim video, and past one that was left empty. When several wires can bring the file, the best of them counts.
+- **A picture that Image, Edit or Inpaint makes is refused as the `background` of `vedit`** before anything is paid, because it has no public link. Models of Recraft can answer with a link, so they start.
+- A custom endpoint takes any text at `image`, `audio` and `video`, because a server of your own can know a file by a name. It gets a wire from `images` as a list also when there is one picture in it.
 - A picture for Bria Upscale Exact is made smaller when more than its 72 megapixels would come out. The factor of an upscaler counts by the size that goes out, no longer by the saved one.
-- `composite` with fewer than two pictures says “Connect at least two pictures.”
+- For `ideogram/v4.5/edit`, `ideogram/v4.6` and `bria/fibo-2`, `inpaint` sends no size and no shape, and warns when one is saved. The result has the size of the picture.
+- A `model3d` step without the 3D file that it needs says “Connect a 3D file first.”, no longer “a model”. `composite` with fewer than two pictures says “Connect at least two pictures.” When a mode belongs to another step, the message names that step.
+- A `model3d` step whose model comes on a wire runs without the picture or the prompt that only the saved model needs. `inspect` lists the prompt as required until a picture or a 3D file is wired.
+- `inspect` and the settings of a graph list a time for each wired keyframe.
 
 ### Fixed
 - **A sound is as long as its bytes say.** An MP3 with the silence that its encoder added, and an M4A or MP4 with a start or an end that is cut off, had a few hundredths of a second too much. So a recording of exactly 15 minutes went out in two parts, which can cost more, and a cut had silence at its end. A sound that begins later than its clip is cut at the right place.
@@ -25,6 +49,22 @@
 - Chromium ends when the command that started it is killed, now also on macOS and when a script starts Chromium. On Windows it can still keep running.
 - A Trim video step whose saved `size` is an object makes 720p, as in the other executors. It used to make the file small enough for a request.
 - A step that draws in Chromium no longer fails when a network of the computer comes or goes at that moment, such as that of a container.
+- **Inpaint works with `ideogram/v4.5/edit`, `ideogram/v4.6` and `bria/fibo-2`.** They read the mask under another name than the one that it was sent under. The two Ideogram models change what is black in the mask, and the step turns it round for them.
+- When a wire names another video model, the step no longer asks it for a job that the step cannot do. A `vedit` step could ask for a clip from a picture, which was paid for and was not the edit.
+- When a wire names another model for a `model3d` step, the settings of the saved one stay behind. They used to go out with a request that is paid for.
+- **No old picture goes out beside a new character.** A picture that is wired to `image` of a `vedit` that puts it into the clip now replaces every picture saved in `modelOpts`, whichever of the five names it has.
+- **A paid result is no longer lost when its link has no scheme**, such as `//files.example/a.png`.
+- A text on a wire that only begins like a link, such as `https://`, goes on to a custom endpoint, which takes any text. It used to stop the step, after what it needs was paid for.
+- A link with a user name or a password in it is not opened, as in the other executors. The name and the password used to go out with the request.
+- A link in an answer that is a number or an object fails the step with `empty-result` and its price.
+- `splitsong` fails with `empty-result` when the finished job has no sound that can be used. It used to end as `done` without an output or a warning.
+- A chat answer that is a list of plain texts is read. It used to be empty.
+- An Image input that is wired to `images` gets the first picture, not the whole list, and so does an input that reads text.
+- **A picture, sound or clip that is wired into a setting is refused**, before the run when an input step holds it. Its base64 could name a shape such as `7x3` by chance.
+- The same text wired twice into one setting is checked before anything is paid.
+- A wire from `picture3` of a step that is sure to make two pictures is refused before anything is paid also when a known text sets the number and a failure of that step skips it.
+- The longest sound that a model takes for a portrait that talks counts in every video step that sends it one, not only in `lipsync`.
+- The report names the job of an earlier run that a step went on with, and the event with its id comes too.
 
 ## 0.7.0 (2026-12-26)
 

@@ -5,6 +5,7 @@
 //! The texts come from models. So everything here takes time in proportion to
 //! the length of the text, also when it was made to be slow.
 
+use crate::media::holds_file;
 use crate::model_settings::{clamp, round};
 use crate::setting_kit::{Choice, Control, SettingKit};
 use crate::setting_ports::{option_key, takes_options};
@@ -354,7 +355,7 @@ pub(crate) fn option_choices(port: &str, kit: &SettingKit) -> Vec<String> {
 /// step does not run at all.
 pub(crate) fn check_switch_wire(port: &str, kit: &SettingKit, node: &Node) -> Result<()> {
     let control = match option_key(port) {
-        Some(key) => kit.option(key),
+        Some(key) => kit.option(key).filter(|_| kit.suits_step(key)),
         None => kit.settings(node).into_iter().find(|control| control.port == port),
     };
     match control.filter(|control| control.is_switch) {
@@ -474,7 +475,7 @@ fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port:
         Some(key) => {
             let saved = model_opts(node).get(key).map(crate::values::value_text).unwrap_or_default();
             let has_choice = |control: &Control| control.options.as_ref().is_none_or(|options| options.len() != 1);
-            kit.option(key).filter(|control| has_choice(control) && kit.applies(node, key)).map(|control| Control { saved, ..control })
+            kit.option(key).filter(|control| has_choice(control) && kit.suits_step(key) && kit.applies(node, key)).map(|control| Control { saved, ..control })
         }
     };
     let from_source = is_from_source(text);
@@ -497,6 +498,9 @@ fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port:
         }
     }
     let Some(control) = control.filter(|control| !control.locked) else { return Ok(()) };
+    if holds_file(&raw) {
+        return Err(misfit(&control, &raw)); // It is no text, but its base64 can hold a number or a shape by chance.
+    }
     if let Some(choice) = control.from_picture.as_deref().filter(|_| from_source) {
         node.fields.insert("matchSource".into(), true.into());
         if !choice.is_empty() {
@@ -522,7 +526,10 @@ fn fill_one(node: &mut Node, texts: &[(String, String)], kit: &SettingKit, port:
     }
     match key {
         Some(key) if value == "" => drop(options_of(node).shift_remove(key)),
-        Some(key) => drop(options_of(node).insert(key.to_owned(), value)),
+        Some(key) => {
+            let number = value.as_str().filter(|_| control.numeric).map(|text| json_number(js_number(text)));
+            options_of(node).insert(key.to_owned(), number.unwrap_or(value));
+        }
         None => {
             if control.port == "language" {
                 // A wired language is a choice (`audio_params.rs`).

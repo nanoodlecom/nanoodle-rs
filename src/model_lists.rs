@@ -3,12 +3,13 @@
 //! step, a recording into a Speech step, or a long text or recording into a
 //! step that may have to send it in parts. Without the list the text cannot be
 //! read (`wired_settings.rs`), and nothing says whether the model copies a
-//! voice (`voice_sample.rs`) or how much it takes at once.
+//! voice (`voice_sample.rs`) or how much it takes at once. Some jobs of a video
+//! or 3D model can only be asked for as its row says.
 
 use crate::client::{fetch_file, http_error, parse_json, read_error, Redirects, Request, USER_AGENT};
 use crate::once::Once;
 use crate::values::object;
-use crate::{cat_item, stop, Ctx, Result};
+use crate::{cat_item, stop, Ctx, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,10 +31,21 @@ pub(crate) fn list_of(ty: &str) -> Option<&'static str> {
     })
 }
 
+/// The error for a step that only the row of its model can explain, when no
+/// list has it. `what` is how the website calls the list.
+pub(crate) fn no_entry(what: &str, rows: Option<&Value>, model: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::UnsupportedModelInput, if rows.and_then(Value::as_array).is_some_and(|rows| !rows.is_empty()) {
+        format!("The {what} model list has no “{model}”, so nothing says how to ask it for this. Pick another model.")
+    } else {
+        format!("The {what} model list is unavailable. Check your connection and try again once it loads.")
+    })
+}
+
 /// The models of one kind. The list is public, so the key stays at home.
 fn load(ctx: &Ctx, kind: &str) -> Result<Vec<Value>> {
     let _loading = stop::enter(stop::current().at_most(LIMIT));
-    let url = format!("{}/api/v1/{kind}-models", ctx.base_url);
+    let name = if kind == "model3d" { "3d" } else { kind };
+    let url = format!("{}/api/v1/{name}-models", ctx.base_url);
     let request = Request { redirects: Redirects::AtHome, ..Request::get(url) }.header("User-Agent", USER_AGENT);
     let response = fetch_file(&request, &ctx.agents)?;
     let ok = response.ok();

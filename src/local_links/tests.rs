@@ -40,7 +40,7 @@ impl Net {
         self.run_in(Ctx::new(base_url.unwrap_or("https://nano-gpt.com"), "test-key"), graph)
     }
 
-    fn run_in(&self, mut ctx: Ctx, graph: Value) -> Outcome {
+    pub fn run_in(&self, mut ctx: Ctx, graph: Value) -> Outcome {
         ctx.polling.video_interval = Duration::from_millis(1);
         Workflow::from_json(&graph.to_string()).unwrap().with_ctx(ctx).run(Default::default())
     }
@@ -164,6 +164,7 @@ fn pass_with(
     nodes: &[Value], wires: &[&str], link: &'static str, words: bool, moved: &'static [(&str, &str)], catalog: Option<Value>,
 ) -> Passed {
     let net = Net::new(move |request| match request.path.as_str() {
+        "/nano-gpt.com/api/v1/3d-models" => json!({ "data": [] }).into(),
         path if request.method == "GET" => match moved.iter().find(|(from, _)| *rest(from) == path[1..]) {
             Some((_, to)) => Reply::redirect(302, *to),
             None => png(),
@@ -179,6 +180,7 @@ fn pass_with(
     ctx.catalog = catalog;
     let result = net.run_in(ctx, serde_json::from_str(&graph).unwrap());
     let mut opened = net.opened();
+    opened.retain(|path| path != "nano-gpt.com/api/v1/3d-models"); // a list, and no link
     opened.iter_mut().for_each(|path| path.insert_str(0, "http://"));
     let sent = net.posts().iter().map(|request| {
         let text = String::from_utf8_lossy(&request.raw);
@@ -239,7 +241,7 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
         _ => PNG_URL,
     };
     let fields = json!({ "model": "m", "prompt": "p", "text": "a.b", "width": "10", "q": "?", "question": "?" });
-    let catalog = json!({ "model3d": [{ "id": "m", "supported_parameters": { "parameters": { "texture_image_url": {} } } }] });
+    let catalog = json!({ "model3d": [{ "id": "m", "supported_parameters": { "parameters": { "texture_image_url": {} } } }], "audio": [{ "id": "m", "supported_parameters": { "image_url": {}, "video_url": {} } }] });
     // An endpoint opens no file.
     let table: Value = serde_json::from_str(include_str!("../../conformance/nodes.json")).unwrap();
     for (ty, spec) in table["nodes"].as_object().unwrap().iter().filter(|(ty, _)| *ty != "endpoint") {

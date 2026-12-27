@@ -12,6 +12,7 @@ use crate::media::{bytes_to_data_url, is_page};
 use crate::model_rules::{takes_audio_prompt, takes_audio_style};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::prompt_caps::{is_long_speech, speech_cap};
+use crate::reply::first_link;
 use crate::result_files::ResultFiles;
 use crate::speech_parts::{speak_in_parts, texts_to_speak};
 use crate::step::{empty_result, job_id, Content, Expect, Step};
@@ -59,13 +60,7 @@ fn poll_audio<T>(step: &Step, model: &str, submitted: &Value, read: impl Fn(&Val
 }
 
 fn finished_url(answer: &Value) -> Option<String> {
-    audio_url(answer, ["audioUrl", "url"])
-}
-
-/// The first of these keys that holds a URL, at the top or in `data`.
-fn audio_url(answer: &Value, keys: [&str; 2]) -> Option<String> {
-    [Some(answer), answer.get("data")].into_iter().flatten()
-        .flat_map(|place| keys.map(|key| place.get(key))).flatten().filter_map(Value::as_str).find(|url| !url.trim().is_empty()).map(str::to_owned)
+    first_link(answer, &["/audioUrl", "/url", "/data/audioUrl", "/data/url"]).map(str::to_owned)
 }
 
 /// The answer to a request for a sound.
@@ -97,8 +92,8 @@ fn ask_for_sound(step: &Step, model: &str, input: &str, extra: Map<String, Value
     let answer = step.post(SPEECH_PATH, &Value::Object(body), Expect::Either)?;
     match answer.content {
         Content::Json(submitted) => {
-            if let Some(url) = audio_url(&submitted, ["url", "audioUrl"]) {
-                return Ok(Asked::Made(url));
+            if let Some(url) = first_link(&submitted, &["/url", "/audioUrl", "/data/url", "/data/audioUrl"]) {
+                return Ok(Asked::Made(url.to_owned()));
             }
             job_id(&submitted).ok_or_else(|| empty_result("no audio url in response"))?;
             step.keep_job(&submitted);
@@ -137,7 +132,7 @@ pub(crate) fn gen_stems(step: &Step, model: &str, extra: Map<String, Value>) -> 
         Asked::Made(url) => Ok((Some(url), Vec::new())),
         Asked::Job(job) => poll_audio(step, model, &job, |answer| {
             let files = answer["audioOutputs"].as_array().map(Vec::as_slice).unwrap_or_default();
-            let named = files.iter().filter_map(|file| Some((file["stem"].as_str()?.to_owned(), file["url"].as_str().unwrap_or_default().to_owned())));
+            let named = files.iter().filter_map(|file| Some((file["stem"].as_str()?.to_owned(), first_link(file, &["/url"]).unwrap_or_default().to_owned())));
             let url = finished_url(answer);
             (url.is_some() || !files.is_empty()).then(|| (url, named.collect()))
         }),
@@ -148,12 +143,12 @@ fn done(url: String) -> Result<NodeOutcome> {
     Ok(NodeOutcome::Done(object("audio", url)))
 }
 
-pub(crate) fn run_music(node: &Node, step: &Step) -> Result<NodeOutcome> {
-    done(gen_audio(step, &model_of(node), &prompt_of(node), audio_params(node, step)?)?)
+pub(crate) fn run_music(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
+    done(gen_audio(step, &model_of(node), &prompt_of(node), audio_params(node, inputs, step)?)?)
 }
 
 pub(crate) fn run_speech(node: &Node, inputs: &Inputs, step: &Step, files: &ResultFiles) -> Result<NodeOutcome> {
-    let params = with_voice_sample(node, inputs.text("audio"), audio_params(node, step)?, step)?;
+    let params = with_voice_sample(node, inputs.text("audio"), audio_params(node, inputs, step)?, step)?;
     let (model, text) = (model_of(node), prompt_of(node));
     let row = if is_long_speech(&text) { step.find_row("audio", &model)? } else { step.cat_item("audio", &model).map(Cow::Borrowed) };
     let texts = texts_to_speak(node, &text, speech_cap(&model, step, row.as_deref()));
@@ -162,7 +157,7 @@ pub(crate) fn run_speech(node: &Node, inputs: &Inputs, step: &Step, files: &Resu
 
 pub(crate) fn run_remix(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let model = model_of(node);
-    let mut params = audio_params(node, step)?;
+    let mut params = audio_params(node, inputs, step)?;
     let (key, track) = remix_track(node, inputs.text("audio").unwrap_or_default(), step.cat_item("audio", &model))?;
     params.shift_remove("audio");
     params.insert(key.into(), track);

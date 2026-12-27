@@ -42,6 +42,11 @@ pub(crate) fn joint_limit(text: &str) -> bool {
     })
 }
 
+/// The number in "share a 9 image maximum".
+pub(crate) fn shared_limit(text: &str) -> Option<usize> {
+    places(text, "share a ").find_map(|(_, end)| text[end..end + digits(&text[end..])].parse().ok()).filter(|most| *most > 0)
+}
+
 /// The jobs in front of the first "mode": "image or extend" of "in image or
 /// extend mode".
 pub(crate) fn named_modes(text: &str) -> Option<&str> {
