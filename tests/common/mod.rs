@@ -13,6 +13,15 @@ use std::process::Command;
 pub fn cli() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nanoodle-rs"));
     command.env_remove("NANOGPT_API_KEY").env("NANOGPT_BASE_URL", "http://127.0.0.1:9");
+    // A test run under `nohup` ignores hangups, and the program would too.
+    // SAFETY: runs in the new process and only makes a system call.
+    #[cfg(unix)]
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(&mut command, || {
+            libc::signal(libc::SIGHUP, libc::SIG_DFL);
+            Ok(())
+        });
+    }
     command
 }
 
