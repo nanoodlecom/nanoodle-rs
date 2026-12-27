@@ -513,7 +513,7 @@ The libraries call your function while a run works. Each event has a type, the s
 | `node-start` | A step begins. | — |
 | `node-progress` | A remark, such as a picture made smaller. Every warning of a step is one too. | `message` |
 | `node-live` | A step in which a model writes code is coming along. It may come several times a second. Optional: an executor that does not stream answers sends none. | `stage`: `write`, `look`, `repair`, `again` or `change`. When known: `usual` (seconds of the whole step, from and to), `round`, `rounds`, `passed`, `checks`, `thinking` (words), `lines`, `code` (the last few lines), `picture` with `label` |
-| `node-run-id` | The provider accepted a job. Store the id. | `runId` |
+| `node-run-id` | The provider accepted a job, or the step waits for one that an earlier run paid for. Store the id. | `runId` |
 | `poll` | A status check was answered. | `runId`, `status`, `elapsedMs`, `queuePosition` when known |
 | `prompt-trimmed` | A prompt was shortened. | `from`, `to`, `cap` |
 | `node-done` | A step finished. | `ms`, `costUsd` |
@@ -535,6 +535,8 @@ This is the only list. Anything else that differs is a bug.
 | `--json` without `--out` | saves to `./noodle-out` | saves nothing and gives the file in `url` | saves to `./noodle-out` |
 | Stderr with `--json` | no progress | no progress | the id of each job once it is submitted, so that a paid job can be found when the program is killed |
 | A `data:` URL whose base64 text is cut off or has characters that do not belong in it | what can be read of it counts | cut off: refused, other characters: skipped | refused |
+| Lists and objects inside each other in a graph file | any number | at most 300 deep, else `invalid-json` | at most 512 deep, else `invalid-json` |
+| The wording of a message | that of this specification, where it quotes one | the same where a quote stands here. Elsewhere the words can differ, never the code, the step or the exit code | as in Python |
 | Extra keys in the report | `nodeType` in the error about a step type that it does not know | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
 | `outputs` of a refused run | empty | every key with `null` | empty |
 | `--timeout N` | milliseconds, the same as `--timeout-ms` | seconds. `0` starts no work | not there. Use `--timeout-ms` |
@@ -544,6 +546,7 @@ This is the only list. Anything else that differs is a bug.
 | Cost estimate before a run | yes, `estimateGraphCost` | yes, `estimate_graph_cost` | no |
 | The estimate for a video model whose price in the catalog is only a minimum or a part of the real one | the price in the catalog, with a guess that says so when it is a minimum | for nine of them the price per second that was measured | — |
 | Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart, more at the edges between colors of a JPEG | its own. A few levels apart, more at the edges between colors of a JPEG |
+| A picture near the [limit of a request](SPEC-engine.md#size) that is encoded again | each encoder makes another size of the same picture. So one executor can send it as it is where another makes it smaller, or refuses it with `body-too-large` | the same | the same |
 | The sound of `soundtrack` with `keepSound` | — | a sample may differ by one step before it is encoded, and the encoder makes more of it | the same |
 | The pictures of `depthshift` | — | a color value may differ by one before the film is encoded, and the encoder makes more of it | the same |
 | Slice 3D: the last digits of the sizes in the `layout`, and single points on the edge of a layer in the sheet, mostly for a model that moves | — | may differ | may differ |
@@ -551,7 +554,7 @@ This is the only list. Anything else that differs is a bug.
 | The `image` of a `model3d` that the list of inputs leaves out, named without its step, as in `--input image=@a.png` | `unknown-input` | taken, when no input in the list has that name | `unknown-input` |
 | A local step with a good link on one port, and on another a link that cannot be one, such as `http://` | it may download the first before it fails | it may fail at once | it may fail at once |
 | A picture without see-through pixels that is made smaller to fit into a request | a JPEG. A PNG stays one when the optional package `sharp` is missing | a JPEG | a JPEG |
-| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render` | its first picture is used | `media-failed` | its first picture is used |
+| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render`, and for the `mask` of `inpaint` | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with two problems, such as a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | A picture count that is far too large to be real, such as 1e300 | sent as it is | sent as it is | sent as the largest whole number it can hold |

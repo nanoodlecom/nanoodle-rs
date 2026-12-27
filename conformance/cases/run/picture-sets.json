@@ -1160,5 +1160,6 @@
     },
     "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
     "expect": {"statuses": {"a": "done", "b": "done"}, "requestCount": 2}
-  }
+  },
+  {"name": "a-picture-nobody-makes-by-a-known-text", "note": "a text that is there before the run sets the number, also for a step whose failure is skipped", "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]}, "graph": {"nodes": [{"id": "k", "type": "text", "fields": {"text": "2"}}, {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "p", "onError": "skip"}}, {"id": "n", "type": "llm", "fields": {"model": "m2", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "k", "port": "text"}, "to": {"node": "i", "port": "variations"}}, {"id": "2", "from": {"node": "i", "port": "picture3"}, "to": {"node": "n", "port": "runIf"}}]}, "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "There will be no picture 3"}}, "refused": true}}
 ]

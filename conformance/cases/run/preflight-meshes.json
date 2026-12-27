@@ -1,0 +1,369 @@
+[
+  {
+    "name": "stl-into-smart-segment",
+    "note": "a model that reads only GLB gets no STL. The picture before it is not paid for",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/a/part.stl?x=1"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/smart-segment/model"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "unsupported-model-input", "message": {"$re": "^This 3D file is STL, and Out takes GLB\\. Save it as GLB, or convert it with a 3D model step first\\."}}
+    }
+  },
+  {
+    "name": "gltf-into-hyper3d",
+    "note": "a list without glTF. Without a name of its own the step goes by its title",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/part.gltf"}},
+        {"id": "x", "type": "model3d", "fields": {"model": "hyper3d/rigging"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "unsupported-model-input", "message": {"$re": "^This 3D file is glTF, and 3D model takes GLB, FBX, OBJ, STL, USDZ\\."}}
+    }
+  },
+  {
+    "name": "bytes-before-the-name",
+    "note": "the first bytes count more than the name and the type",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "{{data:m}}", "modelFile": {"name": "part.glb", "size": 23}}},
+        {"id": "x", "type": "render3d", "name": "View", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "m": {"base64": "S2F5ZGFyYSBGQlggQmluYXJ5ICAAGgA=", "mime": "model/gltf-binary"}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "media-failed", "message": {"$re": "^This 3D file is FBX, and View takes GLB, glTF\\."}}
+    }
+  },
+  {
+    "name": "name-before-the-type",
+    "note": "when the bytes do not tell, the ending of the saved name does",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "{{data:m}}", "modelFile": {"name": "part.3mf"}}},
+        {"id": "x", "type": "render3d", "name": "View", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "m": {"base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "model/gltf-binary"}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "media-failed", "message": {"$re": "^This 3D file is 3MF"}}
+    }
+  },
+  {
+    "name": "type-of-the-data",
+    "note": "then the type in the data URL",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "View", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "m": {"base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "model/obj"}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "media-failed", "message": {"$re": "^This 3D file is OBJ"}}
+    }
+  },
+  {
+    "name": "ending-of-the-link",
+    "note": "and for a link its ending. Slice 3D opens PLY too",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/a/Fox.FBX?x=1"}},
+        {"id": "x", "type": "slice-3d", "name": "Slices", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "media-failed", "message": {"$re": "^This 3D file is FBX, and Slices takes GLB, glTF, PLY\\."}}
+    }
+  },
+  {
+    "name": "large-binary-stl",
+    "note": "a binary STL is known by the size of the whole file, also when it is long",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "render3d", "name": "View", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {
+      "pic": {"png": [8, 8, "#ff0000"]},
+      "m": {"base64": "cGFydAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==", "mime": "model/gltf-binary"}
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "media-failed", "message": {"$re": "^This 3D file is STL"}}
+    }
+  },
+  {
+    "name": "into-a-game",
+    "note": "a game opens GLB only, on any of its 3D ports",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "g", "type": "mupload", "fields": {"url": "https://cdn.example/a.glb"}},
+        {"id": "u", "type": "mupload", "fields": {"url": "https://cdn.example/b.obj"}},
+        {"id": "x", "type": "game", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "g", "port": "model"}, "to": {"node": "x", "port": "mesh"}},
+        {"id": "2", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "mesh2"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "media-failed", "message": {"$re": "^This 3D file is OBJ, and Game takes GLB\\."}}
+    }
+  },
+  {
+    "name": "obj-into-smart-uv",
+    "note": "a model that reads OBJ gets the link",
+    "catalog": {"model3d": [{"id": "tripo3d/smart-uv", "architecture": {"input_modalities": ["3d"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"model_url": {"type": "string", "description": "Public mesh URL, up to 150 MB; Smart Segment Mesh accepts GLB only."}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/part.obj"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/smart-uv"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"tower": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "tower", "record": false}
+    ],
+    "expect": {
+      "statuses": {"x": "done"},
+      "costUsd": 0.5,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "tripo3d/smart-uv", "model_url": "https://cdn.example/part.obj"}}]
+    }
+  },
+  {
+    "name": "unknown-kind",
+    "note": "a file that nobody can tell the kind of goes out",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/part.usd"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "hyper3d/lowpoly"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"tower": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "tower", "record": false}
+    ],
+    "expect": {
+      "statuses": {"x": "done"},
+      "costUsd": 0.5,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "hyper3d/lowpoly", "model_url": "https://cdn.example/part.usd", "input_mode": "mesh"}}]
+    }
+  },
+  {
+    "name": "model-that-says-nothing",
+    "note": "and so does any file to a model that does not say what it reads",
+    "catalog": {"model3d": [{"id": "tripo3d/animate", "architecture": {"input_modalities": ["3d"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"model_url": {"type": "string", "description": "Public mesh URL, up to 150 MB; Smart Segment Mesh accepts GLB only."}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/part.stl"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/animate"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"tower": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "tower", "record": false}
+    ],
+    "expect": {
+      "statuses": {"x": "done"},
+      "costUsd": 0.5,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "tripo3d/animate", "model_url": "https://cdn.example/part.stl"}}]
+    }
+  },
+  {
+    "name": "file-given-for-this-run",
+    "note": "the saved name belongs to the saved file, not to the one given for this run",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "", "modelFile": {"name": "part.3mf"}}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "meshy/convert"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"tower": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}, "m": {"base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "application/octet-stream", "ext": "glb"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "tower", "record": false}
+    ],
+    "expect": {
+      "statuses": {"x": "done"},
+      "costUsd": 0.5,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "meshy/convert", "model_url": {"$re": "^data:application/octet-stream;base64,"}}}]
+    },
+    "inputs": {"Mesh in": "@{{file:m}}"}
+  },
+  {
+    "name": "tripo-takes-links-only",
+    "note": "the text of the input asks for a public link, so a file stops the run",
+    "catalog": {"model3d": [{"id": "tripo3d/convert", "architecture": {"input_modalities": ["3d"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"model_url": {"type": "string", "description": "Public mesh URL, up to 150 MB; Smart Segment Mesh accepts GLB only."}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/convert"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "m": {"base64": "Z2xURgIAAAA=", "mime": "model/gltf-binary"}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": {"code": "invalid-input", "message": {"$re": "^“model” only takes a file with a public web link\\. Connect one made by another step, or pick another model\\."}}
+    }
+  },
+  {
+    "name": "tripo-after-build-3d",
+    "note": "a 3D model that was built here is a file too",
+    "catalog": {"model3d": [{"id": "tripo3d/rig", "architecture": {"input_modalities": ["3d"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"model_url": {"type": "string", "description": "Public mesh URL, up to 150 MB; Smart Segment Mesh accepts GLB only."}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "b", "type": "build3d", "fields": {"model": "m1", "prompt": "a chair"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/rig"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "b", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "invalid-input"
+    },
+    "requires": ["chrome"]
+  },
+  {
+    "name": "public-or-data",
+    "note": "a text that also allows a data URI does not ask for a link",
+    "catalog": {"model3d": [{"id": "meshy/v7/retexture", "architecture": {"input_modalities": ["3d"], "output_modalities": ["3d"]}, "supported_parameters": {"parameters": {"model_url": {"type": "string", "description": "Public GLB/glTF/OBJ/FBX/STL URL or base64 application/octet-stream data URI"}}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"model": "{{data:m}}"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "meshy/v7/retexture"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"tower": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}, "m": {"base64": "S2F5ZGFyYSBGQlggQmluYXJ5ICAAGgA=", "mime": "model/fbx"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false},
+      {"origin": "other", "path": "^/m\\.gltf$", "asset": "tower", "record": false}
+    ],
+    "expect": {
+      "statuses": {"x": "done"},
+      "costUsd": 0.5,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "meshy/v7/retexture", "model_url": {"$re": "^data:application/octet-stream;base64,"}}}]
+    }
+  },
+  {
+    "name": "step-that-may-fail",
+    "note": "a step whose failure is skipped does not refuse the run, and sends nothing itself",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "u", "type": "mupload", "name": "Mesh in", "fields": {"url": "https://cdn.example/part.stl"}},
+        {"id": "x", "type": "model3d", "name": "Out", "fields": {"model": "tripo3d/smart-segment/model", "onError": "skip"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "exit": 0,
+      "statuses": {"i": "done", "x": "skipped"},
+      "errors": [{"nodeId": "x", "code": "unsupported-model-input"}],
+      "costUsd": 0.02,
+      "requests": [{"method": "POST", "path": "/v1/images/generations"}]
+    }
+  },
+  {"name": "kinds-by-model", "note": "what each of these models reads. Nothing goes out", "graph": {"nodes": [{"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}, {"id": "ply", "type": "mupload", "fields": {"url": "https://cdn.example/part.ply"}}, {"id": "fbx", "type": "mupload", "fields": {"url": "https://cdn.example/part.fbx"}}, {"id": "gltf", "type": "mupload", "fields": {"url": "https://cdn.example/part.gltf"}}, {"id": "texture", "type": "model3d", "fields": {"model": "tripo3d/texture", "onError": "skip"}}, {"id": "convert", "type": "model3d", "fields": {"model": "tripo3d/convert", "onError": "skip"}}, {"id": "rig", "type": "model3d", "fields": {"model": "tripo3d/rig", "onError": "skip"}}, {"id": "meshy", "type": "model3d", "fields": {"model": "meshy/remesh", "onError": "skip"}}, {"id": "uv", "type": "model3d", "fields": {"model": "tripo3d/smart-uv", "onError": "skip"}}, {"id": "lowpoly", "type": "model3d", "fields": {"model": "hyper3d/lowpoly", "onError": "skip"}}], "links": [{"id": "ply-texture", "from": {"node": "ply", "port": "model"}, "to": {"node": "texture", "port": "model"}}, {"id": "ply-convert", "from": {"node": "ply", "port": "model"}, "to": {"node": "convert", "port": "model"}}, {"id": "ply-rig", "from": {"node": "ply", "port": "model"}, "to": {"node": "rig", "port": "model"}}, {"id": "ply-meshy", "from": {"node": "ply", "port": "model"}, "to": {"node": "meshy", "port": "model"}}, {"id": "fbx-uv", "from": {"node": "fbx", "port": "model"}, "to": {"node": "uv", "port": "model"}}, {"id": "gltf-lowpoly", "from": {"node": "gltf", "port": "model"}, "to": {"node": "lowpoly", "port": "model"}}]}, "expect": {"nodes": {"texture": {"skipReason": "error", "error": {"$contains": "This 3D file is PLY, and 3D model takes GLB, glTF, FBX, OBJ, STL. Save it as GLB"}}, "convert": {"skipReason": "error", "error": {"$contains": "This 3D file is PLY, and 3D model takes GLB, glTF, FBX, OBJ, STL. Save it as GLB"}}, "rig": {"skipReason": "error", "error": {"$contains": "This 3D file is PLY, and 3D model takes GLB, glTF, FBX, OBJ, STL. Save it as GLB"}}, "meshy": {"skipReason": "error", "error": {"$contains": "This 3D file is PLY, and 3D model takes GLB, glTF, FBX, OBJ, STL. Save it as GLB"}}, "uv": {"skipReason": "error", "error": {"$contains": "This 3D file is FBX, and 3D model takes GLB, glTF, OBJ, STL. Save it as GLB"}}, "lowpoly": {"skipReason": "error", "error": {"$contains": "This 3D file is glTF, and 3D model takes GLB, FBX, OBJ, STL, USDZ. Save it as GLB"}}}, "errors": {"$unordered": [{"nodeId": "texture", "code": "unsupported-model-input"}, {"nodeId": "convert", "code": "unsupported-model-input"}, {"nodeId": "rig", "code": "unsupported-model-input"}, {"nodeId": "meshy", "code": "unsupported-model-input"}, {"nodeId": "uv", "code": "unsupported-model-input"}, {"nodeId": "lowpoly", "code": "unsupported-model-input"}]}, "warnings": 0, "requests": [], "costUsd": 0, "costExact": true}},
+  {"name": "other-names-of-a-type", "note": "application in place of model, and x- before the kind", "graph": {"nodes": [{"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}, {"id": "u-a", "type": "mupload", "fields": {"model": "{{data:a}}"}}, {"id": "u-b", "type": "mupload", "fields": {"model": "{{data:b}}"}}, {"id": "u-c", "type": "mupload", "fields": {"model": "{{data:c}}"}}, {"id": "a", "type": "render3d", "fields": {"onError": "skip"}}, {"id": "b", "type": "render3d", "fields": {"onError": "skip"}}, {"id": "c", "type": "render3d", "fields": {"onError": "skip"}}], "links": [{"id": "u-a-a", "from": {"node": "u-a", "port": "model"}, "to": {"node": "a", "port": "model"}}, {"id": "u-b-b", "from": {"node": "u-b", "port": "model"}, "to": {"node": "b", "port": "model"}}, {"id": "u-c-c", "from": {"node": "u-c", "port": "model"}, "to": {"node": "c", "port": "model"}}]}, "assets": {"a": {"base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "application/x-ply"}, "b": {"base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "model/x-fbx"}, "c": {"base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "application/obj"}}, "expect": {"nodes": {"a": {"skipReason": "error", "error": {"$contains": "This 3D file is PLY, and Render 3D takes GLB, glTF."}}, "b": {"skipReason": "error", "error": {"$contains": "This 3D file is FBX, and Render 3D takes GLB, glTF."}}, "c": {"skipReason": "error", "error": {"$contains": "This 3D file is OBJ, and Render 3D takes GLB, glTF."}}}, "errors": {"$unordered": [{"nodeId": "a", "code": "media-failed"}, {"nodeId": "b", "code": "media-failed"}, {"nodeId": "c", "code": "media-failed"}]}, "warnings": 0, "requests": []}},
+  {"name": "link-by-wire", "note": "a wire replaces the saved link, so its ending says nothing", "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "https://cdn.example/part.glb"}}, {"id": "u", "type": "mupload", "fields": {"url": "https://cdn.example/part.stl"}}, {"id": "x", "type": "model3d", "fields": {"model": "tripo3d/smart-segment/model"}}], "links": [{"id": "0", "from": {"node": "t", "port": "text"}, "to": {"node": "u", "port": "model"}}, {"id": "u-x", "from": {"node": "u", "port": "model"}, "to": {"node": "x", "port": "model"}}]}, "assets": {"model": {"fixture": "../media/fixtures/tower.gltf", "mime": "model/gltf+json"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.gltf"}}}, "record": false}, {"origin": "other", "path": "^/m\\.gltf$", "asset": "model", "record": false}], "expect": {"statuses": {"x": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "tripo3d/smart-segment/model", "model_url": "https://cdn.example/part.glb"}}]}}
+]

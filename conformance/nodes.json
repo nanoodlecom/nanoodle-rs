@@ -1347,6 +1347,7 @@
     "multi_prompt"
    ],
    "inputPortFamilies": [
+    "^middle\\d*$",
     "^ref\\d*$",
     "^refaudio\\d*$",
     "^refvideo\\d*$"
@@ -1516,7 +1517,9 @@
     "font",
     "shape",
     "text",
-    "timeoutMs"
+    "timeoutMs",
+    "x",
+    "y"
    ],
    "runIf": true,
    "outputs": [
@@ -1574,6 +1577,28 @@
       "inlay"
      ],
      "default": "patch"
+    },
+    {
+     "field": "x",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "when": [
+      "backing",
+      "color"
+     ],
+     "always": "background",
+     "default": "50"
+    },
+    {
+     "field": "y",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "when": [
+      "backing",
+      "color"
+     ],
+     "always": "background",
+     "default": "50"
     },
     {
      "field": "color",
@@ -2079,7 +2104,10 @@
    "portAliases": {
     "text": "prompt"
    },
-   "inputPorts": [],
+   "inputPorts": [
+    "image",
+    "video"
+   ],
    "inputPortFamilies": [],
    "unsupportedInputPorts": [],
    "wireableFields": [
@@ -2148,6 +2176,122 @@
      "field": "seed",
      "label": "Seed",
      "kind": "number"
+    }
+   ]
+  },
+  "overlayvideo": {
+   "title": "Overlay video",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "top",
+    "video"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "ending",
+    "place",
+    "scale",
+    "sound",
+    "start",
+    "timeoutMs",
+    "x",
+    "y"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    },
+    {
+     "ports": [
+      "top"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "place",
+     "label": "Place",
+     "kind": "select",
+     "options": [
+      "top left",
+      "top",
+      "top right",
+      "left",
+      "middle",
+      "right",
+      "bottom left",
+      "bottom",
+      "bottom right"
+     ],
+     "unlessSet": [
+      "x",
+      "y"
+     ],
+     "default": "bottom right"
+    },
+    {
+     "field": "x",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "onlySet": true
+    },
+    {
+     "field": "y",
+     "label": "Top to bottom (%)",
+     "kind": "number",
+     "onlySet": true
+    },
+    {
+     "field": "scale",
+     "label": "Size (%)",
+     "kind": "number",
+     "default": "30"
+    },
+    {
+     "field": "start",
+     "label": "Start (s)",
+     "kind": "number",
+     "default": "0"
+    },
+    {
+     "field": "ending",
+     "label": "When it ends",
+     "kind": "select",
+     "options": [
+      "stay",
+      "loop",
+      "leave"
+     ],
+     "default": "stay"
+    },
+    {
+     "field": "sound",
+     "label": "Sound",
+     "kind": "select",
+     "options": [
+      "below",
+      "top",
+      "both"
+     ],
+     "default": "below"
     }
    ]
   },
@@ -3372,6 +3516,7 @@
    "aliases": [],
    "portAliases": {},
    "inputPorts": [
+    "background_music",
     "guest_audio",
     "guest_image",
     "keyframes",
@@ -3548,16 +3693,18 @@
    "inputPorts": [
     "audio",
     "background",
+    "background_music",
     "endframe",
     "guest_audio",
     "guest_image",
     "image",
-    "keyframe",
+    "look",
     "presenter_audio",
     "presenter_image",
     "video"
    ],
    "inputPortFamilies": [
+    "^keyframe\\d*$",
     "^ref\\d*$",
     "^refaudio\\d*$",
     "^refvideo\\d*$"
@@ -3644,6 +3791,15 @@
      "field": "num_samples",
      "label": "Samples",
      "kind": "number"
+    }
+   ],
+   "conditionalSettings": [
+    {
+     "field": "keyframeTime*",
+     "label": "Keyframe * at (s)",
+     "kind": "number",
+     "default": "0",
+     "when": "the keyframe port with that number is wired. Only the first one has the default"
     }
    ]
   },
@@ -3869,7 +4025,9 @@
     "size",
     "start",
     "text",
-    "timeoutMs"
+    "timeoutMs",
+    "x",
+    "y"
    ],
    "runIf": true,
    "outputs": [
@@ -3958,6 +4116,9 @@
       "middle",
       "bottom"
      ],
+     "unlessSet": [
+      "y"
+     ],
      "default": "middle"
     },
     {
@@ -3991,6 +4152,17 @@
       "there"
      ],
      "default": "arrive"
+    },
+    {
+     "field": "x",
+     "label": "Left to right (%)",
+     "kind": "number",
+     "default": "50"
+    },
+    {
+     "field": "y",
+     "label": "Top to bottom (%)",
+     "kind": "number"
     },
     {
      "field": "aspect",

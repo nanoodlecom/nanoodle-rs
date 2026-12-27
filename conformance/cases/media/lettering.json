@@ -752,5 +752,117 @@
       "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "background"}}]
     },
     "expect": {"outputs": {"Cut": {"$media": "image/png", "pixfmt": "rgba"}}, "costUsd": 0, "requests": []}
+  },
+  {
+    "name": "place-of-the-words",
+    "note": "x and y say where the middle of the words goes, in percent. Numbers outside are moved to the edge, and there the words are smaller but whole. No number is the middle. On a wired background they count whatever the ground is set to. Words on nothing are cut out as large as ever",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "settings": {"set.x": "100"},
+    "assets": {"wide": {"png": [2400, 1200, "#101010"]}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "upload", "fields": {"image": "{{data:wide}}"}},
+        {"id": "low", "type": "lettering", "name": "Low", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010", "x": 40, "y": "70"}},
+        {"id": "out", "type": "lettering", "name": "Outside", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010", "x": -40, "y": 900}},
+        {"id": "set", "type": "lettering", "name": "Set", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010", "x": "left", "y": ""}},
+        {"id": "none", "type": "lettering", "name": "None", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010", "x": "left", "y": ""}},
+        {"id": "wide", "type": "lettering", "name": "Wide", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010", "x": 100, "y": 0, "shape": "background", "backing": "transparent"}},
+        {"id": "cut", "type": "lettering", "name": "Cut", "fields": {"text": "I", "font": "slab", "backing": "transparent", "x": 0, "y": 0}}
+      ],
+      "links": [{"id": "1", "from": {"node": "p", "port": "image"}, "to": {"node": "wide", "port": "background"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Low": {"$media": "image/jpeg", "width": 1024, "height": 1024, "pixels": [[410, 717, "#ffffffff", 50], [512, 300, "#101010ff", 50]]},
+        "Outside": {"$media": "image/jpeg", "width": 1024, "height": 1024, "pixels": [[202, 717, "#ffffffff", 50], [512, 512, "#101010ff", 50]]},
+        "Set": {"$media": "image/jpeg", "width": 1024, "height": 1024, "pixels": [[721, 512, "#ffffffff", 50], [500, 512, "#101010ff", 50]]},
+        "None": {"$media": "image/jpeg", "width": 1024, "height": 1024, "pixels": [[512, 512, "#ffffffff", 50], [512, 130, "#ffffffff", 50]]},
+        "Wide": {"$media": "image/jpeg", "width": 2048, "height": 1024, "pixels": [[1845, 307, "#ffffffff", 50], [1024, 512, "#101010ff", 50]]},
+        "Cut": {"$media": "image/png", "pixfmt": "rgba", "height": {"min": 800, "max": 1023}}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "place-by-wire",
+    "note": "a text on a wire sets the place, with or without a percent sign. A blank one gives the middle back",
+    "requires": ["chrome"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "how high?"}},
+        {"id": "w", "type": "text", "fields": {"text": "60%"}},
+        {"id": "b", "type": "text", "fields": {"text": " "}},
+        {"id": "a", "type": "lettering", "name": "Placed", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010"}},
+        {"id": "c", "type": "lettering", "name": "Cleared", "fields": {"text": "I", "font": "slab", "finish": "inlay", "color": "#ffffff", "backgroundColor": "#101010", "x": 100}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "x"}},
+        {"id": "2", "from": {"node": "ask", "port": "text"}, "to": {"node": "a", "port": "y"}},
+        {"id": "3", "from": {"node": "b", "port": "text"}, "to": {"node": "c", "port": "x"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "**about 30 %**"}}], "cost": 0.01}}],
+    "expect": {
+      "outputs": {
+        "Placed": {"$media": "image/jpeg", "pixels": [[614, 307, "#ffffffff", 50], [512, 700, "#101010ff", 50]]},
+        "Cleared": {"$media": "image/jpeg", "pixels": [[512, 512, "#ffffffff", 50], [512, 130, "#ffffffff", 50]]}
+      },
+      "costUsd": 0.01
+    }
+  },
+  {
+    "name": "no-place-by-wire",
+    "note": "a text without a single number is no place, and is refused before the model is paid",
+    "requires": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "name": "Paid", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "w", "type": "text", "fields": {"text": "30, 70"}},
+        {"id": "a", "type": "lettering", "name": "Sign", "fields": {"text": "I"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "y"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Top to bottom (%) got “30, 70” from its wire. Use one number from 0 to 100."}},
+      "refused": "a"
+    }
+  },
+  {
+    "name": "place-listed",
+    "note": "x and y count on a see-through ground only when a background is wired, so without one they are listed with a condition",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "Photo", "fields": {}},
+        {"id": "w", "type": "text", "fields": {"text": "10"}},
+        {"id": "a", "type": "lettering", "name": "Plain", "fields": {"text": "I", "x": 5}},
+        {"id": "b", "type": "lettering", "name": "Covered", "fields": {"text": "I", "backing": "transparent"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "b", "port": "background"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "b", "port": "x"}}
+      ]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": {
+          "$contains": [
+            {"key": "a.x", "def": 5, "when": ["backing", "color"]},
+            {"key": "a.y", "def": "50", "when": ["backing", "color"]},
+            {"key": "b.y", "def": "50", "when": {"$absent": true}}
+          ],
+          "$not": {"$contains": {"key": "b.x"}}
+        }
+      }
+    }
   }
 ]

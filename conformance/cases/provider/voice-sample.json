@@ -134,6 +134,30 @@
     "expect": {"warnings": [], "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "voxtral-mini-tts-3-0", "input": "hi", "ref_audio": "{{b64:memo}}"}}]}
   },
   {
+    "name": "mp3-without-ffprobe",
+    "note": "the bytes of an MP3 say how long it is",
+    "requires": ["ffmpeg"],
+    "programs": {"ffprobe": "#!/bin/sh\nexit 1\n"},
+    "assets": {"memo": {"fixture": "../media/fixtures/tone.mp3"}, "song": {"wav": {}}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
+        {"id": "s", "type": "tts", "name": "Out", "fields": {"model": "voxtral-mini-tts-3-0", "prompt": "hi"}}
+      ],
+      "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {
+          "path": "/api/v1/audio/speech",
+          "bodyExact": {"model": "voxtral-mini-tts-3-0", "input": "hi", "ref_audio": "{{b64:memo}}"}
+        }
+      ]
+    }
+  },
+  {
     "name": "another-kind",
     "note": "a sound of another kind becomes such a WAV",
     "requires": ["ffmpeg"],
@@ -430,10 +454,13 @@
   },
   {
     "name": "mp3-of-unknown-length",
-    "note": "an MP3 whose length nobody can tell goes out as a WAV too",
+    "note": "a sound that looks like an MP3 and whose length nobody can tell goes out as a WAV too",
     "requires": ["ffmpeg"],
     "programs": {"ffprobe": "#!/bin/sh\nexit 1\n"},
-    "assets": {"memo": {"fixture": "../media/fixtures/tone.mp3"}, "song": {"wav": {}}},
+    "assets": {
+      "memo": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=1", "-b:a", "32k"], "ext": "mp2", "mime": "audio/mpeg"},
+      "song": {"wav": {}}
+    },
     "graph": {
       "nodes": [
         {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
@@ -449,7 +476,10 @@
     "note": "and when that fills all 30 seconds, there was more",
     "requires": ["ffmpeg"],
     "programs": {"ffprobe": "#!/bin/sh\nexit 1\n"},
-    "assets": {"memo": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=33", "-b:a", "32k"], "ext": "mp3"}, "song": {"wav": {}}},
+    "assets": {
+      "memo": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=33", "-b:a", "32k"], "ext": "mp2", "mime": "audio/mpeg"},
+      "song": {"wav": {}}
+    },
     "graph": {
       "nodes": [
         {"id": "a", "type": "aupload", "fields": {"audio": "{{data:memo}}"}},
@@ -458,7 +488,10 @@
       "links": [{"id": "v", "from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
     },
     "routes": [{"path": "^/api/v1/audio/speech$", "asset": "song", "headers": {"x-cost": "0.03"}}],
-    "expect": {"warnings": ["audio-trimmed"], "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": {"min": 1920000, "max": 1921000}}}}]}
+    "expect": {
+      "warnings": ["audio-trimmed"],
+      "requests": [{"body": {"ref_audio": {"$re": "^UklGR", "$len": {"min": 1920000, "max": 1921000}}}}]
+    }
   },
   {
     "name": "list-says-ffmpeg-is-needed",

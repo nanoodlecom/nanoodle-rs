@@ -44,8 +44,11 @@ if (mode === "chats") {
   console.error(JSON.stringify(said));
 }
 if (mode === "hang") await new Promise((r) => setTimeout(r, 60000));
-if (mode === "wait") await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { clearTimeout(t); setTimeout(r, 300); }); post({ model: "m", n: 1 }); });
-const reply = mode === "wait" ? { text: "hi", file: null } : await post(mode === "changing" ? { model: "m", n: 1, run: out.endsWith("again") } : mode === "float" ? '{"model":"m","n":1.0}' : { model: mode === "body" ? "wrong" : "m", n: 1, ...(mode === "extrakey" ? { more: true } : {}) });
+// Node lets go of its signals as it ends, so a last one that comes then would kill it.
+let signals = { wait: 1, "wait-twice": 2 }[mode];
+const waits = !!signals;
+if (waits) await new Promise((r) => { const t = setTimeout(r, 20000); process.on("SIGINT", () => { if (--signals === 0) { clearTimeout(t); r(); } }); post({ model: "m", n: 1 }); });
+const reply = waits ? { text: "hi", file: null } : await post(mode === "changing" ? { model: "m", n: 1, run: out.endsWith("again") } : mode === "float" ? '{"model":"m","n":1.0}' : { model: mode === "body" ? "wrong" : "m", n: 1, ...(mode === "extrakey" ? { more: true } : {}) });
 if (mode === "extra") await post({ model: "m", n: 1 });
 if (mode === "unrouted") await fetch(base + "/surprise");
 if (mode === "hosts") for (const host of ["a.example", "b.example"]) await fetch("http://" + host + "/x?y=1", { headers: { "x-note": key } }).then(async (r) => console.error(r.ok ? await r.text() : "refused"), () => console.error("refused"));
@@ -62,7 +65,7 @@ const report = { contract: 1, outputs: { Text: reply.text, Pic: file }, costUsd:
 if (mode === "cost") report.costUsd = 0.02;
 if (mode === "shape") delete report.costExact;
 if (mode === "error") { report.errors.push({ nodeId: "a", name: "A", code: "http", message: "boom" }); report.runError = { code: "http", message: "boom" }; process.exitCode = 1; }
-if (mode === "wait") { report.runError = { code: "cancelled", message: "stopped" }; process.exitCode = 130; }
+if (waits) { report.runError = { code: "cancelled", message: "stopped" }; process.exitCode = 130; }
 if (mode === "exit") process.exitCode = 1;
 if (mode === "tired" && out.endsWith("again")) process.exitCode = 1;
 if (mode === "lostcost") report.nodes.a.costUsd = null;
@@ -302,7 +305,7 @@ const ONLY_REPORT = { requests: undefined, files: undefined };
 const posix = { skip: process.platform === "win32" };
 
 test("several signals can be sent, and a command that quits need not report", posix, async () => {
-  const twice = await go("wait", { interrupt: [{ requests: 1 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
+  const twice = await go("wait-twice", { interrupt: [{ requests: 1 }, { delayMs: 50 }], expect: { exit: 130, stdout: "optional", statuses: {}, outputs: { Text: "hi" }, runError: "cancelled", files: [], requests: [{ body: { model: "m" } }] } });
   assert.deepEqual(twice.failures, []);
   const silent = await go("silent", { expect: { ...ONLY_REPORT, stdout: "optional" } });
   assert.deepEqual(silent.failures, []);

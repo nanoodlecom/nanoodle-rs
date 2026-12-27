@@ -28,10 +28,11 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
-| `image`, `tvideo`, `music`, `remix`, `tts`, `draw2d`, `build3d` | `prompt` |
+| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d` | `prompt` |
+| `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
 | `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. `prompt` is optional when the catalog says that the model takes none. |
-| `model3d` | `prompt` or `image` or both, depending on the model. The picture is optional when the model also takes a prompt or a mesh, the prompt when it also takes a picture. |
+| `model3d` | `prompt` or `image` or both, depending on the model. The picture is optional when the model also takes a prompt or a mesh, or when another picture port is wired, the prompt when it also takes a picture and one is wired to any of its picture ports or stored in the step. Both are when a wire goes into `model`: it brings a mesh, or names a model that may need something else. |
 | `endpoint` | `prompt`. Optional when `text`, `image`, `audio` or `video` is wired, in every mode. |
 
 An input is required unless the list says otherwise or the step has `optional: true`. A saved value fills a required input, so you only have to supply what is empty. The [public link](SPEC-format.md#public-links) in the `url` of an `upload`, `aupload` or `vupload` is a saved value too, and so is a [Texture maker recipe](SPEC-format.md#texture-maker-recipes) in an `upload`. A required input with no value stops the run with `missing-input` before anything is sent, unless its step [may not run](SPEC-engine.md#checks-before-a-run). Such a step fails when its turn comes.
@@ -65,13 +66,13 @@ If one input is given twice, the last one counts.
 
 ## Setting names
 
-Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A locked step's settings are listed with `locked: true` and cannot be changed.
+Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
 The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An input cannot be set with `--set`.
 
 ## How values are read
 
-These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize` or the `temperature` of an `llm`, is read in another way.
+These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way.
 
 | Kind | Rule |
 | --- | --- |
@@ -199,6 +200,8 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `join` | sep | text | ` ` | — |
 | `lettering` | font | select | `rounded` | rounded, varsity, slab, serif, script, western, blackletter, retro |
 | `lettering` | finish | select | `patch` | patch, thread, inlay |
+| `lettering` | x | number | `50` | — (when backing is color or background is wired) |
+| `lettering` | y | number | `50` | — (when backing is color or background is wired) |
 | `lettering` | color | color | `#efe6d2` | — |
 | `lettering` | backing | select | `color` | color, transparent |
 | `lettering` | backgroundColor | color | `#27456b` | — (when backing is color) |
@@ -225,6 +228,13 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `music` | num_samples | number | — | — |
 | `music` | negative_prompt | textarea | — | — |
 | `music` | seed | number | — | — |
+| `overlayvideo` | place | select | `bottom right` | top left, top, top right, left, middle, right, bottom left, bottom, bottom right (unless x and y are set) |
+| `overlayvideo` | x | number | — | — (when the workflow sets it) |
+| `overlayvideo` | y | number | — | — (when the workflow sets it) |
+| `overlayvideo` | scale | number | `30` | — |
+| `overlayvideo` | start | number | `0` | — |
+| `overlayvideo` | ending | select | `stay` | stay, loop, leave |
+| `overlayvideo` | sound | select | `below` | below, top, both |
 | `qr` | look | select | `snow` | snow, lawn, marble, walnut, velvet, cotton, plain |
 | `qr` | codeTexture | select | blank | plain, hedge, grass, moss, snow, ice, sand, slate, blackMarble, whiteMarble, paving, concrete, brick, terracotta, plaster, walnut, oak, paleWood, cork, velvet, linen, cotton, denim, wool, leather, rust |
 | `qr` | codeColor | color | blank | — |
@@ -301,6 +311,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `vedit` | resolution | select | blank | — |
 | `vedit` | fps | select | blank | — |
 | `vedit` | num_samples | number | — | — |
+| `vedit` | keyframeTime* | number | `0` | — (when the keyframe port with that number is wired. Only the first one has the default) |
 | `vframes` | dir | select | `end` | end, start |
 | `vframes` | frames | number | `1` | 1 to 48 |
 | `vframes` | gap | number | `0.5` | — |
@@ -310,10 +321,12 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `vision` | q | textarea | `Describe this image.` | — |
 | `vlettering` | finish | select | `patch` | suggested: patch, thread, inlay, neon, marquee, lightpen, fireflies, fire, fireworks, stardust, aurora, cloud, snow, koi, petals, train, candycane, swings, tiles, chrome, gold, glitch |
 | `vlettering` | font | select | blank | rounded, varsity, slab, serif, script, western, blackletter, retro |
-| `vlettering` | place | select | `middle` | top, middle, bottom |
+| `vlettering` | place | select | `middle` | top, middle, bottom (unless y is set) |
 | `vlettering` | ending | select | `leave` | leave, stay, loop |
 | `vlettering` | size | select | `medium` | large, medium, small |
 | `vlettering` | start | select | `arrive` | arrive, there |
+| `vlettering` | x | number | `50` | — |
+| `vlettering` | y | number | — | — |
 | `vlettering` | aspect | select | blank | 16:9, 9:16, 1:1, 4:5 |
 | `vlettering` | duration | number | — | — |
 | `vlettering` | color | color | `#efe6d2` | — |

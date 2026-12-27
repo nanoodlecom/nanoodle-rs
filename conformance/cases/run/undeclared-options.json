@@ -7,7 +7,7 @@
       "image": [
         {"id": "gpt-image-1", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
         {"id": "gpt-image-2", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
-        {"id": "openai/gpt-image-2.5/sun", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}
+        {"id": "openai/gpt-image-2.5/sunburst/text-to-image", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}
       ]
     },
     "graph": {
@@ -17,7 +17,7 @@
         {"id": "m", "type": "text", "fields": {"text": "max"}},
         {"id": "i", "type": "image", "fields": {"model": "gpt-image-1", "prompt": "p1"}},
         {"id": "j", "type": "image", "fields": {"model": "gpt-image-2", "prompt": "p2"}},
-        {"id": "k", "type": "image", "fields": {"model": "openai/gpt-image-2.5/sun", "prompt": "p3"}}
+        {"id": "k", "type": "image", "fields": {"model": "openai/gpt-image-2.5/sunburst/text-to-image", "prompt": "p3"}}
       ],
       "links": [
         {"id": "1", "from": {"node": "q", "port": "text"}, "to": {"node": "i", "port": "modelOpts.quality"}},
@@ -108,7 +108,7 @@
     "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
     "catalog": {
       "image": [
-        {"id": "openai/gpt-image-2.5/sun", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
+        {"id": "openai/gpt-image-2.5/sunburst/text-to-image", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
         {"id": "gpt-image-1", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}},
         {"id": "gpt-image-2", "supported_parameters": {"resolutions": ["1024x1024"], "max_output_images": 4}}
       ]
@@ -121,7 +121,7 @@
           "id": "i",
           "type": "image",
           "fields": {
-            "model": "openai/gpt-image-2.5/sun",
+            "model": "openai/gpt-image-2.5/sunburst/text-to-image",
             "prompt": "p1",
             "modelOpts": {"quality": "low", "background": "transparent"}
           }
@@ -130,7 +130,7 @@
           "id": "j",
           "type": "image",
           "fields": {
-            "model": "openai/gpt-image-2.5/sun",
+            "model": "openai/gpt-image-2.5/sunburst/text-to-image",
             "prompt": "p2",
             "modelOpts": {"quality": "medium", "background": "transparent"}
           }

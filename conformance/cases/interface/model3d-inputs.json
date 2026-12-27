@@ -1,10 +1,10 @@
 [
   {
     "name": "name-is-the-prompt",
-    "note": "without a catalog the step name is the prompt",
+    "note": "without a catalog the step name is the prompt, which is needed as long as no picture and no 3D file is wired",
     "command": "inspect",
-    "graph": { "nodes": [{"id": "v", "type": "model3d", "name": "Statue", "fields": {"model": "tripo3d/h4"}}], "links": [] },
-    "expect": { "report": {"inputs": {"$contains": {"key": "Statue", "nodeId": "v", "field": "prompt", "optional": true}}} }
+    "graph": {"nodes": [{"id": "v", "type": "model3d", "name": "Statue", "fields": {"model": "tripo3d/h4"}}], "links": []},
+    "expect": {"report": {"inputs": {"$contains": {"key": "Statue", "nodeId": "v", "field": "prompt", "optional": false}}}}
   },
   {
     "name": "prompt-by-name",
@@ -58,19 +58,132 @@
   },
   {
     "name": "image-only-listed",
-    "note": "a model that takes only pictures requires one and has no prompt",
+    "note": "a model that takes only pictures requires one and has no prompt. A picture at any port will do",
     "command": "inspect",
-    "catalog": { "model3d": [{"id": "zz", "architecture": {"input_modalities": ["image"]}}] },
-    "graph": { "nodes": [{"id": "v", "type": "model3d", "fields": {"model": "zz"}}], "links": [] },
-    "expect": { "report": {"inputs": [{"key": "Image", "field": "image", "optional": false}]} }
+    "catalog": {"model3d": [{"id": "zz", "architecture": {"input_modalities": ["image"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "model3d", "fields": {"model": "zz"}},
+        {"id": "p", "type": "text", "fields": {"text": "https://cdn.example/p.png"}},
+        {"id": "w", "type": "model3d", "fields": {"model": "zz"}}
+      ],
+      "links": [{"id": "l1", "from": {"node": "p", "port": "text"}, "to": {"node": "w", "port": "image2"}}]
+    },
+    "expect": {
+      "report": {
+        "inputs": {"$contains": [{"nodeId": "v", "field": "image", "optional": false}, {"nodeId": "w", "field": "image", "optional": true}]}
+      }
+    }
   },
   {
     "name": "mesh-model-inputs",
-    "note": "a model that also takes a mesh lists its picture and its prompt as optional, without a catalog too",
+    "note": "a model that takes a prompt, a picture or a mesh needs its prompt until something is wired beside it. The picture is optional, without a catalog too",
     "command": "inspect",
-    "graph": { "nodes": [{"id": "v", "type": "model3d", "fields": {"model": "hyper3d/lowpoly"}}], "links": [] },
+    "graph": {"nodes": [{"id": "v", "type": "model3d", "fields": {"model": "hyper3d/lowpoly"}}], "links": []},
     "expect": {
-      "report": { "inputs": [{"key": "Image", "field": "image", "optional": true}, {"key": "Prompt", "field": "prompt", "optional": true}] }
+      "report": {"inputs": [{"key": "Image", "field": "image", "optional": true}, {"key": "Prompt", "field": "prompt", "optional": false}]}
     }
-  }
+  },
+  {
+    "name": "what-stands-in-for-the-prompt",
+    "note": "a wired picture, a stored one, a wired 3D file and the name of another model make it optional, and a reference picture does not",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "text", "fields": {"text": "https://cdn.example/p.png"}},
+        {"id": "m", "type": "mupload", "fields": {}},
+        {"id": "a", "type": "model3d", "fields": {"model": "tripo3d/h4"}},
+        {"id": "b", "type": "model3d", "fields": {"model": "tripo3d/h4", "image": "https://cdn.example/i.png"}},
+        {"id": "c", "type": "model3d", "fields": {"model": "tripo3d/h4"}},
+        {"id": "d", "type": "model3d", "fields": {"model": "tripo3d/h4"}},
+        {"id": "e", "type": "model3d", "fields": {"model": "tripo3d/h4"}},
+        {"id": "t", "type": "text", "fields": {"text": "words"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "p", "port": "text"}, "to": {"node": "a", "port": "image2"}},
+        {"id": "l2", "from": {"node": "m", "port": "model"}, "to": {"node": "c", "port": "model"}},
+        {"id": "l3", "from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "model"}},
+        {"id": "l4", "from": {"node": "p", "port": "text"}, "to": {"node": "e", "port": "reference"}}
+      ]
+    },
+    "expect": {
+      "report": {
+        "inputs": {
+          "$contains": [
+            {"nodeId": "a", "field": "prompt", "optional": true},
+            {"nodeId": "b", "field": "prompt", "optional": true},
+            {"nodeId": "c", "field": "prompt", "optional": true},
+            {"nodeId": "d", "field": "prompt", "optional": true},
+            {"nodeId": "e", "field": "prompt", "optional": false}
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "a-wire-may-name-another-model",
+    "note": "what the saved model needs is not required when a wire goes into model",
+    "command": "inspect",
+    "catalog": { "model3d": [{"id": "from-a-picture", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}}] },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "text", "fields": {"text": "from-words"}},
+        {"id": "v", "type": "model3d", "fields": {"model": "from-a-picture"}}
+      ],
+      "links": [{"id": "l", "from": {"node": "m", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "expect": { "report": {"inputs": {"$contains": {"nodeId": "v", "field": "image", "optional": true}}} }
+  },
+  {
+    "name": "wired-model-needs-no-picture",
+    "note": "the saved model works from a picture, the one on the wire from words, so the run is not refused",
+    "catalog": {
+      "model3d": [
+        {"id": "from-a-picture", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}},
+        {"id": "from-words", "architecture": {"input_modalities": ["text"], "output_modalities": ["3d"]}}
+      ]
+    },
+    "assets": { "glb": {"base64": "Z2xURgIAAABtZXNo"} },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "text", "fields": {"text": "from-words"}},
+        {"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "from-a-picture", "prompt": "a cat"}}
+      ],
+      "links": [{"id": "l", "from": {"node": "m", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "routes": [
+      { "method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.1} },
+      {
+        "path": "^/api/video/status",
+        "json": { "data": {"status": "COMPLETED", "output": {"kind": "3d", "video": {"url": "{{other}}/m.glb"}}} }
+      },
+      { "origin": "other", "path": "^/m.glb$", "asset": "glb", "record": false }
+    ],
+    "expect": {
+      "outputs": { "Out": {"$media": "model/gltf-binary"} },
+      "requests": [
+        { "method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "from-words", "prompt": "a cat"} },
+        { "path": "/api/video/status?requestId=r1" }
+      ]
+    }
+  },
+  {
+    "name": "wired-model-needs-a-picture",
+    "note": "the other way round, the run is refused before anything is sent",
+    "catalog": {
+      "model3d": [
+        {"id": "from-a-picture", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}},
+        {"id": "from-words", "architecture": {"input_modalities": ["text"], "output_modalities": ["3d"]}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "text", "fields": {"text": "from-a-picture"}},
+        {"id": "v", "type": "model3d", "fields": {"model": "from-words", "prompt": "a cat"}}
+      ],
+      "links": [{"id": "l", "from": {"node": "m", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "expect": { "exit": 1, "runError": {"code": "missing-input", "message": {"$re": "^Connect an image first\\."}}, "refused": "v" }
+  },
+  {"name": "a-wire-may-name-a-model-without-words", "note": "the same for the prompt of a model that works from words alone", "command": "inspect", "catalog": {"model3d": [{"id": "words", "architecture": {"input_modalities": ["text"]}}]}, "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "words"}}, {"id": "a", "type": "model3d", "fields": {"model": "words"}}, {"id": "b", "type": "model3d", "fields": {"model": "words"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "model"}}]}, "expect": {"report": {"inputs": {"$contains": [{"nodeId": "a", "field": "prompt", "optional": false}, {"nodeId": "b", "field": "prompt", "optional": true}]}}}}
 ]

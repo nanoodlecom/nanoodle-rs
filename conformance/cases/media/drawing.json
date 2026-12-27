@@ -285,5 +285,22 @@
         }
       ]
     }
+  },
+  {
+    "name": "mask-that-cannot-be-unpacked",
+    "note": "a PNG whose pixels are damaged. The step says so in its own words and sends nothing",
+    "assets": {"src": {"png": [6, 4, "#00ff00"]}, "torn": {"base64": "iVBORw0KGgoAAAANSUhEUgAAAAYAAAAECAAAAACIbxGfAAAAEElEQVT/////////////////////2TmnLQAAAABJRU5ErkJggg=="}},
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:torn}}"}},
+        {"id": "paint", "type": "inpaint", "fields": {"model": "m", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "a", "port": "image"}, "to": {"node": "paint", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "paint", "port": "mask"}}
+      ]
+    },
+    "expect": {"exit": 1, "statuses": {"paint": "error"}, "runError": "media-failed", "requests": []}
   }
 ]

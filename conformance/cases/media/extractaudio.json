@@ -140,5 +140,38 @@
       }
     },
     "expect": {"outputs": {"Out": {"$media": "audio/wav", "rate": 48000, "channels": 1, "seconds": 1, "tol": 0.004}}}
+  },
+  {
+    "name": "a-sound-that-begins-late",
+    "note": "start and length count from where the sound begins, also when that is later than the picture. The sound is silent in its first second",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": {
+      "a": {
+        "ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:d=4:r=10", "-itsoffset", "0.7", "-f", "lavfi", "-i", "sine=440:d=3:r=48000,volume=0:enable='lt(t,1)'", "-c:v", "mpeg4", "-c:a", "aac"],
+        "ext": "mp4"
+      }
+    },
+    "graph": {
+      "nodes": [
+        { "id": "v", "type": "vupload", "fields": { "video": "{{data:a}}" } },
+        { "id": "all", "type": "extractaudio", "name": "All", "fields": {} },
+        { "id": "loud", "type": "extractaudio", "name": "Loud", "fields": { "start": 1.05, "length": 0.2 } },
+        { "id": "still", "type": "extractaudio", "name": "Silent", "fields": { "start": 0.2, "length": 0.7 } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "v", "port": "video" }, "to": { "node": "all", "port": "video" } },
+        { "id": "2", "from": { "node": "v", "port": "video" }, "to": { "node": "loud", "port": "video" } },
+        { "id": "3", "from": { "node": "v", "port": "video" }, "to": { "node": "still", "port": "video" } }
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "All": { "$media": "audio/wav", "seconds": 3, "tol": 0.03 },
+        "Loud": { "$media": "audio/wav", "seconds": 0.2, "tol": 0.01, "peak": -18 },
+        "Silent": { "$media": "audio/wav", "seconds": 0.7, "tol": 0.01, "samples": [[0.5, 0, 0, 30], [0.65, 0, 0, 30]] }
+      },
+      "requests": []
+    }
   }
 ]

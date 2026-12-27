@@ -45,22 +45,27 @@
   {
     "name": "three-d-file",
     "note": "a 3D file is named with its size, whatever picture goes with it",
-    "catalog": { "model3d": [{ "id": "t", "architecture": { "input_modalities": ["3d", "image"] } }] },
-    "assets": { "m": { "bytes": 3600000, "mime": "model/gltf-binary" }, "p": { "png": [900, 620, "noise"] } },
+    "catalog": {"model3d": [{"id": "t", "architecture": {"input_modalities": ["3d", "image"]}}]},
+    "assets": {"m": {"bytes": 3600000, "mime": "model/gltf-binary"}, "p": {"png": [900, 620, "noise"]}},
     "graph": {
       "nodes": [
-        { "id": "m", "type": "mupload", "fields": { "model": "{{data:m}}" } },
-        { "id": "u", "type": "upload", "fields": { "image": "{{data:p}}" } },
-        { "id": "n", "type": "model3d", "name": "Out", "fields": { "model": "t" } }
+        {"id": "m", "type": "mupload", "fields": {"model": "{{data:m}}"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:p}}"}},
+        {"id": "n", "type": "model3d", "name": "Out", "fields": {"model": "t"}}
       ],
       "links": [
-        { "id": "1", "from": { "node": "m", "port": "model" }, "to": { "node": "n", "port": "model" } },
-        { "id": "2", "from": { "node": "u", "port": "image" }, "to": { "node": "n", "port": "image" } }
+        {"id": "1", "from": {"node": "m", "port": "model"}, "to": {"node": "n", "port": "model"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}
       ]
     },
     "expect": {
       "exit": 1,
-      "runError": { "code": "body-too-large", "message": { "$re": "this 3D file is too large to send \\(3\\.4 MB" } },
+      "runError": {
+        "code": "body-too-large",
+        "message": {
+          "$contains": "This 3D file is too large to send: 3.4 MB, and the limit is about 3 MB. Use a smaller file, or give the 3D input a public link to it."
+        }
+      },
       "costUsd": 0,
       "costExact": true,
       "requests": []

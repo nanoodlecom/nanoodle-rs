@@ -1,0 +1,945 @@
+[
+  {
+    "name": "talking-portrait",
+    "note": "an avatar step asks a model that also makes plain clips to make the portrait talk, whatever else is saved. It sends no length, no shape and no switch for a sound, not even one that a wire sets, and only a size that has a price for this job. An entry with another name for audioUrl gets the sound as audio",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "voice", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "loud", "type": "text", "fields": {"text": "yes"}},
+        {"id": "seedance", "type": "lipsync", "fields": {"model": "bytedance/seedance-2.6", "prompt": "p", "resolution": "1080p", "duration": "6", "aspect": "9:16", "modelOpts": {"generate_audio": false}}},
+        {"id": "wan", "type": "lipsync", "fields": {"model": "wan", "prompt": "p", "resolution": "720p", "modelOpts": {"mode": "text-to-video"}}},
+        {"id": "p-video", "type": "lipsync", "fields": {"model": "p-video", "prompt": "p", "duration": "10", "resolution": "480p"}},
+        {"id": "cat", "type": "lipsync", "fields": {"model": "cat", "prompt": "p", "modelOpts": {"mode": "talking-avatar"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "seedance", "port": "image"}},
+        {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "seedance", "port": "audio"}},
+        {"id": "l3", "from": {"node": "pic", "port": "text"}, "to": {"node": "wan", "port": "image"}},
+        {"id": "l4", "from": {"node": "voice", "port": "audio"}, "to": {"node": "wan", "port": "audio"}},
+        {"id": "l5", "from": {"node": "pic", "port": "text"}, "to": {"node": "p-video", "port": "image"}},
+        {"id": "l6", "from": {"node": "voice", "port": "audio"}, "to": {"node": "p-video", "port": "audio"}},
+        {"id": "l7", "from": {"node": "pic", "port": "text"}, "to": {"node": "cat", "port": "image"}},
+        {"id": "l8", "from": {"node": "song", "port": "text"}, "to": {"node": "cat", "port": "audio"}},
+        {"id": "l9", "from": {"node": "loud", "port": "text"}, "to": {"node": "seedance", "port": "modelOpts.generate_audio"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "bytedance/seedance-2.6", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "video-edit"}, {"value": "talking-avatar"}]}, "resolution": {"type": "select", "default": "720p", "options": [{"value": "720p"}, {"value": "1080p"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "6"}]}, "aspect_ratio": {"type": "select", "default": "16:9", "options": [{"value": "16:9"}, {"value": "9:16"}]}, "generate_audio": {"type": "switch", "default": true}}}, "capabilities": {"image_to_video": true}, "pricing": {"per_second_by_resolution": {"720p": 0.38, "1080p": 0.95}, "talking_avatar": {"per_second_by_resolution": {"720p": 0.46}, "billing": "max(4, ceil(audio))", "max_duration": 120}}},
+        {"id": "wan", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "talking-avatar"}]}, "resolution": {"type": "select", "default": "720p", "options": [{"value": "720p"}, {"value": "1080p"}]}, "duration": {"type": "integer", "min": 2, "max": 45, "default": 5}, "audioUrl": {"aliases": ["audio", "audioDataUrl"]}}}, "capabilities": {"image_to_video": true}, "pricing": {"talking_avatar_per_second_by_resolution": {"720p": 0.1}}},
+        {"id": "p-video", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "talking-avatar"}, {"value": "lipsync"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "10"}], "showWhen": {"generation_mode": ["auto", "text-to-video"]}}, "resolution": {"type": "select", "default": "768p", "options": [{"value": "768p"}, {"value": "480p"}], "showWhen": {"generation_mode": ["auto", "text-to-video", "talking-avatar"]}}, "video": {"type": "text", "showWhen": {"generation_mode": ["lipsync"]}}, "audio": {"type": "text", "showWhen": {"generation_mode": ["talking-avatar", "lipsync"]}}, "videos": {"type": "array", "max_items": 3, "aliases": ["reference_videos", "videoUrl"]}, "audios": {"type": "array", "max_items": 3, "aliases": ["reference_audios", "audioUrl"]}}}, "capabilities": {"image_to_video": true}},
+        {"id": "cat", "architecture": {"input_modalities": ["image", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "multi"}]}}}, "capabilities": {"image_to_video": true}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"seedance": "done", "wan": "done", "p-video": "done", "cat": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "bytedance/seedance-2.6", "prompt": "p", "mode": "talking-avatar", "resolution": "720p", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "wan", "prompt": "p", "mode": "talking-avatar", "resolution": "720p", "imageDataUrl": "https://cdn.example/pic.png", "audioDataUrl": "{{data:wav}}"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "p-video", "prompt": "p", "generation_mode": "talking-avatar", "resolution": "480p", "imageDataUrl": "https://cdn.example/pic.png", "audio": "{{data:wav}}"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "cat", "prompt": "p", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}
+      ],
+      "warnings": ["setting-dropped"]
+    }
+  },
+  {
+    "name": "job-for-a-model-that-a-wire-names",
+    "note": "the saved mode belongs to another model. This one has its jobs under that name, and its default is a job that Video edit cannot do. So the first one that it can do is asked for. A portrait that talks was a job of the saved model: the other one has its people under that name, and gets nothing there",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "name", "type": "text", "fields": {"text": "kling"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "fast", "prompt": "p", "modelOpts": {"mode": "speed", "task": "generate"}}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "other", "type": "text", "fields": {"text": "people"}},
+        {"id": "b", "type": "lipsync", "fields": {"model": "talk", "prompt": "p", "modelOpts": {"generation_mode": "talking-avatar"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "name", "port": "text"}, "to": {"node": "a", "port": "model"}},
+        {"id": "l3", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l4", "from": {"node": "song", "port": "text"}, "to": {"node": "b", "port": "audio"}},
+        {"id": "l5", "from": {"node": "other", "port": "text"}, "to": {"node": "b", "port": "model"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "fast", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "speed", "options": [{"value": "speed"}, {"value": "quality"}]}}}},
+        {"id": "kling", "architecture": {"input_modalities": ["text", "image", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "image-to-video", "options": [{"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "video-edit"}, {"value": "video-extend"}]}, "task": {"type": "select", "options": [{"value": "generate"}, {"value": "edit"}, {"value": "extend"}]}}}},
+        {"id": "talk", "architecture": {"input_modalities": ["image", "audio"]}, "capabilities": {"image_to_video": true}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "talking-avatar"}]}}}},
+        {"id": "people", "architecture": {"input_modalities": ["image", "audio"]}, "capabilities": {"image_to_video": true}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "single", "options": [{"value": "single"}, {"value": "multi"}]}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "kling", "prompt": "p", "videoUrl": "https://cdn.example/clip.mp4", "mode": "video-edit", "task": "generate"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "people", "prompt": "p", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "jobs-of-another-step",
+    "note": "a saved job that needs an input this step has no port for stops the run, and the message names the step that can do it",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "a", "type": "lipsync", "fields": {"model": "bytedance/seedance-2.6", "prompt": "p", "modelOpts": {"mode": "video-edit"}, "onError": "skip"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "p-video", "prompt": "p", "modelOpts": {"generation_mode": "lipsync"}, "onError": "skip"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "wan", "prompt": "p", "modelOpts": {"mode": "talking-avatar"}, "onError": "skip"}},
+        {"id": "d", "type": "tvideo", "fields": {"model": "clip-only", "prompt": "p", "modelOpts": {"mode": "edit"}, "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "a", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "bytedance/seedance-2.6", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "video-edit"}, {"value": "talking-avatar"}]}, "resolution": {"type": "select", "default": "720p", "options": [{"value": "720p"}, {"value": "1080p"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "6"}]}, "aspect_ratio": {"type": "select", "default": "16:9", "options": [{"value": "16:9"}, {"value": "9:16"}]}, "generate_audio": {"type": "switch", "default": true}}}, "capabilities": {"image_to_video": true}, "pricing": {"per_second_by_resolution": {"720p": 0.38, "1080p": 0.95}, "talking_avatar": {"per_second_by_resolution": {"720p": 0.46}, "billing": "max(4, ceil(audio))", "max_duration": 120}}},
+        {"id": "wan", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "talking-avatar"}]}, "resolution": {"type": "select", "default": "720p", "options": [{"value": "720p"}, {"value": "1080p"}]}, "duration": {"type": "integer", "min": 2, "max": 45, "default": 5}, "audioUrl": {"aliases": ["audio", "audioDataUrl"]}}}, "capabilities": {"image_to_video": true}, "pricing": {"talking_avatar_per_second_by_resolution": {"720p": 0.1}}},
+        {"id": "p-video", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "talking-avatar"}, {"value": "lipsync"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "10"}], "showWhen": {"generation_mode": ["auto", "text-to-video"]}}, "resolution": {"type": "select", "default": "768p", "options": [{"value": "768p"}, {"value": "480p"}], "showWhen": {"generation_mode": ["auto", "text-to-video", "talking-avatar"]}}, "video": {"type": "text", "showWhen": {"generation_mode": ["lipsync"]}}, "audio": {"type": "text", "showWhen": {"generation_mode": ["talking-avatar", "lipsync"]}}, "videos": {"type": "array", "max_items": 3, "aliases": ["reference_videos", "videoUrl"]}, "audios": {"type": "array", "max_items": 3, "aliases": ["reference_audios", "audioUrl"]}}}, "capabilities": {"image_to_video": true}},
+        {"id": "clip-only", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "text-to-video", "options": [{"value": "text-to-video"}, {"value": "edit"}]}}}}
+      ]
+    },
+    "expect": {
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "This step can’t do “video-edit”. Use the Video edit step, or pick another mode or model."}},
+        "b": {"skipReason": "error", "error": {"$contains": "This step can’t do “lipsync”. Use the Video edit step, or pick another mode or model."}},
+        "c": {"skipReason": "error", "error": {"$contains": "This step can’t do “talking-avatar”. Use the Avatar / lipsync step, or pick another mode or model."}},
+        "d": {"skipReason": "error", "error": {"$contains": "This step can’t do “edit”. Pick another mode or model."}}
+      },
+      "errors": {"$unordered": [{"nodeId": "a", "code": "invalid-setting"}, {"nodeId": "b", "code": "invalid-setting"}, {"nodeId": "c", "code": "invalid-setting"}, {"nodeId": "d", "code": "invalid-setting"}]},
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "the-provider-lists-the-model",
+    "note": "without an entry nothing says how to ask for a talking portrait, for new lips or for a list of shots, so the provider's list is read once, before the first request that costs something",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "untimed", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\"}]"}},
+        {"id": "a", "type": "lipsync", "fields": {"model": "bytedance/seedance-2.6", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "p-video", "modelOpts": {"generation_mode": "lipsync"}}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "shots-only"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "l3", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l4", "from": {"node": "song", "port": "text"}, "to": {"node": "b", "port": "audio"}},
+        {"id": "l5", "from": {"node": "untimed", "port": "text"}, "to": {"node": "c", "port": "multi_prompt"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"path": "^/api/v1/video-models", "times": 1, "json": {"data": [{"id": "bytedance/seedance-2.6", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "video-edit"}, {"value": "talking-avatar"}]}, "resolution": {"type": "select", "default": "720p", "options": [{"value": "720p"}, {"value": "1080p"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "6"}]}, "aspect_ratio": {"type": "select", "default": "16:9", "options": [{"value": "16:9"}, {"value": "9:16"}]}, "generate_audio": {"type": "switch", "default": true}}}, "capabilities": {"image_to_video": true}, "pricing": {"per_second_by_resolution": {"720p": 0.38, "1080p": 0.95}, "talking_avatar": {"per_second_by_resolution": {"720p": 0.46}, "billing": "max(4, ceil(audio))", "max_duration": 120}}}, {"id": "p-video", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "talking-avatar"}, {"value": "lipsync"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "10"}], "showWhen": {"generation_mode": ["auto", "text-to-video"]}}, "resolution": {"type": "select", "default": "768p", "options": [{"value": "768p"}, {"value": "480p"}], "showWhen": {"generation_mode": ["auto", "text-to-video", "talking-avatar"]}}, "video": {"type": "text", "showWhen": {"generation_mode": ["lipsync"]}}, "audio": {"type": "text", "showWhen": {"generation_mode": ["talking-avatar", "lipsync"]}}, "videos": {"type": "array", "max_items": 3, "aliases": ["reference_videos", "videoUrl"]}, "audios": {"type": "array", "max_items": 3, "aliases": ["reference_audios", "audioUrl"]}}}, "capabilities": {"image_to_video": true}}, {"id": "shots-only", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Use either prompt or multi_prompt."}}}, "capabilities": {"text_to_video": true}}]}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "bytedance/seedance-2.6", "prompt": "p", "mode": "talking-avatar", "resolution": "720p", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "p-video", "prompt": "", "generation_mode": "lipsync", "video": "https://cdn.example/clip.mp4", "audio": "https://cdn.example/song.mp3"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shots-only", "duration": "5", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\"}]"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "no-list-for-a-talking-portrait",
+    "note": "such a model would make a plain clip at full price, so nothing is sent when the list does not come",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "n", "type": "lipsync", "fields": {"model": "bytedance/seedance-2.6", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}},
+        {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}},
+      "costUsd": 0,
+      "costExact": true,
+      "forbidden": [{"method": "POST"}]
+    }
+  },
+  {
+    "name": "no-list-for-a-layout",
+    "note": "the video of a layout waits for the list too",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "upscale", "prompt": "p", "modelOpts": {"mode": "layout-to-render"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}},
+        {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "look"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}},
+      "costUsd": 0,
+      "costExact": true,
+      "forbidden": [{"method": "POST"}]
+    }
+  },
+  {
+    "name": "sound-too-long-for-a-portrait",
+    "note": "the entry says how long a sound may be for this job. A longer one is refused before the step that writes the prompt is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "voice", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "lipsync", "fields": {"model": "short"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}},
+        {"id": "l2", "from": {"node": "voice", "port": "audio"}, "to": {"node": "n", "port": "audio"}},
+        {"id": "l3", "from": {"node": "writer", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 3}}},
+    "catalog": {
+      "video": [
+        {"id": "short", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "talking-avatar"}]}, "resolution": {"type": "select", "default": "720p", "options": [{"value": "720p"}, {"value": "1080p"}]}, "duration": {"type": "integer", "min": 2, "max": 45, "default": 5}, "audioUrl": {"aliases": ["audio", "audioDataUrl"]}}}, "capabilities": {"image_to_video": true, "audio_input": true}, "pricing": {"talking_avatar": {"per_second_by_resolution": {"720p": 0.1}, "max_duration": 2}}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "unsupported-model-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "longest-sound-of-a-portrait",
+    "note": "the longest sound that the entry has for this job comes before the one that its description names, and it holds in every step that sends the model a sound",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "voice", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "a", "type": "lipsync", "name": "Fits", "fields": {"model": "long"}},
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "short", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "voice", "port": "audio"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "l3", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l4", "from": {"node": "voice", "port": "audio"}, "to": {"node": "b", "port": "audio"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 3}}},
+    "catalog": {
+      "video": [
+        {"id": "long", "description": "Makes clips with a voice of up to 2 seconds.", "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "talking-avatar"}]}, "audio": {"type": "audio"}}}, "capabilities": {"image_to_video": true, "audio_input": true}, "pricing": {"talking_avatar": {"per_second_by_resolution": {"720p": 0.1}, "max_duration": 3}}},
+        {"id": "short", "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "talking-avatar"}]}, "audio": {"type": "audio"}}}, "capabilities": {"image_to_video": true, "audio_input": true}, "pricing": {"talking_avatar": {"per_second_by_resolution": {"720p": 0.1}, "max_duration": 2}}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "unsupported-model-input",
+      "refused": "b"
+    }
+  },
+  {
+    "name": "new-lips-for-a-clip",
+    "note": "P-Video 2 Pro reads videoUrl and audioUrl as references. New lips go out as video and audio, without a length and a size, which only its other jobs have",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "voice", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "p-video", "prompt": "", "duration": "10", "resolution": "480p", "modelOpts": {"generation_mode": "lipsync"}}},
+        {"id": "b", "type": "vedit", "fields": {"model": "p-video", "prompt": "p", "modelOpts": {"generation_mode": "lipsync", "audioUrl": "https://cdn.example/saved.mp3"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "voice", "port": "audio"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "l3", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "p-video", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "talking-avatar"}, {"value": "lipsync"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "10"}], "showWhen": {"generation_mode": ["auto", "text-to-video"]}}, "resolution": {"type": "select", "default": "768p", "options": [{"value": "768p"}, {"value": "480p"}], "showWhen": {"generation_mode": ["auto", "text-to-video", "talking-avatar"]}}, "video": {"type": "text", "showWhen": {"generation_mode": ["lipsync"]}}, "audio": {"type": "text", "showWhen": {"generation_mode": ["talking-avatar", "lipsync"]}}, "videos": {"type": "array", "max_items": 3, "aliases": ["reference_videos", "videoUrl"]}, "audios": {"type": "array", "max_items": 3, "aliases": ["reference_audios", "audioUrl"]}}}, "capabilities": {"image_to_video": true}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "p-video", "prompt": "", "generation_mode": "lipsync", "video": "https://cdn.example/clip.mp4", "audio": "{{data:wav}}"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "p-video", "prompt": "p", "generation_mode": "lipsync", "video": "https://cdn.example/clip.mp4", "audio": "https://cdn.example/saved.mp3"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "new-lips-with-a-longer-sound",
+    "note": "the limit for the sound of an avatar does not hold here: the clip ends with the shorter of the two",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "voice", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "p-video", "modelOpts": {"generation_mode": "lipsync"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}},
+        {"id": "l2", "from": {"node": "voice", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 3}}, "clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "p-video", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "talking-avatar"}, {"value": "lipsync"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "10"}], "showWhen": {"generation_mode": ["auto", "text-to-video"]}}, "resolution": {"type": "select", "default": "768p", "options": [{"value": "768p"}, {"value": "480p"}], "showWhen": {"generation_mode": ["auto", "text-to-video", "talking-avatar"]}}, "video": {"type": "text", "showWhen": {"generation_mode": ["lipsync"]}}, "audio": {"type": "text", "showWhen": {"generation_mode": ["talking-avatar", "lipsync"]}, "description": "Lipsync dubs up to 2 seconds using the shorter input."}, "videos": {"type": "array", "max_items": 3, "aliases": ["reference_videos", "videoUrl"]}, "audios": {"type": "array", "max_items": 3, "aliases": ["reference_audios", "audioUrl"]}}}, "capabilities": {"image_to_video": true, "audio_input": true}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "p-video", "prompt": "", "generation_mode": "lipsync", "video": "https://cdn.example/clip.mp4", "audio": "{{data:wav}}"}}],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "new-lips-without-a-sound",
+    "note": "new lips need a sound, which is known before the step that writes the prompt is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "p-video", "modelOpts": {"generation_mode": "lipsync"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}},
+        {"id": "l2", "from": {"node": "writer", "port": "text"}, "to": {"node": "n", "port": "prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "p-video", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "default": "auto", "options": [{"value": "auto"}, {"value": "text-to-video"}, {"value": "reference-to-video"}, {"value": "talking-avatar"}, {"value": "lipsync"}]}, "duration": {"type": "select", "default": "5", "options": [{"value": "5"}, {"value": "10"}], "showWhen": {"generation_mode": ["auto", "text-to-video"]}}, "resolution": {"type": "select", "default": "768p", "options": [{"value": "768p"}, {"value": "480p"}], "showWhen": {"generation_mode": ["auto", "text-to-video", "talking-avatar"]}}, "video": {"type": "text", "showWhen": {"generation_mode": ["lipsync"]}}, "audio": {"type": "text", "showWhen": {"generation_mode": ["talking-avatar", "lipsync"]}}, "videos": {"type": "array", "max_items": 3, "aliases": ["reference_videos", "videoUrl"]}, "audios": {"type": "array", "max_items": 3, "aliases": ["reference_audios", "audioUrl"]}}}, "capabilities": {"image_to_video": true}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "shots-in-place-of-the-prompt",
+    "note": "a model that takes either the prompt or the shots gets the shots alone, and needs no prompt. The durations of all shots set the length of the clip",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\",\"duration\":4}]"}},
+        {"id": "untimed", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\"}]"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "shots-only", "duration": "5"}},
+        {"id": "b", "type": "ivideo", "fields": {"model": "shots-only", "prompt": "p"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "shots-only", "prompt": "p", "duration": "3"}},
+        {"id": "d", "type": "tvideo", "fields": {"model": "shots-too", "prompt": "p", "duration": "5"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}},
+        {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l3", "from": {"node": "shots", "port": "text"}, "to": {"node": "b", "port": "multi_prompt"}},
+        {"id": "l4", "from": {"node": "untimed", "port": "text"}, "to": {"node": "c", "port": "multi_prompt"}},
+        {"id": "l5", "from": {"node": "shots", "port": "text"}, "to": {"node": "d", "port": "multi_prompt"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "shots-only", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Use either prompt or multi_prompt."}}}, "capabilities": {"text_to_video": true}},
+        {"id": "shots-too", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Optional JSON array."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "say": "```json\n[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\",\"duration\":4}]\n```"},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {"method": "POST", "path": {"$contains": "/chat/completions"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shots-only", "duration": "7", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\",\"duration\":4}]"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shots-only", "duration": "7", "imageDataUrl": "https://cdn.example/pic.png", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\",\"duration\":4}]"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shots-only", "duration": "3", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\"}]"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shots-too", "prompt": "p", "duration": "5", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\",\"duration\":4}]"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "shots-that-cannot-go-out",
+    "note": "shots that add up to a length the model does not make, a model that needs a prompt beside its shots, and a list that turns out empty",
+    "graph": {
+      "nodes": [
+        {"id": "long", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"10\"},{\"prompt\":\"a dog\",\"duration\":\"9.5\"}]"}},
+        {"id": "shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\",\"duration\":4}]"}},
+        {"id": "none", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "shots-only", "onError": "skip"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "shots-too", "onError": "skip"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "shots-only", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "long", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}},
+        {"id": "l2", "from": {"node": "shots", "port": "text"}, "to": {"node": "b", "port": "multi_prompt"}},
+        {"id": "l3", "from": {"node": "none", "port": "text"}, "to": {"node": "c", "port": "multi_prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "shots-only", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Use either prompt or multi_prompt."}}}, "capabilities": {"text_to_video": true}},
+        {"id": "shots-too", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Optional JSON array."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "expect": {
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "The shots add up to 19.5 s. This model makes clips of 3, 5, 7 s. Change their durations."}},
+        "b": {"skipReason": "error", "error": {"$contains": "no prompt — describe the video to generate"}},
+        "c": {"skipReason": "error", "error": {"$contains": "no prompt — describe the video to generate"}}
+      },
+      "errors": {"$unordered": [{"nodeId": "a", "code": "invalid-input"}, {"nodeId": "b", "code": "missing-input"}, {"nodeId": "c", "code": "missing-input"}]},
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "shots-that-an-llm-gets-wrong",
+    "note": "a list that an earlier step writes is judged when it is there, before the clip is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "tvideo", "fields": {"model": "shots-only"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "writer", "port": "text"}, "to": {"node": "n", "port": "multi_prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "shots-only", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Use either prompt or multi_prompt."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "say": "[{\"prompt\":\"a cat\",\"duration\":2},{\"prompt\":\"a dog\",\"duration\":2}]"}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "invalid-input"}],
+      "requests": [{"method": "POST", "path": {"$contains": "/chat/completions"}}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "shots-known-to-be-wrong",
+    "note": "shots that the graph holds are judged before the step that draws the picture is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "painter", "type": "image", "fields": {"model": "i1", "prompt": "p"}},
+        {"id": "long", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"10\"},{\"prompt\":\"a dog\",\"duration\":\"9.5\"}]"}},
+        {"id": "n", "type": "ivideo", "fields": {"model": "shots-only"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "painter", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "l2", "from": {"node": "long", "port": "text"}, "to": {"node": "n", "port": "multi_prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "shots-only", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Use either prompt or multi_prompt."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "keyframes-with-times",
+    "note": "each keyframe goes out with the second of the clip it belongs to, in the order of the times. Only the first has one without a setting: 0",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "shot-edit", "prompt": "p", "keyframeTime": 4, "keyframeTime3": "1.5"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "shot-edit", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "keyframe"}},
+        {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "a", "port": "keyframe2"}},
+        {"id": "l4", "from": {"node": "pic3", "port": "text"}, "to": {"node": "a", "port": "keyframe3"}},
+        {"id": "l5", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l6", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "keyframe"}}
+      ]
+    },
+    "settings": {"a.keyframeTime2": "0"},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "shot-edit", "name": "Shot Edit", "architecture": {"input_modalities": ["video"]}, "supported_parameters": {"parameters": {"keyframes": {"type": "array", "required": true, "max_items": 3, "description": "Give time in seconds and an image_url."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shot-edit", "prompt": "p", "videoUrl": "https://cdn.example/clip.mp4", "keyframes": [{"time": 0, "image_url": "https://cdn.example/pic2.png"}, {"time": 1.5, "image_url": "https://cdn.example/pic3.png"}, {"time": 4, "image_url": "https://cdn.example/pic.png"}]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "shot-edit", "prompt": "p", "videoUrl": "https://cdn.example/clip.mp4", "keyframes": [{"time": 0, "image_url": "https://cdn.example/pic.png"}]}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "keyframes-that-cannot-go-out",
+    "note": "a keyframe without a time, two with the same, none at all, and more than the model takes",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}},
+        {"id": "pic4", "type": "text", "fields": {"text": "https://cdn.example/pic4.png"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "shot-edit", "prompt": "p", "onError": "skip"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "shot-edit", "prompt": "p", "keyframeTime2": "0", "onError": "skip"}},
+        {"id": "c", "type": "vedit", "fields": {"model": "shot-edit", "prompt": "p", "onError": "skip"}},
+        {"id": "d", "type": "vedit", "fields": {"model": "shot-edit", "prompt": "p", "keyframeTime2": 1, "keyframeTime3": 2, "keyframeTime4": 3, "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "keyframe"}},
+        {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "a", "port": "keyframe2"}},
+        {"id": "l4", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l5", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "keyframe"}},
+        {"id": "l6", "from": {"node": "pic2", "port": "text"}, "to": {"node": "b", "port": "keyframe2"}},
+        {"id": "l7", "from": {"node": "clip", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "l8", "from": {"node": "clip", "port": "text"}, "to": {"node": "d", "port": "video"}},
+        {"id": "l9", "from": {"node": "pic", "port": "text"}, "to": {"node": "d", "port": "keyframe"}},
+        {"id": "l10", "from": {"node": "pic2", "port": "text"}, "to": {"node": "d", "port": "keyframe2"}},
+        {"id": "l11", "from": {"node": "pic3", "port": "text"}, "to": {"node": "d", "port": "keyframe3"}},
+        {"id": "l12", "from": {"node": "pic4", "port": "text"}, "to": {"node": "d", "port": "keyframe4"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "shot-edit", "name": "Shot Edit", "architecture": {"input_modalities": ["video"]}, "supported_parameters": {"parameters": {"keyframes": {"type": "array", "required": true, "max_items": 3, "description": "Give time in seconds and an image_url."}}}}
+      ]
+    },
+    "expect": {
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "“keyframe 2” has no time. Type the second of the clip it belongs to."}},
+        "b": {"skipReason": "error", "error": {"$contains": "“keyframe 2” and “keyframe” have the same time. Give each its own."}},
+        "c": {"skipReason": "error", "error": {"$contains": "This model needs “keyframe”. Connect it or pick another model."}},
+        "d": {"skipReason": "error", "error": {"$contains": "picture limit for Shot Edit is 3. Remove the wire to “keyframe 4” or pick another model."}}
+      },
+      "errors": {"$unordered": [{"nodeId": "a", "code": "invalid-setting"}, {"nodeId": "b", "code": "invalid-setting"}, {"nodeId": "c", "code": "missing-input"}, {"nodeId": "d", "code": "unsupported-model-input"}]},
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "middle-pictures",
+    "note": "pictures between the first and the last one go out in the order of their ports, without a time",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "pic4", "type": "text", "fields": {"text": "https://cdn.example/pic4.png"}},
+        {"id": "n", "type": "ivideo", "fields": {"model": "kling", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}},
+        {"id": "l2", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "middle2"}},
+        {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "middle1"}},
+        {"id": "l4", "from": {"node": "pic4", "port": "text"}, "to": {"node": "n", "port": "endframe"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "kling", "name": "Kling", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "image-to-video", "options": [{"value": "image-to-video"}, {"value": "text-to-video"}, {"value": "reference-to-video"}]}, "keyframes": {"type": "array", "max_items": 9, "description": "Ordered middle frames in image mode; start, end and middle frames share a 10-image limit."}, "reference_images": {"type": "text", "max_items": 10, "description": "Reference mode. Up to 10 images including the optional start frame."}, "last_image": {"type": "string"}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "kling", "prompt": "p", "imageDataUrl": "https://cdn.example/pic.png", "keyframes": ["https://cdn.example/pic2.png", "https://cdn.example/pic3.png"], "last_image": "https://cdn.example/pic4.png"}}],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "middle-pictures-that-cannot-go-out",
+    "note": "references ask for another job, the pictures share their limit with the first and the last one, and most models take none",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}},
+        {"id": "pic4", "type": "text", "fields": {"text": "https://cdn.example/pic4.png"}},
+        {"id": "a", "type": "ivideo", "fields": {"model": "kling", "prompt": "p", "onError": "skip"}},
+        {"id": "b", "type": "ivideo", "fields": {"model": "kling", "prompt": "p", "onError": "skip"}},
+        {"id": "c", "type": "ivideo", "fields": {"model": "shots-too", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "pic2", "port": "text"}, "to": {"node": "a", "port": "middle1"}},
+        {"id": "l3", "from": {"node": "pic3", "port": "text"}, "to": {"node": "a", "port": "ref1"}},
+        {"id": "l4", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "l5", "from": {"node": "pic2", "port": "text"}, "to": {"node": "b", "port": "middle1"}},
+        {"id": "l6", "from": {"node": "pic3", "port": "text"}, "to": {"node": "b", "port": "middle2"}},
+        {"id": "l7", "from": {"node": "pic4", "port": "text"}, "to": {"node": "b", "port": "middle3"}},
+        {"id": "l8", "from": {"node": "pic", "port": "text"}, "to": {"node": "c", "port": "image"}},
+        {"id": "l9", "from": {"node": "pic2", "port": "text"}, "to": {"node": "c", "port": "middle1"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "kling", "name": "Kling", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "image-to-video", "options": [{"value": "image-to-video"}, {"value": "text-to-video"}, {"value": "reference-to-video"}]}, "keyframes": {"type": "array", "max_items": 9, "description": "Ordered middle frames in image mode; start, end and middle frames share a 4-image limit."}, "reference_images": {"type": "text", "max_items": 10, "description": "Reference mode. Up to 10 images including the optional start frame."}, "last_image": {"type": "string"}}}},
+        {"id": "shots-too", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Optional JSON array."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "expect": {
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "This model doesn’t take “middle picture 1” and “ref 1” together. Remove one of them."}},
+        "b": {"skipReason": "error", "error": {"$contains": "picture limit for Kling is 2. Remove the wire to “middle picture 3” or pick another model."}},
+        "c": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “middle picture 1” to shots-too. Remove that wire or pick another model."}}
+      },
+      "errors": {"$unordered": [{"nodeId": "a", "code": "unsupported-model-input"}, {"nodeId": "b", "code": "unsupported-model-input"}, {"nodeId": "c", "code": "unsupported-model-input"}]},
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "layout-to-render",
+    "note": "the video of a 3D layout goes out with the picture whose look it gets, and with stills at set times. The size belongs to the other jobs",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "upscale", "prompt": "p", "resolution": "4k", "keyframeTime2": 2, "modelOpts": {"mode": "layout-to-render"}}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}},
+        {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "look"}},
+        {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "keyframe"}},
+        {"id": "l4", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "keyframe2"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "upscale", "name": "Upscale", "architecture": {"input_modalities": ["video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "upscale", "options": [{"value": "upscale"}, {"value": "layout-to-render"}]}, "resolution": {"type": "select", "default": "1080p", "options": [{"value": "1080p"}, {"value": "4k"}], "showWhen": {"mode": ["upscale"]}}, "reference_image_url": {"type": "string", "description": "Layout to Render look reference. Use an HTTPS URL or a data URL."}, "keyframes": {"type": "array", "max_items": 3, "description": "Optional Layout to Render stills with image_url and time."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "upscale", "prompt": "p", "mode": "layout-to-render", "videoUrl": "https://cdn.example/clip.mp4", "reference_image_url": "https://cdn.example/pic.png", "keyframes": [{"time": 0, "image_url": "https://cdn.example/pic2.png"}, {"time": 2, "image_url": "https://cdn.example/pic3.png"}]}}],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "layout-that-cannot-go-out",
+    "note": "the job needs the look and a prompt, and the look belongs to this job only",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "upscale", "prompt": "p", "modelOpts": {"mode": "layout-to-render"}, "onError": "skip"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "upscale", "prompt": " ", "modelOpts": {"mode": "layout-to-render"}, "onError": "skip"}},
+        {"id": "c", "type": "vedit", "fields": {"model": "upscale", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "a", "port": "video"}},
+        {"id": "l2", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l3", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "look"}},
+        {"id": "l4", "from": {"node": "clip", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "l5", "from": {"node": "pic", "port": "text"}, "to": {"node": "c", "port": "look"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "upscale", "name": "Upscale", "architecture": {"input_modalities": ["video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "default": "upscale", "options": [{"value": "upscale"}, {"value": "layout-to-render"}]}, "resolution": {"type": "select", "default": "1080p", "options": [{"value": "1080p"}, {"value": "4k"}], "showWhen": {"mode": ["upscale"]}}, "reference_image_url": {"type": "string", "description": "Layout to Render look reference. Use an HTTPS URL or a data URL."}, "keyframes": {"type": "array", "max_items": 3, "description": "Optional Layout to Render stills with image_url and time."}}}}
+      ]
+    },
+    "expect": {
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "This model needs “look picture”. Connect it or pick another model."}},
+        "b": {"skipReason": "error", "error": {"$contains": "This mode needs a prompt. Describe the result you want."}},
+        "c": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “look picture” to Upscale. Remove that wire or pick another model."}}
+      },
+      "errors": {"$unordered": [{"nodeId": "a", "code": "missing-input"}, {"nodeId": "b", "code": "missing-input"}, {"nodeId": "c", "code": "unsupported-model-input"}]},
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "background-music",
+    "note": "the provider loads the music itself, from a link",
+    "graph": {
+      "nodes": [
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "podcast", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "clone", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "song", "port": "text"}, "to": {"node": "a", "port": "background_music"}},
+        {"id": "l2", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l3", "from": {"node": "song", "port": "text"}, "to": {"node": "b", "port": "background_music"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "podcast", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"background_music": {"type": "string", "description": "Optional HTTPS URL linking directly to an audio file."}}}},
+        {"id": "clone", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"background_music": {"type": "string", "description": "Optional HTTPS URL linking directly to an audio file."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "podcast", "prompt": "p", "background_music": "https://cdn.example/song.mp3"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "clone", "prompt": "p", "videoUrl": "https://cdn.example/clip.mp4", "background_music": "https://cdn.example/song.mp3"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "background-music-that-cannot-go-out",
+    "note": "a file is no link, and most models take no music",
+    "graph": {
+      "nodes": [
+        {"id": "voice", "type": "aupload", "fields": {"audio": "{{data:wav}}"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "podcast", "prompt": "p", "onError": "skip"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "shots-too", "prompt": "p", "onError": "skip"}},
+        {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "voice", "port": "audio"}, "to": {"node": "a", "port": "background_music"}},
+        {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "b", "port": "background_music"}}
+      ]
+    },
+    "assets": {"wav": {"wav": {"seconds": 0.05}}},
+    "catalog": {
+      "video": [
+        {"id": "podcast", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"background_music": {"type": "string", "description": "Optional HTTPS URL linking directly to an audio file."}}}},
+        {"id": "shots-too", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Optional JSON array."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "expect": {
+      "nodes": {
+        "a": {"skipReason": "error", "error": {"$contains": "“background music” only takes a file with a public web link."}},
+        "b": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “background music” to shots-too. Remove that wire or pick another model."}}
+      },
+      "errors": {"$unordered": [{"nodeId": "a", "code": "invalid-input"}, {"nodeId": "b", "code": "unsupported-model-input"}]},
+      "warnings": 0,
+      "requests": [],
+      "costUsd": 0,
+      "costExact": true
+    }
+  },
+  {
+    "name": "jobs-of-a-model-without-an-entry",
+    "note": "a model that the list does not have gets middle pictures as a plain list, keyframes with their times, and music under its own name. A look has no usual name and is left out",
+    "graph": {
+      "nodes": [
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "a", "type": "ivideo", "fields": {"model": "new", "prompt": "p"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "new", "prompt": "p", "keyframeTime2": 3}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "new", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "pic2", "port": "text"}, "to": {"node": "a", "port": "middle1"}},
+        {"id": "l3", "from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"id": "l4", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "look"}},
+        {"id": "l5", "from": {"node": "pic2", "port": "text"}, "to": {"node": "b", "port": "keyframe2"}},
+        {"id": "l6", "from": {"node": "pic3", "port": "text"}, "to": {"node": "b", "port": "keyframe"}},
+        {"id": "l7", "from": {"node": "song", "port": "text"}, "to": {"node": "c", "port": "background_music"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "catalog": {
+      "video": [
+        {"id": "podcast", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"background_music": {"type": "string", "description": "Optional HTTPS URL linking directly to an audio file."}}}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "new", "prompt": "p", "imageDataUrl": "https://cdn.example/pic.png", "keyframes": ["https://cdn.example/pic2.png"]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "new", "prompt": "p", "videoUrl": "https://cdn.example/clip.mp4", "keyframes": [{"time": 0, "image_url": "https://cdn.example/pic3.png"}, {"time": 3, "image_url": "https://cdn.example/pic2.png"}]}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "new", "prompt": "p", "background_music": "https://cdn.example/song.mp3"}}
+      ],
+      "warnings": ["input-dropped"]
+    }
+  },
+  {
+    "name": "times-in-the-list-of-settings",
+    "note": "inspect lists a time for each wired keyframe. Only the first has a default",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}},
+        {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "shot-edit", "keyframeTime3": 2}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}},
+        {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "keyframe"}},
+        {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "keyframe3"}}
+      ]
+    },
+    "expect": {
+      "report": {"settings": {"$contains": [{"key": "n.keyframeTime", "label": "Keyframe 1 at (s)", "kind": "number", "def": "0"}, {"key": "n.keyframeTime3", "label": "Keyframe 3 at (s)", "kind": "number", "def": 2}]}}
+    }
+  },
+  {
+    "name": "no-prompt-beside-shots",
+    "note": "with the entry of the model, inspect knows that its shots go out in place of the prompt",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "untimed", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"3\"},{\"prompt\":\"a dog\"}]"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "shots-only"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "shots-too"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "untimed", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}},
+        {"id": "l2", "from": {"node": "untimed", "port": "text"}, "to": {"node": "b", "port": "multi_prompt"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {"id": "shots-only", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Use either prompt or multi_prompt."}}}, "capabilities": {"text_to_video": true}},
+        {"id": "shots-too", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"duration": {"type": "select", "default": "5", "options": [{"value": "3"}, {"value": "5"}, {"value": "7"}]}, "multi_prompt": {"type": "text", "description": "Optional JSON array."}}}, "capabilities": {"text_to_video": true}}
+      ]
+    },
+    "expect": {
+      "report": {"inputs": {"$contains": [{"nodeId": "a", "field": "prompt", "optional": true}, {"nodeId": "b", "field": "prompt", "optional": false}]}}
+    }
+  },
+  {"name": "what-a-talking-portrait-leaves-out", "note": "the job goes out under generation_mode when both names have it. A length, a shape and a size are left out under each of their names, and so is a switch for the sound. A switch with another name stays, and so does a list with audio in its name. Of the sizes only those with a rate for the job are offered", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "both", "type": "lipsync", "fields": {"model": "both", "prompt": "p"}}, {"id": "a", "type": "lipsync", "fields": {"model": "a", "prompt": "p", "resolution": "1080p", "duration": "8", "aspect": "portrait", "modelOpts": {"sound": true, "Generate_Sound": true, "soundtrack_loop": true, "audio_mode": "mix"}}}, {"id": "b", "type": "lipsync", "fields": {"model": "b", "prompt": "p", "size": "1280*720", "aspect": "9:16", "modelOpts": {"enable_sound": true, "withsound": false, "music_audio": true}}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "both", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "both", "port": "audio"}}, {"id": "l3", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}}, {"id": "l4", "from": {"node": "song", "port": "text"}, "to": {"node": "a", "port": "audio"}}, {"id": "l5", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "image"}}, {"id": "l6", "from": {"node": "song", "port": "text"}, "to": {"node": "b", "port": "audio"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "catalog": {"video": [{"id": "both", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "auto"}, {"value": "talking-avatar"}], "default": "auto"}, "generation_mode": {"type": "select", "options": [{"value": "auto"}, {"value": "talking-avatar"}], "default": "auto"}}}, "capabilities": {"image_to_video": true}}, {"id": "a", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "auto"}, {"value": "talking-avatar"}], "default": "auto"}, "resolution": {"type": "select", "options": [{"value": "720p"}, {"value": "1080p"}], "default": "1080p"}, "seconds": {"type": "select", "options": [{"value": "4"}, {"value": "8"}], "default": "4"}, "orientation": {"type": "select", "options": [{"value": "landscape"}, {"value": "portrait"}], "default": "landscape"}, "sound": {"type": "switch"}, "Generate_Sound": {"type": "boolean"}, "soundtrack_loop": {"type": "switch"}, "audio_mode": {"type": "select", "options": [{"value": "keep"}, {"value": "mix"}]}}}, "capabilities": {"image_to_video": true}, "pricing": {"per_second_by_resolution": {"720p": 0.1, "1080p": 0.2}, "talking_avatar_per_second_by_resolution": {"720p": 0.1}}}, {"id": "b", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "auto"}, {"value": "talking-avatar"}], "default": "auto"}, "size": {"type": "select", "options": [{"value": "720*1280"}, {"value": "1280*720"}], "default": "720*1280"}, "resolution_ratio": {"type": "select", "options": [{"value": "16:9"}, {"value": "9:16"}], "default": "16:9"}, "enable_sound": {"type": "switch"}, "withsound": {"type": "switch"}, "music_audio": {"type": "switch"}}}, "capabilities": {"image_to_video": true}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"both": "done", "a": "done", "b": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "both", "prompt": "p", "generation_mode": "talking-avatar", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "a", "prompt": "p", "mode": "talking-avatar", "resolution": "720p", "soundtrack_loop": true, "audio_mode": "mix", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "b", "prompt": "p", "mode": "talking-avatar", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}], "warnings": [{"nodeId": "a"}]}},
+  {"name": "a-mode-that-the-model-does-not-have", "note": "new lips were a job of another model. This one has no such mode, so the clip needs no sound and goes out under its usual name", "graph": {"nodes": [{"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}}, {"id": "n", "type": "vedit", "fields": {"model": "plain", "prompt": "p", "modelOpts": {"generation_mode": "lipsync"}}}], "links": [{"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "catalog": {"video": [{"id": "plain", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"video": {"type": "text"}, "clips": {"type": "array", "aliases": ["videoUrl"]}}}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"n": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "plain", "prompt": "p", "generation_mode": "lipsync", "videoUrl": "https://cdn.example/clip.mp4"}}], "warnings": 0}},
+  {"name": "no-list-for-seedance-2-6-flash", "note": "another model that would make a plain clip instead", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "n", "type": "lipsync", "fields": {"model": "bytedance/seedance-2.6-flash", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}], "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}}, "costUsd": 0, "costExact": true, "forbidden": [{"method": "POST"}]}},
+  {"name": "no-list-for-happy-wan", "note": "another model that would make a plain clip instead", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "n", "type": "lipsync", "fields": {"model": "alibaba/happy-wan", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}], "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}}, "costUsd": 0, "costExact": true, "forbidden": [{"method": "POST"}]}},
+  {"name": "no-list-for-happy-wan-prime", "note": "another model that would make a plain clip instead", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "n", "type": "lipsync", "fields": {"model": "alibaba/happy-wan/prime", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}], "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}}, "costUsd": 0, "costExact": true, "forbidden": [{"method": "POST"}]}},
+  {"name": "no-list-for-p-video-2-pro", "note": "another model that would make a plain clip instead", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "n", "type": "lipsync", "fields": {"model": "pruna-ai/p-video-2-pro", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}], "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}}, "costUsd": 0, "costExact": true, "forbidden": [{"method": "POST"}]}},
+  {"name": "no-list-for-p-video-2-pro-text-to-video", "note": "another model that would make a plain clip instead", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "n", "type": "lipsync", "fields": {"model": "pruna-ai/p-video-2-pro/text-to-video", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/video-models", "status": 500, "json": {"error": "down"}}], "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list is unavailable. Check your connection and try again once it loads."}}, "costUsd": 0, "costExact": true, "forbidden": [{"method": "POST"}]}},
+  {"name": "a-list-without-the-model", "note": "the list came, and the message says that this model is not in it", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "n", "type": "lipsync", "fields": {"model": "alibaba/happy-wan", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}]}, "routes": [{"path": "^/api/v1/video-models", "json": {"data": [{"id": "other", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {}}}]}}], "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "The video model list has no “alibaba/happy-wan”, so nothing says how to ask it for this. Pick another model."}}, "costUsd": 0, "costExact": true, "forbidden": [{"method": "POST"}]}},
+  {"name": "list-for-a-portrait-whose-model-comes-later", "note": "a step before this one still has to name the model, and it can be one that makes plain clips. So the list is read before that step is paid for", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "names", "type": "llm", "fields": {"model": "m", "prompt": "which model?"}}, {"id": "n", "type": "lipsync", "fields": {"model": "still-unknown", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "n", "port": "audio"}}, {"id": "l3", "from": {"node": "names", "port": "text"}, "to": {"node": "n", "port": "model"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "routes": [{"path": "^/api/v1/video-models", "times": 1, "json": {"data": [{"id": "late", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "auto"}, {"value": "talking-avatar"}], "default": "auto"}}}, "capabilities": {"image_to_video": true}}]}}, {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "late"}}], "cost": 0.01}}, {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"n": "done"}, "requests": [{"method": "GET", "path": {"$contains": "/api/v1/video-models"}}, {"method": "POST", "path": "/api/v1/chat/completions"}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "late", "prompt": "p", "mode": "talking-avatar", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}], "warnings": 0, "ordered": true}},
+  {"name": "the-names-of-a-clip-and-its-sound", "note": "the clip and the sound of a portrait go out as video and audio only when another key has the usual names. A wired file goes before a saved one", "graph": {"nodes": [{"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}}, {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}}, {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "own", "type": "vedit", "fields": {"model": "own-names", "prompt": "p", "modelOpts": {"generation_mode": "lipsync"}}}, {"id": "face", "type": "lipsync", "fields": {"model": "own-names", "prompt": "p"}}, {"id": "wired", "type": "vedit", "fields": {"model": "p", "prompt": "p", "modelOpts": {"generation_mode": "lipsync", "audio": "https://cdn.example/saved.mp3", "video": "https://cdn.example/saved.mp4"}}}], "links": [{"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "own", "port": "video"}}, {"id": "l2", "from": {"node": "song", "port": "text"}, "to": {"node": "own", "port": "audio"}}, {"id": "l3", "from": {"node": "pic", "port": "text"}, "to": {"node": "face", "port": "image"}}, {"id": "l4", "from": {"node": "song", "port": "text"}, "to": {"node": "face", "port": "audio"}}, {"id": "l5", "from": {"node": "clip", "port": "text"}, "to": {"node": "wired", "port": "video"}}, {"id": "l6", "from": {"node": "song", "port": "text"}, "to": {"node": "wired", "port": "audio"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "catalog": {"video": [{"id": "own-names", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "options": [{"value": "text-to-video"}, {"value": "lipsync"}, {"value": "talking-avatar"}], "default": "text-to-video"}, "video": {"type": "text", "aliases": ["videoUrl"]}, "audio": {"type": "text"}}}, "capabilities": {"image_to_video": true}}, {"id": "p", "architecture": {"input_modalities": ["text", "image", "video", "audio"]}, "supported_parameters": {"parameters": {"generation_mode": {"type": "select", "options": [{"value": "text-to-video"}, {"value": "lipsync"}, {"value": "talking-avatar"}], "default": "text-to-video"}, "video": {"type": "text"}, "audio": {"type": "text"}, "clips": {"type": "array", "aliases": ["videoUrl"]}, "sounds": {"type": "array", "aliases": ["audioUrl"]}}}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"own": "done", "face": "done", "wired": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "own-names", "prompt": "p", "generation_mode": "lipsync", "videoUrl": "https://cdn.example/clip.mp4", "audio": "https://cdn.example/song.mp3"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "own-names", "prompt": "p", "generation_mode": "talking-avatar", "imageDataUrl": "https://cdn.example/pic.png", "audioUrl": "https://cdn.example/song.mp3"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "p", "prompt": "p", "generation_mode": "lipsync", "video": "https://cdn.example/clip.mp4", "audio": "https://cdn.example/song.mp3"}}], "warnings": 0}},
+  {"name": "saved-hdr-on-another-step", "note": "the message has the name that the option shows", "graph": {"nodes": [{"id": "n", "type": "tvideo", "fields": {"model": "m", "prompt": "p", "modelOpts": {"mode": "hdr"}}}], "links": []}, "catalog": {"video": [{"id": "m", "architecture": {"input_modalities": ["text", "image", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "text-to-video"}, {"value": "hdr", "label": "HDR grade"}]}}}, "capabilities": {"text_to_video": true, "image_to_video": true}}]}, "routes": [], "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This step can’t do “HDR grade”. Use the Video edit step, or pick another mode or model."}}, "costUsd": 0, "forbidden": [{"method": "POST"}]}},
+  {"name": "saved-motion-control-on-another-step", "note": "the message has the name that the option shows", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "n", "type": "ivideo", "fields": {"model": "m", "prompt": "p", "modelOpts": {"mode": "motion-control"}}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}]}, "catalog": {"video": [{"id": "m", "architecture": {"input_modalities": ["text", "image", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "image-to-video"}, {"value": "motion-control", "label": "Follow a motion"}]}}}, "capabilities": {"text_to_video": true, "image_to_video": true}}]}, "routes": [], "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This step can’t do “Follow a motion”. Use the Video edit step, or pick another mode or model."}}, "costUsd": 0, "forbidden": [{"method": "POST"}]}},
+  {"name": "keyframes-that-a-model-does-not-take", "note": "outside its layout job this model takes one, and a model whose list has no number takes one too. Keyframes as a JSON text and pictures that go in the middle are no keyframes", "graph": {"nodes": [{"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}}, {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}}, {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}, {"id": "other-job", "type": "vedit", "fields": {"model": "up", "prompt": "p", "modelOpts": {"mode": "upscale"}, "keyframeTime2": 3, "onError": "skip"}}, {"id": "no-number", "type": "vedit", "fields": {"model": "one", "prompt": "p", "keyframeTime2": 3, "onError": "skip"}}, {"id": "as-text", "type": "vedit", "fields": {"model": "text", "prompt": "p", "onError": "skip"}}, {"id": "in-the-middle", "type": "vedit", "fields": {"model": "middle", "prompt": "p", "onError": "skip"}}], "links": [{"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "other-job", "port": "video"}}, {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "other-job", "port": "keyframe"}}, {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "other-job", "port": "keyframe2"}}, {"id": "l4", "from": {"node": "clip", "port": "text"}, "to": {"node": "no-number", "port": "video"}}, {"id": "l5", "from": {"node": "pic", "port": "text"}, "to": {"node": "no-number", "port": "keyframe"}}, {"id": "l6", "from": {"node": "pic2", "port": "text"}, "to": {"node": "no-number", "port": "keyframe2"}}, {"id": "l7", "from": {"node": "clip", "port": "text"}, "to": {"node": "as-text", "port": "video"}}, {"id": "l8", "from": {"node": "pic", "port": "text"}, "to": {"node": "as-text", "port": "keyframe"}}, {"id": "l9", "from": {"node": "clip", "port": "text"}, "to": {"node": "in-the-middle", "port": "video"}}, {"id": "l10", "from": {"node": "pic", "port": "text"}, "to": {"node": "in-the-middle", "port": "keyframe"}}]}, "catalog": {"video": [{"id": "up", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "upscale"}, {"value": "layout-to-render"}], "default": "layout-to-render"}, "keyframes": {"type": "array", "max_items": 3, "description": "Pictures for the layout to render mode, each with a time."}, "reference_image_url": {"type": "string"}}}, "name": "Up"}, {"id": "one", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"keyframes": {"type": "array", "description": "Pictures with a time."}}}, "name": "One"}, {"id": "text", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"keyframes": {"type": "text", "description": "A JSON list."}}}}, {"id": "middle", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"keyframes": {"type": "array", "max_items": 4, "description": "Ordered middle frames."}}}}]}, "expect": {"nodes": {"other-job": {"skipReason": "error", "error": {"$contains": "picture limit for Up is 1. Remove the wire to “keyframe 2” or pick another model."}}, "no-number": {"skipReason": "error", "error": {"$contains": "picture limit for One is 1. Remove the wire to “keyframe 2” or pick another model."}}, "as-text": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “keyframe” to text. Remove that wire or pick another model."}}, "in-the-middle": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “keyframe” to middle. Remove that wire or pick another model."}}}, "errors": {"$unordered": [{"nodeId": "other-job", "code": "unsupported-model-input"}, {"nodeId": "no-number", "code": "unsupported-model-input"}, {"nodeId": "as-text", "code": "unsupported-model-input"}, {"nodeId": "in-the-middle", "code": "unsupported-model-input"}]}, "requests": [], "costUsd": 0, "costExact": true, "warnings": 0}},
+  {"name": "keyframes-of-the-usual-job", "note": "the layout job is what this model does when nothing is chosen, so it takes all of them", "graph": {"nodes": [{"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}}, {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}}, {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}}, {"id": "n", "type": "vedit", "fields": {"model": "up", "prompt": "p", "keyframeTime2": "1.5 s", "keyframeTime3": "2,9"}}], "links": [{"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}}, {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "keyframe"}}, {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "keyframe2"}}, {"id": "l4", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "keyframe3"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "catalog": {"video": [{"id": "up", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "upscale"}, {"value": "layout-to-render"}], "default": "layout-to-render"}, "keyframes": {"type": "array", "max_items": 3, "description": "Pictures for the layout to render mode, each with a time."}, "reference_image_url": {"type": "string"}}}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"n": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "up", "prompt": "p", "videoUrl": "https://cdn.example/clip.mp4", "keyframes": [{"time": 0, "image_url": "https://cdn.example/pic.png"}, {"time": 1.5, "image_url": "https://cdn.example/pic2.png"}, {"time": 2, "image_url": "https://cdn.example/pic3.png"}]}}], "warnings": 0}},
+  {"name": "a-keyframe-at-no-second", "note": "the time is the number that the text starts with. Infinity is none", "graph": {"nodes": [{"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}}, {"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}}, {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}, {"id": "n", "type": "vedit", "fields": {"model": "up", "prompt": "p", "keyframeTime2": "Infinity", "onError": "skip"}}], "links": [{"id": "l1", "from": {"node": "clip", "port": "text"}, "to": {"node": "n", "port": "video"}}, {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "keyframe"}}, {"id": "l3", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "keyframe2"}}]}, "catalog": {"video": [{"id": "up", "architecture": {"input_modalities": ["text", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "upscale"}, {"value": "layout-to-render"}], "default": "layout-to-render"}, "keyframes": {"type": "array", "max_items": 3, "description": "Pictures for the layout to render mode, each with a time."}, "reference_image_url": {"type": "string"}}}}]}, "expect": {"nodes": {"n": {"skipReason": "error", "error": {"$contains": "“keyframe 2” has no time. Type the second of the clip it belongs to."}}}, "errors": {"$unordered": [{"nodeId": "n", "code": "invalid-setting"}]}, "requests": [], "costUsd": 0, "costExact": true, "warnings": 0}},
+  {"name": "middle-pictures-of-another-job", "note": "the model takes them while it makes a clip from a picture, not from references. Pictures with a time are none", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}}, {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}, {"id": "a", "type": "ivideo", "fields": {"model": "m", "prompt": "p", "modelOpts": {"mode": "reference-to-video"}, "onError": "skip"}}, {"id": "b", "type": "ivideo", "fields": {"model": "timed", "prompt": "p", "onError": "skip"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}}, {"id": "l2", "from": {"node": "pic2", "port": "text"}, "to": {"node": "a", "port": "middle1"}}, {"id": "l3", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "image"}}, {"id": "l4", "from": {"node": "pic2", "port": "text"}, "to": {"node": "b", "port": "middle1"}}]}, "catalog": {"video": [{"id": "m", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "image-to-video"}, {"value": "reference-to-video"}], "default": "image-to-video"}, "keyframes": {"type": "array", "max_items": 9, "description": "Ordered middle frames in image mode."}, "reference_images": {"type": "text", "max_items": 4}}}}, {"id": "timed", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"keyframes": {"type": "array", "max_items": 4, "description": "Pictures with a time."}}}}]}, "expect": {"nodes": {"a": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “middle picture 1” to m. Remove that wire or pick another model."}}, "b": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “middle picture 1” to timed. Remove that wire or pick another model."}}}, "errors": {"$unordered": [{"nodeId": "a", "code": "unsupported-model-input"}, {"nodeId": "b", "code": "unsupported-model-input"}]}, "requests": [], "costUsd": 0, "costExact": true, "warnings": 0}},
+  {"name": "the-length-of-shots", "note": "a sum of 3.3 has no other digits, and 0 seconds say nothing. A model without a list of lengths is not told one. Where the text of the setting does not begin with “either prompt or”, the prompt goes out too", "graph": {"nodes": [{"id": "sum-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":\"1.1\"},{\"prompt\":\"a cat\",\"duration\":\"2.2 s\"}]"}}, {"id": "none-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":0},{\"prompt\":\"a cat\",\"duration\":0}]"}}, {"id": "no-lengths-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":3},{\"prompt\":\"a cat\",\"duration\":4}]"}}, {"id": "both-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":3},{\"prompt\":\"a cat\",\"duration\":4}]"}}, {"id": "sum", "type": "tvideo", "fields": {"model": "m", "prompt": "p", "duration": "5"}}, {"id": "none", "type": "tvideo", "fields": {"model": "m", "prompt": "p", "duration": "5"}}, {"id": "no-lengths", "type": "tvideo", "fields": {"model": "free", "prompt": "p"}}, {"id": "both", "type": "tvideo", "fields": {"model": "both", "prompt": "p", "duration": "5"}}], "links": [{"id": "l1", "from": {"node": "sum-shots", "port": "text"}, "to": {"node": "sum", "port": "multi_prompt"}}, {"id": "l2", "from": {"node": "none-shots", "port": "text"}, "to": {"node": "none", "port": "multi_prompt"}}, {"id": "l3", "from": {"node": "no-lengths-shots", "port": "text"}, "to": {"node": "no-lengths", "port": "multi_prompt"}}, {"id": "l4", "from": {"node": "both-shots", "port": "text"}, "to": {"node": "both", "port": "multi_prompt"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "catalog": {"video": [{"id": "m", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Give either prompt or a list of shots."}, "duration": {"type": "select", "options": [{"value": "3.3"}, {"value": "5"}], "default": "3.3"}}}, "capabilities": {"text_to_video": true}}, {"id": "free", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Give either prompt or a list of shots."}}}, "capabilities": {"text_to_video": true}}, {"id": "both", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Optional next to a prompt or multi-line text."}, "duration": {"type": "select", "options": [{"value": "3"}, {"value": "5"}], "default": "3"}}}, "capabilities": {"text_to_video": true}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"sum": "done", "none": "done", "no-lengths": "done", "both": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m", "duration": "3.3", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":\"1.1\"},{\"prompt\":\"a cat\",\"duration\":\"2.2 s\"}]"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m", "duration": "5", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":0},{\"prompt\":\"a cat\",\"duration\":0}]"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "free", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":3},{\"prompt\":\"a cat\",\"duration\":4}]"}}, {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "both", "prompt": "p", "duration": "5", "multi_prompt": "[{\"prompt\":\"a cat\",\"duration\":3},{\"prompt\":\"a cat\",\"duration\":4}]"}}], "warnings": 0}},
+  {"name": "lengths-in-a-row", "note": "the message names the first and the last of three or more lengths in a row, and else all of them", "graph": {"nodes": [{"id": "a-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":1},{\"prompt\":\"a cat\",\"duration\":1}]"}}, {"id": "b-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":1},{\"prompt\":\"a cat\",\"duration\":1}]"}}, {"id": "c-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":1},{\"prompt\":\"a cat\",\"duration\":1}]"}}, {"id": "a", "type": "tvideo", "fields": {"model": "row", "prompt": "p", "onError": "skip"}}, {"id": "b", "type": "tvideo", "fields": {"model": "two", "prompt": "p", "onError": "skip"}}, {"id": "c", "type": "tvideo", "fields": {"model": "gaps", "prompt": "p", "onError": "skip"}}, {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}], "links": [{"id": "l1", "from": {"node": "a-shots", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}}, {"id": "l2", "from": {"node": "b-shots", "port": "text"}, "to": {"node": "b", "port": "multi_prompt"}}, {"id": "l3", "from": {"node": "c-shots", "port": "text"}, "to": {"node": "c", "port": "multi_prompt"}}]}, "catalog": {"video": [{"id": "row", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Give either prompt or a list of shots."}, "duration": {"type": "select", "options": [{"value": "3"}, {"value": "4"}, {"value": "5"}], "default": "3"}}}, "capabilities": {"text_to_video": true}}, {"id": "two", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Give either prompt or a list of shots."}, "duration": {"type": "select", "options": [{"value": "5"}, {"value": "6"}], "default": "5"}}}, "capabilities": {"text_to_video": true}}, {"id": "gaps", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Give either prompt or a list of shots."}, "duration": {"type": "select", "options": [{"value": "3"}, {"value": "4"}, {"value": "6"}], "default": "3"}}}, "capabilities": {"text_to_video": true}}]}, "expect": {"nodes": {"a": {"skipReason": "error", "error": {"$contains": "The shots add up to 2 s. This model makes clips of 3–5 s. Change their durations."}}, "b": {"skipReason": "error", "error": {"$contains": "This model makes clips of 5, 6 s."}}, "c": {"skipReason": "error", "error": {"$contains": "This model makes clips of 3, 4, 6 s."}}}, "errors": {"$unordered": [{"nodeId": "a", "code": "invalid-input"}, {"nodeId": "b", "code": "invalid-input"}, {"nodeId": "c", "code": "invalid-input"}]}, "requests": [], "costUsd": 0, "costExact": true, "warnings": 0}},
+  {"name": "a-job-that-no-step-can-do", "note": "the Video edit step is named only when it can do it: here the model lists no sound and no look picture", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}, {"id": "a", "type": "ivideo", "fields": {"model": "m", "prompt": "p", "modelOpts": {"mode": "lipsync"}, "onError": "skip"}}, {"id": "b", "type": "ivideo", "fields": {"model": "m", "prompt": "p", "modelOpts": {"mode": "layout-to-render"}, "onError": "skip"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "a", "port": "image"}}, {"id": "l2", "from": {"node": "pic", "port": "text"}, "to": {"node": "b", "port": "image"}}]}, "catalog": {"video": [{"id": "m", "architecture": {"input_modalities": ["text", "image", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "image-to-video"}, {"value": "lipsync"}, {"value": "layout-to-render"}], "default": "image-to-video"}}}}]}, "expect": {"nodes": {"a": {"skipReason": "error", "error": {"$contains": "This step can’t do “lipsync”. Pick another mode or model."}}, "b": {"skipReason": "error", "error": {"$contains": "This step can’t do “layout-to-render”. Pick another mode or model."}}}, "errors": {"$unordered": [{"nodeId": "a", "code": "invalid-setting"}, {"nodeId": "b", "code": "invalid-setting"}]}, "requests": [], "costUsd": 0, "costExact": true, "warnings": 0}},
+  {"name": "a-job-of-another-step-and-a-model-by-wire", "note": "the settings are fitted to the model that the wire names, but this job is not quietly swapped for another one", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "which", "type": "text", "fields": {"text": "m"}}, {"id": "n", "type": "ivideo", "fields": {"model": "saved", "prompt": "p", "modelOpts": {"mode": "extend"}}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "which", "port": "text"}, "to": {"node": "n", "port": "model"}}]}, "catalog": {"video": [{"id": "saved", "architecture": {"input_modalities": ["text", "image"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "image-to-video"}, {"value": "fast"}]}}}}, {"id": "m", "architecture": {"input_modalities": ["text", "image", "video"]}, "supported_parameters": {"parameters": {"mode": {"type": "select", "options": [{"value": "image-to-video"}, {"value": "text-to-video"}, {"value": "extend"}], "default": "image-to-video"}}}}]}, "routes": [], "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This step can’t do “extend”. Use the Video edit step, or pick another mode or model."}}, "costUsd": 0, "forbidden": [{"method": "POST"}]}},
+  {"name": "middle-pictures-of-a-model-without-an-entry", "note": "eight at most, and a warning says what stayed behind", "graph": {"nodes": [{"id": "pic", "type": "text", "fields": {"text": "https://cdn.example/pic.png"}}, {"id": "pic2", "type": "text", "fields": {"text": "https://cdn.example/pic2.png"}}, {"id": "pic3", "type": "text", "fields": {"text": "https://cdn.example/pic3.png"}}, {"id": "n", "type": "ivideo", "fields": {"model": "new", "prompt": "p"}}], "links": [{"id": "l1", "from": {"node": "pic", "port": "text"}, "to": {"node": "n", "port": "image"}}, {"id": "l2", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "middle1"}}, {"id": "l3", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "middle2"}}, {"id": "l4", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "middle3"}}, {"id": "l5", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "middle4"}}, {"id": "l6", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "middle5"}}, {"id": "l7", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "middle6"}}, {"id": "l8", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "middle7"}}, {"id": "l9", "from": {"node": "pic3", "port": "text"}, "to": {"node": "n", "port": "middle8"}}, {"id": "l10", "from": {"node": "pic2", "port": "text"}, "to": {"node": "n", "port": "middle9"}}]}, "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}}, "catalog": {"video": [{"id": "other", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {}}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false}, {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}], "expect": {"statuses": {"n": "done"}, "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "new", "prompt": "p", "imageDataUrl": "https://cdn.example/pic.png", "keyframes": ["https://cdn.example/pic2.png", "https://cdn.example/pic3.png", "https://cdn.example/pic2.png", "https://cdn.example/pic3.png", "https://cdn.example/pic2.png", "https://cdn.example/pic3.png", "https://cdn.example/pic2.png", "https://cdn.example/pic3.png"]}}], "warnings": [{"nodeId": "n", "code": "input-dropped", "message": {"$contains": "dropped 1 reference file(s) over this model's limit of 8"}}]}},
+  {"name": "a-prompt-beside-shots-and-a-model-by-wire", "note": "the wire may name a model that needs a prompt, so inspect lists it as required", "graph": {"nodes": [{"id": "which", "type": "text", "fields": {"text": "m"}}, {"id": "none-shots", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\",\"duration\":3}]"}}, {"id": "a", "type": "tvideo", "fields": {"model": "m"}}], "links": [{"id": "l1", "from": {"node": "none-shots", "port": "text"}, "to": {"node": "a", "port": "multi_prompt"}}, {"id": "l2", "from": {"node": "which", "port": "text"}, "to": {"node": "a", "port": "model"}}]}, "catalog": {"video": [{"id": "m", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Give either prompt or a list of shots."}, "duration": {"type": "select", "options": [{"value": "3"}, {"value": "5"}], "default": "3"}}}, "capabilities": {"text_to_video": true}}]}, "expect": {"report": {"inputs": {"$contains": [{"nodeId": "a", "field": "prompt", "optional": false}]}}}, "command": "inspect"}
+]

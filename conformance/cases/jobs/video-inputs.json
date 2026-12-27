@@ -58,6 +58,7 @@
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "catalog": {"video": [{"id": "other", "supported_parameters": {"parameters": {}}}]},
     "routes": [
+      {"path": "^/api/v1/video-models", "json": {"data": []}, "record": false},
       {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
       {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
       {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
@@ -515,10 +516,11 @@
   },
   {
     "name": "words-are-no-reference",
-    "note": "a text that is no link and no file is refused on these ports as on any other media port, before the request",
+    "note": "a text that is no link and no file is refused on these ports as on any other media port, before the request. A model writes it, so only the run can tell",
+    "routes": [{"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": "a red fox"}}], "cost": 0.01}}],
     "graph": {
       "nodes": [
-        {"id": "words", "type": "text", "fields": {"text": "a red fox"}},
+        {"id": "words", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
         {"id": "s-image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
         {"id": "s-audio", "type": "text", "fields": {"text": "https://cdn.example/audio.mp3"}},
         {"id": "a", "type": "tvideo", "fields": {"model": "m1", "prompt": "p"}},
@@ -537,8 +539,8 @@
       "exit": 1,
       "statuses": {"a": "error", "b": "error", "c": "error"},
       "errors": [{"nodeId": "a", "code": "invalid-input"}, {"nodeId": "b", "code": "invalid-input"}, {"nodeId": "c", "code": "invalid-input"}],
-      "requests": [],
-      "costUsd": 0,
+      "requests": [{"path": "/api/v1/chat/completions"}],
+      "costUsd": 0.01,
       "costExact": true
     }
   },
@@ -1867,7 +1869,7 @@
   },
   {
     "name": "list-of-shots-for-another-model",
-    "note": "a list that would have to replace the prompt is refused, and so is one that the entry does not take as text",
+    "note": "a list that the entry does not take as text is refused",
     "graph": {
       "nodes": [
         {"id": "w", "type": "text", "fields": {"text": "[{\"prompt\":\"a cat\"}]"}},
@@ -1875,18 +1877,17 @@
         {"id": "rest", "type": "text", "fields": {"text": "the rest of the graph"}}
       ],
       "links": [
-        {"id": "l4", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "multi_prompt"}},
         {"id": "l5", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "keyframes"}}
       ]
     },
     "catalog": {
       "video": [
-        {"id": "m2", "supported_parameters": {"parameters": {"multi_prompt": {"type": "text", "description": "Send either prompt or multi_prompt."}, "keyframes": {"type": "array"}}}}
+        {"id": "m2", "supported_parameters": {"parameters": {"keyframes": {"type": "array"}}}}
       ]
     },
     "expect": {
       "nodes": {
-        "c": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “shots (JSON)” to m2. Remove that wire or pick another model."}}
+        "c": {"skipReason": "error", "error": {"$contains": "nanoodle can’t send “keyframes (JSON)” to m2. Remove that wire or pick another model."}}
       },
       "errors": [{"nodeId": "c", "code": "unsupported-model-input"}],
       "warnings": 0,

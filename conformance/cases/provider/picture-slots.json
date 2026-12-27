@@ -118,32 +118,7 @@
       "requests": [{"body": {"model": "bria/virtual-try-on", "imageDataUrl": ["{{data:person}}", "{{data:worn}}", "{{data:more}}"]}}]
     }
   },
-  {
-    "name": "list-in-a-place",
-    "note": "a list of two pictures would push the garment out of its place, so the edit is not paid for",
-    "assets": {"person": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}},
-    "graph": {
-      "nodes": [
-        {"id": "person", "type": "upload", "fields": {"image": "{{data:person}}"}},
-        {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}},
-        {"id": "more", "type": "upload", "fields": {"image": "{{data:more}}"}},
-        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "two people", "variations": 2}},
-        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": ""}}
-      ],
-      "links": [
-        {"id": "1", "from": {"node": "i", "port": "images"}, "to": {"node": "n", "port": "image"}},
-        {"id": "2", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}}
-      ]
-    },
-    "routes": [{"path": "^/v1/images/generations$", "match": "two people", "json": {"data": [{"b64_json": "{{b64:more}}"}, {"b64_json": "{{b64:more}}"}], "cost": 0.02}}],
-    "catalog": {
-      "image": [
-        {"id": "m", "supported_parameters": {"max_output_images": 4}},
-        {"id": "google/virtual-try-on", "supported_parameters": {"max_input_images": 2, "prompt_length": {"status": "not_applicable"}}}
-      ]
-    },
-    "expect": {"exit": 1, "statuses": {"i": "done", "n": "error"}, "errors": [{"nodeId": "n", "code": "invalid-input"}], "costUsd": 0.02, "requestCount": 1}
-  },
+  {"name": "list-in-a-place", "note": "each place takes one picture. Of a list it is the first, so the garment stays in its place", "assets": {"first": {"png": [60, 40, "#ff0000"]}, "worn": {"png": [40, 60, "#0000ff"]}, "more": {"png": [30, 30, "#00ff00"]}}, "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "m", "prompt": "two people", "variations": 2}}, {"id": "worn", "type": "upload", "fields": {"image": "{{data:worn}}"}}, {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "google/virtual-try-on", "prompt": ""}}], "links": [{"id": "1", "from": {"node": "i", "port": "images"}, "to": {"node": "n", "port": "image"}}, {"id": "2", "from": {"node": "worn", "port": "image"}, "to": {"node": "n", "port": "image2"}}]}, "routes": [{"path": "^/v1/images/generations$", "match": "two people", "json": {"data": [{"b64_json": "{{b64:first}}"}, {"b64_json": "{{b64:more}}"}], "cost": 0.02}, "record": false}, {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:more}}"}], "cost": 0.02}}], "catalog": {"image": [{"id": "m", "supported_parameters": {"max_output_images": 4}}, {"id": "google/virtual-try-on", "supported_parameters": {"max_input_images": 2, "prompt_length": {"status": "not_applicable"}}}]}, "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"model": "google/virtual-try-on", "imageDataUrl": [{"$media": "image/png", "same": "{{data:first}}"}, {"$media": "image/png", "same": "{{data:worn}}"}]}}]}},
   {
     "name": "list-of-one",
     "note": "a list with one picture is that picture",

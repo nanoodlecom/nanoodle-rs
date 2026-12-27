@@ -1820,7 +1820,7 @@
  },
  {
   "name": "no-sandbox",
-  "note": "Chromium cannot start its sandbox. A page that a model wrote is not run without one, so nothing is asked and nothing is paid for",
+  "note": "Chromium cannot start its sandbox. A page that a model wrote is not run without one, so nothing is asked and nothing is paid for. A step whose failure is skipped finds out when it starts",
   "killAfterMs": 60000,
   "programs": {
    "chrome": "#!/bin/sh\necho '[1:1:FATAL:zygote_host_impl_linux.cc(128)] No usable sandbox! If you are running on Ubuntu 23.10+ or another Linux distro that has disabled unprivileged user namespaces with AppArmor, see the docs.' >&2\nexit 1\n"
@@ -1835,6 +1835,7 @@
      "type": "game",
      "name": "Walk",
      "fields": {
+      "onError": "skip",
       "model": "m",
       "prompt": "walk to the flag"
      }
@@ -1846,7 +1847,7 @@
   "expect": {
    "exit": 1,
    "statuses": {
-    "g": "error"
+    "g": "skipped"
    },
    "errors": [
     {

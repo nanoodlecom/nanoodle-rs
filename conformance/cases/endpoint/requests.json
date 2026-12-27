@@ -601,5 +601,31 @@
       "links": [{"id": "l1", "from": {"node": "u", "port": "text"}, "to": {"node": "e", "port": "url"}}]
     },
     "expect": {"exit": 1, "runError": "missing-input", "refused": "e"}
+  },
+  {
+    "name": "a-name-where-a-file-belongs",
+    "note": "a server of its own can know its files by name, so it gets the text as it came",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "fox-7"}},
+        {"id": "i", "type": "endpoint", "fields": {"url": "{{other}}/chat", "mode": "chat", "prompt": "p"}},
+        {"id": "j", "type": "endpoint", "fields": {"url": "{{other}}/json", "mode": "json"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "image"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/chat$", "say": "a fox"},
+      {"origin": "other", "path": "^/json$", "json": {"text": "seen"}}
+    ],
+    "expect": {
+      "statuses": {"i": "done", "j": "done"},
+      "requests": [
+        {"origin": "other", "path": "/chat", "body": {"messages": [{"role": "user", "content": [{"type": "text", "text": "p"}, {"type": "image_url", "image_url": {"url": "fox-7"}}]}]}},
+        {"origin": "other", "path": "/json", "bodyExact": {"video": "fox-7"}}
+      ]
+    }
   }
 ]

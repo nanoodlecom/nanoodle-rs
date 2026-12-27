@@ -1,0 +1,1000 @@
+[
+  {
+    "name": "corner",
+    "note": "30% of the width, in the bottom right corner. The result is as long and as large as the video below",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=100x60:r=10:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=50x40:r=10:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 100, "height": 60, "frames": 5, "seconds": 0.5, "audio": false, "pixels": [[5, 5, "#ff0000", 8, 0], [66, 50, "#ff0000", 8, 0], [74, 40, "#0000ff", 8, 0], [97, 57, "#0000ff", 8, 0], [85, 32, "#ff0000", 8, 0], [97, 57, "#0000ff", 8, 4]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "place",
+    "note": "one of nine places",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "top left", "scale": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=100x60:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=50x40:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 100, "height": 60, "pixels": [[2, 2, "#0000ff", 8, 0], [46, 36, "#0000ff", 8, 0], [54, 20, "#ff0000", 8, 0], [20, 44, "#ff0000", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "place-in-the-middle",
+    "note": "a place without a side is the middle, also a word that is not in the list",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "center", "scale": "40"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=100x60:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=50x40:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "pixels": [[50, 30, "#0000ff", 8, 0], [33, 17, "#0000ff", 8, 0], [66, 42, "#0000ff", 8, 0], [26, 30, "#ff0000", 8, 0], [74, 30, "#ff0000", 8, 0], [50, 10, "#ff0000", 8, 0], [50, 50, "#ff0000", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "exact-place",
+    "note": "x and y take over from the place, each by itself",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "bottom right", "x": "0", "scale": 40}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=100x60:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=50x40:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "pixels": [[2, 57, "#0000ff", 8, 0], [36, 32, "#0000ff", 8, 0], [44, 57, "#ff0000", 8, 0], [97, 57, "#ff0000", 8, 0], [10, 24, "#ff0000", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "limits",
+    "note": "numbers outside their limits are moved into them, and what is no number does not count",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"x": -40, "y": 900, "scale": 0.2, "start": "-2", "ending": "leave"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=800x60:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=50x50:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "pixels": [[3, 55, "#0000ff", 12, 0], [12, 55, "#ff0000", 8, 0], [3, 46, "#ff0000", 8, 0], [790, 55, "#ff0000", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "tall-one-is-cut",
+    "note": "the size is that of the width. What reaches over the frame is cut off",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 100, "place": "top"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x32:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-f", "lavfi", "-i", "color=lime:s=32x32:r=10:d=0.2", "-filter_complex", "[0][1]vstack", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 64, "height": 32, "pixels": [[4, 4, "#0000ff", 8, 0], [60, 28, "#0000ff", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "wider-than-the-frame",
+    "note": "at 200% and x 100 the right half shows",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 200, "x": 100, "y": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-f", "lavfi", "-i", "color=lime:s=32x32:r=10:d=0.2", "-filter_complex", "[0][1]hstack", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 64, "height": 64, "pixels": [[4, 32, "#00ff00", 8, 0], [60, 60, "#00ff00", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "last-picture-stays",
+    "note": "the upper video begins at start, and its last picture stays",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 40, "start": 0.5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=80x64:r=10:d=2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 20, "seconds": 2, "pixels": [[16, 32, "#ff0000", 8, 4], [16, 32, "#0b0b0b", 8, 5], [16, 32, "#222222", 8, 6], [16, 32, "#dddddd", 8, 14], [16, 32, "#dddddd", 8, 15], [16, 32, "#dddddd", 8, 19], [60, 32, "#ff0000", 8, 19]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "starts-again",
+    "note": "with loop it starts again after its own length",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 40, "start": 0.3, "ending": "loop"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=80x64:r=10:d=3", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 30, "seconds": 3, "pixels": [[16, 32, "#ff0000", 8, 2], [16, 32, "#0b0b0b", 8, 3], [16, 32, "#dddddd", 8, 12], [16, 32, "#0b0b0b", 8, 13], [16, 32, "#808080", 8, 18], [16, 32, "#0b0b0b", 8, 23], [16, 32, "#979797", 8, 29]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "goes-away",
+    "note": "with leave it is gone after its end",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 40, "start": 0.3, "ending": "leave"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=80x64:r=10:d=2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 20, "seconds": 2, "pixels": [[16, 32, "#ff0000", 8, 2], [16, 32, "#0b0b0b", 8, 3], [16, 32, "#dddddd", 8, 12], [16, 32, "#ff0000", 8, 13], [16, 32, "#ff0000", 8, 19]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "more-pictures-above",
+    "note": "with 20 pictures a second above and 10 below there are 20, so that neither jerks",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 40}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"fixture": "fixtures/ramp.mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=32x32:r=20:d=0.1", "-f", "lavfi", "-i", "color=blue:s=32x32:r=20:d=0.05", "-f", "lavfi", "-i", "color=lime:s=32x32:r=20:d=0.85", "-filter_complex", "[0][1][2]concat=n=3", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 20, "seconds": 1, "pixels": [[28, 16, "#0b0b0b", 8, 0], [28, 16, "#0b0b0b", 8, 1], [28, 16, "#222222", 8, 2], [28, 16, "#222222", 8, 3], [5, 16, "#ff0000", 24, 1], [5, 16, "#0000ff", 24, 2], [5, 16, "#00ff00", 24, 3], [28, 16, "#dddddd", 8, 19]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "rates-that-do-not-divide",
+    "note": "26 pictures a second over 10: each stretch of 0.1 seconds has round(2.6) parts, so there are 30",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 40}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=1", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=26:d=1", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 30, "seconds": 1}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sixty-a-second",
+    "note": "never more than 60 a second",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 40}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=30:d=1", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=120:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 60, "seconds": 1}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "uneven",
+    "note": "the result changes when a picture below does. 8 pictures in 1.5 seconds are 5.33 a second, so the pause of 0.8 seconds has 4",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 40}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/ramp-vfr.mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=5:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 11, "seconds": 1.5, "pixels": [[28, 16, "#3a3a3a", 8, 2], [28, 16, "#3a3a3a", 8, 5], [28, 16, "#515151", 8, 6], [28, 16, "#686868", 8, 7], [28, 16, "#aeaeae", 8, 10]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "clear-parts",
+    "note": "what is clear in a WebM above shows the video below",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=80x40:r=10:d=0.4", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=40x40:r=10:d=0.4,format=yuva420p,geq=lum=lum(X\\,Y):cb=cb(X\\,Y):cr=cr(X\\,Y):a=if(lt(X\\,20)\\,255\\,0)", "-c:v", "libvpx-vp9", "-crf", "10", "-auto-alt-ref", "0"], "ext": "webm"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 4, "pixels": [[8, 20, "#0000ff", 14, 0], [30, 20, "#ff0000", 8, 0], [60, 20, "#ff0000", 8, 0], [8, 20, "#0000ff", 14, 3], [30, 20, "#ff0000", 8, 3]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "clear-parts-below",
+    "note": "what is clear in the video below is black",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "right", "scale": 25}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=80x40:r=10:d=0.4,format=yuva420p,geq=lum=lum(X\\,Y):cb=cb(X\\,Y):cr=cr(X\\,Y):a=if(lt(X\\,20)\\,255\\,0)", "-c:v", "libvpx-vp9", "-crf", "10", "-auto-alt-ref", "0"], "ext": "webm"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=40x40:r=10:d=0.4", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 4, "seconds": 0.4, "pixels": [[8, 20, "#0000ff", 14, 0], [40, 20, "#000000", 8, 0], [72, 20, "#ff0000", 8, 0], [72, 4, "#000000", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "turned",
+    "note": "both are shown as a camera turned them: the one below is 16x32",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 50, "place": "top"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/rotated.mp4"}, "top": {"fixture": "fixtures/rotated.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 16, "height": 32}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "odd-size",
+    "note": "an odd size becomes even",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 50}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/odd.webm"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 34, "height": 32}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "recorded",
+    "note": "the pictures of a recording keep their uneven times",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"place": "left", "scale": 40}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/recorded.webm"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=5:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}},
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "width": 32, "height": 32, "frames": {"min": 10, "max": 14}, "seconds": {"min": 0.95, "max": 1.02}, "pixels": [[28, 16, "#0b0b0b", 8, 0]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sound-below",
+    "note": "the sound of the video below is copied, so it keeps its rate. That of the other one is left out",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=44100:d=2", "-c:v", "mpeg4", "-c:a", "aac"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=-0.5:s=48000:d=1", "-c:v", "mpeg4", "-c:a", "aac"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "frames": 20, "seconds": 2, "rate": 44100}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "sound-on-top",
+    "note": "the sound of the upper video, from its start to its end",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"sound": "top", "start": 0.5}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=2", "-c:v", "mpeg4", "-c:a", "pcm_s16le"], "ext": "mov"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.8", "-f", "lavfi", "-i", "aevalsrc=-0.5:s=48000:d=2", "-c:v", "mpeg4", "-c:a", "pcm_s16le"], "ext": "mov"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "frames": 20, "seconds": 2, "samples": [[0.1, 0, 0, 20], [0.4, 0, 0, 20], [0.6, 0, -16384, 500], [1.2, 0, -16384, 500], [1.4, 0, 0, 20], [1.8, 0, 0, 20]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "both-sounds",
+    "note": "both added up, the upper one again with every pass. A sum over full scale turns all of it down",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"sound": "both", "start": 0.5, "ending": "loop"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.75:s=48000:d=2", "-c:v", "mpeg4", "-c:a", "pcm_s16le"], "ext": "mov"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=0.5:s=48000:d=0.5", "-c:v", "mpeg4", "-c:a", "pcm_s16le"], "ext": "mov"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "frames": 20, "seconds": 2, "samples": [[0.2, 0, 19660, 900], [0.75, 0, 32767, 2000], [1.25, 0, 19660, 900], [1.75, 0, 32767, 2000]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "late-sound-below",
+    "note": "a sound that begins after the pictures keeps that pause",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=1", "-c:v", "mpeg4", "-c:a", "aac", "-af", "asetpts=PTS+0.5/TB"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "frames": 20, "seconds": 2, "samples": [[0.1, 0, 0, 20], [0.4, 0, 0, 20], [0.6, 0, 8192, 400], [1.3, 0, 8192, 400]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "late-sound-on-top",
+    "note": "the same for the upper video, after its start",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"sound": "top", "start": 0.4}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=1", "-c:v", "mpeg4", "-c:a", "aac", "-af", "asetpts=PTS+0.4/TB"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "frames": 20, "seconds": 2, "samples": [[0.2, 0, 0, 20], [0.7, 0, 0, 20], [0.9, 0, 8192, 400], [1.3, 0, 8192, 400], [1.5, 0, 0, 20]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "no-sound-below",
+    "note": "a video below without sound gives a file without sound",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.5", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=0.5", "-c:v", "mpeg4", "-c:a", "aac"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": false}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "no-sound-on-top",
+    "note": "so does an upper video without sound that is to be heard alone",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"sound": "top"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.5", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=0.5", "-c:v", "mpeg4", "-c:a", "aac"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": false}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "settings-from-wires",
+    "note": "a percent sign counts for a percentage, a time may be written as one, and numbers are moved into the limits",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "w_scale", "type": "text", "fields": {"text": "about 40 %"}},
+        {"id": "w_x", "type": "text", "fields": {"text": "-5%"}},
+        {"id": "w_y", "type": "text", "fields": {"text": "100"}},
+        {"id": "w_start", "type": "text", "fields": {"text": "0:01"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}},
+        {"id": "3", "from": {"node": "w_scale", "port": "text"}, "to": {"node": "x", "port": "scale"}},
+        {"id": "4", "from": {"node": "w_x", "port": "text"}, "to": {"node": "x", "port": "x"}},
+        {"id": "5", "from": {"node": "w_y", "port": "text"}, "to": {"node": "x", "port": "y"}},
+        {"id": "6", "from": {"node": "w_start", "port": "text"}, "to": {"node": "x", "port": "start"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=100x60:r=10:d=1.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=50x40:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 15, "seconds": 1.5, "pixels": [[2, 40, "#ff0000", 8, 9], [2, 40, "#0000ff", 8, 10], [36, 57, "#0000ff", 8, 14], [44, 57, "#ff0000", 8, 14], [10, 24, "#ff0000", 8, 14]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "wire-with-another-number",
+    "note": "a text without a number stops the step",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "w", "type": "text", "fields": {"text": "large"}},
+        {"id": "x", "type": "overlayvideo", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "top"}},
+        {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "x", "port": "scale"}}
+      ]
+    },
+    "assets": {"clip": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "invalid-setting"}],
+      "runError": "invalid-setting",
+      "requests": []
+    }
+  },
+  {
+    "name": "same-bytes-into-a-request",
+    "note": "the same videos and settings give the same file, so a second run finds the job that the provider already has",
+    "requires": ["ffmpeg", "h264"],
+    "again": true,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "fields": {"sound": "both", "ending": "loop"}},
+        {"id": "e", "type": "vedit", "name": "Edited", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "e", "port": "video"}}
+      ]
+    },
+    "assets": {
+      "below": {"ffmpeg": ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=25:d=1", "-f", "lavfi", "-i", "sine=440:d=1", "-c:v", "mpeg4", "-c:a", "aac"], "ext": "mp4"},
+      "top": {"ffmpeg": ["-f", "lavfi", "-i", "testsrc2=s=160x90:r=30:d=0.4", "-f", "lavfi", "-i", "sine=660:d=0.4", "-c:v", "libx264", "-c:a", "aac"], "ext": "mp4"},
+      "done": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "done", "record": false}
+    ],
+    "expect": {
+      "costUsd": 0.5,
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "m1", "prompt": "p", "videoDataUrl": {"$media": "video/mp4", "codec": "h264", "width": 320, "height": 180, "seconds": 1, "tol": 0.02, "audio": true}}}]
+    }
+  },
+  {
+    "name": "starts-too-late",
+    "note": "a start after the end of a WebM below. How long it is shows only in the step",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"start": 1.2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/even.webm"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "sure-to-start-too-late",
+    "note": "an MP4 says how long it is, so the run is refused before the picture is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"start": "1"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "below": {"fixture": "fixtures/ramp.mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "media-failed"
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}]
+  },
+  {
+    "name": "over-ten-minutes",
+    "note": "each video can be 10 minutes long at most",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/ramp.mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=16x16:r=1:d=602", "-c:v", "mpeg4"], "ext": "mp4"}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "no-video",
+    "note": "a file without a picture",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"below": {"fixture": "fixtures/ramp.mp4"}, "top": {"text": "not a video", "mime": "video/mp4"}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}],
+      "runError": "media-failed",
+      "requests": []
+    }
+  },
+  {
+    "name": "nothing-below",
+    "note": "without the video below the run is refused, and the picture is not paid for",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "below": {"fixture": "fixtures/ramp.mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "missing-input"
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}]
+  },
+  {
+    "name": "nothing-on-top",
+    "note": "without the video on top the run is refused, and the picture is not paid for",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "below": {"fixture": "fixtures/ramp.mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "missing-input"
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}]
+  },
+  {
+    "name": "without-ffmpeg",
+    "note": "ffmpeg is looked for before anything is paid",
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}},
+        {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}},
+        {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}, "below": {"fixture": "fixtures/ramp.mp4"}, "top": {"fixture": "fixtures/ramp.mp4"}},
+    "expect": {
+      "exit": 1,
+      "refused": "x",
+      "runError": "missing-tool"
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "hide": ["ffmpeg"]
+  },
+  {
+    "name": "no-public-link",
+    "note": "the result is a file, so a step that takes only a public link refuses the run",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "x", "type": "overlayvideo", "fields": {}},
+        {"id": "s", "type": "videosound", "fields": {"prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "top"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "s", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "refused": "s",
+      "runError": "invalid-input"
+    }
+  },
+  {
+    "name": "large-clips",
+    "note": "files over the limit of a request may go in at both ports, because only the result goes on. These fail there, because they are no real videos",
+    "requires": ["ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "name": "Below", "fields": {"video": ""}},
+        {"id": "t", "type": "vupload", "name": "Top", "fields": {"video": ""}},
+        {"id": "x", "type": "overlayvideo", "fields": {}},
+        {"id": "e", "type": "vedit", "name": "Edited", "fields": {"model": "m1", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}},
+        {"id": "3", "from": {"node": "x", "port": "video"}, "to": {"node": "e", "port": "video"}}
+      ]
+    },
+    "inputs": {"Below": "@{{file:big}}", "Top": "@{{file:big}}"},
+    "assets": {"big": {"bytes": 4700000, "mime": "video/mp4"}},
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "media-failed"}, {"nodeId": "e", "code": "upstream-failed"}],
+      "requests": []
+    }
+  },
+  {
+    "name": "listed",
+    "note": "inspect lists the place, and x and y only when the workflow sets them",
+    "command": "inspect",
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "name": "Clip", "fields": {}},
+        {"id": "w", "type": "text", "fields": {"text": "10"}},
+        {"id": "a", "type": "overlayvideo", "name": "Plain", "fields": {}},
+        {"id": "b", "type": "overlayvideo", "name": "One", "fields": {"x": 5}},
+        {"id": "c", "type": "overlayvideo", "name": "Two", "fields": {"x": 5, "y": "7"}},
+        {"id": "d", "type": "overlayvideo", "name": "Wired", "fields": {"y": "7"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "a", "port": "video"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "a", "port": "top"}},
+        {"id": "3", "from": {"node": "v", "port": "video"}, "to": {"node": "b", "port": "video"}},
+        {"id": "4", "from": {"node": "v", "port": "video"}, "to": {"node": "b", "port": "top"}},
+        {"id": "5", "from": {"node": "v", "port": "video"}, "to": {"node": "c", "port": "video"}},
+        {"id": "6", "from": {"node": "v", "port": "video"}, "to": {"node": "c", "port": "top"}},
+        {"id": "7", "from": {"node": "v", "port": "video"}, "to": {"node": "d", "port": "video"}},
+        {"id": "8", "from": {"node": "v", "port": "video"}, "to": {"node": "d", "port": "top"}},
+        {"id": "9", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "x"}},
+        {"id": "10", "from": {"node": "w", "port": "text"}, "to": {"node": "b", "port": "scale"}}
+      ]
+    },
+    "expect": {
+      "report": {"settings": [{"key": "a.place", "nodeId": "a", "field": "place", "kind": "select", "label": "Place", "def": "bottom right", "options": ["top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"], "title": "Plain"}, {"key": "a.scale", "nodeId": "a", "field": "scale", "kind": "number", "label": "Size (%)", "def": "30", "title": "Plain"}, {"key": "a.start", "nodeId": "a", "field": "start", "kind": "number", "label": "Start (s)", "def": "0", "title": "Plain"}, {"key": "a.ending", "nodeId": "a", "field": "ending", "kind": "select", "label": "When it ends", "def": "stay", "options": ["stay", "loop", "leave"], "title": "Plain"}, {"key": "a.sound", "nodeId": "a", "field": "sound", "kind": "select", "label": "Sound", "def": "below", "options": ["below", "top", "both"], "title": "Plain"}, {"key": "b.place", "nodeId": "b", "field": "place", "kind": "select", "label": "Place", "def": "bottom right", "options": ["top left", "top", "top right", "left", "middle", "right", "bottom left", "bottom", "bottom right"], "title": "One"}, {"key": "b.x", "nodeId": "b", "field": "x", "kind": "number", "label": "Left to right (%)", "def": 5, "title": "One"}, {"key": "b.start", "nodeId": "b", "field": "start", "kind": "number", "label": "Start (s)", "def": "0", "title": "One"}, {"key": "b.ending", "nodeId": "b", "field": "ending", "kind": "select", "label": "When it ends", "def": "stay", "options": ["stay", "loop", "leave"], "title": "One"}, {"key": "b.sound", "nodeId": "b", "field": "sound", "kind": "select", "label": "Sound", "def": "below", "options": ["below", "top", "both"], "title": "One"}, {"key": "c.x", "nodeId": "c", "field": "x", "kind": "number", "label": "Left to right (%)", "def": 5, "title": "Two"}, {"key": "c.y", "nodeId": "c", "field": "y", "kind": "number", "label": "Top to bottom (%)", "def": "7", "title": "Two"}, {"key": "c.scale", "nodeId": "c", "field": "scale", "kind": "number", "label": "Size (%)", "def": "30", "title": "Two"}, {"key": "c.start", "nodeId": "c", "field": "start", "kind": "number", "label": "Start (s)", "def": "0", "title": "Two"}, {"key": "c.ending", "nodeId": "c", "field": "ending", "kind": "select", "label": "When it ends", "def": "stay", "options": ["stay", "loop", "leave"], "title": "Two"}, {"key": "c.sound", "nodeId": "c", "field": "sound", "kind": "select", "label": "Sound", "def": "below", "options": ["below", "top", "both"], "title": "Two"}, {"key": "d.y", "nodeId": "d", "field": "y", "kind": "number", "label": "Top to bottom (%)", "def": "7", "title": "Wired"}, {"key": "d.scale", "nodeId": "d", "field": "scale", "kind": "number", "label": "Size (%)", "def": "30", "title": "Wired"}, {"key": "d.start", "nodeId": "d", "field": "start", "kind": "number", "label": "Start (s)", "def": "0", "title": "Wired"}, {"key": "d.ending", "nodeId": "d", "field": "ending", "kind": "select", "label": "When it ends", "def": "stay", "options": ["stay", "loop", "leave"], "title": "Wired"}, {"key": "d.sound", "nodeId": "d", "field": "sound", "kind": "select", "label": "Sound", "def": "below", "options": ["below", "top", "both"], "title": "Wired"}]}
+    }
+  },
+  {"name": "four-times-the-width", "note": "400% is the most. The left fifth of the video on top then ends at 51 of 64", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 900, "x": 0, "y": 0}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=8x40:r=10:d=0.2", "-f", "lavfi", "-i", "color=lime:s=32x40:r=10:d=0.2", "-filter_complex", "[0][1]hstack", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "pixels": [[42, 32, "#0000ff", 14, 0], [61, 32, "#00ff00", 14, 0]]}}, "costUsd": 0, "requests": []}},
+  {"name": "hundred-above", "note": "100 pictures a second above count as 60, so each stretch of 1/30 second below has two parts", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 40}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=30:d=1", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=100:d=1", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 60, "seconds": 1}}, "costUsd": 0, "requests": []}},
+  {"name": "many-below", "note": "of 120 pictures a second below every other one is left out", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 40}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=120:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 30, "seconds": 0.5}}, "costUsd": 0, "requests": []}},
+  {"name": "webm-whose-sound-comes-first", "note": "a WebM counts from its first picture, here after 0.4 seconds of sound", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 20}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.3", "-f", "lavfi", "-i", "color=lime:s=64x64:r=10:d=0.3", "-f", "lavfi", "-i", "sine=r=48000:d=1", "-filter_complex", "[0][1]concat=n=2,setpts=PTS+0.4/TB[v]", "-map", "[v]", "-map", "2:a", "-c:v", "libvpx-vp9", "-crf", "10", "-c:a", "libopus"], "ext": "webm"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 6, "seconds": 0.6, "pixels": [[8, 8, "#ff0000", 16, 0], [8, 8, "#ff0000", 16, 2], [8, 8, "#00ff00", 16, 3], [8, 8, "#00ff00", 16, 5]]}}, "costUsd": 0, "requests": []}},
+  {"name": "webm-whose-sound-ends-later", "note": "0.05 seconds more of sound, less than a picture lasts, do not make it longer", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 20}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.3", "-f", "lavfi", "-i", "color=lime:s=64x64:r=10:d=0.3", "-f", "lavfi", "-i", "sine=r=48000:d=0.65", "-filter_complex", "[0][1]concat=n=2,setpts=PTS+0/TB[v]", "-map", "[v]", "-map", "2:a", "-c:v", "libvpx-vp9", "-crf", "10", "-c:a", "libopus"], "ext": "webm"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 6, "seconds": 0.6, "pixels": [[8, 8, "#ff0000", 16, 0], [8, 8, "#ff0000", 16, 2], [8, 8, "#00ff00", 16, 3], [8, 8, "#00ff00", 16, 5]]}}, "costUsd": 0, "requests": []}},
+  {"name": "webm-that-goes-on", "note": "but 0.6 seconds do, and the last picture stays", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 20}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.3", "-f", "lavfi", "-i", "color=lime:s=64x64:r=10:d=0.3", "-f", "lavfi", "-i", "sine=r=48000:d=1.2", "-filter_complex", "[0][1]concat=n=2,setpts=PTS+0/TB[v]", "-map", "[v]", "-map", "2:a", "-c:v", "libvpx-vp9", "-crf", "10", "-c:a", "libopus"], "ext": "webm"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "frames": 12, "seconds": 1.2, "pixels": [[8, 8, "#ff0000", 16, 0], [8, 8, "#ff0000", 16, 2], [8, 8, "#00ff00", 16, 3], [8, 8, "#00ff00", 16, 5]]}}, "costUsd": 0, "requests": []}},
+  {"name": "start-just-before-the-end", "note": "a hundredth of a second before the end is too late too", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"start": 0.495}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.5", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"exit": 1, "runError": {"code": "media-failed", "message": {"$re": "The video on top starts after the other one has ended\\. Set an earlier start\\."}}, "costUsd": 0, "requests": []}},
+  {"name": "late-sound-in-a-webm", "note": "in a WebM the pause counts from the first picture: pictures from 0.2 seconds and a sound from 0.6 are 0.4 apart", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"sound": "both"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=2", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=1", "-filter_complex", "[0]setpts=PTS+0.2/TB[v];[1]asetpts=PTS+0.6/TB[a]", "-map", "[v]", "-map", "[a]", "-c:v", "libvpx-vp9", "-crf", "20", "-c:a", "libvorbis"], "ext": "webm"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=0:s=48000:d=1", "-c:v", "mpeg4", "-c:a", "aac"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "frames": 20, "seconds": 2, "samples": [[0.1, 0, 0, 100], [0.35, 0, 0, 100], [0.5, 0, 8192, 900], [1.3, 0, 8192, 900], [1.5, 0, 0, 100]]}}, "costUsd": 0, "requests": []}},
+  {"name": "sound-with-another-word", "note": "what is not in the list is the sound of the video below alone", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"sound": "loudest"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=1", "-c:v", "mpeg4", "-c:a", "pcm_s16le"], "ext": "mov"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=32x32:r=10:d=1", "-f", "lavfi", "-i", "aevalsrc=0.25:s=48000:d=1", "-c:v", "mpeg4", "-c:a", "pcm_s16le"], "ext": "mov"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "audio": true, "seconds": 1, "samples": [[0.3, 0, 8192, 400], [0.7, 0, 8192, 400]]}}, "costUsd": 0, "requests": []}},
+  {"name": "colours-by-another-rule", "note": "a large video writes its colours by another rule than a small one. Each is read by its own", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 50, "x": 0, "y": 0}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=0xff8000:s=32x32:r=10:d=0.2", "-vf", "scale=out_color_matrix=bt709,format=yuv420p", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "pixels": [[16, 16, "#ff8000", 10, 0], [50, 50, "#ff0000", 8, 0]]}}, "costUsd": 0, "requests": []}},
+  {"name": "edges-of-clear-parts", "note": "clear stripes that are green in the file do not colour the blue ones beside them when both are made smaller: a pixel is half blue and half the red below", "requires": ["ffmpeg", "h264"], "apiKey": null, "graph": {"nodes": [{"id": "v", "type": "vupload", "fields": {"video": "{{data:below}}"}}, {"id": "t", "type": "vupload", "fields": {"video": "{{data:top}}"}}, {"id": "x", "type": "overlayvideo", "name": "Out", "fields": {"scale": 25, "x": 0, "y": 0}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "x", "port": "video"}}, {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "x", "port": "top"}}]}, "assets": {"below": {"ffmpeg": ["-f", "lavfi", "-i", "color=red:s=64x64:r=10:d=0.2", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}, "top": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=128x128:r=10:d=0.2,format=yuva444p,geq=lum=if(lt(mod(X\\,16)\\,8)\\,41\\,145):cb=if(lt(mod(X\\,16)\\,8)\\,240\\,54):cr=if(lt(mod(X\\,16)\\,8)\\,110\\,34):a=if(lt(mod(X\\,16)\\,8)\\,255\\,0),format=yuva420p", "-c:v", "libvpx-vp9", "-crf", "4", "-b:v", "0", "-auto-alt-ref", "0"], "ext": "webm"}}, "expect": {"outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.02, "pixels": [[8, 8, "#700070", 20, 0]]}}, "costUsd": 0, "requests": []}}
+]
