@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.8.0 (unreleased)
+## 0.8.0 (2026-12-27)
 
 The steps `animate2d`, `motiondirector` and `particles` of the editor are not in this version.
 
