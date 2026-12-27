@@ -62,8 +62,7 @@ The steps `animate2d`, `motiondirector` and `particles` of the editor are not in
 - A link in an answer that is a number or an object fails the step with `empty-result` and its price.
 - `splitsong` fails with `empty-result` when the finished job has no sound that can be used. It used to end as `done` without an output or a warning.
 - A chat answer that is a list of plain texts is read. It used to be empty.
-- An answer of a custom endpoint with half an emoji, or with lists more than 128 deep, is read. It used to be refused as not JSON, after the server had done the work.
-- A sound that a custom endpoint in chat mode gets as bare base64 goes out under the format that its first bytes show, no longer always as `wav`.
+- An answer of a custom endpoint with half an emoji, or with lists inside each other up to 512 deep, is read. It used to be refused as not JSON, after the server had done the work.
 - An Image input that is wired to `images` gets the first picture, not the whole list, and so does an input that reads text.
 - **A picture, sound or clip that is wired into a setting is refused**, before the run when an input step holds it. Its base64 could name a shape such as `7x3` by chance.
 - The same text wired twice into one setting is checked before anything is paid.
