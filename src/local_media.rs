@@ -23,6 +23,7 @@ mod qr;
 mod recording;
 mod sound;
 mod sound_files;
+mod sound_length;
 mod soundtrack;
 mod sprite_avif;
 mod sprite_codecs;
@@ -36,6 +37,7 @@ mod stills;
 #[cfg(test)]
 mod tests;
 mod trim_video;
+mod video_overlay;
 pub(crate) mod vlettering;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
@@ -49,14 +51,17 @@ pub(crate) use png::decode_png;
 pub(crate) use qr::plain_qr;
 pub(crate) use recording::Recording;
 pub(crate) use sound::{cut_sound, sample_file, sound_seconds, wav_copy, Copy as SoundCopy, Quality, SPEECH_RATE};
-pub(crate) use sound_files::{fits_alone, join_sounds, least_sound, longest_sound, measured_seconds, stated_seconds, SoundFile};
+pub(crate) use sound_files::{fits_alone, join_sounds, least_sound, longest_sound, SoundFile};
+pub(crate) use sound_length::{stated_seconds, Tracks};
 pub(crate) use sprite_avif::is_avif;
 pub(crate) use sprite_stack::run_sprite;
 pub(crate) use stills::video_stills;
+pub(crate) use video_overlay::{check_start as check_overlay_start, NO_LOWER, NO_UPPER};
 
 use crate::branches::is_run_if;
 use crate::inputs::Inputs;
 use crate::nodes::NodeOutcome;
+use crate::progress::Event;
 use crate::spec::port_number;
 use crate::step::Step;
 use crate::unset::js_trim;
@@ -119,11 +124,11 @@ pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Resul
 pub(crate) fn needed_tools(
     node: &Node, known: impl Fn(&str) -> bool, has: impl Fn(&str) -> bool, sound: Option<&str>, catalog: Option<&Value>,
 ) -> &'static [Tool] {
-    use Tool::{Chromium, Ffmpeg, Ffprobe, H264};
+    use Tool::{Chromium, Ffmpeg, Ffprobe, Sandbox, H264};
     match node.ty.as_str() {
         "extractaudio" | "soundtrack" | "mixaudio" => &[Ffmpeg],
         "vframes" => &[Ffmpeg, Ffprobe],
-        "trimvideo" => &[Ffmpeg, Ffprobe, H264],
+        "trimvideo" | "overlayvideo" => &[Ffmpeg, Ffprobe, H264],
         "depthshift" => &[Ffmpeg, H264],
         // Matching clips are joined without ffmpeg when every picture stays.
         "combine" if known("dedup") && drops_seams(node) => &[Ffmpeg, Ffprobe, H264],
@@ -133,8 +138,8 @@ pub(crate) fn needed_tools(
         "vlettering" => &[Chromium, Ffmpeg, H264],
         "qr" if known("look") && !qr_code::is_plain(node) || qr_code::has_own_sides(node, &has) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
-        "game" if has("vid") => &[Chromium, Ffmpeg, Ffprobe],
-        "game" | "draw2d" | "build3d" => &[Chromium],
+        "game" if has("vid") => &[Sandbox, Ffmpeg, Ffprobe],
+        "game" | "draw2d" | "build3d" => &[Sandbox],
         // Pictures are made smaller for the decision model.
         "decide" if has("img") => &[Ffmpeg, Ffprobe],
         "tts" if known("model") && sound.is_some_and(|sound| needs_converting(node, sound, catalog)) => &[Ffmpeg],
@@ -155,14 +160,15 @@ pub(crate) fn draws(ty: &str, port: &str) -> Option<bool> {
     })
 }
 
-/// The error a step would end in without this tool, or None when it is
-/// there. Fails itself when the run has to stop.
-pub(crate) fn missing_tool(tool: Tool) -> Result<Option<NanoodleError>> {
+/// The error that the step with this name would end in without this tool, or
+/// None when it is there. Fails itself when the run has to stop.
+pub(crate) fn missing_tool(tool: Tool, step: &str) -> Result<Option<NanoodleError>> {
     match tool {
         Tool::Ffmpeg => Ok(ffmpeg::missing("ffmpeg")),
         Tool::Ffprobe => Ok(ffmpeg::missing("ffprobe")),
         Tool::H264 => ffmpeg::missing_encoder(),
         Tool::Chromium => Ok(chromium::missing()),
+        Tool::Sandbox => chromium::missing_sandbox(step),
     }
 }
 
@@ -222,6 +228,10 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
             ("video", soundtrack::replace(media(inputs, "video"), media(inputs, "audio"), is_on(node.fields.get("loop")), volumes)?)
         }
         "mixaudio" => ("audio", mix::mix(node, inputs)?),
+        "overlayvideo" => {
+            let tell = |message| step.report(Event::NodeProgress { message });
+            ("video", video_overlay::overlay(media(inputs, "video"), media(inputs, "top"), &video_overlay::Request::from_node(node), &tell)?)
+        }
         "trimvideo" => ("video", trim_video::trim(media(inputs, "video"), &trim_video::Request::from_node(node))?),
         "depthshift" => ("video", depthshift::render(media(inputs, "image"), media(inputs, "depth"), &depthshift::Plan::from_node(node)?)?),
         "trim" | "extractaudio" => {

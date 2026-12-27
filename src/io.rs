@@ -405,7 +405,12 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         let ports = wired.get(node.id.as_str());
         let is_wired = |field: &str| ports.is_some_and(|ports| ports.contains(field));
         let preset = node.field_str("preset");
+        let is_set = |field: &str| stored(field).is_some();
+        let is_replaced = |by: &[&str]| !by.is_empty() && by.iter().all(|field| is_set(field) || is_wired(field));
         for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
+            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) {
+                continue;
+            }
             // The number of stills may not drop below the highest wired one.
             let min = if node.ty == "vframes" && item.field == "frames" {
                 Some(item.min.unwrap_or(1.0).max(wiring.frame_floor(graph, index) as f64))
@@ -417,7 +422,7 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 open: item.open,
                 min,
                 max: item.max,
-                when: item.when.map(|(field, value)| (field.to_owned(), value.clone())),
+                when: item.when.filter(|_| !item.always.is_some_and(is_wired)).map(|(field, value)| (field.to_owned(), value.clone())),
                 ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
         }

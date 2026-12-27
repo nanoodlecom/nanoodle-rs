@@ -63,8 +63,21 @@ impl TempDir {
         let known = extension_for(sniff_mime(bytes));
         let extension = url_extension(url).filter(|named| known == "bin" && named != "avs").unwrap_or_else(|| known.into());
         let file = self.path(&format!("{name}.{extension}"));
-        std::fs::write(&file, bytes).map_err(|e| media_failed(format!("couldn't write a temporary file: {e}")))?;
+        self.save(&file, bytes)?;
         Ok(file)
+    }
+
+    /// Write a list for ffmpeg's concat demuxer that repeats a file of ours,
+    /// with the seconds until it begins again.
+    pub(super) fn write_list(&self, file: &Path, seconds: f64, times: usize) -> Result<PathBuf> {
+        let list = self.path("list.txt");
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        self.save(&list, format!("ffconcat version 1.0\n{}", format!("file {name}\nduration {seconds:.6}\n").repeat(times)).as_bytes())?;
+        Ok(list)
+    }
+
+    fn save(&self, file: &Path, bytes: &[u8]) -> Result<()> {
+        std::fs::write(file, bytes).map_err(|e| media_failed(format!("couldn't write a temporary file: {e}")))
     }
 }
 
@@ -166,6 +179,8 @@ pub(crate) enum Tool {
     /// An ffmpeg that can write H.264 on this computer.
     H264,
     Chromium,
+    /// A Chromium that can start its sandbox on this computer.
+    Sandbox,
 }
 
 /// The error a step would end in without this program, if it is missing.

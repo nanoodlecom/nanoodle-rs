@@ -75,7 +75,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "videosound" => linked_sound::run_videosound(node, inputs, step, &files),
         "endpoint" => endpoint::run_endpoint(node, inputs, step),
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
-        "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "mixaudio" | "trim" | "trimvideo" | "extractaudio" | "depthshift" => {
+        "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "mixaudio" | "trim" | "trimvideo" | "overlayvideo" | "extractaudio" | "depthshift" => {
             local_media::run(node, inputs, step)
         }
         "render3d" => render3d::run_render3d(node, inputs),

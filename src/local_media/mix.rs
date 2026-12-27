@@ -4,9 +4,9 @@
 
 use super::ffmpeg::{ffmpeg, is_final, Args, TempDir};
 use super::media_failed;
-use super::mp4::sound_track;
 use super::picture::js_round;
-use super::sound::{wav_chunks, wav_head, word, WAV};
+use super::sound::{wav_head, WAV};
+use super::sound_length::{stated_seconds, wav_chunks, word, Tracks};
 use crate::io::sound_ports;
 use crate::inputs::Inputs;
 use crate::media::{bytes_to_data_url, media_bytes};
@@ -16,11 +16,15 @@ use serde_json::Value;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 /// Most seconds a mix can last.
 const LONGEST: f64 = 1200.0;
 const MIX_RATE: u32 = 44100;
 const VIDEO_RATE: u32 = 48000;
+/// The sound of a video may start late or have holes. Silence fills them, so
+/// that it stays with the pictures.
+const WITH_PICTURES: &str = "aresample=async=1:first_pts=0";
 /// Samples of each channel that are added at a time.
 const BLOCK: usize = 65536;
 
@@ -59,15 +63,10 @@ pub(crate) fn check_mix<'p>(node: &Node, ports: impl Iterator<Item = &'p str>, m
     Ok(())
 }
 
-/// How many seconds an MP4 says that its sound lasts. ffmpeg also decodes
-/// the silence that fills the last packet.
-fn stated_length(bytes: &[u8]) -> f64 {
-    let seconds = sound_track(bytes).and_then(|track| {
-        let ticks: f64 = track.samples.iter().map(|sample| f64::from(sample.dur)).sum();
-        let (start, end) = track.edit.ok()?.map_or((0.0, ticks), |edit| (edit.start, edit.end));
-        Some((ticks.min(end) - start) / f64::from(track.timescale))
-    });
-    seconds.filter(|seconds| *seconds > 0.0).unwrap_or(f64::INFINITY)
+/// The seconds of a file that are sound. ffmpeg also decodes the silence that
+/// fills the last packet.
+fn heard_seconds(bytes: &[u8]) -> f64 {
+    stated_seconds(bytes, Tracks::Sound).unwrap_or(f64::INFINITY)
 }
 
 /// A decoded sound.
@@ -127,7 +126,7 @@ fn unreadable(e: io::Error) -> NanoodleError {
 
 /// A sound with its place in the mix.
 struct Part {
-    sound: Sound,
+    sound: Rc<Sound>,
     /// The sample of the mix that it starts at.
     from: usize,
     volume: f64,
@@ -202,7 +201,7 @@ pub(super) fn mix(node: &Node, inputs: &Inputs) -> Result<String> {
     for (port, url) in sounds {
         let bytes = media_bytes(url)?;
         let file = dir.write(port, &bytes, url)?;
-        let sound = Sound::decode(&file, MIX_RATE, stated_length(&bytes).min(LONGEST + 1.0), "asetpts=N/SR/TB")
+        let sound = Sound::decode(&file, MIX_RATE, heard_seconds(&bytes).min(LONGEST + 1.0), "asetpts=N/SR/TB")
             .and_then(|sound| if sound.frames > 0 { Ok(sound) } else { Err(media_failed("the file is empty")) })
             .map_err(|e| if is_final(&e) { e } else { media_failed("Couldn’t read one of the sounds. Use an MP3 or WAV file.") })?;
         let from = if in_sequence(node) { frames } else { js_round(start_of(node, port) * f64::from(MIX_RATE)) as usize };
@@ -210,7 +209,7 @@ pub(super) fn mix(node: &Node, inputs: &Inputs) -> Result<String> {
         if frames as f64 > LONGEST * f64::from(MIX_RATE) {
             return Err(too_long(ErrorCode::MediaFailed));
         }
-        parts.push(Part { sound, from, volume: loudness(node.fields.get(&port.replace("audio", "volume"))), repeat: false });
+        parts.push(Part { sound: sound.into(), from, volume: loudness(node.fields.get(&port.replace("audio", "volume"))), repeat: false });
     }
     let channels = parts.iter().map(|part| part.sound.channels).max().ok_or_else(no_sound)?;
     Ok(bytes_to_data_url(&add_up(&parts, channels, frames, MIX_RATE)?, Some(WAV)))
@@ -232,24 +231,49 @@ pub(super) fn mix_soundtrack(video: &Path, audio: (&Path, &[u8]), seconds: f64, 
     }
     let silent = |e: &NanoodleError| !is_final(e) && e.message.contains("matches no streams");
     let mut parts = Vec::new();
-    // The own sound may start late or have holes. Silence fills them, so
-    // that it stays with the pictures.
-    match Sound::decode(video, VIDEO_RATE, seconds, "aresample=async=1:first_pts=0") {
-        Ok(sound) if sound.frames > 0 => parts.push(Part { sound, from: 0, volume: volumes.own, repeat: false }),
+    match Sound::decode(video, VIDEO_RATE, seconds, WITH_PICTURES) {
+        Ok(sound) if sound.frames > 0 => parts.push(Part { sound: sound.into(), from: 0, volume: volumes.own, repeat: false }),
         Err(e) if is_final(&e) => return Err(e),
         Err(e) if silent(&e) => {}
         _ => return Err(media_failed("Couldn’t read the video’s own sound. Turn off “keep the video’s own sound”, or use an MP4 file.")),
     }
     let no_sound = || media_failed("the audio input has no sound in it");
     let (file, bytes) = audio;
-    let sound = Sound::decode(file, VIDEO_RATE, stated_length(bytes).min(seconds), "asetpts=N/SR/TB")
+    let sound = Sound::decode(file, VIDEO_RATE, heard_seconds(bytes).min(seconds), "asetpts=N/SR/TB")
         .map_err(|e| if silent(&e) { no_sound() } else { e })?;
     if sound.frames == 0 {
         return Err(no_sound());
     }
-    parts.push(Part { sound, from: 0, volume: volumes.added, repeat });
+    parts.push(Part { sound: sound.into(), from: 0, volume: volumes.added, repeat });
     let frames = js_round(seconds * f64::from(VIDEO_RATE)).max(1.0) as usize;
     add_up(&parts, 2, frames, VIDEO_RATE)
+}
+
+/// The sound of a video, and where it is heard.
+pub(super) struct VideoSound<'f> {
+    pub(super) file: &'f Path,
+    /// When it plays, in seconds.
+    pub(super) starts: Vec<f64>,
+    /// How much of the video plays each time.
+    pub(super) seconds: f64,
+    /// How long after the start of the video its sound begins.
+    pub(super) late: f64,
+}
+
+/// The sounds of videos added up to a WAV that lasts `seconds`.
+pub(super) fn mix_video_sounds(videos: &[VideoSound], seconds: f64) -> Result<Vec<u8>> {
+    let mut parts = Vec::new();
+    for video in videos {
+        let clock = format!("asetpts=PTS-STARTPTS+{}/TB,{WITH_PICTURES}", number_text(video.late));
+        let sound = Sound::decode(video.file, VIDEO_RATE, video.seconds, &clock)
+            .map_err(|e| if is_final(&e) { e } else { media_failed("Couldn’t read this video’s sound. Save it as an MP4 file and try again.") })?;
+        let sound = Rc::new(sound);
+        parts.extend(video.starts.iter().map(|start| {
+            Part { sound: sound.clone(), from: js_round(start * f64::from(VIDEO_RATE)) as usize, volume: 1.0, repeat: false }
+        }));
+    }
+    let channels = parts.iter().map(|part| part.sound.channels).max().ok_or_else(no_sound)?;
+    add_up(&parts, channels, js_round(seconds * f64::from(VIDEO_RATE)).max(1.0) as usize, VIDEO_RATE)
 }
 
 #[cfg(test)]

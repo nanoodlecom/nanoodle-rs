@@ -7,7 +7,7 @@ use crate::fitted_sound::{check_held, held_too_large, Held};
 use crate::graph::{is_field_wire, wire_issue, Wiring};
 use crate::io::{derive_settings, input_entries, input_value, setting_value, InputEntry, InputNames, SettingNames};
 use crate::inputs::is_media_port;
-use crate::known_picture::{picture_head, KnownPicture};
+use crate::known_picture::{makes_jpeg, picture_head, KnownPicture};
 use crate::link_only::SureLinks;
 use crate::local_links::{is_local_link, takes_sound_link, LocalFiles};
 use crate::local_media::Tool;
@@ -371,7 +371,7 @@ fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool 
             ("audio", &["trim", "mixaudio", "tts", "vlettering", "lipsync", "game", "transcribe", "remix", "vedit"]),
             ("refaudio", &["tvideo", "ivideo", "vedit"]), ("presenter_audio", &["tvideo", "vedit"]), ("guest_audio", &["tvideo", "vedit"]),
         ],
-        "vupload" => &[("video", &["trimvideo", "extractaudio", "vframes", "vlettering"]), ("vid", &["game"])],
+        "vupload" => &[("video", &["trimvideo", "overlayvideo", "extractaudio", "vframes", "vlettering"]), ("top", &["overlayvideo"]), ("vid", &["game"])],
         _ => &[],
     };
     let uses = &wiring.outbound[entry.node];
@@ -576,13 +576,13 @@ impl Plan<'_> {
 
     /// What is known of the picture that reaches the port `image`. Of several,
     /// one comes, because the others may fail.
-    fn picture(&self, node: usize, settled: &[Settled]) -> KnownPicture {
+    fn picture(&self, node: usize, settled: &[Settled], catalog: Option<&Value>) -> KnownPicture {
         let mut wires = self.wires(node).filter(|link| link.to_port == "image");
         let (Some(link), None) = (wires.next(), wires.next()) else { return KnownPicture::default() };
         let source = self.wiring.source(link);
         let Settled { node, later } = &settled[source];
         let drawn = |short| KnownPicture { solid: true, short };
-        let before = || self.picture(source, settled);
+        let before = || self.picture(source, settled, catalog);
         match node.ty.as_str() {
             "upload" => match node.fields.get("image").and_then(texture_recipe) {
                 Some(recipe) => drawn(Some(if recipe["size"] == 1024 { 1024 } else { 512 })),
@@ -595,6 +595,9 @@ impl Plan<'_> {
                 let is_covered = behind.peek().is_some() && behind.all(|link| self.brings_picture(link));
                 let is_cut = can_be("backing", "transparent") && !is_covered;
                 KnownPicture { solid: !is_cut, short: Some(1024).filter(|_| !is_cut && !is_shaped) }
+            }
+            "image" | "edit" | "inpaint" if ["model", "modelOpts", "modelOpts.output_format"].iter().all(|field| !later.contains(field)) => {
+                KnownPicture { solid: makes_jpeg(node, catalog), short: None }
             }
             "qr" if self.wires(source).any(|link| link.to_port == "image") => drawn(before().short),
             "qr" => drawn(Some(1024)),
@@ -738,7 +741,7 @@ impl Plan<'_> {
             }
             let spoken = Some(self.spoken(index)).filter(|_| node.ty == "tts").and_then(Brought::text);
             let given = Given {
-                ports: &filled, lists: &lists, media: &media, link: &|port| links.at(index, port), picture: &|| self.picture(index, &settled), pending: later,
+                ports: &filled, lists: &lists, media: &media, link: &|port| links.at(index, port), picture: &|| self.picture(index, &settled, catalog), pending: later,
                 catalog, text_wired: self.wiring.outbound[index].iter().any(|&link| self.graph.links[link].from_port == "text"), spoken: spoken.as_deref(),
             };
             check_requirements(own, &given).map_err(at_node)?;
@@ -825,8 +828,8 @@ impl<'g> Plan<'g> {
 /// Does this step at the provider send the picture on this port?
 fn sends_picture(node: &Node, port: &str) -> bool {
     node.spec().is_some_and(|spec| spec.runs == Runs::Network)
-        && (["image", "img", "ref"].iter().any(|family| port_number(port, family).is_some())
-            || matches!(port, "endframe" | "keyframe" | "reference" | "presenter_image" | "guest_image"))
+        && (["image", "img", "ref", "keyframe", "middle"].iter().any(|family| port_number(port, family).is_some())
+            || matches!(port, "endframe" | "look" | "reference" | "presenter_image" | "guest_image"))
 }
 
 /// The first of these programs that is missing is the error.
@@ -834,7 +837,7 @@ fn check_tools(tools: Vec<NeededTool>) -> Result<()> {
     let mut found = HashSet::new();
     for NeededTool { tool, node, by_look } in tools {
         if found.insert(tool) {
-            if let Some(e) = local_media::missing_tool(tool)? {
+            if let Some(e) = local_media::missing_tool(tool, &node.display_name())? {
                 return Err(if by_look { or_plain(e) } else { e }.at_node(&node.id));
             }
         }

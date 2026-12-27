@@ -13,7 +13,7 @@ use crate::nodes::NodeOutcome;
 use crate::once::Once;
 use crate::unset::js_trim;
 use crate::values::{compact_json, js_string, object};
-use crate::{ErrorCode, NanoodleError, Node, Result};
+use crate::{drawing_turns, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 static PAGE: Site = Site {
@@ -118,7 +118,7 @@ pub(crate) fn pictures_for<'u>(
 /// `background`, or on and from cloth of the step's colors. A PNG when the
 /// backing is transparent and there is no background, else a JPEG.
 pub(crate) fn run_lettering(node: &Node, inputs: &Inputs) -> Result<NodeOutcome> {
-    let input = settings(node, &["text", "color", "backgroundColor"], &["font", "finish", "backing", "shape"]);
+    let input = settings(node, &["text", "x", "y", "color", "backgroundColor"], &["font", "finish", "backing", "shape"]);
     let pictures = ["material", "background"].map(|port| (port, inputs.text(port)));
     let made = draw_with("lettering", "lettering", input, pictures)?;
     Ok(NodeOutcome::Done(object("image", picture(made)?)))
@@ -151,6 +151,7 @@ pub(crate) fn word(value: Option<&Value>) -> String {
 fn draw_with<'u>(
     job: &str, step: &'static str, mut input: Map<String, Value>, pictures: impl IntoIterator<Item = (&'static str, Option<&'u str>)>,
 ) -> Result<Value> {
+    let _turn = drawing_turns::wait()?;
     with_chromium(step, |session| {
         let mut files = Vec::new();
         pictures_for(session, pictures, &mut files, &mut input)?;
@@ -166,6 +167,7 @@ impl Drawings {
     /// The picture of a plain recipe.
     pub fn picture(&self, recipe: Value) -> Result<String> {
         self.0.get(compact_json(&recipe), || {
+            let _turn = drawing_turns::wait()?;
             with_chromium("texture recipe", |session| Drawer::open(session, Vec::new(), None)?.draw("texture", recipe))
         })?
     }
@@ -203,13 +205,30 @@ mod tests {
             }
         }
         let name = |file: &std::path::PathBuf| format!("/{}", file.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/"));
-        // Game, Draw 2D and Build 3D use another page.
-        let is_ours = |name: &String| !name.ends_with(".md") && !name.ends_with(".txt") && !name.starts_with("/makers/");
+        // Game, Draw 2D and Build 3D use another page, and the settings of
+        // picture models are for no page.
+        let is_ours = |name: &String| !name.ends_with(".md") && !name.ends_with(".txt") && !name.starts_with("/makers/") && name != "/image-settings.json";
         let mut names: Vec<_> = files.iter().map(name).filter(is_ours).collect();
         names.sort();
         let mut packed: Vec<_> = PAGE.assets.iter().map(|(name, _)| *name).collect();
         packed.sort();
         assert_eq!(packed, names);
+    }
+
+    #[test]
+    fn words_in_the_middle_or_without_a_place_are_the_same_picture_to_the_byte() {
+        if chromium::missing().is_some() { return; }
+        let drawn = |fields: Value| {
+            let graph = json!({ "nodes": [{ "id": "a", "type": "lettering", "fields": fields }], "links": [] });
+            let result = crate::Workflow::from_json(&graph.to_string()).unwrap().run(crate::RunOptions::new()).unwrap();
+            result.nodes["a"].out["image"].clone()
+        };
+        let plain = drawn(json!({ "text": "I" }));
+        for (fields, is_same) in [
+            (json!({ "text": "I", "x": "", "y": null }), true), (json!({ "text": "I", "x": 50, "y": "50" }), true), (json!({ "text": "I", "x": 50, "y": 51 }), false),
+        ] {
+            assert!((drawn(fields.clone()) == plain) == is_same, "{fields}");
+        }
     }
 
     /// What is checked before a browser runs, against the website's modules.

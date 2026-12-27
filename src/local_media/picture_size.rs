@@ -4,11 +4,14 @@
 use super::picture::js_round;
 use super::{png::png_size, sprite_orientation};
 use crate::media::sniff_mime;
+use crate::image_options::row_options;
 use crate::model_rules::{lookup, PICTURE_SIDES};
+use crate::model_settings::image_settings;
 use crate::nodes::model_of;
 use crate::values::number;
+use crate::video::model_opts;
 use crate::{Ctx, Node};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// Width and height.
 pub(crate) type Size = (u32, u32);
@@ -76,27 +79,35 @@ impl PictureLimit {
             _ => "video",
         };
         let model = model_of(node);
-        let row = ctx.cat_item(list, &model);
+        let row = ctx.cat_item(list, &model).cloned().unwrap_or_else(|| json!({ "id": model }));
         let given = |value: Option<&Value>| value.and_then(number).filter(|number| *number != 0.0);
-        let parameter = |key: &str| row?.get("supported_parameters")?.get(key);
+        let parameter = |key: &str| row.get("supported_parameters")?.get(key);
+        let price = |key: &str| given(row.get("pricing").and_then(|pricing| pricing.get(key)));
         let provider = parameter("input_image_constraints").and_then(|constraints| constraints.get("provider"));
         let side = |own: &str, priced: &str| {
-            given(provider.and_then(|provider| provider.get(own))).or_else(|| given(row?.get("pricing")?.get(priced))).unwrap_or(f64::INFINITY)
+            given(provider.and_then(|provider| provider.get(own))).or_else(|| price(priced)).unwrap_or(f64::INFINITY)
         };
         // What an upscaler makes has a limit too, so its factor counts twice:
-        // once for each side.
-        let factor = if node.fields.get("size").is_some_and(|size| size == "scale") {
+        // once for each side. One that lists only "scale" gets that, whatever
+        // is saved.
+        let scales = if list == "image" {
+            image_settings(node, Some(&row), &model_opts(node), || None).sent("size").is_some_and(|size| size == "scale")
+        } else {
+            node.fields.get("size").is_some_and(|size| size == "scale")
+        };
+        let factor = if scales {
+            let option = || row_options(&row).into_iter().find(|(name, _)| name == "upscale_factor").and_then(|(_, option)| given(option.default.as_ref()));
             given(node.fields.get("modelOpts").and_then(|options| options.get("upscale_factor"))).or_else(|| given(parameter("fixed_upscale_factor")))
-                .or_else(|| given(parameter("upscale_factor")?.get("default"))).unwrap_or(1.0)
+                .or_else(|| parameter("upscale_factor").map_or_else(option, |chosen| given(chosen.get("default")))).unwrap_or(1.0)
         } else {
             1.0
         };
-        let made = given(parameter("max_output_pixels")).unwrap_or(f64::INFINITY) / (factor * factor);
+        let made = given(parameter("max_output_pixels")).or_else(|| price("max_output_megapixels").map(|millions| millions * 1e6));
         let limit = PictureLimit {
             sides: lookup(PICTURE_SIDES, &model).unwrap_or((f64::INFINITY, f64::INFINITY)),
             width: side("max_width", "max_input_width"),
             height: side("max_height", "max_input_height"),
-            pixels: given(provider.and_then(|provider| provider.get("max_total_pixels"))).unwrap_or(f64::INFINITY).min(made),
+            pixels: given(provider.and_then(|provider| provider.get("max_total_pixels"))).unwrap_or(f64::INFINITY).min(made.unwrap_or(f64::INFINITY) / (factor * factor)),
         };
         let all = [limit.sides.0, limit.sides.1, limit.width, limit.height, limit.pixels];
         all.iter().any(|most| most.is_finite()).then_some(limit)

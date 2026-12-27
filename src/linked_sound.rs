@@ -4,7 +4,7 @@
 
 use crate::audio::{cleanvoice_error, gen_audio, gen_stems};
 use crate::inputs::Inputs;
-use crate::local_media::{cut_sound, measured_seconds, Quality};
+use crate::local_media::{cut_sound, sound_seconds, Quality};
 use crate::media::{bytes_to_data_url, data_url_bytes, media_bytes};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::result_files::ResultFiles;
@@ -37,7 +37,7 @@ fn clip_seconds(seconds: f64) -> f64 {
 /// The length of what a link leads to. The error is `message` when nobody can
 /// tell.
 pub(crate) fn linked_seconds(url: &str, message: &str) -> Result<f64> {
-    let measured = media_bytes(url).and_then(|bytes| measured_seconds(&bytes, url));
+    let measured = media_bytes(url).and_then(|bytes| sound_seconds(&bytes, url));
     stop::current().check()?;
     match measured {
         Ok(seconds) => seconds.filter(|seconds| *seconds > 0.0).ok_or_else(|| refused(message)),

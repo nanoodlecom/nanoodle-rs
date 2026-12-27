@@ -1,7 +1,7 @@
 //! Taking still pictures out of a video.
 
 use super::bad_setting;
-use super::clip::{Clip, Pictures, SLACK, SQUARE};
+use super::clip::{is_webm, no_clear_reader, Clip, Pictures, SLACK, SQUARE};
 use super::ffmpeg::{ffmpeg, ffprobe, fraction, is_final, read_output, Args, TempDir};
 use super::media_failed;
 use super::picture::{is_see_through, js_round};
@@ -9,7 +9,7 @@ use super::png::decode_png;
 use crate::media::{bytes_to_data_url, media_bytes};
 use crate::spec::MAX_FRAMES;
 use crate::values::{is_blank, number, number_text, truthy, whole_number};
-use crate::{ErrorCode, NanoodleError, Node, Result};
+use crate::{NanoodleError, Node, Result};
 use serde_json::Value;
 use std::path::Path;
 
@@ -103,10 +103,6 @@ impl Request {
 
 fn no_frames() -> NanoodleError {
     media_failed("No video frames in the requested range")
-}
-
-fn is_webm(bytes: &[u8]) -> bool {
-    bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
 }
 
 /// The timestamp of every picture in display order.
@@ -206,8 +202,7 @@ fn take(file: &Path, clip: &Clip, dir: &TempDir, numbers: &[usize], share: usize
     wanted.sort_unstable();
     wanted.dedup();
     let select = wanted.iter().map(|n| format!("eq(n,{n})")).collect::<Vec<_>>().join("+");
-    let reader = clip.reader.map_or_else(|| Args::new(""), |reader| Args::new("-c:v").arg(reader));
-    let save = |name: &str, square: &str, options: &str| ffmpeg(reader.clone().opts("-i").arg(file).opts("-map 0:V:0 -vf")
+    let save = |name: &str, square: &str, options: &str| ffmpeg(clip.reading().opts("-i").arg(file).opts("-map 0:V:0 -vf")
         .arg(format!("select='{select}',{square}")).opts("-fps_mode passthrough -frames:v").arg(wanted.len().to_string())
         .opts(options).opts("-start_number 0").arg(dir.path(name)));
     let pictures = if clip.clear {
@@ -217,12 +212,7 @@ fn take(file: &Path, clip: &Clip, dir: &TempDir, numbers: &[usize], share: usize
             Some(_) => SQUARE.to_owned(),
             None => SQUARE.replace(",setsar", &format!(":in_color_matrix={},setsar", clip.colors.usual)),
         };
-        save("frame-%d.png", &square, "-pix_fmt rgba").map_err(|e| match clip.reader {
-            Some(reader) if e.message.to_lowercase().contains("unknown decoder") => NanoodleError::with_code(ErrorCode::MissingTool, format!(
-                "this ffmpeg cannot read the see-through parts of the clip. Install an ffmpeg build with {reader}."
-            )),
-            _ => e,
-        })?;
+        save("frame-%d.png", &square, "-pix_fmt rgba").map_err(|e| no_clear_reader(&e).unwrap_or(e))?;
         clear_stills(dir, wanted.len(), share)?
     } else {
         save("frame-%d.jpg", SQUARE, AS_JPEG)?;

@@ -36,32 +36,32 @@ fn be_u64(b: &[u8], at: usize) -> Parsed<u64> {
     bytes(b, at).map(u64::from_be_bytes)
 }
 
-struct Found {
-    ty: [u8; 4],
+#[derive(Clone, Copy)]
+pub(super) struct Found {
+    pub(super) ty: [u8; 4],
     start: usize,
-    body: usize,
-    end: usize,
+    pub(super) body: usize,
+    pub(super) end: usize,
 }
 
 /// The boxes between two places, up to the first one that makes no sense.
-fn walk(b: &[u8], start: usize, end: usize) -> Vec<Found> {
-    let mut found = Vec::new();
-    let mut at = start;
-    let next = |at: usize| -> Option<Found> {
+pub(super) fn boxes(b: &[u8], mut at: usize, end: usize) -> impl Iterator<Item = Found> + '_ {
+    std::iter::from_fn(move || {
         let (size, ty) = (be_u32(b, at).ok()?, bytes(b, at + 4).ok()?);
+        let room = end.checked_sub(at)?;
         let (size, header) = match size {
-            0 => (end - at, 8),
+            0 => (room, 8),
             1 => (usize::try_from(be_u64(b, at + 8).ok()?).ok()?, 16),
             size => (size as usize, 8),
         };
-        (size >= header && size <= end - at).then_some(Found { ty, start: at, body: at + header, end: at + size })
-    };
-    while at + 8 <= end {
-        let Some(item) = next(at) else { break };
-        at = item.end;
-        found.push(item);
-    }
-    found
+        let found = (size >= header && size <= room).then_some(Found { ty, start: at, body: at + header, end: at + size })?;
+        at = found.end;
+        Some(found)
+    })
+}
+
+fn walk(b: &[u8], start: usize, end: usize) -> Vec<Found> {
+    boxes(b, start, end).collect()
 }
 
 fn find<'a>(boxes: &'a [Found], ty: &[u8; 4]) -> Parsed<&'a Found> {
@@ -154,11 +154,10 @@ impl Track {
     }
 }
 
-fn read_edit(b: &[u8], trak: &[Found], moov: &[Found], timescale: u32) -> Parsed<Option<Edit>> {
-    let Ok(edts) = find(trak, b"edts") else { return Ok(None) };
-    let inside = walk(b, edts.body, edts.end);
-    let Ok(list) = find(&inside, b"elst") else { return Ok(None) };
-    let mvhd = find(moov, b"mvhd")?;
+/// What an edit list says. `clock` is the header of the movie.
+pub(super) fn read_edit(b: &[u8], list: Option<&Found>, clock: Option<&Found>, timescale: u32) -> Parsed<Option<Edit>> {
+    let Some(list) = list else { return Ok(None) };
+    let mvhd = clock.ok_or("no mvhd")?;
     let movie_scale = be_u32(b, mvhd.body + if b.get(mvhd.body) == Some(&1) { 20 } else { 12 })?;
     let (duration, start, rate) = match b.get(list.body) {
         Some(0) => (be_u32(b, list.body + 8)?.into(), i64::from(be_u32(b, list.body + 12)? as i32), be_u32(b, list.body + 16)?),
@@ -266,7 +265,8 @@ fn parse_track(b: &[u8], trak: &[Found], moov: &[Found]) -> Parsed<Track> {
     if samples.len() != count {
         return Err(format!("sample count mismatch {}/{count}", samples.len()));
     }
-    let edit = read_edit(b, trak, moov, timescale);
+    let edits = find(trak, b"edts").map(inside).unwrap_or_default();
+    let edit = read_edit(b, find(&edits, b"elst").ok(), find(moov, b"mvhd").ok(), timescale);
     Ok(Track { kind, timescale, stsd_raw, codec_cfg, samples, width, height, transformed, channels, sample_rate, edit })
 }
 

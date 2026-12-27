@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.8.0 (unreleased)
+
+### New
+- **New step `overlayvideo`**: lays one video over another, such as a cutout or a small picture in a corner. It has the inputs `video` and `top`. `place` or `x` and `y` say where the upper one goes, `scale` how wide it is in percent, `start` when it appears, `ending` whether its last picture stays, it starts again or it goes away, and `sound` which of the two is heard. Clear parts of a WebM or MOV let the lower video through. It is free and runs with ffmpeg. The same videos and settings always give the same file.
+- A text on a wire can set `scale`, `x`, `y` and `start` of that step. `30%` counts as 30 there.
+- **Words at a place of their own.** `lettering` and `vlettering` have the settings `x` and `y`: where the middle of the words goes, in percent of the picture. 0 is the left or top edge, 100 the right or bottom one. The words stay whole, and beside an edge they get smaller or take more lines. A text on a wire can set both, `30` or `30%`. In a film `y` takes over from `place`. Without them the pictures and films are the same as before.
+- **A cutout that is sure to be a JPEG is refused before anything is paid**, when a Mask step goes by its see-through parts.
+
+### Changed
+- **Drawings in Chromium take turns.** `lettering`, `qr` in a decorated look and Texture maker pictures are drawn one at a time in a process, and the two minutes count from the turn of a step. Several at once could all run out of time on a computer without a graphics chip.
+- VP9 without a named matrix is read as BT.601 at any size, as a browser does. It used to be BT.709 from 720 lines on.
+- A picture for Bria Upscale Exact is made smaller when more than its 72 megapixels would come out. The factor of an upscaler counts by the size that goes out, no longer by the saved one.
+- `composite` with fewer than two pictures says “Connect at least two pictures.”
+
+### Fixed
+- **A sound is as long as its bytes say.** An MP3 with the silence that its encoder added, and an M4A or MP4 with a start or an end that is cut off, had a few hundredths of a second too much. So a recording of exactly 15 minutes went out in two parts, which can cost more, and a cut had silence at its end. A sound that begins later than its clip is cut at the right place.
+- The length of a bare AAC file is right. It used to be a guess from its size.
+- A sound file that is made to be slow to read no longer holds up a run.
+- A part of a recording for which the model sends no text at all is empty, without the warning that the names of the speakers are missing.
+- A recording that is served without a real type, such as `application/octet-stream`, is sent under the type that its first bytes show.
+- `game`, `draw2d` and `build3d` are refused before anything is paid when Chromium cannot start its sandbox, as on a new Ubuntu. The steps in front of them used to be paid for nothing. The same goes for a picture in the graph on `drawing` that no `draw2d` step made.
+- A PNG with damaged pixels is called damaged. The step used to pass on the words of the library that unpacks it.
+- Chromium no longer keeps running on macOS when the command that started it is killed, nor behind a program that starts it on any system but Windows.
+- A step that draws in Chromium no longer fails when a network of the computer comes or goes at that moment, such as that of a container.
+
 ## 0.7.0 (2026-12-26)
 
 ### New

@@ -4,7 +4,7 @@
 use crate::fitted_sound::sound_ports;
 use crate::inputs::Inputs;
 use crate::linked_sound::linked_seconds;
-use crate::local_media::{measured_seconds, stated_seconds};
+use crate::local_media::{sound_seconds, stated_seconds, Tracks};
 use crate::media::data_url_bytes;
 use crate::nodes::model_of;
 use crate::unset::js_space;
@@ -112,7 +112,7 @@ fn check(seconds: Option<f64>, most: f64) -> Result<()> {
 pub(crate) fn check_held_length(node: &Node, media: &[(&str, &str)], catalog: Option<&Value>) -> Result<()> {
     let held: Vec<(&str, &str)> = media.iter().copied().filter(|(_, url)| has_prefix(url, "data:")).collect();
     let Some((most, sounds)) = limited(node, &held, catalog)? else { return Ok(()) };
-    sounds.into_iter().try_for_each(|url| check(stated_seconds(&data_url_bytes(url)?.0), most))
+    sounds.into_iter().try_for_each(|url| check(stated_seconds(&data_url_bytes(url)?.0, Tracks::All), most))
 }
 
 /// In the step: all of them. One that cannot be measured goes out, and the
@@ -121,7 +121,7 @@ pub(crate) fn check_sound_length(node: &Node, inputs: &Inputs, catalog: Option<&
     let Some((most, sounds)) = limited(node, &inputs.filled(), catalog)? else { return Ok(()) };
     for url in sounds {
         let seconds = if has_prefix(url, "data:") {
-            data_url_bytes(url).and_then(|(bytes, _)| measured_seconds(&bytes, url))
+            data_url_bytes(url).and_then(|(bytes, _)| sound_seconds(&bytes, url))
         } else {
             linked_seconds(url, "").map(Some)
         };

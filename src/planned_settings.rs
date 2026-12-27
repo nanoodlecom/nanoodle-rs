@@ -171,10 +171,11 @@ pub(crate) fn refuse_answers(node: &Node, model: &str, wires: &[&Link], catalog:
 }
 
 /// What the wires into the fields of this step are sure to bring, for steps
-/// whose fields are read before the run.
+/// whose fields are read before the run. The settings that
+/// [`planned_settings`] reads are not among them.
 pub(crate) fn brought_fields(node: &Node, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought, defaults: bool) -> Result<Changes> {
     let mut changes = Changes::new();
-    for port in wires.iter().map(|link| &link.to_port) {
+    for port in wires.iter().map(|link| &link.to_port).filter(|port| !is_setting_port(&node.ty, port)) {
         let value = match brought_to(port, wires, text_of) {
             Brought::Later => continue,
             Brought::Nothing => stored_field(node, port, defaults).unwrap_or_else(|| node.fields.get(port).cloned()),

@@ -30,6 +30,7 @@ use crate::air::air_params;
 use crate::fitted_sound::check_track;
 use crate::long_recording::check_held_recording;
 use crate::prompt_caps::listed_cap;
+use crate::saved_drawing::check_drawing;
 use crate::sound_limit::check_held_length;
 use crate::speech_parts::{check_speech_texts, texts_to_speak};
 use crate::{audio, endpoint, lettering, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
@@ -44,6 +45,7 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
     match ty {
         "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
         "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
+        "overlayvideo" => &[("video", local_media::NO_LOWER), ("top", local_media::NO_UPPER)],
         "soundtrack" => &[("video", VIDEO), ("audio", AUDIO)],
         "splitsong" => &[("audio", "Connect a song to split.")],
         "videosound" => &[("video", "Connect a video first.")],
@@ -189,7 +191,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             let sure = given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port);
             local_media::check_mix(node, sure, check.known("mode"))?;
         }
-        "composite" if check.count("image") < 2 => return Err(missing("composite: wire at least two images")),
+        "composite" if check.count("image") < 2 => return Err(missing("Connect at least two pictures.")),
         "inpaint" if !check.has_port_or_field("image") => return Err(missing("no image — supply the image to repaint")),
         "inpaint" if !check.has_port_or_field("mask") => return Err(missing("no mask — supply a B/W mask (white = repaint)")),
         "choice" if check.known("options") && choice_options(node.fields.get("options")).is_empty() => {
@@ -350,6 +352,8 @@ impl Check<'_> {
     fn held_media(&self) -> Result<()> {
         let inline = |port: &str| self.media(port).filter(|media| has_prefix(media, "data:"));
         match self.node.ty.as_str() {
+            "draw2d" => inline("drawing").map_or(Ok(()), check_drawing),
+            "overlayvideo" if self.known("start") => inline("video").map_or(Ok(()), |below| local_media::check_overlay_start(self.node, below)),
             "remix" if self.known("model") && self.known("extraJson") => match inline("audio") {
                 Some(track) => check_track(self.node, track, self.given.catalog),
                 None => Ok(()),

@@ -3,7 +3,8 @@
 
 use super::ffmpeg::{ffmpeg_within, is_final, missing, read_output, Args, TempDir};
 use super::media_failed;
-use super::sound::{cut_wav, parse_wav, wav_head, Quality, SPEECH_RATE, WAV};
+use super::sound::{cut_wav, wav_head, Quality, SPEECH_RATE, WAV};
+use super::sound_length::{parse_wav, stated_seconds, Tracks};
 use crate::media::sniff_mime;
 use crate::{stop, NanoodleError, Result};
 use std::fs::File;
@@ -39,17 +40,19 @@ impl Recording {
         let dir = TempDir::new()?;
         let wav = if sniff_mime(&bytes) == WAV { parse_wav(&bytes) } else { None };
         if let Some(wav) = wav.filter(|_| missing("ffmpeg").is_some()) {
-            let seconds = wav.len() as f64 / f64::from(wav.sample_rate);
+            let seconds = wav.seconds();
             return Ok(Recording { dir, samples: Samples::Wav(bytes), seconds });
         }
         let file = dir.write("sound", &bytes, url)?;
+        let stated = stated_seconds(&bytes, Tracks::Sound);
         drop(bytes);
         let raw = dir.path("sound.raw");
         let args = Args::new("-i").arg(&file).opts("-map 0:a:0 -ac 1 -ar").arg(SPEECH_RATE.to_string()).opts("-c:a pcm_s16le -f s16le").arg(&raw);
         ffmpeg_within(args, DECODE_LIMIT).map_err(|e| if is_final(&e) { e } else { unread() })?;
         let raw = File::open(raw).map_err(|_| unread())?;
-        let seconds = raw.metadata().map_or(0, |file| file.len()) as f64 / 2.0 / f64::from(SPEECH_RATE);
-        Ok(Recording { dir, samples: Samples::Decoded(raw), seconds })
+        let decoded = raw.metadata().map_or(0, |file| file.len()) as f64 / 2.0 / f64::from(SPEECH_RATE);
+        // Without the silence that fills the last packet.
+        Ok(Recording { dir, samples: Samples::Decoded(raw), seconds: stated.map_or(decoded, |stated| stated.min(decoded)) })
     }
 
     /// How many samples there are.

@@ -149,7 +149,9 @@ impl Output {
         if !by_speaker && !lines.is_empty() && lines.iter().all(|line| line.start.is_finite()) {
             return Ok((if self == Output::Srt { subtitles(&lines) } else { with_times(&lines) }, None));
         }
-        let text = heard.words().or_else(|| none.map(str::to_owned)).ok_or_else(|| empty_result("no transcription in response"))?;
+        let Some(text) = heard.words() else {
+            return none.map(|text| (text.to_owned(), None)).ok_or_else(|| empty_result("no transcription in response"));
+        };
         Ok((text, match self {
             Output::Text => None,
             Output::Speakers => Some("speakers"),

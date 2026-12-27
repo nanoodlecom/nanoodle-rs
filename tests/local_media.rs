@@ -294,6 +294,35 @@ fn a_browser_leaves_no_helper_and_no_folder_behind() {
     }
 }
 
+/// The system ends Chromium itself with a command that is killed, and not what
+/// a program around it has started. That goes with the pipes.
+#[test]
+#[cfg(target_os = "linux")]
+fn chromium_ends_by_itself_when_the_command_is_killed() {
+    let bench = Bench::new("killed");
+    let pid = bench.0.join("pid");
+    let read = format!("cat <&3 >/dev/null &\necho $! > '{}'\nwait", pid.display());
+    bench.program("chrome", &format!("case \"$*\" in *--remote-debugging-pipe*) {read};; esac"));
+    let letters = graph(&[node("n", "lettering", json!({ "text": "Hi" }))], &[]);
+    let provider = Provider::echo();
+    let mut command = bench.command(&provider, &letters, "/bin:/usr/bin".into());
+    let mut command = command.env("NANOODLE_CHROME", bench.0.join("bin/chrome")).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let limit = Instant::now() + Duration::from_secs(60);
+    let chromium = loop {
+        match std::fs::read_to_string(&pid) {
+            Ok(pid) if pid.ends_with('\n') => break pid,
+            _ => assert!(Instant::now() < limit, "the browser did not start"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    command.kill().unwrap();
+    command.wait().unwrap();
+    while is_running(chromium.trim()) {
+        assert!(Instant::now() < limit, "the browser is still running");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// The number of the group of each process, and its command line.
 #[cfg(target_os = "linux")]
 fn processes() -> impl Iterator<Item = (PathBuf, String, String)> {

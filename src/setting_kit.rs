@@ -47,6 +47,8 @@ pub(crate) struct Control<'c> {
     pub int: bool,
     /// A length.
     pub time: bool,
+    /// "30%" is the number 30.
+    pub percent: bool,
     /// What goes out for the value in the fields.
     pub saved: String,
     /// An edit can take the shape of its picture: the choice that says so, or
@@ -120,15 +122,7 @@ impl<'c> SettingKit<'c> {
         if node.ty == "llm" {
             return chat_settings(&self.model, self.row);
         }
-        let Some(row) = self.row else {
-            let side = |port, label| Control { min: Some(1.0), int: true, ..control(port, label) };
-            let piece = |port, label| Control { min: Some(0.0), time: true, ..control(port, label) };
-            return if node.ty == "resize" {
-                vec![side("width", "width (px)"), side("height", "height (px)")]
-            } else {
-                vec![piece("start", "start (sec)"), piece("length", "length (sec)")]
-            };
-        };
+        let Some(row) = self.row else { return local_settings(&node.ty) };
         match &self.options {
             Some(Options::Picture { .. }) => picture_settings(node, row),
             Some(Options::Video(model)) => clip_settings(node, row, model),
@@ -235,6 +229,20 @@ impl<'c> SettingKit<'c> {
             Some(Options::Video(model)) => model.is_shown(&model_opts(node), key),
             None => true,
         }
+    }
+}
+
+/// The settings of the steps without a model.
+fn local_settings<'c>(ty: &str) -> Vec<Control<'c>> {
+    let side = |port, label| Control { min: Some(1.0), int: true, ..control(port, label) };
+    let piece = |port, label| Control { min: Some(0.0), time: true, ..control(port, label) };
+    let share = |port, label, min, max| Control { min: Some(min), max: Some(max), percent: true, ..control(port, label) };
+    let spot = [share("x", "Left to right (%)", 0.0, 100.0), share("y", "Top to bottom (%)", 0.0, 100.0)];
+    match ty {
+        "resize" => vec![side("width", "width (px)"), side("height", "height (px)")],
+        "overlayvideo" => [share("scale", "Size (%)", 1.0, 400.0)].into_iter().chain(spot).chain([piece("start", "Start (s)")]).collect(),
+        "lettering" | "vlettering" => spot.into(),
+        _ => vec![piece("start", "start (sec)"), piece("length", "length (sec)")],
     }
 }
 

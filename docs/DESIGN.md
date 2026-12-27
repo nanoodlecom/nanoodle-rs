@@ -196,6 +196,8 @@ Source, by task:
 | `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends. Pages for `makers` reach nothing |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
+| `drawing_turns` | Lets the pictures of `page_drawing` be drawn [one at a time](SPEC-engine.md#local-media) |
+| `saved_drawing` | Whether a picture is one of Draw 2D, which holds its code |
 | `qr_code`, `qr_code/` | What the code of a QR step holds, and its squares |
 | `provider_tests`, `cpu_time` | Tests that need private parts, and how long a test has worked |
 

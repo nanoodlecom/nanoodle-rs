@@ -30,13 +30,10 @@ pub(crate) struct Inputs {
     order: Vec<String>,
 }
 
-/// Ports that carry media, whatever shape it has. All others carry text.
+/// The data ports that carry text. All others carry media, whose links must be
+/// checked, so a port that is missing here is refused and not let through.
 pub(crate) fn is_media_port(port: &str) -> bool {
-    matches!(
-        port,
-        "video" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-            | "reference" | "game" | "drawing" | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
-    ) || ["img", "image", "audio", "vid", "clip", "ref", "refvideo", "refaudio", "frame", "mesh"].iter().any(|family| port_number(port, family).is_some())
+    !matches!(port, "a" | "b" | "text" | "document" | "url" | "mode" | "multi_prompt" | "keyframes" | "element_list")
 }
 
 /// Do these ports of a step take a list of pictures on one wire? The others

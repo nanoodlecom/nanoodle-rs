@@ -13,6 +13,8 @@ fn setting_ports(ty: &str) -> &'static [&'static str] {
         "tts" => &["voice", "language", "speed", "response_format"],
         "transcribe" => &["language"],
         "trim" | "extractaudio" | "trimvideo" => &["start", "length"],
+        "overlayvideo" => &["scale", "x", "y", "start"],
+        "lettering" | "vlettering" => &["x", "y"],
         "llm" => &["temperature", "showThinking"],
         "resize" => &["width", "height"],
         _ => &[],

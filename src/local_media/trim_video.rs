@@ -6,7 +6,7 @@
 //! run: ffmpeg always encodes with the same number of threads, and the file is
 //! written here, without a date or the name of a program.
 
-use super::clip::{Clip, Pictures, SLACK};
+use super::clip::{Clip, Colors, Pictures, SLACK};
 use super::combine::MP4;
 use super::ffmpeg::{ffmpeg_within, h264_args, is_final, read_output, Args, Bits, Encode, TempDir};
 use super::media_failed;
@@ -16,6 +16,7 @@ use crate::media::{bytes_to_data_url, media_bytes};
 use crate::unset::js_trim;
 use crate::values::{number, text_number};
 use crate::{Node, Result};
+use std::borrow::Cow;
 use std::path::Path;
 use std::time::Duration;
 
@@ -25,10 +26,11 @@ const SEND_BYTES: f64 = 3_000_000.0;
 /// The longest sides to try for a request, each with the bits that a pixel
 /// needs to look right.
 const SIDES: [(f64, f64); 7] = [(1920.0, 0.07), (1280.0, 0.07), (1024.0, 0.07), (854.0, 0.07), (640.0, 0.07), (480.0, 0.07), (360.0, 0.03)];
-const LONGEST: f64 = 600.0;
+/// Most seconds of a result.
+pub(super) const LONGEST: f64 = 600.0;
 const TOO_LONG: &str = "This part is too long to fit in 3 MB. Choose a shorter length, or another size.";
 /// A second in the result.
-const TICKS: f64 = 90000.0;
+pub(super) const TICKS: f64 = 90000.0;
 const ENCODE_LIMIT: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -66,42 +68,59 @@ impl Request {
 
 /// The size, the most pictures a second and the bits a second of a result.
 #[derive(Debug, PartialEq)]
-struct Plan {
-    size: (u32, u32),
+pub(super) struct Plan {
+    pub(super) size: (u32, u32),
     most: f64,
-    bits: f64,
+    pub(super) bits: f64,
 }
 
 impl Plan {
+    /// For a result that keeps the size of the clip.
+    pub(super) fn keep(shown: (u32, u32), fps: f64) -> Plan {
+        Plan::sized(shown, fps, 4096.0)
+    }
+
+    /// No side longer than `side`, whatever the result weighs.
+    fn sized(shown: (u32, u32), fps: f64, side: f64) -> Plan {
+        let (size, most) = (fit(shown, side), 60.0);
+        Plan { size, most, bits: js_round(good_bits(size, fps.min(most), 0.2)) }
+    }
+
     /// `shown` is the size of the clip and `fps` its pictures a second.
     /// `sound` are the bytes that its sound takes, `room` those there are for
     /// a request.
     fn new(shown: (u32, u32), fps: f64, seconds: f64, size: Size, sound: f64, room: f64) -> Result<Plan> {
-        let (width, height) = (f64::from(shown.0), f64::from(shown.1));
-        let fit = |side: f64| {
-            let scale = (side / width.max(height)).min(1.0);
-            let even = |side: f64| (2.0 * js_round(side * scale / 2.0)).max(2.0) as u32;
-            (even(width), even(height))
-        };
-        let bits = |(width, height): (u32, u32), rate: f64, share: f64| f64::from(width) * f64::from(height) * rate * share;
-        let most = if size == Size::Send { 30.0 } else { 60.0 };
-        let rate = fps.min(most);
-        let sized = |side: f64| {
-            let size = fit(side);
-            Plan { size, most, bits: js_round(bits(size, rate, 0.2).clamp(2e5, 4e7)) }
-        };
         match size {
-            Size::Keep => Ok(sized(4096.0)),
-            Size::Side(side) => Ok(sized(side)),
+            Size::Keep => Ok(Plan::keep(shown, fps)),
+            Size::Side(side) => Ok(Plan::sized(shown, fps, side)),
             Size::Send => {
                 // The largest picture that still looks right with the bits there are.
-                let there = (room * 0.92 - sound) * 8.0 / seconds;
-                let (side, _) = SIDES.into_iter().find(|(side, need)| there >= bits(fit(*side), rate, *need)).ok_or_else(|| media_failed(TOO_LONG))?;
-                let size = fit(side);
-                Ok(Plan { size, most, bits: js_round(there.min(bits(size, rate, 0.5).clamp(2e5, 4e7))) })
+                let (there, most) = ((room * 0.92 - sound) * 8.0 / seconds, 30.0);
+                let rate = fps.min(most);
+                let size = SIDES.into_iter().map(|(side, need)| (fit(shown, side), need))
+                    .find(|(size, need)| there >= bits(*size, rate, *need)).ok_or_else(|| media_failed(TOO_LONG))?.0;
+                Ok(Plan { size, most, bits: js_round(there.min(good_bits(size, rate, 0.5))) })
             }
         }
     }
+}
+
+/// The size of a clip with no side longer than `side`. H.264 takes only even
+/// ones.
+fn fit((width, height): (u32, u32), side: f64) -> (u32, u32) {
+    let (width, height) = (f64::from(width), f64::from(height));
+    let scale = (side / width.max(height)).min(1.0);
+    let even = |side: f64| (2.0 * js_round(side * scale / 2.0)).max(2.0) as u32;
+    (even(width), even(height))
+}
+
+/// Bits a second for `share` bits in every pixel.
+fn bits((width, height): (u32, u32), rate: f64, share: f64) -> f64 {
+    f64::from(width) * f64::from(height) * rate * share
+}
+
+fn good_bits(size: (u32, u32), rate: f64, share: f64) -> f64 {
+    bits(size, rate, share).clamp(2e5, 4e7)
 }
 
 /// A clip that is cut. Times are seconds since the start of the file.
@@ -132,24 +151,35 @@ impl Source<'_> {
 
 /// The time that is cut out.
 #[derive(Clone, Copy)]
-struct Part {
-    from: f64,
-    to: f64,
+pub(super) struct Part {
+    pub(super) from: f64,
+    pub(super) to: f64,
 }
 
 /// One track of the result.
-struct Cut {
-    track: OutTrack,
-    /// The file that its packets lie in, when that is not the clip itself.
-    file: Option<Vec<u8>>,
+pub(super) struct Cut<'f> {
+    pub(super) track: OutTrack,
+    /// The file that its packets lie in.
+    file: Cow<'f, [u8]>,
 }
 
-impl Cut {
+impl Cut<'_> {
     /// A track as ffmpeg wrote it.
-    fn written(track: Track, file: Vec<u8>) -> Cut {
+    fn written(track: Track, file: Vec<u8>) -> Cut<'static> {
         let start = track.edit.as_ref().ok().and_then(Option::as_ref).map_or(0.0, |edit| edit.start);
-        Cut { track: track.cut(start), file: Some(file) }
+        Cut { track: track.cut(start), file: Cow::Owned(file) }
     }
+
+    /// The bytes it takes in the file, with its share of the tables.
+    fn weight(&self) -> f64 {
+        self.track.samples.iter().map(|sample| sample.size + 16).sum::<usize>() as f64
+    }
+}
+
+/// One MP4 of these tracks.
+pub(super) fn one_file<'c>(cuts: impl Iterator<Item = &'c Cut<'c>>) -> Result<Vec<u8>> {
+    write_mp4(cuts.map(|cut| (cut.track.clone(), &*cut.file)).collect())
+        .map_err(|_| media_failed("The result would be larger than 4 GB. Choose a shorter length."))
 }
 
 impl Track {
@@ -167,15 +197,10 @@ impl Track {
 
 // ---------------------------------------------------------------- sound
 
-/// The bytes a track takes in the file, with its share of the tables.
-fn weight(track: &OutTrack) -> f64 {
-    track.samples.iter().map(|sample| sample.size + 16).sum::<usize>() as f64
-}
-
 /// The AAC packets that are heard in the part, unchanged, or None when they
 /// have to be encoded. The track says how far into the first one it begins.
 /// It has no samples when the sound ends before the part.
-fn kept_sound(bytes: &[u8], part: Part) -> Option<OutTrack> {
+pub(super) fn kept_sound(bytes: &[u8], part: Part) -> Option<Cut<'_>> {
     let mut track = sound_track(bytes)?;
     let edit = std::mem::replace(&mut track.edit, Ok(None)).ok()?;
     // A QuickTime entry of another version has other fields.
@@ -200,11 +225,11 @@ fn kept_sound(bytes: &[u8], part: Part) -> Option<OutTrack> {
     }
     // It may start later than the part.
     let begins = begins.unwrap_or(first);
-    (begins <= first).then(|| track.cut(js_round(first - begins)))
+    (begins <= first).then(|| Cut { track: track.cut(js_round(first - begins)), file: bytes.into() })
 }
 
 /// The sound of the part as AAC, or None when there is none left.
-fn encoded_sound(file: &Path, part: Part, bits: f64, dir: &TempDir) -> Result<Option<Cut>> {
+pub(super) fn encoded_sound(file: &Path, part: Part, bits: f64, dir: &TempDir) -> Result<Option<Cut<'static>>> {
     let out = dir.path("sound.m4a");
     let layout = if bits < 48000.0 { "mono" } else { "mono|stereo" };
     ffmpeg_within(Args::seek(part.from).opts(&format!("-t {:.6} -i", part.to - part.from)).arg(file).opts("-map 0:a:0 -af")
@@ -216,12 +241,12 @@ fn encoded_sound(file: &Path, part: Part, bits: f64, dir: &TempDir) -> Result<Op
 
 /// The sound of the part: its packets as they are, or encoded again when they
 /// would take more than `most` bytes.
-fn sound_of(source: &Source, part: Part, most: f64, dir: &TempDir) -> Result<Option<Cut>> {
+fn sound_of<'f>(source: &Source<'f>, part: Part, most: f64, dir: &TempDir) -> Result<Option<Cut<'f>>> {
     if !source.clip.audio {
         return Ok(None);
     }
-    let kept = kept_sound(source.bytes, part).map(|track| Cut { track, file: None });
-    if kept.as_ref().is_some_and(|kept| weight(&kept.track) <= most) {
+    let kept = kept_sound(source.bytes, part);
+    if kept.as_ref().is_some_and(|kept| kept.weight() <= most) {
         return Ok(kept.filter(|kept| !kept.track.samples.is_empty()));
     }
     let bits = js_round((most * 8.0 / (part.to - part.from)).clamp(24_000.0, 128_000.0));
@@ -235,8 +260,40 @@ fn sound_of(source: &Source, part: Part, most: f64, dir: &TempDir) -> Result<Opt
 
 // ---------------------------------------------------------------- pictures
 
-/// The pictures of the part as H.264.
-fn pictures_of(source: &Source, part: Part, plan: &Plan, send: bool, dir: &TempDir) -> Result<Cut> {
+/// How the scale filter keeps the colours of a clip, and the filter that
+/// names them all in the result: at another height a browser would take it for
+/// something else. The scale filter also drops the name of the matrix when it
+/// changes a full range.
+pub(super) fn kept_colors(colors: &Colors) -> (String, String) {
+    let usual = colors.usual;
+    let matrix = if colors.matrix.is_some() { String::new() } else { format!(":in_color_matrix={usual}:out_color_matrix={usual}") };
+    let unnamed = |name: &Option<String>, option: &str| if name.is_some() { String::new() } else { format!(":{option}={usual}") };
+    let label = format!(
+        "setparams=colorspace={}{}{}", colors.matrix.as_deref().unwrap_or(usual),
+        unnamed(&colors.primaries, "color_primaries"), unnamed(&colors.transfer, "color_trc")
+    );
+    (format!("out_range=tv{matrix}"), label)
+}
+
+/// Pictures as H.264, at most 60 from one that can be shown by itself to the
+/// next. `given` are the inputs, filters and maps for ffmpeg.
+pub(super) fn encode_film(given: Args, rate: &Encode, threads: u32, dir: &TempDir, limit: Duration) -> Result<Cut<'static>> {
+    let out = dir.path("pictures.mp4");
+    ffmpeg_within(given.opts("-fps_mode passthrough -enc_time_base").arg(format!("1/{TICKS}")).args(h264_args(rate)?)
+        // The messages (SEI) in the stream hold the name and the settings of libx264.
+        .opts(&format!("-g 60 -threads {threads} -bsf:v filter_units=remove_types=6 -map_metadata -1 -map_chapters -1 -fflags +bitexact \
+            -flags:v +bitexact -video_track_timescale {TICKS}")).arg(&out), limit)?;
+    let bytes = read_output(&out)?;
+    let track = parse_mp4(&bytes).ok().and_then(|tracks| tracks.into_iter().next()).ok_or_else(|| media_failed("Couldn’t read this video."))?;
+    let mut cut = Cut::written(track, bytes);
+    if let Some(name) = cut.track.stsd_raw.get_mut(66..98) {
+        name.fill(0); // of the encoder
+    }
+    Ok(cut)
+}
+
+/// The pictures of the part.
+fn pictures_of(source: &Source, part: Part, plan: &Plan, send: bool, dir: &TempDir) -> Result<Cut<'static>> {
     let (Part { from, to }, seconds) = (part, part.to - part.from);
     // The picture that is on screen at the start is the first one, also when
     // it began earlier.
@@ -249,35 +306,16 @@ fn pictures_of(source: &Source, part: Part, plan: &Plan, send: bool, dir: &TempD
     // At 60 pictures a second, times in whole milliseconds are 16 or 17 ms
     // apart.
     let apart = 0.97 / plan.most - SLACK;
-    // The colours stay what they are, and the result names them all: at
-    // another height a browser would take it for something else. The scale
-    // filter also drops the name of the matrix when it changes a full range.
-    let colors = &source.clip.colors;
-    let usual = colors.usual;
-    let matrix = if colors.matrix.is_some() { String::new() } else { format!(":in_color_matrix={usual}:out_color_matrix={usual}") };
-    let unnamed = |name: &Option<String>, option: &str| if name.is_some() { String::new() } else { format!(":{option}={usual}") };
-    let label = format!(
-        "setparams=colorspace={}{}{}", colors.matrix.as_deref().unwrap_or(usual),
-        unnamed(&colors.primaries, "color_primaries"), unnamed(&colors.transfer, "color_trc")
-    );
     // Under a limit, libx264 with several threads gives other bytes every
     // time. What fits in a request is soon done with one.
     let (preset, threads, bits) = if send { ("medium", 1, Bits::AtMost(plan.bits, seconds)) } else { ("veryfast", 4, Bits::About(plan.bits)) };
-    let encoder = h264_args(&Encode { crf: 18, preset: Some(preset), size: plan.size, fps: plan.most.min(source.fps), bits })?;
-    let (out, (width, height)) = (dir.path("pictures.mp4"), plan.size);
-    ffmpeg_within(Args::new(&format!("-ss {seek:.6} -t {:.6} -i", to - 0.001 - seek)).arg(source.file).opts("-map 0:V:0 -vf").arg(format!(
+    let ((width, height), (scale, label)) = (plan.size, kept_colors(&source.clip.colors));
+    let given = Args::new(&format!("-ss {seek:.6} -t {:.6} -i", to - 0.001 - seek)).arg(source.file).opts("-map 0:V:0 -vf").arg(format!(
         "select=isnan(prev_selected_t)+gte(t-max(prev_selected_t\\,{begins:.6})\\,{apart:.6}),\
-         scale={width}:{height}:out_range=tv{matrix},setsar=1,format=yuv420p,{label}"
-    )).opts("-fps_mode passthrough -enc_time_base").arg(format!("1/{TICKS}")).args(encoder)
-        // The messages (SEI) in the stream hold the name and the settings of libx264.
-        .opts(&format!("-g 60 -threads {threads} -bsf:v filter_units=remove_types=6 -map_metadata -1 -map_chapters -1 -fflags +bitexact \
-            -flags:v +bitexact -video_track_timescale {TICKS}")).arg(&out), ENCODE_LIMIT)?;
-    let bytes = read_output(&out)?;
-    let track = parse_mp4(&bytes).ok().and_then(|tracks| tracks.into_iter().next()).ok_or_else(|| media_failed("Couldn’t read this video."))?;
-    let mut cut = Cut::written(track, bytes);
-    if let Some(name) = cut.track.stsd_raw.get_mut(66..98) {
-        name.fill(0); // of the encoder
-    }
+         scale={width}:{height}:{scale},setsar=1,format=yuv420p,{label}"
+    ));
+    let rate = Encode { crf: 18, preset: Some(preset), size: plan.size, fps: plan.most.min(source.fps), bits };
+    let mut cut = encode_film(given, &rate, threads, dir, ENCODE_LIMIT)?;
     // The first picture counts from the start of the part, and the last one
     // stays until its end.
     let samples = &mut cut.track.samples;
@@ -318,12 +356,9 @@ pub(super) fn trim(url: &str, asked: &Request) -> Result<String> {
     let sound = sound_of(&source, part, if send { SEND_BYTES / 4.0 } else { f64::INFINITY }, &dir)?;
     let mut room = SEND_BYTES;
     for _ in 0..4 {
-        let plan = Plan::new(source.clip.size, source.fps, seconds, size, sound.as_ref().map_or(0.0, |sound| weight(&sound.track)), room)?;
+        let plan = Plan::new(source.clip.size, source.fps, seconds, size, sound.as_ref().map_or(0.0, Cut::weight), room)?;
         let pictures = pictures_of(&source, part, &plan, send, &dir)?;
-        let tracks = [Some(&pictures), sound.as_ref()].into_iter().flatten()
-            .map(|cut| (cut.track.clone(), cut.file.as_deref().unwrap_or(&bytes))).collect();
-        let out = write_mp4(tracks)
-            .map_err(|_| media_failed("The result would be larger than 4 GB. Choose a shorter length."))?;
+        let out = one_file([Some(&pictures), sound.as_ref()].into_iter().flatten())?;
         if !send || out.len() as f64 <= SEND_BYTES {
             return Ok(bytes_to_data_url(&out, Some(MP4)));
         }

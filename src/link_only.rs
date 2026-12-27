@@ -15,8 +15,8 @@ use serde_json::{Map, Value};
 
 /// Steps that always make a new file here. What a model makes can be a link or
 /// a file, which shows only when it has run.
-const MAKES_FILE: [&str; 20] = [
-    "trim", "extractaudio", "mixaudio", "soundtrack", "combine", "vlettering", "vframes", "resize", "mask", "composite", "lettering", "qr",
+const MAKES_FILE: [&str; 21] = [
+    "trim", "extractaudio", "mixaudio", "soundtrack", "combine", "overlayvideo", "vlettering", "vframes", "resize", "mask", "composite", "lettering", "qr",
     "draw2d", "build3d", "game", "render3d", "slice-3d", "sprite-stack-render", "depthshift", "videosound",
 ];
 
