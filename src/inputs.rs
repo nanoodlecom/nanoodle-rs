@@ -1,10 +1,12 @@
 //! The values a step's wires delivered.
 
 use crate::local_links::Writers;
+use crate::media::holds_file;
+use crate::picture_lists::takes_list;
 use crate::spec::port_number;
-use crate::unset::js_trim;
+use crate::unset::{js_space, js_trim};
 use crate::values::{has_prefix, is_blank, is_link, value_text};
-use crate::{ErrorCode, NanoodleError, Result};
+use crate::{ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -30,29 +32,27 @@ pub(crate) struct Inputs {
     order: Vec<String>,
 }
 
-/// Ports that carry media, whatever shape it has. All others carry text.
+/// The data ports that carry text. All others carry media, whose links must be
+/// checked, so a port that is missing here is refused and not let through.
 pub(crate) fn is_media_port(port: &str) -> bool {
-    matches!(
-        port,
-        "video" | "mask" | "depth" | "endframe" | "keyframe" | "background" | "material" | "model" | "sheet" | "paletteImage"
-            | "reference" | "game" | "drawing" | "presenter_image" | "presenter_audio" | "guest_image" | "guest_audio"
-    ) || ["img", "image", "audio", "vid", "clip", "ref", "refvideo", "refaudio", "frame", "mesh"].iter().any(|family| port_number(port, family).is_some())
+    !matches!(port, "a" | "b" | "text" | "document" | "url" | "mode" | "multi_prompt" | "keyframes" | "element_list")
 }
 
-/// Do these ports of a step take a list of pictures on one wire? The others
-/// use its first.
-fn takes_list(ty: &str, port: &str) -> bool {
-    match ty {
-        "endpoint" => true,
-        "edit" => port_number(port, "image").is_some(),
-        "llm" | "decide" => port_number(port, "img").is_some(),
-        _ => false,
-    }
-}
-
-/// A path on the provider's own site.
+/// A link that belongs to the provider's site, such as "/v1/media/content".
+/// One that starts with "//" lacks only its scheme.
 pub(crate) fn is_provider_path(link: &str) -> bool {
-    link.starts_with('/') && !link.starts_with("//")
+    link.starts_with('/') && (!link.starts_with("//") || is_link(&format!("https:{link}")))
+}
+
+/// Is this a link to a file or the file itself?
+pub(crate) fn is_media_value(text: &str) -> bool {
+    holds_file(text) || is_link(text) || has_prefix(text, "blob:") && text[5..].starts_with(|c| !js_space(c))
+}
+
+/// The error for a value on a media port that is neither. `from` is the name
+/// of the step that brings it.
+pub(crate) fn no_file(port: &str, from: &str) -> NanoodleError {
+    NanoodleError::with_code(ErrorCode::InvalidInput, format!("the {port} port needs a link to a file or the file itself, but {from} gave something else"))
 }
 
 /// One end of a wire: a port of the step called `name`.
@@ -67,27 +67,35 @@ pub(crate) struct Supplier<'a> {
 }
 
 impl Inputs {
-    /// Take a value for this port of a step of type `ty`. It must be there.
-    pub fn connect(&mut self, ty: &str, port: &str, from: &Supplier) -> Result<()> {
+    /// Take a value for this port of a step. It must be there.
+    pub fn connect(&mut self, node: &Node, port: &str, from: &Supplier, catalog: Option<&Value>) -> Result<()> {
         let value = value_at(from.ports, from.port, from.place);
+        let is_endpoint = node.ty == "endpoint";
         let whole = || Supplied::Wire(from.ports.clone(), from.port.to_owned(), from.place);
         self.order.push(port.to_owned());
         if !is_media_port(port) {
             // A text port carries text: an object such as a Decide's
-            // `decision` arrives as compact JSON.
-            let supplied = if value.is_string() { whole() } else { Supplied::Own(value_text(value).into()) };
+            // `decision` arrives as compact JSON, and of several pictures the
+            // first.
+            let supplied = match first_picture(value).filter(|_| from.port == "images") {
+                Some(first) => Supplied::Wire(from.ports.clone(), from.port.to_owned(), Some(first)),
+                None if value.is_string() => whole(),
+                None => Supplied::Own(value_text(value).into()),
+            };
             self.ports.insert(port.to_owned(), supplied);
             return Ok(());
         }
         let is_media = |value: &Value| value.as_str().is_some_and(|link| {
-            is_link(link) || ["data:", "blob:"].iter().any(|scheme| has_prefix(link, scheme)) || from.writers.is_none() && is_provider_path(link)
+            // A server of its own can know the file by a name.
+            is_media_value(link) || from.writers.is_none() && (is_endpoint || is_provider_path(link))
         });
         let supplied = match value {
             Value::Array(items) => {
                 let filled: Vec<usize> = (0..items.len()).filter(|&index| !is_blank(Some(&items[index]))).collect();
                 match filled[..] {
                     [] => Supplied::Own("".into()),
-                    [first, ..] if filled.len() == 1 || !takes_list(ty, port) => {
+                    // An endpoint always gets a list as one.
+                    [first, ..] if filled.len() == 1 && !is_endpoint || !takes_list(node, port, catalog) => {
                         Supplied::Wire(from.ports.clone(), from.port.to_owned(), Some(first))
                     }
                     _ if filled.len() == items.len() => whole(),
@@ -97,7 +105,7 @@ impl Inputs {
             _ if is_blank(Some(value)) => Supplied::Own("".into()),
             // A text can have spaces around the link, and one to a 3D file is
             // always read from a text.
-            Value::String(link) if (from.writers.is_none() || ty == "model3d" && port == "model") && js_trim(link).len() < link.len() => {
+            Value::String(link) if (from.writers.is_none() || node.ty == "model3d" && port == "model") && js_trim(link).len() < link.len() => {
                 Supplied::Own(js_trim(link).into())
             }
             _ => whole(),
@@ -107,11 +115,10 @@ impl Inputs {
             value => *value == "" || is_media(value),
         };
         if !usable {
-            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, if from.writers.is_some() {
-                "a custom endpoint's answer is wired in as media, but it is not a web link or a file".into()
-            } else {
-                format!("the {port} port needs a link to a file or the file itself, but {} gave something else", (from.name)())
-            }));
+            return Err(match from.writers {
+                Some(_) => NanoodleError::with_code(ErrorCode::InvalidInput, "a custom endpoint's answer is wired in as media, but it is not a web link or a file"),
+                None => no_file(port, &(from.name)()),
+            });
         }
         self.ports.insert(port.to_owned(), supplied);
         Ok(())
@@ -172,9 +179,10 @@ impl Inputs {
     }
 
     /// The ports with text or a media URL that is not empty, in the order of
-    /// their wires.
+    /// their wires. A port with a list is there once for each file.
     pub fn filled(&self) -> Vec<(&str, &str)> {
-        let mut filled: Vec<_> = self.ports.keys().filter_map(|port| Some((port.as_str(), self.text(port)?))).collect();
+        let files = self.ports.iter().flat_map(|(port, supplied)| texts(supplied.value()).map(move |(_, file)| (port.as_str(), file)));
+        let mut filled: Vec<_> = files.filter(|(_, file)| !file.is_empty()).collect();
         filled.sort_by_key(|(port, _)| self.place(port));
         filled
     }
@@ -188,6 +196,11 @@ impl Inputs {
         found.sort_by_key(|(place, _)| *place);
         found.into_iter().flat_map(|(_, value)| texts(value)).map(|(_, text)| text).filter(|text| !text.is_empty()).collect()
     }
+}
+
+/// The place of the first picture in a list.
+pub(crate) fn first_picture(value: &Value) -> Option<usize> {
+    value.as_array()?.iter().position(|picture| !is_blank(Some(picture)))
 }
 
 /// The text of a value, or each text in a list, with its place.
@@ -227,7 +240,8 @@ mod tests {
     fn wired(ty: &str, port: &str, value: Value, foreign: bool) -> Result<Inputs> {
         let mut inputs = Inputs::default();
         let ports = Arc::new(Map::from_iter([("images".to_owned(), value)]));
-        inputs.connect(ty, port, &Supplier { ports: &ports, port: "images", place: None, name: &|| "Pics".into(), writers: foreign.then_some(&Writers::default()) })?;
+        let node = Node { id: "n".into(), ty: ty.into(), fields: Map::new(), name: None, unknown: false };
+        inputs.connect(&node, port, &Supplier { ports: &ports, port: "images", place: None, name: &|| "Pics".into(), writers: foreign.then_some(&Writers::default()) }, None)?;
         Ok(inputs)
     }
 
@@ -254,13 +268,16 @@ mod tests {
 
     #[test]
     fn only_a_link_or_a_file_is_media() {
-        for value in [json!("a red fox"), json!("//host/x.png"), json!(7), json!({ "url": PIC }), json!([PIC, "a red fox"])] {
+        for value in [json!("a red fox"), json!("//"), json!("data: 7, roughly"), json!(7), json!({ "url": PIC }), json!([PIC, "a red fox"])] {
             let error = wired("edit", "image", value, false).unwrap_err();
             assert_eq!(error.code, Some(ErrorCode::InvalidInput));
             assert_eq!(error.message, "the image port needs a link to a file or the file itself, but Pics gave something else");
         }
         assert_eq!(wired("edit", "image", json!(format!(" {PIC}\n")), false).unwrap().get("image"), Some(&json!(PIC)));
         assert!(wired("edit", "image", json!(format!(" {PIC}")), true).is_err());
+        assert!(wired("edit", "image", json!("//host/x.png"), false).is_ok());
+        // An endpoint can know a file by its name, and gets every list as one.
+        assert_eq!(wired("endpoint", "image", json!(["a.png"]), false).unwrap().get("image"), Some(&json!(["a.png"])));
         // The endpoint would choose what the key opens.
         assert!(wired("edit", "image", json!([PIC, "/v1/media/content?id=1"]), true).is_err());
         assert!(wired("edit", "image", json!([PIC, PIC]), true).is_ok());

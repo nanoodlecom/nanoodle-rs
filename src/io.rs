@@ -11,8 +11,11 @@ use crate::unset::js_trim;
 use crate::values::{has_prefix, hex_color, is_blank, is_word, js_string, lines, truthy, value_text, whole_number, yes_no_word};
 use crate::documents::{check_document, store_document, wrong_kind};
 use crate::media::{b64_decode, bytes_to_data_url};
-use crate::model3d::model3d_input_mods;
+use crate::model3d_request::model3d_input_mods;
+use crate::nodes::model_of;
 use crate::public_link::link_of;
+use crate::video::model_opts;
+use crate::video_reference::VideoModel;
 use crate::{json_text, ErrorCode, Graph, Link, NanoodleError, Result};
 use serde_json::Value;
 use std::borrow::Cow;
@@ -177,6 +180,7 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
     for (index, node) in graph.nodes.iter().enumerate() {
         let Some(spec) = node.spec().filter(|_| !node.locked()) else { continue };
         let fed = |port: &str| wired.contains(&(node.id.as_str(), port));
+        let has_wire = |family: &str| graph.links.iter().any(|link| link.to_node == node.id && port_number(&link.to_port, family).is_some());
         let mut offer = |field: &'static str, label, kind, optional, fallback: Option<&'static Value>| {
             // The public link of a 3D input stands in for the file.
             let link = Some(node).filter(|node| node.ty == "mupload").and_then(link_of);
@@ -199,13 +203,16 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
             "model3d" => {
                 let (image, text, mesh) = model3d_input_mods(catalog, &node.field_str("model").unwrap_or_default());
                 // A text-or-image model lists its picture only when there is a reason to expect one.
-                let mesh = mesh == Some(true);
+                // The wire can bring a 3D file, or the name of a model that
+                // needs something else.
+                let (mesh, model_wired) = (mesh == Some(true), fed("model"));
+                let has_picture = || has_wire("image") || node.fields.get("image").is_some_and(|image| !js_trim(&js_string(image)).is_empty());
                 let expected = mesh || !text || catalog.is_some() || stored(node, "image").is_some();
                 if image && expected && !fed("image") {
-                    offer("image", "Image", Kind::Image, text || mesh, None);
+                    offer("image", "Image", Kind::Image, text || mesh || model_wired || has_wire("image"), None);
                 }
                 if text && !fed("prompt") {
-                    offer("prompt", "Prompt", Kind::Textarea, image, None);
+                    offer("prompt", "Prompt", Kind::Textarea, image && has_picture() || model_wired, None);
                 }
             }
             "choice" => {
@@ -224,13 +231,17 @@ pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Ve
                 }
             }
             ty => {
+                let model = || model_of(node);
+                // A list of shots takes the place of the prompt at some models.
+                let has_shots = ty == "tvideo" && !fed("model") && fed("multi_prompt")
+                    && VideoModel::new(ty, catalog, &model()).takes_shots_as_prompt(&model_opts(node));
                 for input in spec.inputs.iter().filter(|input| !fed(input.field)) {
                     let label = if ty == "inpaint" && input.field == "image" && fed("mask") { "Image" } else { input.label };
                     // An endpoint can be asked about a file alone.
                     let asked = ty == "endpoint" && input.field == "prompt" && ["text", "image", "audio", "video"].into_iter().any(fed);
                     let alone = ty == "inpaint" && input.field == "prompt" && !fed("model")
                         && takes_no_prompt(catalog, &node.field_str("model").unwrap_or_default());
-                    let optional = input.optional || asked || alone;
+                    let optional = input.optional || has_shots || asked || alone;
                     offer(input.field, label, input.kind, optional, input.default);
                 }
             }
@@ -372,8 +383,13 @@ impl Node {
 
 /// The ports of a Mix audio step among these, in the order their sounds play.
 pub(crate) fn sound_ports<'p>(ports: impl Iterator<Item = &'p str>) -> impl Iterator<Item = &'p str> {
-    let sounds: BTreeSet<_> = ports.filter_map(|port| Some((port_number(port, "audio")?, port.len(), port))).collect();
-    sounds.into_iter().map(|(_, _, port)| port)
+    in_order(ports, "audio")
+}
+
+/// The ports of this family among these, in the order of their numbers.
+fn in_order<'p>(ports: impl Iterator<Item = &'p str>, family: &str) -> impl Iterator<Item = &'p str> {
+    let found: BTreeSet<_> = ports.filter_map(|port| Some((port_number(port, family)?, port.len(), port))).collect();
+    found.into_iter().map(|(_, _, port)| port)
 }
 
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
@@ -420,6 +436,17 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
                 when: item.when.map(|(field, value)| (field.to_owned(), value.clone())),
                 ..setting(item.field, item.kind, item.label, stored(item.field).or_else(|| spec.default_for(item, preset.as_deref())))
             });
+        }
+        if node.ty == "vedit" {
+            for port in in_order(ports.into_iter().flatten().copied(), "keyframe") {
+                let number = port_number(port, "keyframe").filter(|number| *number > 1);
+                let field = format!("keyframeTime{}", number.map_or(String::new(), |number| number.to_string()));
+                if !is_wired(&field) {
+                    // The first one starts at 0, the others need a time.
+                    let default = stored(&field).or_else(|| number.is_none().then(|| "0".into()));
+                    settings.push(setting(&field, Kind::Number, &format!("Keyframe {} at (s)", number.unwrap_or(1)), default));
+                }
+            }
         }
         if node.ty == "mixaudio" {
             for number in sound_ports(ports.into_iter().flatten().copied()).map(|port| &port["audio".len()..]) {

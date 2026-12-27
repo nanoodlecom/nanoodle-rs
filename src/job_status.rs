@@ -37,7 +37,7 @@ pub(crate) fn failure_reason(answer: &Value) -> Option<&str> {
 
 /// Text that is not blank. A blank link is no link, and must not hide the
 /// next place to look.
-pub(crate) fn js_str(value: &Value) -> Option<String> {
+fn js_str(value: &Value) -> Option<String> {
     value.as_str().filter(|text| !text.trim().is_empty()).map(str::to_owned)
 }
 

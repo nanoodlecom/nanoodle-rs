@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.7.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.8.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -153,7 +153,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
 | local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶ |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
@@ -181,7 +181,7 @@ The newest step of the editor, Overlay video, is not in this version yet.
 - † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
   with `dedup: false` work without FFmpeg. Other files, and steps that make a film or mix
   sounds, need `ffmpeg` and `ffprobe` on your `PATH`. An SVG needs Chromium.
-- \* **inpaint:** white in the mask is painted, black is kept. A cutout, a picture without its
+- \* **inpaint:** white in the mask is painted, black is kept, whatever the model expects. A cutout, a picture without its
   background, is painted over in its shape.
 - ‖ **decide:** picks a picture, chooses a label, scores, or answers yes or no.
   [It can also stop or route a workflow](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#gates-and-routes).

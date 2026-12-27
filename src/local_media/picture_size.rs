@@ -3,10 +3,13 @@
 
 use super::picture::js_round;
 use super::{png::png_size, sprite_orientation};
+use crate::image_options::row_options;
 use crate::media::sniff_mime;
 use crate::model_rules::{lookup, PICTURE_SIDES};
+use crate::model_settings::image_settings;
 use crate::nodes::model_of;
 use crate::values::number;
+use crate::video::model_opts;
 use crate::{Ctx, Node};
 use serde_json::Value;
 
@@ -84,14 +87,19 @@ impl PictureLimit {
             given(provider.and_then(|provider| provider.get(own))).or_else(|| given(row?.get("pricing")?.get(priced))).unwrap_or(f64::INFINITY)
         };
         // What an upscaler makes has a limit too, so its factor counts twice:
-        // once for each side.
-        let factor = if node.fields.get("size").is_some_and(|size| size == "scale") {
-            given(node.fields.get("modelOpts").and_then(|options| options.get("upscale_factor"))).or_else(|| given(parameter("fixed_upscale_factor")))
-                .or_else(|| given(parameter("upscale_factor")?.get("default"))).unwrap_or(1.0)
-        } else {
-            1.0
+        // once for each side. One that lists only "scale" gets that, whatever
+        // is saved.
+        let options = model_opts(node);
+        let size = || image_settings(node, row, &options, || None).sent("size").is_some_and(|size| size == "scale");
+        let is_scaled = if list == "image" { size() } else { node.fields.get("size").is_some_and(|size| size == "scale") };
+        let usual = || match parameter("upscale_factor").filter(|listed| !listed.is_null()) {
+            Some(listed) => given(listed.get("default")),
+            None => given(row_options(row?).into_iter().find(|(key, _)| key == "upscale_factor")?.1.default.as_ref()),
         };
-        let made = given(parameter("max_output_pixels")).unwrap_or(f64::INFINITY) / (factor * factor);
+        let factor = Some(()).filter(|()| is_scaled)
+            .and_then(|()| given(options.get("upscale_factor")).or_else(|| given(parameter("fixed_upscale_factor"))).or_else(usual)).unwrap_or(1.0);
+        let made = given(parameter("max_output_pixels")).or_else(|| Some(given(row?.get("pricing")?.get("max_output_megapixels"))? * 1e6));
+        let made = made.unwrap_or(f64::INFINITY) / (factor * factor);
         let limit = PictureLimit {
             sides: lookup(PICTURE_SIDES, &model).unwrap_or((f64::INFINITY, f64::INFINITY)),
             width: side("max_width", "max_input_width"),

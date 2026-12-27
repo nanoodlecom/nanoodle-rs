@@ -6,7 +6,6 @@
 
 use crate::unset::js_space;
 use crate::values::has_prefix;
-use serde_json::{json, Map, Value};
 
 // ---- chat ----
 
@@ -40,25 +39,6 @@ pub(crate) const RETIRED_DECIDE_MODELS: &[(&str, &str)] = &[("perplexity/pplx-de
 /// without a catalog row, and only these: a leftover `aspect` must not go to
 /// any other model.
 pub(crate) const ASPECT_RATIO_MODELS: &[(&str, &str)] = &[("bria/fibo-generate-1.5/text-to-image", "1:1")];
-
-/// Settings that the provider documents and its catalog leaves out, as of
-/// 2026-12-25, by name and in the form of `supported_parameters`. What a
-/// catalog row declares itself comes first (`image_options.rs`).
-pub(crate) fn undeclared_image_options(model: &str) -> Map<String, Value> {
-    let ground = json!({ "values": ["auto", "opaque", "transparent"], "default": "auto" });
-    let quality = |levels: &[&str], default: &str| json!({ "values": levels, "default": default });
-    let options = match model {
-        "gpt-image-1" => json!({ "quality": quality(&["low", "medium", "high"], "high"), "background": ground }),
-        "gpt-image-2" => json!({ "quality": quality(&["low", "medium", "high"], "medium") }),
-        model if model.starts_with("openai/gpt-image-2.5/") => json!({ "quality": quality(&["low", "medium", "high", "xhigh", "max"], "high"), "background": ground }),
-        "ideogram/vector" => json!({
-            "vector_operation": { "values": ["generate", "convert"], "default": "generate" },
-            "mode": { "values": ["default", "simple"], "default": "default", "applies_to": ["convert"] },
-        }),
-        _ => Value::Null,
-    };
-    if let Value::Object(options) = options { options } else { Map::new() }
-}
 
 /// Sizes that a picture model takes beside the resolutions in its catalog
 /// row.
@@ -110,6 +90,16 @@ pub(crate) const MESH_MODE_MODELS: &[&str] = &["hyper3d/lowpoly"];
 
 /// Models that make one kind of file, which is no GLB.
 pub(crate) const ONE_MESH_FORMAT: &[(&str, &str)] = &[("meshy/print/multi-color", "3MF"), ("tripo3d/splat", "SPLAT"), ("speridlabs/idol", "PLY")];
+
+type Kinds = &'static [&'static str];
+
+/// Which models work on a 3D file, and the kinds of it that they read.
+pub(crate) const MESH_KINDS: &[(fn(&str) -> bool, Kinds)] = &[
+    (|id| id == "tripo3d/smart-segment/model", &["GLB"]),
+    (|id| id == "tripo3d/smart-uv", &["GLB", "GLTF", "OBJ", "STL"]),
+    (|id| matches!(id, "tripo3d/texture" | "tripo3d/convert" | "tripo3d/rig") || id.starts_with("meshy/"), &["GLB", "GLTF", "FBX", "OBJ", "STL"]),
+    (|id| matches!(id, "hyper3d/lowpoly" | "hyper3d/rigging"), &["GLB", "FBX", "OBJ", "STL", "USDZ"]),
+];
 
 /// Models that make an FBX when their switch `quad` is on.
 pub(crate) const FBX_QUADS: &[&str] = &["tripo3d/v2.5", "tripo3d/h3.0", "tripo3d/p2", "tripo3d/convert"];

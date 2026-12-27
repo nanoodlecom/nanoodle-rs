@@ -9,12 +9,15 @@ use crate::documents::{check_document, check_known_request};
 use crate::known_picture::KnownPicture;
 use crate::link_only::{check_no_file, Address};
 use crate::lora::lora_params;
+use crate::model_lists::no_entry;
 use crate::model_needs::{check_needs, check_port_cap, PortCap};
 use crate::model_rules::{has_optional_prompt, lookup, needs_lyrics, IMG_INPUT_ROLES, MESH_MODE_MODELS};
+use crate::music_files::check_music_files;
 use crate::nodes::{model_of, trimmed};
 use crate::nodes::decide::{image_limits, list_of, question_for};
 use crate::nodes::pictures::inline_length;
 use crate::open_options::check_each_option;
+use crate::picture_sets::count_pictures;
 use crate::public_link::input_media;
 use crate::spec::{port_number, Kind, Runs};
 use crate::split_text::{check_names, split_text};
@@ -22,9 +25,10 @@ use crate::media::{check_inline_clip, MEDIA_INLINE_MAX};
 use crate::transcript::{public_link, Output};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_blank, js_string, json_reader, not_scalar, number, number_text, quoted_start, reader, value_text, Reading};
-use crate::model3d::{check_json_settings, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, Wired};
+use crate::model3d_request::{check_json_settings, check_meshes, check_paint_model, model3d_input_mods, model3d_model, plan_pictures, settings_in_use, Wired};
 use crate::video::model_opts;
-use crate::video_reference::{is_set, VideoModel};
+use crate::video_jobs::{is_set, needs_video_list};
+use crate::video_reference::VideoModel;
 use crate::voice_sample::check_voice_sample;
 use crate::air::air_params;
 use crate::fitted_sound::check_track;
@@ -34,6 +38,7 @@ use crate::sound_limit::check_held_length;
 use crate::speech_parts::{check_speech_texts, texts_to_speak};
 use crate::{audio, endpoint, lettering, local_media, qr_code, cat_item, io::choice_options, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 const IMAGE: &str = "no image input";
 const VIDEO: &str = "no video input";
@@ -104,6 +109,9 @@ pub(crate) struct Given<'a> {
     pub media: &'a [(&'a str, &'a str)],
     /// What a port brings, or the field `url`, where that is known.
     pub link: &'a dyn Fn(&str) -> Option<Address>,
+    /// The kinds of 3D file that input steps bring to a port, "" where nobody
+    /// knows.
+    pub meshes: &'a dyn Fn(&str) -> Vec<&'static str>,
     /// What is known of the picture on the port `image`.
     pub picture: &'a dyn Fn() -> KnownPicture,
     /// Fields a wire decides later, so nothing about them is known yet.
@@ -175,6 +183,9 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if (given.link)(recording) == Some(Address::File) {
         check_no_file(node, |field| check.known(field), given.catalog)?;
     }
+    if ty != "model3d" || check.known("model") {
+        check_meshes(node, given.ports.iter().map(|(port, _)| *port), given.meshes, (given.link)("model"), given.catalog)?;
+    }
     match ty {
         "tts" if check.known("model") => {
             let own = || node.field_str("prompt").filter(|_| check.known("prompt"));
@@ -189,7 +200,11 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
             let sure = given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port);
             local_media::check_mix(node, sure, check.known("mode"))?;
         }
-        "composite" if check.count("image") < 2 => return Err(missing("composite: wire at least two images")),
+        "composite" if count_pictures(check.count("image"), given.lists).1 < 2 => return Err(missing("Connect at least two pictures.")),
+        "music" if check.known("model") => {
+            let link = |port: &str| (given.link)(port).or_else(|| check.media(port).and_then(Address::of_text));
+            check_music_files(node, |port| check.has(port), link, check.known("extraJson"), check.row("audio"))?;
+        }
         "inpaint" if !check.has_port_or_field("image") => return Err(missing("no image — supply the image to repaint")),
         "inpaint" if !check.has_port_or_field("mask") => return Err(missing("no mask — supply a B/W mask (white = repaint)")),
         "choice" if check.known("options") && choice_options(node.fields.get("options")).is_empty() => {
@@ -226,7 +241,8 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         local_media::check_mask_source(node, &(given.picture)())?;
     }
     let no_prompt = match ty {
-        "llm" | "image" | "tvideo" => "no prompt",
+        "llm" | "image" => "no prompt",
+        "tvideo" => "no prompt — describe the video to generate",
         "inpaint" => "no prompt — say what to paint into the masked area",
         "music" => "no prompt — describe the track",
         "tts" => "no text — give the Speech node something to say",
@@ -237,7 +253,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
         "build3d" => "nothing to build — describe the 3D model, or the change to make",
         _ => "",
     };
-    let works_alone = ty == "inpaint" && check.known("model") && takes_no_prompt(given.catalog, &check.model());
+    let works_alone = check.has_shots() || ty == "inpaint" && check.known("model") && takes_no_prompt(given.catalog, &check.model());
     if !no_prompt.is_empty() && !works_alone && !check.has_port_or_field("prompt") {
         return Err(missing(no_prompt));
     }
@@ -414,12 +430,22 @@ impl Check<'_> {
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
         let wired: Vec<(&str, Option<&str>)> = ports.iter().map(|port| (*port, self.media(port))).collect();
         check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
+            if self.row("video").is_none() && needs_video_list(&self.node.ty, Some(&id), options) {
+                return Err(no_entry("video", self.given.catalog.map(|catalog| &catalog["video"]), &id));
+            }
             model.check_ports(options, &ports)?;
             self.row("video").map(|row| check_needs(&self.node.ty, row)).transpose()?;
             model.check_quote(options)?;
-            model.check(options.clone(), &wired)?;
+            model.check(self.node, options.clone(), &wired, self.has_port_or_field("prompt"))?;
             model.check_links(options, &ports, self.given.link)
         })
+    }
+
+    /// Some models take a list of shots in place of the prompt. Which one runs
+    /// can still be open.
+    fn has_shots(&self) -> bool {
+        let takes_them = || VideoModel::new(&self.node.ty, self.given.catalog, &self.model()).takes_shots_as_prompt(&model_opts(self.node));
+        self.node.ty == "tvideo" && self.has("multi_prompt") && (!self.known("model") || !self.known("modelOpts") || takes_them())
     }
 
     fn has(&self, port: &str) -> bool {
@@ -525,15 +551,6 @@ impl Check<'_> {
                 roles.len(), slots.join(", "), roles.len() - holes.len(), holes.join(", ")
             )));
         }
-        // A list would push the pictures after it into the wrong place.
-        let crowded = |(index, role): (usize, &&str)| {
-            let port = port(index);
-            let brings = self.given.lists.iter().find(|(name, count)| *name == port && *count > 1)?.1;
-            Some(format!("{model} takes one picture as the {role} ({port}), but its wire brings {brings} — wire a single picture there"))
-        };
-        if let Some(message) = roles.iter().enumerate().find_map(crowded) {
-            return Err(NanoodleError::with_code(ErrorCode::InvalidInput, message));
-        }
         if self.count("image") == 0 {
             return Err(missing(IMAGE));
         }
@@ -550,8 +567,7 @@ impl Check<'_> {
     }
 
     fn decide(&self) -> Result<()> {
-        let lists = self.given.lists;
-        let images = self.count("img") + lists.iter().map(|(_, count)| count.saturating_sub(1)).sum::<usize>();
+        let (images, likely) = count_pictures(self.count("img"), self.given.lists);
         if images > 0 && self.known("model") {
             match image_limits(self.given.catalog, &self.model()) {
                 None => return Err(unsupported("this decision model can’t see images — pick one that can (e.g. PPLX Decider or Clef)")),
@@ -563,8 +579,7 @@ impl Check<'_> {
         }
         // The question builder already knows which setups cannot be asked.
         if ["mode", "branch"].into_iter().chain(list_of(self.node)).all(|field| self.known(field)) {
-            let is_open = lists.iter().any(|(_, count)| *count == 0);
-            question_for(self.node, if is_open { images.max(2) } else { images })?;
+            question_for(self.node, likely)?;
         }
         if self.known("question") && !self.has("text") && images == 0 && self.is_empty("question") {
             return Err(missing("nothing to judge — wire text or an image into Decide"));
@@ -578,15 +593,16 @@ impl Check<'_> {
         if !takes_image && takes_mesh != Some(true) && self.count("image") > 0 {
             return Err(unsupported("this 3D model takes text only — remove the image wire, or pick a model that takes pictures"));
         }
-        let mut pictures: Vec<usize> = self.given.ports.iter().filter(|(_, usable)| *usable)
-            .filter_map(|(port, _)| port_number(port, "image")).map(|number| number.max(1) as usize).collect();
+        let number = |port: &str| port_number(port, "image").map(|number| number.max(1) as usize);
+        let mut wired: Vec<usize> = self.given.ports.iter().filter(|(_, usable)| *usable).filter_map(|(port, _)| number(port)).collect();
         if self.port("image").is_none() && !self.is_empty("image") {
-            pictures.push(1);
+            wired.push(1);
         }
-        pictures.sort_unstable();
-        let has_picture = !pictures.is_empty();
-        let plan = plan_pictures(catalog, &model, &Wired { pictures, mesh: self.has("model"), reference: self.has("reference") })?;
-        let options = model_opts(self.node);
+        let listed = |place: usize| self.given.lists.iter().find(|(port, _)| if place == 1 { *port == "image" } else { **port == format!("image{place}") });
+        let counts: BTreeMap<usize, usize> = wired.into_iter().map(|place| (place, listed(place).map_or(1, |(_, count)| *count))).collect();
+        let has_picture = !counts.is_empty();
+        let plan = plan_pictures(catalog, &model, &Wired { counts, mesh: self.has("model"), reference: self.has("reference") })?;
+        let options = settings_in_use(model_opts(self.node), catalog, &model, self.has("model"), |_, _| {});
         if self.known("modelOpts") {
             check_json_settings(&options, &plan, catalog, &model)?;
             check_paint_model(&options, has_picture || self.has("reference"), catalog, &model)?;
@@ -596,7 +612,7 @@ impl Check<'_> {
         }
         let is_set_to_mesh = self.known("modelOpts") && options.get("input_mode").is_some_and(|mode| mode == "mesh");
         if takes_mesh == Some(true) && (is_set_to_mesh || !MESH_MODE_MODELS.contains(&&*model)) {
-            return Err(missing("Connect a model first."));
+            return Err(missing("Connect a 3D file first."));
         }
         if !(takes_image && has_picture) && !(takes_text && self.has_port_or_field("prompt")) {
             return Err(missing(match (takes_image, takes_text) {

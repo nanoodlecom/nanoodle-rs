@@ -13,6 +13,7 @@ use crate::source_shape::source_choice;
 use crate::unset::js_space;
 use crate::values::{has_word, number, truthy, value_text};
 use crate::video::{model_opts, parameters};
+use crate::video_jobs::{is_set, is_shown, job_row};
 use crate::video_reference::VideoModel;
 use crate::{cat_item, Node};
 use serde_json::{Map, Value};
@@ -47,6 +48,10 @@ pub(crate) struct Control<'c> {
     pub int: bool,
     /// A length.
     pub time: bool,
+    /// "30%" is the number 30.
+    pub percent: bool,
+    /// The choices are numbers in the request.
+    pub numeric: bool,
     /// What goes out for the value in the fields.
     pub saved: String,
     /// An edit can take the shape of its picture: the choice that says so, or
@@ -86,6 +91,7 @@ enum Options<'c> {
 
 /// What the model of a step takes.
 pub(crate) struct SettingKit<'c> {
+    ty: &'c str,
     model: String,
     /// None for the steps that cut a clip or a sound or change the size of a
     /// picture, and for a chat model that no list has.
@@ -100,7 +106,7 @@ impl<'c> SettingKit<'c> {
     /// For a step of this type with this model. None when no list has the
     /// model, so that no text can be read.
     pub fn new(ty: &'c str, model: &str, catalog: Option<&'c Value>) -> Option<Self> {
-        let own = |row| Some(SettingKit { model: model.to_owned(), row, rows: &[], options: None });
+        let own = |row| Some(SettingKit { ty, model: model.to_owned(), row, rows: &[], options: None });
         let Some(kind) = list_of(ty) else { return own(None) };
         if ty == "llm" {
             return own(catalog.and_then(|catalog| cat_item(catalog, kind, model)));
@@ -112,7 +118,7 @@ impl<'c> SettingKit<'c> {
             "video" => Some(Options::Video(VideoModel::new(ty, Some(catalog), row["id"].as_str().unwrap_or_default()))),
             _ => None,
         };
-        Some(SettingKit { model: model.to_owned(), row: Some(row), rows: catalog[kind].as_array().map_or(&[], Vec::as_slice), options })
+        Some(SettingKit { ty, model: model.to_owned(), row: Some(row), rows: catalog[kind].as_array().map_or(&[], Vec::as_slice), options })
     }
 
     /// The plain settings that the model has, for a step with these fields.
@@ -120,18 +126,10 @@ impl<'c> SettingKit<'c> {
         if node.ty == "llm" {
             return chat_settings(&self.model, self.row);
         }
-        let Some(row) = self.row else {
-            let side = |port, label| Control { min: Some(1.0), int: true, ..control(port, label) };
-            let piece = |port, label| Control { min: Some(0.0), time: true, ..control(port, label) };
-            return if node.ty == "resize" {
-                vec![side("width", "width (px)"), side("height", "height (px)")]
-            } else {
-                vec![piece("start", "start (sec)"), piece("length", "length (sec)")]
-            };
-        };
+        let Some(row) = self.row else { return local_settings(&node.ty) };
         match &self.options {
             Some(Options::Picture { .. }) => picture_settings(node, row),
-            Some(Options::Video(model)) => clip_settings(node, row, model),
+            Some(Options::Video(_)) => clip_settings(node, row),
             None => sound_settings(node, row, self.rows),
         }
     }
@@ -161,9 +159,8 @@ impl<'c> SettingKit<'c> {
     /// What the editor calls the option.
     pub fn label(&self, key: &str) -> String {
         match &self.options {
-            Some(Options::Picture { .. }) if self.has(key) => {
-                let mut letters = key.chars();
-                letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).map(|c| if c == '_' { ' ' } else { c }).collect()
+            Some(Options::Picture { declared, .. }) => {
+                declared.iter().find(|(name, _)| name == key).map_or_else(|| key.to_owned(), |(_, option)| option.label.clone())
             }
             Some(Options::Video(model)) => {
                 model.parameter(key).map(|option| value_text(&option["label"])).filter(|label| !label.is_empty()).unwrap_or_else(|| key.to_owned())
@@ -180,7 +177,9 @@ impl<'c> SettingKit<'c> {
             "task", "duration", "seconds", "aspect_ratio", "resolution", "resolution_ratio", "size", "orientation", "fps", "frames_per_second",
             "num_frames",
         ];
-        if OWN.contains(&key) || key == "lora" || key.starts_with("lora_") {
+        // In the table of picture settings, such a name is something else.
+        let is_more = matches!(&self.options, Some(Options::Picture { declared, .. }) if declared.iter().any(|(name, option)| name == key && option.more));
+        if !is_more && (OWN.contains(&key) || key == "lora" || key.starts_with("lora_")) {
             return None;
         }
         let found = control(&format!("modelOpts.{key}"), &self.label(key));
@@ -188,7 +187,7 @@ impl<'c> SettingKit<'c> {
             Options::Picture { declared, multiplier } => {
                 let (_, option) = declared.iter().find(|(name, option)| name == key && !option.hidden && *multiplier != key)?;
                 match (&option.values, option.range) {
-                    (Some(values), _) => Some(values.iter().filter(|value| !value.is_empty())).map(choices).map(|options| Control { options, ..found }),
+                    (Some(values), _) => Some(values.iter().filter(|value| !value.is_empty())).map(choices).map(|options| Control { options, numeric: option.numeric, ..found }),
                     (None, Some((min, max))) => Some(Control { min: Some(min), max: Some(max), int: option.int, ..found }),
                     (None, None) => option.is_switch.then_some(Control { is_switch: true, ..found }),
                 }
@@ -208,10 +207,18 @@ impl<'c> SettingKit<'c> {
         }
     }
 
+    /// Can this step use the option?
+    pub fn suits_step(&self, key: &str) -> bool {
+        match &self.options {
+            Some(Options::Picture { declared, .. }) => declared.iter().any(|(name, option)| name == key && option.suits_step(self.ty)),
+            _ => true,
+        }
+    }
+
     /// Does the option need another choice?
     pub fn is_conditional(&self, key: &str) -> bool {
         match &self.options {
-            Some(Options::Picture { declared, .. }) => declared.iter().any(|(name, option)| name == key && option.only.is_some()),
+            Some(Options::Picture { declared, .. }) => declared.iter().any(|(name, option)| name == key && !option.only.is_empty()),
             Some(Options::Video(model)) => model.parameter(key).is_some_and(|option| option["showWhen"].is_object()),
             None => false,
         }
@@ -222,19 +229,35 @@ impl<'c> SettingKit<'c> {
         match &self.options {
             Some(Options::Picture { declared, .. }) => {
                 let find = |key: &str| declared.iter().find(|(name, _)| name == key).map(|(_, option)| option);
-                let Some((on, allowed)) = find(key).and_then(|option| option.only.as_ref()) else { return true };
                 let options = model_opts(node);
-                let chosen = options.get(on).filter(|value| !value.is_null() && **value != "").map(value_text);
-                let size = || (on == "size" && !options.contains_key(on)).then(|| sent(&image_settings(node, self.row, &options, || None), "size"));
-                let usual = || find(on).and_then(|option| {
-                    let first = || option.values.as_ref().and_then(|values| values.first().cloned());
-                    option.default.as_ref().map(value_text).or_else(first)
-                });
-                chosen.or_else(size).or_else(usual).is_none_or(|now| allowed.iter().any(|value| value_text(value) == now))
+                let is_chosen = |(on, allowed): &(String, Vec<Value>)| {
+                    let chosen = options.get(on).filter(|value| is_set(value)).map(value_text);
+                    let size = || (on == "size" && !options.contains_key(on)).then(|| sent(&image_settings(node, self.row, &options, || None), "size"));
+                    let usual = || find(on).and_then(|option| {
+                        let first = || option.values.as_ref().and_then(|values| values.first().cloned());
+                        option.default.as_ref().map(value_text).or_else(first).or_else(|| option.is_switch.then(|| "false".into()))
+                    });
+                    chosen.or_else(size).or_else(usual).is_none_or(|now| allowed.iter().any(|value| value_text(value) == now))
+                };
+                find(key).is_none_or(|option| option.only.iter().all(is_chosen))
             }
-            Some(Options::Video(model)) => model.is_shown(&model_opts(node), key),
+            Some(Options::Video(_)) => self.row.is_none_or(|row| is_shown(row, &model_opts(node), key)),
             None => true,
         }
+    }
+}
+
+/// The settings of the steps without a model.
+fn local_settings<'c>(ty: &str) -> Vec<Control<'c>> {
+    let side = |port, label| Control { min: Some(1.0), int: true, ..control(port, label) };
+    let piece = |port, label| Control { min: Some(0.0), time: true, ..control(port, label) };
+    let share = |port, label, min, max| Control { min: Some(min), max: Some(max), percent: true, ..control(port, label) };
+    let spot = [share("x", "Left to right (%)", 0.0, 100.0), share("y", "Top to bottom (%)", 0.0, 100.0)];
+    match ty {
+        "resize" => vec![side("width", "width (px)"), side("height", "height (px)")],
+        "overlayvideo" => [share("scale", "Size (%)", 1.0, 400.0)].into_iter().chain(spot).chain([piece("start", "Start (s)")]).collect(),
+        "lettering" | "vlettering" => spot.into(),
+        _ => vec![piece("start", "start (sec)"), piece("length", "length (sec)")],
     }
 }
 
@@ -252,7 +275,7 @@ fn chat_settings<'c>(model: &str, row: Option<&Value>) -> Vec<Control<'c>> {
 }
 
 fn picture_settings<'c>(node: &Node, row: &Value) -> Vec<Control<'c>> {
-    let (sizes, shapes) = image_lists(&model_of(node), Some(row));
+    let (sizes, shapes) = image_lists(node, Some(row));
     let settings = image_settings(node, Some(row), &model_opts(node), || None);
     let mut size = Control { saved: sent(&settings, "size"), ..control("size", "size") };
     if sizes.is_empty() {
@@ -279,11 +302,13 @@ fn picture_settings<'c>(node: &Node, row: &Value) -> Vec<Control<'c>> {
     out
 }
 
-fn clip_settings<'c>(node: &Node, row: &Value, model: &VideoModel) -> Vec<Control<'c>> {
+/// `row` is the one of the model. A job can have fewer settings.
+fn clip_settings<'c>(node: &Node, row: &Value) -> Vec<Control<'c>> {
     let options = model_opts(node);
-    let settings = video_settings(node, Some(row), &options);
+    let job = job_row(&node.ty, row, &options);
+    let settings = video_settings(node, Some(&job), &options);
     let makes_clip = matches!(node.ty.as_str(), "tvideo" | "ivideo");
-    let parameter = |key: &str| model.parameter(key).filter(|listed| !matches!(listed, Value::Null | Value::Bool(false)));
+    let parameter = |key: &str| parameters(&job).get(key).filter(|listed| !matches!(listed, Value::Null | Value::Bool(false)));
     let listed = |key: &str| parameter(key).map(|listed| choices_of(listed, None)).unwrap_or_default();
     let mut out = Vec::new();
     let mut add = |port: &str, label: &str, key: &str, takes: Control<'c>| {
@@ -320,7 +345,7 @@ fn clip_settings<'c>(node: &Node, row: &Value, model: &VideoModel) -> Vec<Contro
         };
         add("duration", "duration", key, Control { time: true, ..takes });
     }
-    if let Some(rule) = sample_rule(node, Some(row)).filter(|rule| rule.max - rule.min <= MOST_SAMPLES) {
+    if let Some(rule) = sample_rule(node, Some(&job)).filter(|rule| rule.max - rule.min <= MOST_SAMPLES) {
         add(rule.key, "samples", "", Control { options: up_to(rule.min, rule.max), ..Control::default() });
     }
     let key = if parameter("fps").is_some() { "fps" } else { "frames_per_second" };

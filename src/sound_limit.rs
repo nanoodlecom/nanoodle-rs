@@ -9,7 +9,8 @@ use crate::media::data_url_bytes;
 use crate::nodes::model_of;
 use crate::unset::js_space;
 use crate::values::{has_prefix, number, truthy};
-use crate::video::parameters;
+use crate::video::{model_opts, parameters};
+use crate::video_jobs::{is_sound_job, longest_talk};
 use crate::wording::is_word;
 use crate::{cat_item, stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -66,6 +67,9 @@ fn is_limit(key: &str) -> bool {
 /// is none: a longer sound runs and costs no more.
 fn longest_sound(row: &Value) -> Option<f64> {
     truthy(row["capabilities"].get("audio_input"))?;
+    if let Some(longest) = longest_talk(row) {
+        return Some(longest);
+    }
     let lists = [&row["pricing"], &row["supported_parameters"]].into_iter().filter_map(Value::as_object).flatten();
     if let Some(most) = lists.filter(|(key, _)| is_limit(key)).filter_map(|(_, value)| number(value)).find(|most| *most > 0.0) {
         return Some(most);
@@ -92,7 +96,11 @@ fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value
     if !matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
         return Ok(None);
     }
-    let Some(most) = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node))).and_then(longest_sound) else { return Ok(None) };
+    let row = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node)));
+    // New lips for a clip end with the shorter of the two, so their sound can
+    // be longer.
+    let is_dub = node.ty == "vedit" && row.is_some() && is_sound_job(&model_opts(node), row);
+    let Some(most) = row.filter(|_| !is_dub).and_then(longest_sound) else { return Ok(None) };
     let ports = sound_ports(node, wired, catalog)?;
     let goes_out = |port: &str| node.ty == "lipsync" && port == "audio" || ports.contains(&port);
     let sounds = ["audio", "audio2"].iter().filter(|port| goes_out(port)).filter_map(|port| wired.iter().find(|(own, _)| own == port));

@@ -39,8 +39,9 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
         None => node,
     };
     let link = |port: &str| inputs.get(port)?.as_str().and_then(Address::of);
+    let meshes = |port: &str| step.meshes.iter().filter(|(wired, _)| *wired == port).map(|(_, kind)| *kind).collect();
     let given = Given {
-        ports: &inputs.ports(), lists: &inputs.lists(), media: &[], link: &link, picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
+        ports: &inputs.ports(), lists: &inputs.lists(), media: &[], link: &link, meshes: &meshes, picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
         text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"), spoken: None,
     };
     check_requirements(node, &given)?;
@@ -66,7 +67,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "ivideo" => video::run_ivideo(node, inputs, step),
         "vedit" => video::run_vedit(node, inputs, step),
         "model3d" => model3d::run_model3d(node, inputs, step, &files),
-        "music" => audio::run_music(node, step),
+        "music" => audio::run_music(node, inputs, step),
         "tts" => audio::run_speech(node, inputs, step, &files),
         "remix" => audio::run_remix(node, inputs, step),
         "transcribe" => transcribe::run_transcribe(node, inputs, step),

@@ -11,7 +11,7 @@ use crate::values::{has_prefix, is_hosted};
 use crate::spec::{node_spec, Runs};
 use crate::step::Step;
 use crate::unset::{js_number, js_trim};
-use crate::{Ctx, ErrorCode, NanoodleError, Result};
+use crate::{Ctx, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 use std::time::{SystemTime, UNIX_EPOCH};
 use url::Url;
@@ -141,7 +141,7 @@ pub(crate) fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
     if is_hosted(link) {
         return Some(Url::parse(link).map_or_else(|_| link.to_owned(), Into::into));
     }
-    let path = Some(link).filter(|link| link.starts_with('/') && !link.starts_with("//"))?;
+    let path = Some(link).filter(|link| link.starts_with('/'))?;
     Some(Url::parse(&ctx.base_url).ok()?.join(path).ok()?.into())
 }
 
@@ -149,26 +149,26 @@ pub(crate) fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
 pub(crate) fn resolve_file(ctx: &Ctx, link: &str, json: bool) -> Result<String> {
     // Whatever a provider calls a result, only a web link or the file itself
     // may become an output.
-    if !is_hosted(link) && !(link.starts_with('/') && !link.starts_with("//")) {
+    if !is_hosted(link) && !link.starts_with('/') {
         return Err(refused("the result is not an http(s) link"));
     }
     resolve_url(ctx, link, json)
 }
 
-/// Take what a wire brings to this port of a step of type `ty`. Links that
+/// Take what a wire brings to this port of a step. Links that
 /// the step's request cannot carry are opened: those that need the provider's
 /// key, such as one kept in a Text step, and those to this computer or its
 /// network. None that an endpoint wrote is read with the key: the endpoint
 /// would choose what the key opens.
-pub(super) fn take_wired(step: &Step, ty: &str, port: &str, from: &Supplier, inputs: &mut Inputs) -> Result<()> {
-    inputs.connect(ty, port, from)?;
+pub(super) fn take_wired(step: &Step, node: &Node, port: &str, from: &Supplier, inputs: &mut Inputs) -> Result<()> {
+    inputs.connect(node, port, from, step.catalog.as_ref())?;
     let mut opened = Vec::new();
     for (place, link) in inputs.media(port).filter(|(_, link)| is_hosted(link) || is_provider_path(link)) {
         let (reachable, origin) = match from.writers {
             Some(writers) => (link.into(), writers.origin(link)),
             None => (resolve_wired(step, link)?.into(), Origin::Step),
         };
-        let file = step.local_files.open(step, ty, port, reachable, origin)?;
+        let file = step.local_files.open(step, &node.ty, port, reachable, origin)?;
         if file != link {
             opened.push((place, file.into_owned()));
         }

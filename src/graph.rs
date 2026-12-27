@@ -2,11 +2,12 @@
 
 use crate::branches::{is_run_if, BranchPlan};
 use crate::nodes::successor;
+use crate::shared_inputs::static_competing_wires;
 use crate::split_text::split_names;
 use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
 use crate::unset::js_trim;
 use crate::values::{has_prefix, is_true, number_text, value_text};
-use crate::wires::{static_competing_wires, Known};
+use crate::wires::{conditional_nodes, Known};
 use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -411,7 +412,9 @@ fn check_wires(graph: &Graph) -> Vec<Warning> {
     // A bad route is reported by the run.
     if let Ok(branches) = BranchPlan::new(graph, &wiring, &order) {
         let fields = |node: usize, key: &str| graph.nodes[node].fields.get(key);
-        let issues = static_competing_wires(graph, &wiring, &order, &branches, &Known { field: &fields, opens: &|_| None });
+        let known = Known { field: &fields, opens: None };
+        let conditional = conditional_nodes(graph, &wiring, &order, &known);
+        let issues = static_competing_wires(graph, &wiring, &order, &branches, &known, &conditional);
         found.extend(issues.into_iter().map(Warning::from));
     }
     found

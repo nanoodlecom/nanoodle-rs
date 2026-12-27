@@ -1,12 +1,12 @@
 //! Which wires compete for one input, and which steps a run may never reach.
 
-use crate::branches::{answers_yes_no, is_answer, is_run_if, BranchPlan};
-use crate::graph::{wire_issue, Wiring};
+use crate::branches::{answers_yes_no, is_answer, is_run_if};
+use crate::graph::Wiring;
 use crate::spec::Runs;
 use crate::values::{is_true, is_word, value_text};
 use crate::{ErrorCode, Graph, Link, NanoodleError};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 /// Reads a node's field as the run will see it: node position, field name.
 pub(crate) type FieldOf<'a> = dyn Fn(usize, &str) -> Option<&'a Value> + 'a;
@@ -52,44 +52,40 @@ pub(crate) fn always_emits(ty: &str, port: &str) -> bool {
 pub(crate) struct Known<'a> {
     pub field: &'a FieldOf<'a>,
     /// Does this wire open the "run only if" it leads to? Asked of wires
-    /// without an answer. None when only the run can tell.
-    pub opens: &'a dyn Fn(&Link) -> Option<bool>,
+    /// without an answer. None when only the run can tell. It is there as soon
+    /// as the inputs of the run have been read.
+    pub opens: Option<&'a dyn Fn(&Link) -> Option<bool>>,
+}
+
+/// Can this step close a gate behind it? `links` are the wires into it.
+pub(crate) fn is_gate<'l>(graph: &Graph, index: usize, links: impl Iterator<Item = &'l Link> + Clone, field: &FieldOf) -> bool {
+    let wired = |port: &str| links.clone().any(|link| link.to_port == port);
+    let node = &graph.nodes[index];
+    node.ty == "decide" && !answers_yes_no(node) && (is_true(field(index, "gate")) || wired("gate"))
+        && (field(index, "mode").is_some_and(|mode| is_word(&value_text(mode), "yesno")) || wired("mode"))
 }
 
 /// Steps a run may never reach, because a closed gate, an unchosen branch or a
 /// blank wire into "run only if" can switch them off. The step that does the
-/// switching always runs, so it is not one of them. With `active`, every
-/// answer is given: the wires into each step that deliver then, None for a
-/// step that is passed over. Indexed like `Graph::nodes`.
-pub(crate) fn conditional_nodes(
-    graph: &Graph, wiring: &Wiring, order: &[usize], known: &Known, active: Option<&[Option<Vec<usize>>]>,
-) -> Vec<bool> {
+/// switching always runs, so it is not one of them. Indexed like
+/// `Graph::nodes`.
+pub(crate) fn conditional_nodes(graph: &Graph, wiring: &Wiring, order: &[usize], known: &Known) -> Vec<bool> {
     let mut gates = vec![false; graph.nodes.len()];
     let mut conditional = vec![false; graph.nodes.len()];
     let answers = |link: &Link| is_answer(link, &graph.nodes[wiring.source(link)]);
+    let is_open = |link: &Link| !answers(link) && known.opens.is_some_and(|opens| opens(link) == Some(true));
     for &index in order {
-        let links = || match active {
-            Some(active) => active[index].as_deref().unwrap_or_default(),
-            None => &wiring.arriving[index],
-        }.iter().map(|&link| &graph.links[link]);
-        let mut opens = links().filter(|link| is_run_if(link)).peekable();
-        let is_asked = opens.peek().is_some()
-            && !opens.any(|link| if answers(link) { active.is_some() } else { (known.opens)(link) == Some(true) });
-        let is_routed = active.is_none() && links().any(|link| !is_run_if(link) && answers(link));
-        let is_behind = |link: &Link| {
+        let links = wiring.arriving[index].iter().map(|&link| &graph.links[link]);
+        let mut opens = links.clone().filter(|link| is_run_if(link)).peekable();
+        let is_asked = opens.peek().is_some() && !opens.any(is_open);
+        let can_stop = |link: &Link| {
             let source = wiring.source(link);
-            gates[source] || conditional[source]
+            gates[source] || conditional[source] || !is_run_if(link) && answers(link)
         };
-        if is_asked || is_routed || links().any(is_behind) {
+        if is_asked || links.clone().any(can_stop) {
             conditional[index] = true;
-            continue;
-        }
-        let node = &graph.nodes[index];
-        if node.ty == "decide" && !answers_yes_no(node) {
-            let wired = |port: &str| links().any(|link| link.to_port == port);
-            let field = known.field;
-            gates[index] = (is_true(field(index, "gate")) || wired("gate"))
-                && (field(index, "mode").is_some_and(|mode| is_word(&value_text(mode), "yesno")) || wired("mode"));
+        } else {
+            gates[index] = is_gate(graph, index, links, known.field);
         }
     }
     conditional
@@ -109,75 +105,3 @@ pub(crate) fn foreign_writers(graph: &Graph, wiring: &Wiring, order: &[usize]) -
     writers
 }
 
-/// Wires certain to compete, whatever the steps answer. The rest is checked
-/// when the step's inputs arrive.
-pub(crate) fn static_competing_wires(
-    graph: &Graph, wiring: &Wiring, order: &[usize], branches: &BranchPlan, known: &Known,
-) -> Vec<NanoodleError> {
-    if competing_wires(&graph.links).is_empty() {
-        return Vec::new();
-    }
-    let conditional = conditional_nodes(graph, wiring, order, known, None);
-    let sure: Vec<bool> = graph.links.iter().map(|link| {
-        wire_issue(graph, wiring, link).is_none() && {
-            let source = wiring.source(link);
-            (known.field)(source, "onError").and_then(Value::as_str) != Some("skip")
-                && always_emits(&graph.nodes[source].ty, &link.from_port)
-        }
-    }).collect();
-    let sure_links = || graph.links.iter().zip(&sure).filter(|(_, sure)| **sure).map(|(link, _)| link);
-    let mut issues = competing_wires(sure_links().filter(|link| !conditional[wiring.target(link)]));
-    if !competing_wires(sure_links()).is_empty() {
-        issues.extend(broken_joins(graph, wiring, order, branches, known, &sure));
-        issues.sort_by(|a, b| a.message.cmp(&b.message));
-    }
-    issues
-}
-
-/// With more steps that answer yes or no than this, a broken join is only
-/// found when the run gets there.
-const MAX_ROUTERS: usize = 8;
-
-/// Two wires may share an input when a yes or no runs only one of them. Steps
-/// where both are active whatever is answered stop with "competing wires"
-/// once the steps before them are paid for. Each set of answers is tried the
-/// way a run reads it. Steps behind a gate are left alone, because they may
-/// not run at all, and so are those that only a wire that can turn out blank
-/// opens. `sure` says which wires always bring something.
-fn broken_joins(
-    graph: &Graph, wiring: &Wiring, order: &[usize], branches: &BranchPlan, known: &Known, sure: &[bool],
-) -> Vec<NanoodleError> {
-    let routers: Vec<usize> = order.iter().copied().filter(|&index| answers_yes_no(&graph.nodes[index])).collect();
-    if routers.len() > MAX_ROUTERS {
-        return Vec::new();
-    }
-    let blank: Vec<bool> = graph.links.iter().enumerate()
-        .map(|(index, link)| branches.wants_something(index, link) && (known.opens)(link) == Some(false)).collect();
-    let (mut stuck, mut fine) = (HashMap::new(), HashSet::new());
-    for answers in 0..1_u32 << routers.len() {
-        let answer = |index: usize| {
-            let place = routers.iter().position(|&router| router == index)?;
-            Some(if answers >> place & 1 == 1 { "yes" } else { "no" })
-        };
-        // The wires into each step that are open. None when it is passed over.
-        let mut active: Vec<Option<Vec<usize>>> = vec![Some(Vec::new()); graph.nodes.len()];
-        for &index in order {
-            let is_closed = |link: usize| {
-                let source = wiring.source(&graph.links[link]);
-                active[source].is_none() || blank[link] || branches.answer_closes(link, &graph.links[link], answer(source))
-            };
-            active[index] = branches.passed_over(index, is_closed).is_none()
-                .then(|| wiring.arriving[index].iter().copied().filter(|&link| !is_closed(link)).collect());
-        }
-        let unsure = conditional_nodes(graph, wiring, order, known, Some(&active));
-        for (index, open) in active.iter().enumerate().filter(|(index, _)| branches.is_routed(*index)) {
-            let Some(open) = open else { continue };
-            match competing_wires(open.iter().filter(|&&link| sure[link]).map(|&link| &graph.links[link])).into_iter().next() {
-                Some(issue) if !unsure[index] => drop(stuck.insert(index, issue)),
-                Some(_) => {}
-                None => drop(fine.insert(index)),
-            }
-        }
-    }
-    stuck.into_iter().filter(|(index, _)| !fine.contains(index)).map(|(_, issue)| issue).collect()
-}

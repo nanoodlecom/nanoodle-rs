@@ -40,7 +40,7 @@ pub(crate) mod vlettering;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
 pub(crate) use fit::{fit_image_inline, model_image, picture_size, smallest_inline, Fitted, INLINE_IMAGE_BUDGET};
-pub(crate) use mask::check_source as check_mask_source;
+pub(crate) use mask::{check_source as check_mask_source, turned_mask};
 pub(crate) use mix::check_mix;
 pub(crate) use picture::{fit_image_jpeg, mask_to_source};
 pub(crate) use picture_size::PictureLimit;

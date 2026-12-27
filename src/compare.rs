@@ -32,7 +32,7 @@ impl Way {
 
 /// Read as a setting reads one, but 85% counts as 85.
 fn number_of(text: &str) -> Option<f64> {
-    number_in(&text.replace('%', ""), false)
+    number_in(text, false, true)
 }
 
 /// In lowercase, with one space for each run of white space. The text has none

@@ -83,7 +83,21 @@ pub(crate) fn counts_pictures<'l>(node: &Node, mut wires: impl Iterator<Item = &
 /// How many pictures the list `images` will bring: 1, or 0 when it can be
 /// more. An edit can bring more than it was asked for.
 pub(crate) fn planned_list(step: &Settled, catalog: Option<&Value>) -> usize {
-    usize::from(step.node.ty == "image" && pictures_planned(step, catalog) == Some(1))
+    usize::from(list_asked_for(step, catalog) == 1)
+}
+
+/// The number that an Image step asks for, or 0. A model that takes no list is
+/// not worth a set of pictures.
+pub(crate) fn list_asked_for(step: &Settled, catalog: Option<&Value>) -> usize {
+    if step.node.ty == "image" { pictures_planned(step, catalog).unwrap_or_default() } else { 0 }
+}
+
+/// How many pictures these ports bring at least when some of them bring a
+/// list, and how many are likely: a list that nobody has counted yet, with 0,
+/// can be enough for two.
+pub(crate) fn count_pictures(ports: usize, lists: &[(&str, usize)]) -> (usize, usize) {
+    let least = ports + lists.iter().map(|(_, count)| count.saturating_sub(1)).sum::<usize>();
+    (least, if lists.iter().any(|(_, count)| *count == 0) { least.max(2) } else { least })
 }
 
 /// Fails for a wire that is sure to stay empty. `wires` are those into one

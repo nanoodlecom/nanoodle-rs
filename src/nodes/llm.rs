@@ -10,6 +10,7 @@ use crate::model_settings::chat_settings;
 use crate::nodes::pictures::{send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, trimmed, NodeOutcome};
 use crate::provider_media::download_recording;
+use crate::reply::reply_text;
 use crate::step::{empty_result, Step};
 use crate::unset::is_unset;
 use crate::values::{has_prefix, is_hosted, is_true, json_number, number, object};
@@ -26,16 +27,6 @@ pub(crate) struct ChatOptions {
     pub show_thinking: bool,
     /// Sent only when the graph sets it.
     pub max_tokens: Option<f64>,
-}
-
-/// A text, or the texts of a list of parts. `plain` reads a part that is no
-/// object with a `text`. None when there is neither.
-fn said(value: &Value, plain: fn(&Value) -> Option<&str>) -> Option<String> {
-    match value {
-        Value::String(text) => Some(text.clone()),
-        Value::Array(parts) => Some(parts.iter().filter_map(|part| part["text"].as_str().or_else(|| plain(part))).collect()),
-        _ => None,
-    }
 }
 
 impl ChatOptions {
@@ -76,9 +67,8 @@ pub(crate) fn ask(step: &Step, model: &str, messages: Value, options: &ChatOptio
     }
     let answer = step.post_chat(&body, hear)?;
     let message = &answer["choices"][0]["message"];
-    let mut out = object("text", said(&message["content"], |_| None).ok_or_else(|| empty_result("no text in response"))?);
-    // Some providers send thoughts as a list of plain texts.
-    if let Some(thinking) = said(&message["reasoning"], Value::as_str).filter(|thinking| options.show_thinking && !thinking.is_empty()) {
+    let mut out = object("text", reply_text(&message["content"]).ok_or_else(|| empty_result("no text in response"))?);
+    if let Some(thinking) = reply_text(&message["reasoning"]).filter(|thinking| options.show_thinking && !thinking.is_empty()) {
         out.insert("thinking".into(), thinking.into());
     }
     Ok(out)

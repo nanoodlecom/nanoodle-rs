@@ -1,15 +1,35 @@
-//! The settings of its own that an image model declares, and those of
-//! `modelOpts` that fit another model.
+//! The settings of its own that an image model has, and those of `modelOpts`
+//! that fit another model.
 
-use crate::model_rules::undeclared_image_options;
-use crate::unset::js_number;
-use crate::values::value_text;
+use crate::more_image_settings::more_options;
+use crate::own_mask::own_mask;
+use crate::values::{json_number, number, value_text};
 use serde_json::{Map, Value};
 
-/// One setting that a model declares in its `supported_parameters`.
-#[derive(Default)]
+/// The steps that a setting is for.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub(crate) enum Scope {
+    #[default]
+    Any,
+    /// Only a step that gets a picture.
+    WithPicture,
+    /// Only one that gets none.
+    WithoutPicture,
+}
+
+/// One setting of an image model.
+#[derive(Clone, Default)]
 pub(crate) struct Declared {
+    /// What the editor calls it.
+    pub label: String,
+    /// The table has it and not the catalog (`more_image_settings.rs`).
+    pub more: bool,
+    pub scope: Scope,
+    /// It does not go with the mask of an Inpaint step.
+    pub no_mask: bool,
     pub values: Option<Vec<String>>,
+    /// The values are numbers.
+    pub numeric: bool,
     pub range: Option<(f64, f64)>,
     /// The range holds whole numbers only.
     pub int: bool,
@@ -19,9 +39,37 @@ pub(crate) struct Declared {
     /// The editor does not offer it. Each of its values comes with inputs and
     /// prices of its own.
     pub hidden: bool,
-    /// The other choice that it needs: its name ("size" is the step's own)
-    /// and the values that will do.
-    pub only: Option<(String, Vec<Value>)>,
+    /// The other choices that it needs: the name of each ("size" is the
+    /// step's own) and the values that will do.
+    pub only: Vec<(String, Vec<Value>)>,
+}
+
+impl Declared {
+    /// Can a step of this type use the setting?
+    pub fn suits_step(&self, ty: &str) -> bool {
+        let suits = match self.scope {
+            Scope::Any => true,
+            Scope::WithPicture => ty != "image",
+            Scope::WithoutPicture => ty == "image",
+        };
+        suits && !(self.no_mask && ty == "inpaint")
+    }
+
+    /// The value as this setting takes it. None when it does not.
+    fn value_for(&self, value: &Value) -> Option<Value> {
+        if let Some(values) = &self.values {
+            let listed = values.iter().find(|listed| **listed == value_text(value))?;
+            return if self.numeric { number(&listed.as_str().into()).map(json_number) } else { Some(listed.as_str().into()) };
+        }
+        let Some((min, max)) = self.range else { return Some(value.clone()) };
+        number(value).filter(|x| (min..=max).contains(x) && (!self.int || x.fract() == 0.0)).map(json_number)
+    }
+}
+
+/// `max_images` is "Max images".
+pub(crate) fn label_of(key: &str) -> String {
+    let mut letters = key.chars();
+    letters.next().into_iter().flat_map(char::to_uppercase).chain(letters).map(|c| if c == '_' { ' ' } else { c }).collect()
 }
 
 /// Not a setting of `modelOpts`: what the step has a field for, and limits.
@@ -50,11 +98,22 @@ fn range(entry: &Value) -> Option<Declared> {
 }
 
 /// The settings that the image model of a catalog row has, by name: those that
-/// the row declares, and those that the catalog leaves out.
+/// the row declares, and those that the catalog leaves out. A plain number in
+/// the row is a limit and no setting.
 pub(crate) fn row_options(row: &Value) -> Vec<(String, Declared)> {
-    let mut parameters = undeclared_image_options(row["id"].as_str().unwrap_or_default());
-    parameters.extend(row["supported_parameters"].as_object().cloned().unwrap_or_default());
-    declared_options(&parameters)
+    let model = row["id"].as_str().unwrap_or_default();
+    let declared = row["supported_parameters"].as_object().cloned().unwrap_or_default();
+    let mut out = declared_options(&declared);
+    for (name, option) in more_options(model) {
+        let is_declared = declared.get(name).is_some_and(|entry| *entry == true || entry.is_object() || entry.is_array());
+        if !is_declared && out.iter().all(|(known, _)| known != name) {
+            out.push((name.to_owned(), option));
+        }
+    }
+    for without in own_mask(model).map_or(&[][..], |mask| mask.without) {
+        out.iter_mut().filter(|(name, _)| name == without).for_each(|(_, option)| option.no_mask = true);
+    }
+    out
 }
 
 fn declared_options(parameters: &Map<String, Value>) -> Vec<(String, Declared)> {
@@ -81,7 +140,7 @@ fn declared_options(parameters: &Map<String, Value>) -> Vec<(String, Declared)> 
                 None => continue,
             },
         };
-        out.push((name.clone(), declared));
+        out.push((name.clone(), Declared { label: label_of(name), ..declared }));
     }
     let sizes = texts(parameters.get("resolutions"));
     let choice_with = |out: &[(String, Declared)], value: &str| {
@@ -98,7 +157,7 @@ fn declared_options(parameters: &Map<String, Value>) -> Vec<(String, Declared)> 
             let Some(owner) = choice_with(&out, name) else { continue };
             for (key, entry) in entry.as_object().into_iter().flatten() {
                 let Some(declared) = range(entry) else { continue };
-                let declared = Declared { only: Some((owner.clone(), vec![Value::from(name.as_str())])), ..declared };
+                let declared = Declared { label: label_of(key), only: vec![(owner.clone(), vec![Value::from(name.as_str())])], ..declared };
                 match out.iter_mut().find(|(known, _)| known == key) {
                     Some(known) => known.1 = declared,
                     None => out.push((key.clone(), declared)),
@@ -112,37 +171,25 @@ fn declared_options(parameters: &Map<String, Value>) -> Vec<(String, Declared)> 
             None => continue,
         };
         if let Some(on) = only.first().and_then(Value::as_str).and_then(|first| choice_with(&out, first)) {
-            out[place].1.only = Some((on, only));
+            out[place].1.only = vec![(on, only)];
         }
     }
     out
 }
 
-/// JavaScript's Number(value).
-fn as_number(value: &Value) -> f64 {
-    match value {
-        Value::Null => 0.0,
-        Value::Bool(yes) => f64::from(u8::from(*yes)),
-        value => js_number(&value_text(value)),
-    }
-}
-
 /// The settings saved for one model, cut to what the model of this `row` has:
-/// its names, its values, and what the other choices allow.
+/// its names, its values in its own type, and what the other choices allow.
 pub(crate) fn fit_options(options: Option<&Value>, row: &Value, size: Option<&Value>) -> Map<String, Value> {
     let declared = row_options(row);
     let find = |name: &str| declared.iter().find(|(known, _)| known == name).map(|(_, declared)| declared);
-    let mut out: Map<String, Value> = options.and_then(Value::as_object).into_iter().flatten().filter(|(name, value)| {
-        find(name).is_some_and(|declared| match (&declared.values, declared.range) {
-            (Some(values), _) => values.contains(&value_text(value)),
-            (None, Some((min, max))) => (min..=max).contains(&as_number(value)),
-            (None, None) => true,
-        })
-    }).map(|(name, value)| (name.clone(), value.clone())).collect();
+    let saved = options.and_then(Value::as_object).into_iter().flatten();
+    let mut out: Map<String, Value> = saved.filter_map(|(name, value)| Some((name.clone(), find(name)?.value_for(value)?))).collect();
     for name in out.keys().cloned().collect::<Vec<_>>() {
-        let Some((on, values)) = find(&name).and_then(|declared| declared.only.as_ref()) else { continue };
-        let now = if on == "size" { size } else { out.get(on).or_else(|| find(on)?.default.as_ref()) };
-        if !now.is_some_and(|now| values.iter().any(|value| value_text(value) == value_text(now))) {
+        let fits = find(&name).into_iter().flat_map(|declared| &declared.only).all(|(on, values)| {
+            let now = if on == "size" { size } else { out.get(on).or_else(|| find(on)?.default.as_ref()) };
+            now.is_some_and(|now| values.iter().any(|value| value_text(value) == value_text(now)))
+        });
+        if !fits {
             out.shift_remove(&name);
         }
     }

@@ -3,13 +3,15 @@
 use crate::air::air_params;
 use crate::client::takes_no_prompt;
 use crate::inputs::Inputs;
-use crate::local_media::{mask_to_source, picture_size};
+use crate::local_media::{mask_to_source, picture_size, turned_mask};
 use crate::lora::lora_params;
 use crate::media::{b64_image_mime, Sizes};
 use crate::model_settings::image_settings;
 use crate::nodes::pictures::{inline_length, model_pictures, send_pictures, text_length, Named};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
+use crate::own_mask::own_mask;
 use crate::picture_sets::pictures_asked;
+use crate::reply::first_link;
 use crate::step::{empty_result, Step};
 use crate::values::{json_number, number, value_text, whole_number};
 use crate::{stop, Node, Result};
@@ -96,17 +98,21 @@ fn generate(node: &Node, step: &Step, picture: Picture) -> Result<NodeOutcome> {
     };
     put("prompt", Some(picture.prompt).filter(|prompt| !prompt.is_empty()).map(Value::from));
     put("imageDataUrl", picture.source);
-    put("maskDataUrl", picture.mask.map(Value::from));
+    let own_mask = own_mask(&model);
+    let mask = picture.mask.map(Value::from);
+    put("maskDataUrl", mask.clone().filter(|_| own_mask.is_none()));
     for (key, value) in picture.params {
         put(&key, Some(value));
+    }
+    if let Some(((own, mask), body)) = own_mask.zip(mask).zip(body.as_object_mut()) {
+        own.name(body, mask);
     }
     let answer = step.post_json("/v1/images/generations", &body)?;
     drop(body);
     let (mut urls, mut layers) = (Vec::new(), Vec::new());
-    let text = |value: &'_ Value| value.as_str().filter(|text| !text.is_empty()).map(str::to_owned);
     for item in answer["data"].as_array().into_iter().flatten() {
         let inline = item["b64_json"].as_str().filter(|b64| is_base64(b64));
-        if let Some(url) = inline.map(|b64| format!("data:{};base64,{b64}", b64_image_mime(b64))).or_else(|| text(&item["url"])) {
+        if let Some(url) = inline.map(|b64| format!("data:{};base64,{b64}", b64_image_mime(b64))).or_else(|| first_link(item, &["/url"]).map(str::to_owned)) {
             urls.push(url);
             layers.push(item["layer"].clone());
         }
@@ -161,7 +167,12 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     let source = model_pictures(step, node, &[(Some(&original), WHAT)])?.remove(0).unwrap_or_default();
     let params = image_params(node, step, Some(&original))?;
     let prompt = edit_prompt(node, step);
-    let mask = mask_to_source(&painted, &source)?;
+    let is_black = own_mask(&model_of(node)).is_some_and(|own| own.is_black);
+    let mask_for = |picture: &str| {
+        let mask = mask_to_source(&painted, picture)?;
+        if is_black { turned_mask(&mask) } else { Ok(mask) }
+    };
+    let mask = mask_for(&source)?;
     let paint = |image: &str, mask: String| {
         generate(node, step, Picture { prompt: prompt.clone(), source: Some(image.into()), mask: Some(mask), params: params.clone() })
     };
@@ -174,6 +185,6 @@ pub(crate) fn run_inpaint(node: &Node, inputs: &Inputs, step: &Step) -> Result<N
     send_pictures(step, node, &[(Some(&source), WHAT)], Sizes { image: inline_length(&mask), text: text_length(&prompt), ..Sizes::default() }, |images| {
         let image = images[0].as_deref().unwrap_or_default();
         let fits = image == source || picture_size(image)? == drawn;
-        paint(image, if fits { mask.clone() } else { mask_to_source(&painted, image)? })
+        paint(image, if fits { mask.clone() } else { mask_for(image)? })
     }, |_| None)
 }

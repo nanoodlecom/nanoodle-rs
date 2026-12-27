@@ -2,10 +2,11 @@
 //! returns a report, and a relief can return its height map alone. All of it
 //! was paid for, so only a job that returned nothing usable has failed.
 
-use crate::job_status::{asset_kind, js_str, parse_status_assets, status_output, Asset, Roles};
+use crate::job_status::{asset_kind, parse_status_assets, status_output, Asset, Roles};
+use crate::reply::first_link;
 use crate::result_files::ResultFiles;
 use crate::step::empty_result;
-use crate::values::{has_prefix, has_word, is_hosted, object, pretty_json, value_text};
+use crate::values::{has_prefix, has_word, object, pretty_json, value_text};
 use crate::{NanoodleError, Result};
 use serde_json::{Map, Value};
 
@@ -111,7 +112,7 @@ fn items(value: &Value) -> &[Value] {
 }
 
 fn is_link(url: &str) -> bool {
-    is_hosted(url) || has_prefix(url, "/api/") || has_prefix(url, "/v1/")
+    ["http://", "https://", "//", "/api/", "/v1/"].iter().any(|start| has_prefix(url, start))
 }
 
 /// The link that a value is, or has as its `url`.
@@ -143,10 +144,9 @@ fn mesh_url(reply: &Value, model: &str) -> String {
         return String::new();
     }
     if model == "speridlabs/idol" {
-        return js_str(&reply["model_mesh"]["url"]).unwrap_or_default();
+        return first_link(reply, &["/model_mesh/url"]).unwrap_or_default().to_owned();
     }
-    let first = &reply["videoUrls"][0];
-    [&reply["model_url"], &reply["model"]["url"], &reply["video"]["url"], first, &first["url"]].into_iter().find_map(js_str).unwrap_or_default()
+    first_link(reply, &["/model_url", "/model/url", "/video/url", "/videoUrls/0", "/videoUrls/0/url"]).unwrap_or_default().to_owned()
 }
 
 /// What the label of a file says about its kind, for a file that does not
