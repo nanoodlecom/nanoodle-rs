@@ -225,6 +225,13 @@ pub(crate) fn whole_number(v: Option<&Value>, fallback: i64) -> i64 {
     v.and_then(number).map_or(fallback, |x| x.trunc() as i64)
 }
 
+/// The number with this many decimals, as JavaScript's toFixed() writes it. It
+/// rounds one in the middle up, where `{:.2}` goes to the even side.
+pub(crate) fn to_fixed(x: f64, decimals: usize) -> String {
+    let is_middle = x * f64::powi(2.0, decimals as i32 + 1) % 2.0 == 1.0;
+    format!("{:.decimals$}", if is_middle { x.next_up() } else { x })
+}
+
 /// A number as JSON holds it, whole numbers without a fraction.
 pub(crate) fn json_number(x: f64) -> Value {
     if x.fract() == 0.0 && x.abs() < 9.0e15 { Value::from(x as i64) } else { Value::from(x) }

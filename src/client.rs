@@ -679,12 +679,20 @@ fn may_pass(status: u16) -> bool {
     matches!(status, 408 | 409 | 425 | 429) || status >= 500
 }
 
+/// Does the link itself say who asks? No browser opens such a file for a page.
+fn has_password(link: &str) -> bool {
+    Url::parse(link).is_ok_and(|url| !url.username().is_empty() || url.password().is_some())
+}
+
 /// GET a file. That is free, so a busy answer, a lost connection or a body
 /// that broke off is tried again, three times in all. A host that falls
 /// silent is not: that took five minutes already. The last answer comes back
 /// whatever its status. When that is good, its body is whole or larger than
 /// the request allows.
 pub(crate) fn fetch_file(request: &Request, agents: &Agents) -> Result<Response> {
+    if has_password(&request.url) {
+        return Err(NanoodleError::with_code(ErrorCode::Download, "a link with a user name or a password in it is not opened"));
+    }
     let mut attempt = 1;
     loop {
         let silent = |error: &ureq::Error| matches!(error, ureq::Error::Timeout(kind) if !is_connecting(*kind));
@@ -849,7 +857,7 @@ impl Ctx {
         if !usable || !self.base_url.contains("://") {
             return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "the base URL is not an http(s) address"));
         }
-        if Url::parse(&self.base_url).is_ok_and(|url| !url.username().is_empty() || url.password().is_some()) {
+        if has_password(&self.base_url) {
             return Err(NanoodleError::with_code(
                 ErrorCode::InvalidSetting, "the base URL holds a user name or password, which cannot be sent",
             ));

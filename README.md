@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.7.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.8.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -152,8 +152,8 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
-| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo, ivideo, model3d‡, vedit, lipsync, music, remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶ |
+| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶ |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
@@ -175,14 +175,15 @@ Transcribe as a link.
 A saved graph can name a file that is online in the `url` of an image, audio or video input.
 The link has to start with `https://`, and it must not lead to your own computer or network.
 
-The newest step of the editor, Overlay video, is not in this version yet.
+Three steps of the editor are not in this version: Animate 2D (`animate2d`), Motion director
+(`motiondirector`) and Particle backdrop (`particles`).
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
 - † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
   with `dedup: false` work without FFmpeg. Other files, and steps that make a film or mix
   sounds, need `ffmpeg` and `ffprobe` on your `PATH`. An SVG needs Chromium.
-- \* **inpaint:** white in the mask is painted, black is kept. A cutout, a picture without its
-  background, is painted over in its shape.
+- \* **inpaint:** white in the mask is painted, black is kept, whatever the model expects. A cutout,
+  a picture without its background, is painted over in its shape.
 - ‖ **decide:** picks a picture, chooses a label, scores, or answers yes or no.
   [It can also stop or route a workflow](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#gates-and-routes).
 - ‡ **model3d:** turns pictures or a prompt into a 3D file, or works on a file you have.
@@ -241,7 +242,7 @@ sound into `audio`. Videos go into `vid1`, `vid2`, and need FFmpeg.
 `build3d` gives a GLB file with named parts and animations. Both can change what they made too.
 
 What the model wrote runs in Chromium's sandbox and reaches no network. If the sandbox cannot
-start, the step ends before its model is asked. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
+start, the run stops before anything is paid. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
 container of its own.
 
 ## Local examples
@@ -285,9 +286,10 @@ or texture of its own, or one behind it (`codeColor`, `backTexture`), or a pictu
 
 `lettering` sews words onto cloth. Wire a picture to `material` or `background` to make the
 letters or the ground from it. `"backing": "transparent"` gives the words alone, as a PNG, and
-`"shape": "background"` a picture in the shape of the wired background. An image input can hold a
-recipe of the editor's Texture maker in place of a file, and draws it when it runs. Both need
-Chromium. Save this as `sign.json`:
+`"shape": "background"` a picture in the shape of the wired background. `x` and `y` put the middle
+of the words somewhere else, in percent of the picture: `"x": 30, "y": 80` is left of the middle and
+low. An image input can hold a recipe of the editor's Texture maker in place of a file, and draws it
+when it runs. Both need Chromium. Save this as `sign.json`:
 
 ```json
 {
@@ -309,7 +311,7 @@ nanoodle-rs run sign.json --set sign.finish=neon --set sign.duration=3 --out ./s
 ```
 
 Glowing letters take their time to draw: this film about a minute. An empty line starts a new
-page, and `[0:12]` before a line shows it at that moment.
+page, and `[0:12]` before a line shows it at that moment. `x` and `y` work here too.
 [All settings](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#video-lettering).
 
 ### Watch a fox walk

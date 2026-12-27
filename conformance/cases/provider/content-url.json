@@ -359,5 +359,61 @@
         }
       ]
     }
+  },
+  {
+    "name": "link-without-a-scheme",
+    "note": "a link that begins with two slashes leads to another host, over the protocol of the provider's address. A result behind it was paid for",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "image",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [
+            {
+              "url": "//127.0.0.1:{{otherPort}}/a.png"
+            }
+          ],
+          "cost": 0.1
+        }
+      },
+      {
+        "origin": "other",
+        "path": "^/a.png$",
+        "asset": "pic"
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "same": "{{data:pic}}"
+        }
+      },
+      "costUsd": 0.1,
+      "noCredentialsAtOther": true
+    }
   }
 ]

@@ -4,12 +4,13 @@
 use crate::fitted_sound::sound_ports;
 use crate::inputs::Inputs;
 use crate::linked_sound::linked_seconds;
-use crate::local_media::{measured_seconds, stated_seconds};
+use crate::local_media::{sound_seconds, stated_seconds, Tracks};
 use crate::media::data_url_bytes;
 use crate::nodes::model_of;
 use crate::unset::js_space;
 use crate::values::{has_prefix, number, truthy};
-use crate::video::parameters;
+use crate::video::{model_opts, parameters};
+use crate::video_jobs::{is_sound_job, longest_talk};
 use crate::wording::is_word;
 use crate::{cat_item, stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::Value;
@@ -66,6 +67,9 @@ fn is_limit(key: &str) -> bool {
 /// is none: a longer sound runs and costs no more.
 fn longest_sound(row: &Value) -> Option<f64> {
     truthy(row["capabilities"].get("audio_input"))?;
+    if let Some(longest) = longest_talk(row) {
+        return Some(longest);
+    }
     let lists = [&row["pricing"], &row["supported_parameters"]].into_iter().filter_map(Value::as_object).flatten();
     if let Some(most) = lists.filter(|(key, _)| is_limit(key)).filter_map(|(_, value)| number(value)).find(|most| *most > 0.0) {
         return Some(most);
@@ -92,7 +96,11 @@ fn limited<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Value
     if !matches!(node.ty.as_str(), "tvideo" | "ivideo" | "vedit" | "lipsync") {
         return Ok(None);
     }
-    let Some(most) = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node))).and_then(longest_sound) else { return Ok(None) };
+    let row = catalog.and_then(|catalog| cat_item(catalog, "video", &model_of(node)));
+    // New lips for a clip end with the shorter of the two, so their sound can
+    // be longer.
+    let is_dub = node.ty == "vedit" && row.is_some() && is_sound_job(&model_opts(node), row);
+    let Some(most) = row.filter(|_| !is_dub).and_then(longest_sound) else { return Ok(None) };
     let ports = sound_ports(node, wired, catalog)?;
     let goes_out = |port: &str| node.ty == "lipsync" && port == "audio" || ports.contains(&port);
     let sounds = ["audio", "audio2"].iter().filter(|port| goes_out(port)).filter_map(|port| wired.iter().find(|(own, _)| own == port));
@@ -112,7 +120,7 @@ fn check(seconds: Option<f64>, most: f64) -> Result<()> {
 pub(crate) fn check_held_length(node: &Node, media: &[(&str, &str)], catalog: Option<&Value>) -> Result<()> {
     let held: Vec<(&str, &str)> = media.iter().copied().filter(|(_, url)| has_prefix(url, "data:")).collect();
     let Some((most, sounds)) = limited(node, &held, catalog)? else { return Ok(()) };
-    sounds.into_iter().try_for_each(|url| check(stated_seconds(&data_url_bytes(url)?.0), most))
+    sounds.into_iter().try_for_each(|url| check(stated_seconds(&data_url_bytes(url)?.0, Tracks::All), most))
 }
 
 /// In the step: all of them. One that cannot be measured goes out, and the
@@ -121,7 +129,7 @@ pub(crate) fn check_sound_length(node: &Node, inputs: &Inputs, catalog: Option<&
     let Some((most, sounds)) = limited(node, &inputs.filled(), catalog)? else { return Ok(()) };
     for url in sounds {
         let seconds = if has_prefix(url, "data:") {
-            data_url_bytes(url).and_then(|(bytes, _)| measured_seconds(&bytes, url))
+            data_url_bytes(url).and_then(|(bytes, _)| sound_seconds(&bytes, url))
         } else {
             linked_seconds(url, "").map(Some)
         };
@@ -134,7 +142,7 @@ pub(crate) fn check_sound_length(node: &Node, inputs: &Inputs, catalog: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Map};
 
     #[test]
     fn a_text_names_the_longest_length() {
@@ -157,5 +165,39 @@ mod tests {
         assert_eq!(of(json!({ "supported_parameters": { "parameters": { "audio": { "description": "A voice, up to 15 seconds." } } } })), Some(15.0));
         assert_eq!(of(json!({ "description": "Clips of up to 90 seconds. Takes audio of 2-30 seconds, at most 1 minute.\nUp to 5 minutes." })), Some(60.0));
         assert_eq!(longest_sound(&json!({ "pricing": { "max_audio_seconds": 30 } })), None);
+    }
+
+    #[test]
+    fn a_portrait_talks_as_long_as_its_own_limit_says() {
+        // Mono at 8 kHz, 8 bits.
+        let wav = |seconds: u32| {
+            let (length, rate) = (8000 * seconds, 8000_u32.to_le_bytes());
+            let head = [b"RIFF", &(length + 36).to_le_bytes()[..], b"WAVEfmt ", &16_u32.to_le_bytes(), &[1, 0, 1, 0], &rate, &rate, &[1, 0, 8, 0], b"data", &length.to_le_bytes()];
+            crate::media::bytes_to_data_url(&[head.concat(), vec![0; length as usize]].concat(), Some("audio/wav"))
+        };
+        let row = |id: &str, mode: &str, pricing: Value| {
+            let mut row = json!({ "id": id, "capabilities": { "audio_input": true, "image_to_video": true }, "pricing": pricing, "supported_parameters": { "parameters": {
+                "audio": { "description": "Talking Avatar follows the supplied audio for 1–180 seconds; Lipsync dubs up to 60 seconds." }, "video": {},
+            } } });
+            row["supported_parameters"]["parameters"][mode] = json!({ "options": [{ "value": "auto" }, { "value": "talking-avatar" }, { "value": "lipsync" }] });
+            row
+        };
+        let catalog = json!({ "video": [
+            row("seedance", "mode", json!({ "talking_avatar": { "per_second_by_resolution": { "720p": 0.5 }, "max_duration": 120 } })),
+            row("wan", "mode", json!({ "talking_avatar_per_second_by_resolution": { "720p": 0.1 }, "maximum_billable_duration": 45 })),
+            row("p-video", "generation_mode", json!({ "per_second": 0.04, "lipsync": { "per_second": 0.025 } })),
+        ] });
+        let check = |ty: &str, model: &str, seconds: u32, options: Value| {
+            let fields = Map::from_iter([("model".into(), model.into()), ("modelOpts".into(), options)]);
+            let node = Node { id: "n".into(), ty: ty.into(), fields, name: None, unknown: false };
+            check_held_length(&node, &[("image", "https://m.example/a.png"), ("audio", &wav(seconds))], Some(&catalog))
+        };
+        for (model, longest) in [("seedance", 120), ("wan", 45), ("p-video", 180)] {
+            check("lipsync", model, longest, json!({})).unwrap();
+            let error = check("lipsync", model, longest + 1, json!({})).unwrap_err();
+            assert!(error.code == Some(ErrorCode::UnsupportedModelInput) && error.message.contains(&format!("takes up to {longest} s")), "{model}: {error}");
+        }
+        // New lips end with the clip.
+        check("vedit", "p-video", 200, json!({ "generation_mode": "lipsync" })).unwrap();
     }
 }

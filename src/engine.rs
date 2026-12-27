@@ -5,16 +5,16 @@
 use crate::branches::{answers_yes_no, brings_nothing, is_run_if};
 use crate::endpoint::{check_sound, is_at_home};
 use crate::graph::is_field_wire;
-use crate::inputs::{Inputs, Ports, Supplier};
+use crate::inputs::{first_picture, is_media_port, Inputs, Ports, Supplier};
 use crate::local_links::{is_local_link, linked_sound, LocalFiles, Writers};
 use crate::missing_outputs::{check_missing_files, check_still_render};
 use crate::model_lists::Lists;
-use crate::model3d::{is_mesh_link, view_mover};
+use crate::model3d_request::{is_mesh_link, view_mover};
 use crate::nodes::{model_of, run_node, NodeOutcome};
 use crate::page_drawing::Drawings;
 use crate::picture_sets::{picture_number, place_of};
 use crate::planned_settings::stored_settings;
-use crate::preflight::{skips_failure, step_limit, with_changes, Plan};
+use crate::preflight::{held_meshes, skips_failure, step_limit, with_changes, Plan};
 use crate::provider_media::take_wired;
 use crate::requirements::wired_field;
 use crate::result::{Gate, NodeRecord, PromptTrim, Status};
@@ -118,6 +118,14 @@ struct Ready<'n> {
 fn is_input(node: &Node, link: &Link, source: &Source) -> bool {
     !is_field_wire(node, link, source.node) || is_mesh_link(node, link, || source.out.get(&link.from_port)?.as_str().map(str::to_owned))
         || node.ty == "endpoint" && matches!(link.to_port.as_str(), "url" | "mode")
+}
+
+/// What a wire brings to this step. An input that reads a text gets the first
+/// picture of a list. A media port chooses for itself (`Inputs::connect`).
+fn for_input<'s>(node: &Node, link: &Link, source: &'s Source) -> Option<&'s Value> {
+    let value = source.value(&link.from_port)?;
+    let is_text = link.from_port == "images" && (!is_media_port(&link.to_port) || !is_input(node, link, source));
+    if is_text && value.is_array() { Some(&value[first_picture(value)?]) } else { Some(value) }
 }
 
 /// A finished step, and the event that announces it.
@@ -291,7 +299,7 @@ impl<'g> Run<'_, 'g> {
         active.retain(|(link, _)| !is_run_if(link));
         check_missing_files(&active)?;
         check_still_render(&active, |source| (source.gives("image") && !source.gives("video")).then_some(source.node.ty.as_str()), carries)?;
-        let mut supplied: Vec<_> = active.into_iter().filter(carries).collect();
+        let mut supplied: Vec<_> = active.into_iter().filter(|(link, source)| for_input(node, link, source).is_some()).collect();
         if let Some(conflict) = competing_wires(supplied.iter().map(|(link, _)| *link)).into_iter().next() {
             return Err(conflict);
         }
@@ -307,7 +315,7 @@ impl<'g> Run<'_, 'g> {
         let mut changes = stored_settings(node, stored.map(|(link, _)| link), self.plan.defaults);
         let mut texts: Vec<(String, String)> = Vec::new();
         for (link, source) in supplied.iter().filter(|(link, source)| !is_input(node, link, source)) {
-            let value = source.value(&link.from_port).unwrap_or(&Value::Null);
+            let value = for_input(node, link, source).unwrap_or(&Value::Null);
             if is_setting(link) {
                 texts.push((link.to_port.clone(), value_text(value)));
             } else {
@@ -348,7 +356,7 @@ impl<'g> Run<'_, 'g> {
         for (link, source) in supplied.iter().filter(|(link, source)| is_input(node, link, source)) {
             let (port, place) = source.place(&link.from_port);
             let from = Supplier { ports: &source.out, port, place, name: &|| source.node.display_name(), writers: source.writers.as_ref() };
-            take_wired(step, &node.ty, &link.to_port, &from, &mut inputs)?;
+            take_wired(step, node, &link.to_port, &from, &mut inputs)?;
         }
         let writers = |port: &str| supplied.iter().find(|(link, _)| link.to_port == port).and_then(|(_, source)| source.writers.as_ref());
         if node.ty == "model3d" {
@@ -360,7 +368,7 @@ impl<'g> Run<'_, 'g> {
         let is_wired = inputs.ports().iter().any(|(port, filled)| *filled && matches!(*port, "audio" | "video"));
         if let Some(link) = linked_sound(node).filter(|link| !is_wired && is_local_link(link)) {
             let from = Supplier { ports: &object("url", link).into(), port: "url", place: None, name: &|| node.display_name(), writers: writers("url") };
-            take_wired(step, &node.ty, "audio", &from, &mut inputs)?;
+            take_wired(step, node, "audio", &from, &mut inputs)?;
         }
         if let Some(writers) = writers("audio").filter(|_| node.ty == "endpoint") {
             check_sound(node, &inputs, writers)?;
@@ -388,6 +396,7 @@ impl<'g> Run<'_, 'g> {
         step.foreign = !foreign[index].is_empty();
         let is_cut = |link: &&Link| matches!(graph.nodes[wiring.source(link)].ty.as_str(), "trim" | "extractaudio");
         step.cuts = wiring.inbound[index].iter().map(|&link| &graph.links[link]).filter(is_cut).map(|link| link.to_port.as_str()).collect();
+        step.meshes = held_meshes(self.plan, index);
         step.leads_to = wiring.outbound[index].iter().map(|&link| &graph.links[link]).map(|link| (link, &graph.nodes[wiring.target(link)])).collect();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.

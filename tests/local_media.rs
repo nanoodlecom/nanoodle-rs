@@ -294,6 +294,35 @@ fn a_browser_leaves_no_helper_and_no_folder_behind() {
     }
 }
 
+/// The system ends Chromium itself with a command that is killed, and not what
+/// a program around it has started. That goes with the pipes.
+#[test]
+#[cfg(target_os = "linux")]
+fn chromium_ends_by_itself_when_the_command_is_killed() {
+    let bench = Bench::new("killed");
+    let pid = bench.0.join("pid");
+    let read = format!("cat <&3 >/dev/null &\necho $! > '{}'\nwait", pid.display());
+    bench.program("chrome", &format!("case \"$*\" in *--remote-debugging-pipe*) {read};; esac"));
+    let letters = graph(&[node("n", "lettering", json!({ "text": "Hi" }))], &[]);
+    let provider = Provider::echo();
+    let mut command = bench.command(&provider, &letters, "/bin:/usr/bin".into());
+    let mut command = command.env("NANOODLE_CHROME", bench.0.join("bin/chrome")).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+    let limit = Instant::now() + Duration::from_secs(60);
+    let chromium = loop {
+        match std::fs::read_to_string(&pid) {
+            Ok(pid) if pid.ends_with('\n') => break pid,
+            _ => assert!(Instant::now() < limit, "the browser did not start"),
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    command.kill().unwrap();
+    command.wait().unwrap();
+    while is_running(chromium.trim()) {
+        assert!(Instant::now() < limit, "the browser is still running");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
 /// The number of the group of each process, and its command line.
 #[cfg(target_os = "linux")]
 fn processes() -> impl Iterator<Item = (PathBuf, String, String)> {
@@ -424,12 +453,17 @@ fn when_the_encoder_ends_in_the_middle_of_a_film_its_words_are_the_error() {
         let Some((graph, path)) = film(&bench, "60", Value::Null, "rgba", &script) else { return };
         let temp = short_temp("dies");
         let output = bench.command(&Provider::echo(), &graph, path).env("TMPDIR", &temp).output().unwrap();
-        let (still, files) = (groups_with(&temp), std::fs::read_dir(&temp).unwrap().count());
+        let (ended, files) = (Instant::now(), std::fs::read_dir(&temp).unwrap().count());
         std::fs::remove_dir_all(&temp).unwrap();
         let after = dead.metadata().unwrap().modified().unwrap().elapsed().unwrap();
         assert!(after < Duration::from_secs(20), "it does not draw the rest: {after:?}");
         assert_eq!(report(&output)["nodes"]["film"]["error"], error);
-        assert_eq!((still, files), (Vec::new(), 0));
+        assert_eq!(files, 0);
+        // Google Chrome has two crash reporters in groups of their own. They end by themselves, a moment after it.
+        while let still @ [_, ..] = groups_with(&temp).as_slice() {
+            assert!(ended.elapsed() < Duration::from_secs(5), "{:?}", at_work(still));
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 }
 

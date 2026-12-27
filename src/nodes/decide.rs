@@ -9,7 +9,7 @@ use crate::{cat_item, local_media, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map, Value};
 
 #[derive(Clone, Copy, PartialEq)]
-enum Mode {
+pub(crate) enum Mode {
     Pick,
     Choose,
     Score,
@@ -17,7 +17,7 @@ enum Mode {
 }
 
 impl Mode {
-    fn of(node: &Node) -> Self {
+    pub fn of(node: &Node) -> Self {
         if answers_yes_no(node) {
             return Mode::YesNo;
         }

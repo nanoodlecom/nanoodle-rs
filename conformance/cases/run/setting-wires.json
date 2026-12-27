@@ -1448,6 +1448,117 @@
     }
   },
   {
+    "name": "option-with-a-digit-in-its-name",
+    "note": "a wire can fill a setting whose name has a digit in it",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]},
+      "clear": {"png": [60, 40, "#ffffff00"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "t", "type": "text", "fields": {"text": "Inspire"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "bria/fibo-2", "size": "auto", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "modelOpts.fibo2_mode"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "bria/fibo-2", "prompt": "hat", "n": 1, "response_format": "b64_json", "size": "auto", "aspect_ratio": "auto", "fibo2_mode": "inspire", "imageDataUrl": "{{data:src}}"}}
+      ]
+    }
+  },
+  {
+    "name": "option-that-does-not-go-with-a-mask",
+    "note": "on Inpaint a wire into a setting that gives way to the mask of the model is left out, whatever it brings",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "t", "type": "text", "fields": {"text": "Inspire"}},
+        {"id": "o", "type": "text", "fields": {"text": "any color"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "bria/fibo-2", "size": "auto", "prompt": "hat"}},
+        {"id": "b", "type": "inpaint", "fields": {"model": "ideogram/v4.6", "size": "auto", "prompt": "hat"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "modelOpts.fibo2_mode"}},
+        {"id": "4", "from": {"node": "i", "port": "image"}, "to": {"node": "b", "port": "image"}},
+        {"id": "5", "from": {"node": "k", "port": "image"}, "to": {"node": "b", "port": "mask"}},
+        {"id": "6", "from": {"node": "o", "port": "text"}, "to": {"node": "b", "port": "modelOpts.background"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "bria/fibo-2",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]},
+            "fibo2_masked_edit": true,
+            "fibo2_mode": "edit"
+          }
+        },
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "ideogram/v4.6",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#000000ff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
     "name": "bare-answer-where-nothing-is-saved",
     "note": "it is none either where the step has nothing of its own, so the model decides",
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
@@ -1486,6 +1597,352 @@
     "expect": {
       "statuses": {"s": "done"},
       "requests": [{"path": {"$contains": "decision"}}, {"path": "/api/generate-video", "body": {"aspect_ratio": {"$any": true}}}]
+    }
+  },
+  {
+    "name": "picture-for-a-setting",
+    "note": "the picture of an input step is no text, although its base64 begins like a shape that the model has. Nothing is paid for",
+    "catalog": {
+      "video": [
+        {
+          "id": "v",
+          "supported_parameters": {
+            "parameters": {
+              "duration": {
+                "type": "select",
+                "options": [
+                  "4",
+                  "6",
+                  "8"
+                ]
+              },
+              "aspect_ratio": {
+                "type": "select",
+                "options": [
+                  "16:9",
+                  "7:3"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {
+            "image": "data:image/png;base64,7x3"
+          }
+        },
+        {
+          "id": "q",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "a scene"
+          }
+        },
+        {
+          "id": "v",
+          "type": "tvideo",
+          "fields": {
+            "model": "v"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "1",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "v",
+            "port": "aspect"
+          }
+        },
+        {
+          "id": "2",
+          "from": {
+            "node": "q",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "got “data:image/png;base64,7x3” from its wire"
+        }
+      },
+      "refused": "v"
+    }
+  },
+  {
+    "name": "made-picture-for-a-setting",
+    "note": "nor is a picture that a step made",
+    "catalog": {
+      "video": [
+        {
+          "id": "v",
+          "supported_parameters": {
+            "parameters": {
+              "duration": {
+                "type": "select",
+                "options": [
+                  "4",
+                  "6",
+                  "8"
+                ]
+              },
+              "aspect_ratio": {
+                "type": "select",
+                "options": [
+                  "16:9",
+                  "7:3"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "i",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "p"
+          }
+        },
+        {
+          "id": "v",
+          "type": "tvideo",
+          "fields": {
+            "model": "v",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "1",
+          "from": {
+            "node": "i",
+            "port": "image"
+          },
+          "to": {
+            "node": "v",
+            "port": "aspect"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [
+            {
+              "b64_json": "7x3="
+            }
+          ],
+          "cost": 0.1
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {
+          "nodeId": "v",
+          "code": "invalid-setting",
+          "message": {
+            "$contains": "from its wire. Use one of these"
+          }
+        }
+      ],
+      "costUsd": 0.1,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "sound-for-a-switch",
+    "note": "the link of an input step is judged before the run as well",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "aupload",
+          "fields": {
+            "audio": "{{other}}/a.mp3"
+          }
+        },
+        {
+          "id": "q",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "a scene"
+          }
+        },
+        {
+          "id": "n",
+          "type": "llm",
+          "fields": {
+            "model": "m"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "1",
+          "from": {
+            "node": "a",
+            "port": "audio"
+          },
+          "to": {
+            "node": "n",
+            "port": "showThinking"
+          }
+        },
+        {
+          "id": "2",
+          "from": {
+            "node": "q",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "/a.mp3” from its wire. Use yes or no."
+        }
+      },
+      "refused": "n"
+    }
+  },
+  {
+    "name": "same-text-twice",
+    "note": "two wires that bring the same text are judged like one, before anything is paid",
+    "catalog": {
+      "video": [
+        {
+          "id": "v",
+          "supported_parameters": {
+            "parameters": {
+              "duration": {
+                "type": "select",
+                "options": [
+                  "4",
+                  "6",
+                  "8"
+                ]
+              },
+              "aspect_ratio": {
+                "type": "select",
+                "options": [
+                  "16:9",
+                  "7:3"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "two"
+          }
+        },
+        {
+          "id": "q",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "a scene"
+          }
+        },
+        {
+          "id": "v",
+          "type": "tvideo",
+          "fields": {
+            "model": "v"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "1",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "duration"
+          }
+        },
+        {
+          "id": "2",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "duration"
+          }
+        },
+        {
+          "id": "3",
+          "from": {
+            "node": "q",
+            "port": "text"
+          },
+          "to": {
+            "node": "v",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "got “two” from its wire"
+        }
+      },
+      "refused": "v"
     }
   }
 ]

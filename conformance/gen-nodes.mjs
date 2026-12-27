@@ -67,6 +67,7 @@ const REQUIRED = {
   soundtrack: [{ ports: ["video"] }, { ports: ["audio"] }],
   mixaudio: [{ ports: ["audio*"] }],
   trimvideo: [{ ports: ["video"] }],
+  overlayvideo: [{ ports: ["video"] }, { ports: ["top"] }],
   depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
   render3d: [{ ports: ["model"] }],
   lettering: [{ ports: ["text"], fields: ["text"] }],
@@ -79,7 +80,7 @@ const REQUIRED = {
 
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
 const NEEDS = {
-  vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
+  vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
   render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
 };
 
@@ -144,6 +145,11 @@ const OVERRIDES = [
       { field: "volume*", label: "Volume * (%)", kind: "number", default: "100", when: "the audio port with that number is wired" },
       { field: "start*", label: "Start * (s)", kind: "number", default: "0", when: "the audio port with that number is wired, and listed with when: [mode, together]" },
     ],
+  },
+  {
+    why: "The JS setting list adds this in code, for each wired keyframe. The star is the number as in the settings of mixaudio.",
+    path: ["vedit", "conditionalSettings"],
+    value: [{ field: "keyframeTime*", label: "Keyframe * at (s)", kind: "number", default: "0", when: "the keyframe port with that number is wired. Only the first one has the default" }],
   },
 ];
 

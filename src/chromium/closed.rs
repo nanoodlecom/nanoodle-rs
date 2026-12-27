@@ -72,6 +72,20 @@ pub(crate) enum PageFault {
     Broken(NanoodleError),
 }
 
+/// Why no page of a model can be opened here, or None. Only a start tells
+/// whether this computer allows the sandbox. `step` is the name of the step
+/// that needs it. Fails itself when the run has to stop.
+pub(crate) fn missing_sandbox(step: &str) -> Result<Option<NanoodleError>> {
+    const SOME_STEP: &str = "a step";
+    match ClosedBrowser::start(SOME_STEP, false) {
+        Err(error) if error.code == Some(ErrorCode::MissingTool) => {
+            Ok(Some(NanoodleError { message: error.message.replacen(SOME_STEP, step, 1), ..error }))
+        }
+        // No answer in time: the step finds out.
+        _ => stop::current().check().map(|()| None),
+    }
+}
+
 impl ClosedBrowser {
     /// `solid`: its pages draw in 3D.
     pub fn start(step: &'static str, solid: bool) -> Result<Self> {
@@ -89,10 +103,10 @@ impl ClosedBrowser {
         for (name, _) in std::env::vars_os().filter(|(name, _)| is_secret(&name.to_string_lossy())) {
             start.env_remove(name);
         }
-        let mut program = Chromium::launch(step, start.stderr(Stdio::piped()))?;
-        let said = keep_tail(program.child.stderr.take().expect("piped"));
+        let mut launched = Chromium::launch(step, start.stderr(Stdio::piped()))?;
+        let said = keep_tail(launched.program.child.stderr.take().expect("piped"));
         let limit = Some(Instant::now() + STARTUP_LIMIT);
-        let started = Chromium::ready(step, program, &profile, limit).and_then(|chromium| chromium.connect(limit).map(|_| chromium));
+        let started = Chromium::ready(step, launched, &profile, limit).and_then(|chromium| chromium.connect(limit).map(|_| chromium));
         let chromium = started.map_err(|error| {
             // It has ended by now, and with it what it had to say. A program
             // that got away from it could still hold the pipe.

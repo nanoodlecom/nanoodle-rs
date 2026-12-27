@@ -4,6 +4,7 @@
 
 use crate::model_rules::lookup;
 use crate::unset::{js_space, js_trim};
+use crate::values::to_fixed;
 
 /// Shapes this close to the nearest one count as equally near, as a
 /// difference of ln(width / height).
@@ -71,11 +72,9 @@ fn is_tier(value: &str) -> bool {
     value.strip_suffix(['k', 'K']).is_some_and(|number| !number.is_empty() && number.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit()).is_empty())
 }
 
-/// Are these ratios of more than one shape? They count to two decimals, as
-/// toFixed() writes them. It rounds a number in the middle up, `{:.2}` to the
-/// even side.
+/// Are these ratios of more than one shape? They count to two decimals.
 pub(crate) fn several_shapes(ratios: impl IntoIterator<Item = f64>) -> bool {
-    let mut ratios = ratios.into_iter().map(|ratio| format!("{:.2}", if ratio * 8.0 % 2.0 == 1.0 { ratio.next_up() } else { ratio }));
+    let mut ratios = ratios.into_iter().map(|ratio| to_fixed(ratio, 2));
     let first = ratios.next();
     ratios.any(|ratio| Some(ratio) != first)
 }

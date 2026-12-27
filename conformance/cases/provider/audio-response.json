@@ -162,5 +162,120 @@
       {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
     ],
     "expect": {"statuses": {"n": "done"}, "outputs": {"Out": {"$media": "audio/wav", "bytes": 3}}, "costUsd": 0.2, "costExact": true}
+  },
+  {
+    "name": "link-that-is-no-text",
+    "note": "a number or an object is no link. The step fails with what it cost, and nothing is asked for at “-1”",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "tts",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        },
+        {
+          "id": "b",
+          "type": "music",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "turns": [
+          {
+            "json": {
+              "url": -1,
+              "cost": 0.1
+            }
+          },
+          {
+            "json": {
+              "audioUrl": {
+                "url": "{{other}}/a.mp3"
+              },
+              "cost": 0.1
+            }
+          }
+        ]
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {
+        "a": "error",
+        "b": "error"
+      },
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "empty-result"
+        },
+        {
+          "nodeId": "b",
+          "code": "empty-result"
+        }
+      ],
+      "costUsd": 0.2,
+      "costExact": true,
+      "requestCount": 2
+    }
+  },
+  {
+    "name": "text-behind-a-link-that-is-none",
+    "note": "the next field that can hold the link is read",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "tts",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "json": {
+          "url": -1,
+          "data": {
+            "audioUrl": "{{other}}/a.mp3"
+          },
+          "cost": 0.1
+        }
+      },
+      {
+        "path": "^/a\\.mp3$",
+        "origin": "other",
+        "record": false,
+        "base64": "SUQzBAAAAAAAAAAA",
+        "headers": {
+          "content-type": "audio/mpeg"
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "audio/mpeg"
+        }
+      },
+      "costUsd": 0.1
+    }
   }
 ]

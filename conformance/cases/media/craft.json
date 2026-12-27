@@ -318,7 +318,7 @@
  },
  {
   "name": "draw2d-other-picture",
-  "note": "a picture without a script on `drawing` is refused before anything is paid for",
+  "note": "a picture that comes out of another step is only seen when the step starts. Without a script the step asks nothing",
   "requires": [
    "chrome"
   ],
@@ -346,6 +346,14 @@
      }
     },
     {
+     "id": "r",
+     "type": "resize",
+     "fields": {
+      "width": "4",
+      "height": "3"
+     }
+    },
+    {
      "id": "d",
      "type": "draw2d",
      "name": "Ball",
@@ -360,6 +368,17 @@
      "id": "0",
      "from": {
       "node": "u",
+      "port": "image"
+     },
+     "to": {
+      "node": "r",
+      "port": "image"
+     }
+    },
+    {
+     "id": "1",
+     "from": {
+      "node": "r",
       "port": "image"
      },
      "to": {

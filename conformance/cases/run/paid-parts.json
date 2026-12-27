@@ -110,7 +110,7 @@
   },
   {
     "name": "a-part-that-became-a-job",
-    "note": "a part whose job was still running when the run was stopped is asked for by its id. It is not sent again",
+    "note": "a part whose job was still running when the run was stopped is asked for by its id, which the report keeps. It is not sent again",
     "graph": {
       "nodes": [{ "id": "s", "type": "tts", "name": "Voice", "fields": { "model": "m1", "prompt": "One two three four. Five six seven. Eight nine ten." } }],
       "links": []
@@ -134,6 +134,7 @@
     "interrupt": { "requests": 4, "delayMs": 300 },
     "expect": { "exit": 130, "runError": "cancelled", "nodes": { "s": { "runId": "r2" } }, "costUsd": 0.02, "costExact": true, "elapsedMs": { "max": 15000 } },
     "then": {
+      "nodes": { "s": { "runId": "r2" } },
       "outputs": { "Voice": { "$media": "audio/wav", "seconds": 1.75, "tol": 0.001, "samples": [[0.9, 0, 1000], [1.1, 0, 2000], [1.6, 0, 3000]] } },
       "costUsd": 0.01,
       "ordered": true,

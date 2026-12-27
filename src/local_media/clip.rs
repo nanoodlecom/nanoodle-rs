@@ -2,11 +2,12 @@
 //! Recordings are often uneven, and a file can leave its length out or state
 //! a wrong one.
 
-use super::ffmpeg::{ffprobe, fraction, positive};
+use super::ffmpeg::{ffprobe, fraction, positive, Args};
 use super::media_failed;
 use super::picture::{has_alpha, js_round};
 use crate::values::number;
-use crate::Result;
+use crate::{ErrorCode, NanoodleError, Result};
+use serde_json::Value;
 use std::path::Path;
 
 /// Half a millisecond. Times in files are rounded, in WebM to whole
@@ -31,6 +32,9 @@ pub(super) struct Clip {
     pub(super) begins: f64,
     pub(super) colors: Colors,
     pub(super) audio: bool,
+    /// Seconds from the start of the file to its first sound, if that is
+    /// known.
+    pub(super) sound_begins: Option<f64>,
     /// Has its first sound one channel?
     pub(super) mono: bool,
     /// Can parts of its pictures be see-through?
@@ -43,7 +47,7 @@ pub(super) struct Clip {
 /// How the colours of a clip are stored, in ffmpeg's words.
 pub(super) struct Colors {
     /// What a browser takes for a name that the file leaves out. It goes by
-    /// the height the picture is stored with.
+    /// the height the picture is stored with, but not for VP9.
     pub(super) usual: &'static str,
     pub(super) matrix: Option<String>,
     pub(super) primaries: Option<String>,
@@ -66,7 +70,7 @@ impl Clip {
         };
         let named = |key: &str| video[key].as_str().filter(|name| !["", "unknown", "reserved", "gbr"].contains(name)).map(str::to_owned);
         let colors = Colors {
-            usual: if height < 720 { "smpte170m" } else { "bt709" },
+            usual: if height < 720 || video["codec_name"] == "vp9" { "smpte170m" } else { "bt709" },
             matrix: named("color_space"), primaries: named("color_primaries"), transfer: named("color_transfer"),
         };
         let shape = fraction(&video["sample_aspect_ratio"]).map_or(1.0, |(across, down)| across / down);
@@ -83,6 +87,7 @@ impl Clip {
             _ => None,
         };
         let sound = streams.iter().find(|stream| stream["codec_type"] == "audio");
+        let begins = |stream: &Value| Some(number(&stream["start_time"])? - number(&found["format"]["start_time"])?);
         Ok(Clip {
             size: if turned { (height, width) } else { (width, height) },
             // Matroska can state one rate for uneven pictures. It never
@@ -90,14 +95,33 @@ impl Clip {
             even: duration.is_some() && video["avg_frame_rate"] == video["r_frame_rate"],
             duration: duration.or_else(|| positive(&found["format"]["duration"])),
             frame: fraction(&video["avg_frame_rate"]).map_or(1.0 / 30.0, |(n, d)| d / n),
-            begins: number(&video["start_time"]).zip(number(&found["format"]["start_time"])).map_or(0.0, |(first, file)| first - file),
+            begins: begins(video).unwrap_or(0.0),
             colors,
             audio: sound.is_some(),
+            sound_begins: sound.and_then(begins),
             mono: sound.is_some_and(|sound| sound["channels"] == 1),
             clear: reader.is_some() || video["pix_fmt"].as_str().is_some_and(has_alpha),
             reader,
         })
     }
+
+    /// What ffmpeg needs before the file to read those parts.
+    pub(super) fn reading(&self) -> Args {
+        self.reader.map_or_else(Args::default, |reader| Args::new("-c:v").arg(reader))
+    }
+}
+
+pub(super) fn is_webm(bytes: &[u8]) -> bool {
+    bytes.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
+}
+
+/// The same error in words that say what to install, when this ffmpeg has no
+/// reader for the see-through parts of a clip.
+pub(super) fn no_clear_reader(error: &NanoodleError) -> Option<NanoodleError> {
+    let reader = error.message.to_ascii_lowercase().split_once("unknown decoder '").and_then(|(_, rest)| Some(rest.split_once('\'')?.0.to_owned()))?;
+    Some(NanoodleError::with_code(
+        ErrorCode::MissingTool, format!("this ffmpeg cannot read the see-through parts of the clip. Install an ffmpeg build with {reader}."),
+    ))
 }
 
 /// The pictures of a clip in order. There are none when one of them has no

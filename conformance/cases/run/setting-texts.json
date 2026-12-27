@@ -207,6 +207,8 @@
         {"id": "s13", "type": "tvideo", "fields": {"model": "clock", "prompt": "p13"}},
         {"id": "t14", "type": "text", "fields": {"text": "007"}},
         {"id": "s14", "type": "tvideo", "fields": {"model": "clock", "prompt": "p14"}},
+        {"id": "t15", "type": "text", "fields": {"text": "Data: 7, roughly"}},
+        {"id": "s15", "type": "tvideo", "fields": {"model": "clock", "prompt": "p15"}},
         {"id": "xt1", "type": "text", "fields": {"text": "50%"}},
         {"id": "xs1", "type": "tvideo", "fields": {"model": "clock", "onError": "skip", "prompt": "p1"}},
         {"id": "xt2", "type": "text", "fields": {"text": "50 %"}},
@@ -237,6 +239,7 @@
         {"id": "12", "from": {"node": "t12", "port": "text"}, "to": {"node": "s12", "port": "modelOpts.amount"}},
         {"id": "13", "from": {"node": "t13", "port": "text"}, "to": {"node": "s13", "port": "modelOpts.amount"}},
         {"id": "14", "from": {"node": "t14", "port": "text"}, "to": {"node": "s14", "port": "modelOpts.amount"}},
+        {"id": "15d", "from": {"node": "t15", "port": "text"}, "to": {"node": "s15", "port": "modelOpts.amount"}},
         {"id": "x1", "from": {"node": "xt1", "port": "text"}, "to": {"node": "xs1", "port": "modelOpts.amount"}},
         {"id": "x2", "from": {"node": "xt2", "port": "text"}, "to": {"node": "xs2", "port": "modelOpts.amount"}},
         {"id": "x3", "from": {"node": "xt3", "port": "text"}, "to": {"node": "xs3", "port": "modelOpts.amount"}},
@@ -269,7 +272,8 @@
         {"path": "/api/generate-video", "body": {"prompt": "p11", "amount": 3}},
         {"path": "/api/generate-video", "body": {"prompt": "p12", "amount": 5}},
         {"path": "/api/generate-video", "body": {"prompt": "p13", "amount": 3}},
-        {"path": "/api/generate-video", "body": {"prompt": "p14", "amount": 7}}
+        {"path": "/api/generate-video", "body": {"prompt": "p14", "amount": 7}},
+        {"path": "/api/generate-video", "body": {"prompt": "p15", "amount": 7}}
       ]
     }
   },

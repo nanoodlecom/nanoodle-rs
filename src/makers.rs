@@ -83,7 +83,7 @@ struct StepHost<'a> {
     node: &'a Node,
     maker: Maker,
     model: String,
-    files: BTreeMap<&'a str, &'a str>,
+    files: BTreeMap<&'a str, Vec<&'a str>>,
     plays: OnceCell<Plays>,
 }
 
@@ -106,8 +106,14 @@ pub(crate) fn run(maker: Maker, node: &Node, inputs: &Inputs, step: &Step) -> Re
 
 fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step) -> (Job, StepHost<'a>) {
     let wired = inputs.filled().into_iter().filter(|(port, _)| brings_file(port));
-    let files: Vec<_> = wired.chain(kept_game(node, inputs).map(|game| ("game", game))).collect();
-    let ports: Vec<_> = files.iter().map(|(port, _)| (*port).to_owned()).collect();
+    let (mut files, mut ports) = (BTreeMap::<_, Vec<_>>::new(), Vec::new());
+    for (port, file) in wired.chain(kept_game(node, inputs).map(|game| ("game", game))) {
+        let own = files.entry(port).or_default();
+        if own.is_empty() {
+            ports.push(port.to_owned());
+        }
+        own.push(file);
+    }
     let model = model_of(node);
     let effort = node.fields.get("reasoningEffort");
     let rounds = node.fields.get("rounds").and_then(number);
@@ -122,27 +128,28 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
         effort: Effort::of(effort),
         most_chats: 1 + 2 * rounds.map_or(usual, |rounds| rounds.trunc().clamp(1.0, most)) as usize,
     };
-    (job, StepHost { step, node, maker, model, files: files.into_iter().collect(), plays: OnceCell::new() })
+    (job, StepHost { step, node, maker, model, files, plays: OnceCell::new() })
 }
 
 impl StepHost<'_> {
-    /// The file on a port as a `data:` URL.
-    fn inline(&self, port: &str) -> Result<Cow<'_, str>> {
-        let file = self.files[port];
+    /// The files on a port as `data:` URLs.
+    fn inline(&self, port: &str) -> impl Iterator<Item = Result<Cow<'_, str>>> {
         let game = port == "game";
-        let is_page = game && file.trim_start_matches(js_space).starts_with('<');
-        if is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file, game).map(Cow::from) }
+        self.files[port].iter().map(move |&file| {
+            let is_page = game && file.trim_start_matches(js_space).starts_with('<');
+            if is_page || has_prefix(file, "data:") { Ok(file.into()) } else { download_recording(file, game).map(Cow::from) }
+        })
     }
 }
 
 impl Host for StepHost<'_> {
     fn files(&self, port: &str) -> Result<Value> {
-        Ok(json!([self.inline(port)?]))
+        self.inline(port).map(|file| Ok(json!(file?))).collect()
     }
 
     fn pictures(&self, port: &str) -> Result<Value> {
         let what = if self.maker == Maker::Game { "game picture" } else { "reference picture" };
-        Ok(json!([picture_for_model(self.step, self.node, &self.inline(port)?, what)?]))
+        self.inline(port).map(|file| Ok(json!(picture_for_model(self.step, self.node, &file?, what)?))).collect()
     }
 
     fn stills(&self, video: &str) -> Result<Value> {

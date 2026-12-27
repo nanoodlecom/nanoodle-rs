@@ -339,5 +339,41 @@
       "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
     },
     "expect": { "outputs": { "Out": { "$media": "audio/wav", "seconds": 0.06, "tol": 0.01, "rate": 24000, "peak": -18 } } }
+  },
+  {
+    "name": "an-mp3-ends-with-its-sound",
+    "note": "an encoder adds silence behind an MP3. It is no part of its length: a cut at the very end still has the shortest length, and a start behind the sound is an error",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": { "a": { "ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=2.3:r=44100", "-b:a", "64k"], "ext": "mp3" } },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } },
+        { "id": "t", "type": "trim", "name": "Out", "fields": { "start": 2.29, "length": 1 } },
+        { "id": "x", "type": "trim", "name": "Late", "fields": { "start": 2.31, "length": 1, "onError": "skip" } }
+      ],
+      "links": [
+        { "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } },
+        { "id": "2", "from": { "node": "a", "port": "audio" }, "to": { "node": "x", "port": "audio" } }
+      ]
+    },
+    "expect": {
+      "statuses": { "t": "done", "x": "skipped" },
+      "outputs": { "Out": { "$media": "audio/wav", "seconds": 0.05, "tol": 0.004 } },
+      "nodes": { "x": { "error": { "$contains": "is past the end of this clip, which is only 2.3s long" } } },
+      "requests": []
+    }
+  },
+  {
+    "name": "a-bare-aac",
+    "note": "AAC without a container states no length, and its frames are counted",
+    "requires": ["ffmpeg"],
+    "apiKey": null,
+    "assets": { "a": { "ffmpeg": ["-f", "lavfi", "-i", "aevalsrc='if(lt(t,1),random(0),0)':d=6:s=48000", "-c:a", "aac", "-b:a", "128k"], "ext": "aac" } },
+    "graph": {
+      "nodes": [{ "id": "a", "type": "aupload", "fields": { "audio": "{{data:a}}" } }, { "id": "t", "type": "trim", "name": "Out", "fields": {} }],
+      "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
+    },
+    "expect": { "outputs": { "Out": { "$media": "audio/wav", "seconds": 6.02, "tol": 0.03 } }, "requests": [] }
   }
 ]

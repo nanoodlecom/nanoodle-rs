@@ -160,10 +160,8 @@ pub(in crate::local_media) fn read_png(raw: &[u8], allow_strip: bool) -> Result<
             expected += (1 + row_bytes(columns)) * extents(y, height, dy);
         }
     }
-    let mut scan = zlib_inflate(&idat, expected)?;
-    if scan.len() != expected {
-        return Err(err("Invalid PNG scanline length"));
-    }
+    let scan = zlib_inflate(&idat, expected).ok().filter(|scan| scan.len() == expected);
+    let mut scan = scan.ok_or_else(|| err("damaged image data"))?;
     let max_sample = (1u32 << depth) - 1;
     // Like browsers, keep the high byte of 16 bits.
     let scale = |v: u16| if depth == 16 { v >> 8 } else { ((u32::from(v) * 255 + max_sample / 2) / max_sample) as u16 } as u8;

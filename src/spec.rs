@@ -152,6 +152,12 @@ pub(crate) struct FieldSpec {
     pub max: Option<f64>,
     /// It counts only while this field has this value.
     pub when: Option<(&'static str, &'static Value)>,
+    /// With a wire into this port it counts anyway.
+    pub always: Option<&'static str>,
+    /// Listed only when the workflow holds a value.
+    pub only_set: bool,
+    /// Not listed when each of these fields holds one or is wired.
+    pub unless_set: Vec<&'static str>,
 }
 
 impl FieldSpec {
@@ -388,6 +394,9 @@ fn field_spec(v: &'static Value) -> FieldSpec {
         min: v["min"].as_f64(),
         max: v["max"].as_f64(),
         when: v["when"].as_array().map(|when| (when[0].as_str().expect("a field"), &when[1])),
+        always: v["always"].as_str(),
+        only_set: v["onlySet"] == true,
+        unless_set: texts(v, "unlessSet"),
     }
 }
 
@@ -411,7 +420,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 50);
+        assert_eq!(node_type_names().len(), 51);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -468,7 +477,7 @@ mod coverage {
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
-                | "mixaudio" | "trimvideo" => true,
+                | "mixaudio" | "trimvideo" | "overlayvideo" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
                 | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

@@ -395,5 +395,65 @@
       "clean": true
     }
   },
-  {"name": "time-limit-from-a-wire", "note": "a wired time limit that is none stops the step", "requires": ["chrome"], "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "apiKey": null, "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "16:9"}}, {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "Hi"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "timeoutMs"}}]}, "expect": {"exit": 1, "runError": "invalid-timeout", "errors": [{"nodeId": "x", "code": "invalid-timeout"}], "requests": []}}
+  {"name": "time-limit-from-a-wire", "note": "a wired time limit that is none stops the step", "requires": ["chrome"], "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"}, "apiKey": null, "graph": {"nodes": [{"id": "t", "type": "text", "fields": {"text": "16:9"}}, {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "Hi"}}], "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "x", "port": "timeoutMs"}}]}, "expect": {"exit": 1, "runError": "invalid-timeout", "errors": [{"nodeId": "x", "code": "invalid-timeout"}], "requests": []}},
+  {
+    "name": "place-of-the-words",
+    "note": "y takes over from the place, and x goes with either. One of them comes from a wire",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "30%"}},
+        {"id": "x", "type": "vlettering", "name": "High", "fields": {"text": "I", "duration": "0.1", "aspect": "1:1", "start": "there", "ending": "stay", "place": "bottom", "y": 25}},
+        {"id": "z", "type": "vlettering", "name": "Low", "fields": {"text": "I", "duration": "0.1", "aspect": "1:1", "start": "there", "ending": "stay", "place": "bottom", "x": "100", "y": ""}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "x", "port": "x"}}]
+    },
+    "expect": {
+      "outputs": {
+        "High": {"$media": "video/mp4", "width": 1080, "height": 1080, "pixels": [[324, 259, "#efe6d2ff", 48, 1], [540, 837, "#101522ff", 24, 1]]},
+        "Low": {"$media": "video/mp4", "width": 1080, "height": 1080, "pixels": [[964, 837, "#efe6d2ff", 48, 1], [540, 837, "#101522ff", 24, 1]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
+    "name": "no-place-from-a-model",
+    "note": "an answer without a number stops the step when it comes. The answer was paid for",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "graph": {
+      "nodes": [
+        {"id": "ask", "type": "llm", "fields": {"model": "m", "prompt": "where?"}},
+        {"id": "x", "type": "vlettering", "name": "Out", "fields": {"text": "I"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "ask", "port": "text"}, "to": {"node": "x", "port": "x"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "near the door"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "x", "code": "invalid-setting", "message": {"$contains": "Left to right (%) got “near the door” from its wire. Use one number from 0 to 100."}}],
+      "costUsd": 0.01
+    }
+  },
+  {
+    "name": "place-listed",
+    "note": "the place is listed while y is neither set nor wired. y is always there, without a default",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "10"}},
+        {"id": "a", "type": "vlettering", "name": "Placed", "fields": {"text": "I", "x": 20}},
+        {"id": "b", "type": "vlettering", "name": "Set", "fields": {"text": "I", "y": "7"}},
+        {"id": "c", "type": "vlettering", "name": "Wired", "fields": {"text": "I"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "y"}}]
+    },
+    "expect": {"warnings": [], "report": {"settings": {"$contains": [
+      {"key": "a.place", "def": "middle"}, {"key": "a.x", "def": 20}, {"key": "a.y", "def": {"$none": true}},
+      {"key": "b.x", "def": "50"}, {"key": "b.y", "def": "7"}, {"key": "c.x", "def": "50"}
+    ], "$not": {"$contains": {"key": {"$re": "^(b.place|c.place|c.y)$"}}}}}}
+  }
 ]

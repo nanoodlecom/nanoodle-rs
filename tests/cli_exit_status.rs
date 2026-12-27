@@ -617,7 +617,7 @@ fn failed_run_exits_with_failure_and_keeps_partial_results() {
         "failed-resize",
         r#"{
             "nodes": [
-                {"id": "photo", "type": "text", "fields": {"text": "photo.png"}},
+                {"id": "photo", "type": "text", "fields": {"text": "data:image/png;base64,!"}},
                 {"id": "resize", "type": "resize", "name": "Resize", "fields": {"width": 10}},
                 {"id": "message", "type": "text", "name": "Result", "fields": {"text": "hello"}}
             ],
@@ -629,15 +629,15 @@ fn failed_run_exits_with_failure_and_keeps_partial_results() {
         report,
         json!({
             "loadWarnings": [],
-            "runError": "run failed — \"Resize\": the image port needs a link to a file or the file itself, but Text gave something else",
+            "runError": "run failed — \"Resize\": this file is damaged: its base64 text cannot be read",
             "outputs": {"message": "hello", "Result": "hello"},
             "nodes": {
                 "photo": {"status": "done", "error": null},
-                "resize": {"status": "error", "error": "the image port needs a link to a file or the file itself, but Text gave something else"},
+                "resize": {"status": "error", "error": "this file is damaged: its base64 text cannot be read"},
                 "message": {"status": "done", "error": null},
             },
             "cost": 0.0,
-            "errors": ["node resize: the image port needs a link to a file or the file itself, but Text gave something else"],
+            "errors": ["node resize: this file is damaged: its base64 text cannot be read"],
         })
     );
     assert_eq!(status, 1);

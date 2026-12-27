@@ -92,10 +92,10 @@
     "assets": { "m": { "base64": "AQIDIG5vdGhpbmcga25vd24=", "mime": "model/gltf-binary" } },
     "graph": {
       "nodes": [
-        { "id": "u", "type": "mupload", "fields": { "model": "{{other}}/a/Fox.FBX?x=1" } },
+        { "id": "u", "type": "text", "fields": { "text": "{{other}}/a/Fox.FBX?x=1" } },
         { "id": "x", "type": "slice-3d", "name": "Out", "fields": {} }
       ],
-      "links": [{ "id": "1", "from": { "node": "u", "port": "model" }, "to": { "node": "x", "port": "model" } }]
+      "links": [{ "id": "1", "from": { "node": "u", "port": "text" }, "to": { "node": "x", "port": "model" } }]
     },
     "routes": [{ "origin": "other", "path": "^/a/Fox\\.FBX", "asset": "m" }],
     "expect": {

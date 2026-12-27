@@ -966,5 +966,49 @@
     },
     "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_input_images": 2}}]},
     "expect": {"exit": 1, "runError": {"code": "unsupported-model-input", "message": {"$contains": "Remove the wire to “image 3”"}}, "refused": "n"}
+  },
+  {
+    "name": "blank-text-for-a-prompt",
+    "note": "a text of white space, U+00A0 and U+FEFF included, is known before the run and is no prompt, so the first step is not paid for. The saved prompt does not help, because the wire decides",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "p"}},
+        {"id": "t", "type": "text", "fields": {"text": " \u00a0\ufeff\n "}},
+        {"id": "n", "type": "image", "fields": {"model": "m1", "prompt": "a fox"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "prompt"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "no prompt"}}, "refused": "n"}
+  },
+  {
+    "name": "blank-text-where-nothing-is-needed",
+    "note": "a system message can be blank, and so can the prompt of a step that has a picture",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "  "}},
+        {"id": "i", "type": "text", "fields": {"text": "https://cdn.example/i.png"}},
+        {"id": "a", "type": "llm", "fields": {"model": "m", "prompt": "p", "system": "s"}},
+        {"id": "n", "type": "ivideo", "fields": {"model": "m1", "prompt": "saved"}}
+      ],
+      "links": [
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "system"}},
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "prompt"}},
+        {"from": {"node": "i", "port": "text"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "hi"}}], "cost": 0.01}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "n": "done"},
+      "requests": [
+        {"path": "/api/v1/chat/completions", "body": {"messages": [{"role": "user", "content": "p"}]}},
+        {"path": "/api/generate-video", "body": {"model": "m1", "imageDataUrl": "https://cdn.example/i.png", "prompt": ""}}
+      ]
+    }
   }
 ]

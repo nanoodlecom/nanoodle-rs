@@ -4,7 +4,9 @@
 //! anything is paid.
 
 use crate::documents::document_text;
+use crate::model3d_request::MODEL3D_DEFAULT;
 use crate::model_lists::list_of;
+use crate::music_files::brings_music_file;
 use crate::nodes::basic::chosen_option;
 use crate::nodes::{model_of, trimmed};
 use crate::preflight::{time_limit, with_changes, Changes};
@@ -68,11 +70,9 @@ pub(crate) fn sure_text(source: &Node, port: &str, is_filled: bool) -> Brought {
 /// can tell.
 pub(crate) fn brought_to(port: &str, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought) -> Brought {
     let mut texts = wires.iter().filter(|link| link.to_port == port).map(|link| text_of(link)).filter(|text| *text != Brought::Nothing);
-    match (texts.next(), texts.next()) {
-        (None, _) => Brought::Nothing,
-        (Some(text), None) => text,
-        _ => Brought::Later,
-    }
+    let Some(first) = texts.next() else { return Brought::Nothing };
+    // Two wires can bring the same one.
+    if texts.all(|text| text == first) { first } else { Brought::Later }
 }
 
 fn setting_wires<'l>(ty: &str, wires: &[&'l Link]) -> Vec<&'l Link> {
@@ -103,16 +103,17 @@ pub(crate) fn stored_settings<'l>(node: &Node, wires: impl Iterator<Item = &'l L
 
 /// The list that this step waits for because its model is not in it. Without
 /// it nothing says how to read a text for a setting, or whether the model
-/// takes a voice sample. The settings of a chat model are always the same.
-/// `counts`: something else of the list matters, such as how many pictures
-/// the model makes.
+/// takes a voice sample, a picture or a video. The settings of a chat model
+/// are always the same. `counts`: something else of the list matters, such as
+/// how many pictures the model makes, or how to ask for a job.
 pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>, counts: bool) -> Option<&'static str> {
     let kind = list_of(ty).filter(|_| ty != "llm")?;
     let has_sample = ty == "tts" && wires.iter().any(|link| link.to_port == "audio");
-    if !counts && setting_wires(ty, wires).is_empty() && !(has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog))) {
+    let asks_for_sampler = has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog));
+    if !counts && setting_wires(ty, wires).is_empty() && !asks_for_sampler && !brings_music_file(ty, wires) {
         return None;
     }
-    let is_missing = match model {
+    let is_missing = match model.map(|model| if ty == "model3d" && model.is_empty() { MODEL3D_DEFAULT } else { model }) {
         Some(model) => !model.is_empty() && catalog.and_then(|catalog| cat_item(catalog, kind, model)).is_none(),
         None => catalog.and_then(|catalog| catalog[kind].as_array()).is_none_or(Vec::is_empty),
     };
@@ -171,10 +172,11 @@ pub(crate) fn refuse_answers(node: &Node, model: &str, wires: &[&Link], catalog:
 }
 
 /// What the wires into the fields of this step are sure to bring, for steps
-/// whose fields are read before the run.
+/// whose fields are read before the run. The settings that
+/// [`planned_settings`] reads are not among them.
 pub(crate) fn brought_fields(node: &Node, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought, defaults: bool) -> Result<Changes> {
     let mut changes = Changes::new();
-    for port in wires.iter().map(|link| &link.to_port) {
+    for port in wires.iter().map(|link| &link.to_port).filter(|port| !is_setting_port(&node.ty, port)) {
         let value = match brought_to(port, wires, text_of) {
             Brought::Later => continue,
             Brought::Nothing => stored_field(node, port, defaults).unwrap_or_else(|| node.fields.get(port).cloned()),

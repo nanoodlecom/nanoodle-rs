@@ -52,8 +52,8 @@ cargo run --locked -- run examples/greeting.json --json
 | `src/workflow.rs`, `src/preflight.rs`, `src/engine.rs` | Prepare a run, refuse what must fail, schedule steps |
 | `src/spec.rs` | Step types: ports, fields, defaults. Reads `conformance/nodes.json` at compile time |
 | `src/requirements.rs` | What a step must have before anything is paid for |
-| `src/nodes/`, `src/audio.rs`, `src/transcribe.rs`, `src/video.rs`, `src/model3d.rs`, `src/endpoint.rs` | What each step sends |
-| `src/setting_ports.rs`, `src/wired_settings.rs`, `src/planned_settings.rs` | Text wires into settings |
+| `src/nodes/`, `src/audio.rs`, `src/transcribe.rs`, `src/video.rs`, `src/video_reference.rs`, `src/video_jobs.rs`, `src/model3d.rs`, `src/model3d_request.rs`, `src/endpoint.rs` | What each step sends |
+| `src/setting_ports.rs`, `src/wired_settings.rs`, `src/planned_settings.rs`, `src/more_image_settings.rs` | Text wires into settings |
 | `src/local_media/`, `src/render3d.rs`, `src/page_drawing.rs` | Steps that work on this computer |
 | `src/makers.rs`, `src/makers/` | Game, Draw 2D and Build 3D: answers the page that holds their loop |
 | `src/step.rs`, `src/client.rs` | Billed requests, polling, prices, redirects |

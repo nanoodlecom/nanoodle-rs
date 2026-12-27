@@ -143,5 +143,150 @@
       "costExact": true,
       "requests": []
     }
+  },
+  {"name": "endpoint-gets-a-list-of-one", "note": "it stays a list with a single picture in it, so that the server does not have to tell two kinds of value apart", "catalog": {"image": [{"id": "m1", "supported_parameters": {"max_output_images": 8}}]}, "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "p", "variations": 1}}, {"id": "e", "type": "endpoint", "name": "Out", "fields": {"url": "{{other}}/x", "prompt": "p", "mode": "json"}}], "links": [{"id": "1", "from": {"node": "i", "port": "images"}, "to": {"node": "e", "port": "image"}}]}, "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"url": "https://cdn.example/p1.png"}], "cost": 0.1}, "record": false}, {"origin": "other", "path": "^/x$", "json": {"text": "ok"}}], "expect": {"requests": [{"origin": "other", "body": {"image": ["https://cdn.example/p1.png"]}}]}},
+  {
+    "name": "one-for-a-text-or-an-input",
+    "note": "an input that reads a text gets the first picture of a list, and so does an Image input",
+    "assets": {
+      "red": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      },
+      "green": {
+        "png": [
+          8,
+          6,
+          "#00ff00"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "i",
+          "type": "edit",
+          "fields": {
+            "model": "m1",
+            "prompt": "p"
+          }
+        },
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:red}}"
+          }
+        },
+        {
+          "id": "u",
+          "type": "upload",
+          "name": "Kept",
+          "fields": {}
+        },
+        {
+          "id": "j",
+          "type": "join",
+          "name": "Text",
+          "fields": {
+            "sep": "|"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "x"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "1",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "i",
+            "port": "image"
+          }
+        },
+        {
+          "id": "2",
+          "from": {
+            "node": "i",
+            "port": "images"
+          },
+          "to": {
+            "node": "u",
+            "port": "image"
+          }
+        },
+        {
+          "id": "3",
+          "from": {
+            "node": "i",
+            "port": "images"
+          },
+          "to": {
+            "node": "j",
+            "port": "a"
+          }
+        },
+        {
+          "id": "4",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "j",
+            "port": "b"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/v1/images/generations$",
+        "json": {
+          "data": [
+            {
+              "url": "{{other}}/1.png"
+            },
+            {
+              "url": "{{other}}/2.png"
+            }
+          ],
+          "cost": 0.1
+        }
+      },
+      {
+        "origin": "other",
+        "path": "^/1.png$",
+        "asset": "red"
+      },
+      {
+        "origin": "other",
+        "path": "^/2.png$",
+        "asset": "green",
+        "record": false
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Kept": {
+          "$media": "image/png",
+          "same": "{{data:red}}"
+        },
+        "Text": "{{other}}/1.png|x"
+      },
+      "costUsd": 0.1
+    }
   }
 ]

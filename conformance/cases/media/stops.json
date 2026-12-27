@@ -80,5 +80,47 @@
     },
     "assets": {"v": {"fixture": "fixtures/ramp-sound.mp4"}},
     "expect": {"outputs": {"Out": {"$media": "audio/*"}}, "clean": true}
+  },
+  {
+    "name": "drawings-take-turns",
+    "note": "several drawings that are ready at the same time start Chromium one after another. The stand-in for it would hang beside another one. It draws nothing, so each step fails, which is skipped here. A step whose time is up while it waits starts none",
+    "programs": {
+      "chrome": "#!/bin/sh\n# One at a time: a second one never answers.\nmkdir \"{{files}}/busy\" || exec sleep 300\nsleep 1\nrmdir \"{{files}}/busy\"\nexit 1\n"
+    },
+    "env": {"NANOODLE_CHROME": "{{files}}/../bin/chrome"},
+    "apiKey": null,
+    "killAfterMs": 30000,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "lettering", "fields": {"text": "I", "onError": "skip"}},
+        {"id": "b", "type": "qr", "fields": {"text": "I", "look": "hedge", "onError": "skip"}},
+        {"id": "late", "type": "lettering", "fields": {"text": "I", "timeoutMs": 100, "onError": "skip"}},
+        {"id": "c", "type": "qr", "fields": {"text": "I", "codeColor": "#aa0000", "onError": "skip"}},
+        {
+          "id": "d",
+          "type": "upload",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}, "onError": "skip"}
+        },
+        {
+          "id": "e",
+          "type": "upload",
+          "fields": {"texture": {"v": 1, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}, "onError": "skip"}
+        },
+        {"id": "t", "type": "text", "fields": {"text": "done"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "nodes": {
+        "a": {"status": "skipped", "skipReason": "error"},
+        "b": {"status": "skipped", "skipReason": "error"},
+        "c": {"status": "skipped", "skipReason": "error"},
+        "d": {"status": "skipped", "skipReason": "error"},
+        "e": {"status": "skipped", "skipReason": "error"},
+        "late": {"status": "skipped", "skipReason": "error", "error": {"$contains": "timed out"}},
+        "t": {"status": "done"}
+      },
+      "clean": true
+    }
   }
 ]

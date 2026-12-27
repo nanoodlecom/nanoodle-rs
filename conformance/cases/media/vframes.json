@@ -1021,7 +1021,7 @@
   },
   {
     "name": "see-through-and-large",
-    "note": "a clip of 720 lines or more that does not name its colors has those of HD, as in a browser",
+    "note": "VP9 that does not name its colors has those of BT.601 at any size, as in a browser",
     "requires": ["ffmpeg"],
     "apiKey": null,
     "graph": {
@@ -1056,6 +1056,6 @@
         "ext": "webm"
       }
     },
-    "expect": {"outputs": {"F1": {"$media": "image/png", "width": 1280, "height": 720, "pixels": [[600, 300, "#cd2f1d80", 6]]}}, "costUsd": 0, "requests": []}
+    "expect": {"outputs": {"F1": {"$media": "image/png", "width": 1280, "height": 720, "pixels": [[600, 300, "#c0202080", 6]]}}, "costUsd": 0, "requests": []}
   }
 ]

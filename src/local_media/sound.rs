@@ -5,8 +5,9 @@
 use super::ffmpeg::{ffmpeg_within, ffprobe, is_final, missing, positive, read_output, Args, TempDir};
 use super::{media_failed, INLINE_IMAGE_BUDGET};
 use super::picture::js_round;
+use super::sound_length::{dword, parse_wav, stated_seconds, word, Tracks, Wav};
 use crate::media::{bytes_to_data_url, media_bytes, sniff_mime};
-use crate::values::number_text;
+use crate::values::{number, number_text, to_fixed};
 use crate::{stop, ErrorCode, Result};
 use std::io::Read;
 use std::path::Path;
@@ -108,94 +109,6 @@ impl Copy {
     }
 }
 
-/// The sound in a WAV. Samples are read when they are asked for, so a long
-/// file costs nothing extra.
-pub(super) struct Wav<'a> {
-    pub(super) sample_rate: u32,
-    channels: usize,
-    /// Bytes in one sample of one channel.
-    width: usize,
-    read: fn(&[u8]) -> f64,
-    data: &'a [u8],
-}
-
-impl Wav<'_> {
-    /// How many samples each channel has.
-    pub(super) fn len(&self) -> usize {
-        self.data.len() / (self.width * self.channels)
-    }
-
-    /// The mean of the channels.
-    pub(super) fn sample(&self, index: usize) -> f64 {
-        (0..self.channels).map(|channel| self.of_channel(index, channel)).sum::<f64>() / self.channels as f64
-    }
-
-    fn of_channel(&self, index: usize, channel: usize) -> f64 {
-        (self.read)(&self.data[(index * self.channels + channel) * self.width..][..self.width])
-    }
-}
-
-pub(super) fn word(bytes: &[u8], at: usize) -> u16 {
-    u16::from_le_bytes(bytes[at..at + 2].try_into().expect("two bytes"))
-}
-
-fn dword(bytes: &[u8], at: usize) -> u32 {
-    u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
-}
-
-/// Sample size and reader for a WAV format (1 is whole numbers, 3 is
-/// floating point) and its bits per sample.
-fn sample_reader(format: u16, bits: u16) -> Option<(usize, fn(&[u8]) -> f64)> {
-    macro_rules! read {
-        ($ty:ty) => { |b| <$ty>::from_le_bytes(b.try_into().expect("one sample")).into() };
-    }
-    match (format, bits) {
-        (1, 8) => Some((1, |b| (f64::from(b[0]) - 128.0) / 128.0)),
-        (1, 16) => Some((2, |b| f64::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0)),
-        (1, 32) => Some((4, |b| f64::from(i32::from_le_bytes(b.try_into().expect("one sample"))) / 2_147_483_648.0)),
-        (3, 32) => Some((4, read!(f32))),
-        (3, 64) => Some((8, read!(f64))),
-        _ => None,
-    }
-}
-
-/// The parts of a WAV: the name of each, where its contents start, and how
-/// long the file says they are.
-pub(super) fn wav_chunks(bytes: &[u8]) -> impl Iterator<Item = (&[u8], usize, usize)> {
-    let mut at = 12;
-    std::iter::from_fn(move || {
-        let head = bytes.get(at..)?.get(..8)?;
-        let (size, body) = (dword(head, 4) as usize, at + 8);
-        at = body.saturating_add(size).saturating_add(size & 1);
-        Some((&head[..4], body, size))
-    })
-}
-
-/// The sound of a WAV, or None when ffmpeg must read it.
-pub(super) fn parse_wav(bytes: &[u8]) -> Option<Wav<'_>> {
-    let mut layout = None;
-    for (name, body, size) in wav_chunks(bytes) {
-        match name {
-            b"fmt " => {
-                if size < 16 || body + 16 > bytes.len() {
-                    return None;
-                }
-                layout = sample_reader(word(bytes, body), word(bytes, body + 14))
-                    .map(|reader| (usize::from(word(bytes, body + 2)), dword(bytes, body + 4), reader))
-                    .filter(|(channels, sample_rate, _)| *channels > 0 && *sample_rate > 0);
-            }
-            b"data" => {
-                let (channels, sample_rate, (width, read)) = layout?;
-                // A header may claim more than the file holds.
-                let data = &bytes[body..bytes.len().min(body.saturating_add(size))];
-                return Some(Wav { sample_rate, channels, width, read, data });
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 /// A 16-bit WAV up to its first sample, with room for `frames` of them on
 /// each channel.
 pub(super) fn wav_head(frames: usize, channels: u16, sample_rate: u32) -> Vec<u8> {
@@ -238,8 +151,8 @@ fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64
     let Some(duration) = duration else { return Ok((start, seconds)) };
     if start >= duration {
         return Err(media_failed(format!(
-            "the start point ({}s) is past the end of this clip, which is only {duration:.1}s long — pick an earlier start",
-            number_text(js_round(start * 10.0) / 10.0)
+            "the start point ({}s) is past the end of this clip, which is only {}s long — pick an earlier start",
+            number_text(js_round(start * 10.0) / 10.0), to_fixed(duration, 1)
         )));
     }
     let start = start.min((duration - MIN_SECONDS).max(0.0));
@@ -251,7 +164,7 @@ fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64
 /// nearest samples.
 pub(super) fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, quality: Quality) -> Result<(Vec<u8>, Option<u32>)> {
     let source_rate = f64::from(wav.sample_rate);
-    let (start, seconds) = piece(start, seconds, Some(wav.len() as f64 / source_rate))?;
+    let (start, seconds) = piece(start, seconds, Some(wav.seconds()))?;
     let first = (start * source_rate) as usize;
     let count = ((seconds.unwrap_or_default() * source_rate) as usize).max(1);
     let last = wav.len().min(first + count) - 1;
@@ -277,13 +190,25 @@ pub(super) fn cut_wav(wav: &Wav, start: f64, seconds: Option<f64>, quality: Qual
     Ok((encode_wav(samples, copy.rate, copy.channels)?, reduced))
 }
 
-/// How long the sound in this file is. None without ffprobe, or for a file
-/// that does not say so. ffmpeg still cuts what there is.
-fn length_of(file: &Path) -> Result<Option<f64>> {
-    match ffprobe("-show_entries format=duration", file) {
-        Ok(found) => Ok(positive(&found["format"]["duration"])),
-        Err(e) if is_final(&e) && e.code != Some(ErrorCode::MissingTool) => Err(e),
-        Err(_) => Ok(None),
+/// What ffprobe says about a file.
+#[derive(Default)]
+struct Probed {
+    /// None without ffprobe, or for a file that does not say how long it is.
+    seconds: Option<f64>,
+    /// How long after the picture its sound begins.
+    late: f64,
+}
+
+impl Probed {
+    fn read(file: &Path) -> Result<Probed> {
+        match ffprobe("-select_streams a:0 -show_entries format=duration,start_time:stream=start_time", file) {
+            Ok(found) => {
+                let begins = number(&found["streams"][0]["start_time"]).zip(number(&found["format"]["start_time"]));
+                Ok(Probed { seconds: positive(&found["format"]["duration"]), late: begins.map_or(0.0, |(sound, file)| (sound - file).max(0.0)) })
+            }
+            Err(e) if is_final(&e) && e.code != Some(ErrorCode::MissingTool) => Err(e),
+            Err(_) => Ok(Probed::default()),
+        }
     }
 }
 
@@ -291,11 +216,14 @@ fn length_of(file: &Path) -> Result<Option<f64>> {
 fn cut_with_ffmpeg(url: &str, bytes: Vec<u8>, start: f64, seconds: Option<f64>, quality: Quality) -> Result<(Vec<u8>, Option<u32>)> {
     let dir = TempDir::new()?;
     let file = dir.write("sound", &bytes, url)?;
+    let stated = stated_seconds(&bytes, Tracks::Sound);
     drop(bytes);
-    let (start, seconds) = piece(start, seconds, length_of(&file)?)?;
+    let probed = Probed::read(&file)?;
+    // Where nobody knows the length, ffmpeg still cuts what there is.
+    let (start, seconds) = piece(start, seconds, stated.or(probed.seconds))?;
     let out = dir.path("out.wav");
     let early = start.min(RUN_UP);
-    let mut args = Args::seek(start - early).opts("-i").arg(&file).opts(&format!("-ss {early:.6}"));
+    let mut args = Args::seek(start + probed.late - early).opts("-i").arg(&file).opts(&format!("-ss {early:.6}"));
     if let Some(seconds) = seconds {
         args = args.opts("-t").arg(number_text(seconds));
     }
@@ -380,11 +308,11 @@ pub(crate) fn wav_copy(bytes: &[u8]) -> Option<Copy> {
 
 /// The length of a sound in seconds, when something here can tell.
 pub(crate) fn sound_seconds(bytes: &[u8], url: &str) -> Result<Option<f64>> {
-    if let Some(wav) = Some(bytes).filter(|bytes| sniff_mime(bytes) == WAV).and_then(parse_wav) {
-        return Ok(Some(wav.len() as f64 / f64::from(wav.sample_rate)));
+    if let Some(stated) = stated_seconds(bytes, Tracks::All) {
+        return Ok(Some(stated));
     }
     let dir = TempDir::new()?;
-    length_of(&dir.write("sound", bytes, url)?)
+    Ok(Probed::read(&dir.write("sound", bytes, url)?)?.seconds)
 }
 
 /// A recording for a model that copies its voice, and whether a part of it was

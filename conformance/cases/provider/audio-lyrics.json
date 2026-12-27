@@ -87,15 +87,15 @@
     "note": "wired lyrics are judged when they arrive. Blank ones end the step before its request",
     "graph": {
       "nodes": [
-        { "id": "t", "type": "text", "fields": { "text": " " } },
+        { "id": "t", "type": "llm", "fields": { "model": "c1", "prompt": "write" } },
         { "id": "n", "type": "music", "fields": { "model": "mureka-ai/mureka-v9.5/generate-song", "prompt": "pop", "lyrics": "saved" } }
       ],
       "links": [
         { "from": { "node": "t", "port": "text" }, "to": { "node": "n", "port": "lyrics" } }
       ]
     },
-    "inputs": { "t": " " },
     "routes": [
+      {"method": "POST", "path": "^/api/v1/chat/completions$", "json": {"choices": [{"message": {"content": " "}}], "cost": 0.01}},
       { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
       { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
     ],
@@ -104,7 +104,8 @@
       "statuses": { "n": "error" },
       "errors": [{ "nodeId": "n", "code": "missing-input" }],
       "runError": "missing-input",
-      "requests": []
+      "costUsd": 0.01,
+      "requests": [{ "path": "/api/v1/chat/completions" }]
     }
   },
   {

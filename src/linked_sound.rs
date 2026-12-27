@@ -4,11 +4,11 @@
 
 use crate::audio::{cleanvoice_error, gen_audio, gen_stems};
 use crate::inputs::Inputs;
-use crate::local_media::{cut_sound, measured_seconds, Quality};
+use crate::local_media::{cut_sound, sound_seconds, Quality};
 use crate::media::{bytes_to_data_url, data_url_bytes, media_bytes};
 use crate::nodes::{model_of, prompt_of, NodeOutcome};
 use crate::result_files::ResultFiles;
-use crate::step::Step;
+use crate::step::{empty_result, Step};
 use crate::values::{has_prefix, json_number, object};
 use crate::{stop, ErrorCode, NanoodleError, Node, Result};
 use serde_json::{json, Map};
@@ -37,7 +37,7 @@ fn clip_seconds(seconds: f64) -> f64 {
 /// The length of what a link leads to. The error is `message` when nobody can
 /// tell.
 pub(crate) fn linked_seconds(url: &str, message: &str) -> Result<f64> {
-    let measured = media_bytes(url).and_then(|bytes| measured_seconds(&bytes, url));
+    let measured = media_bytes(url).and_then(|bytes| sound_seconds(&bytes, url));
     stop::current().check()?;
     match measured {
         Ok(seconds) => seconds.filter(|seconds| *seconds > 0.0).ok_or_else(|| refused(message)),
@@ -57,7 +57,8 @@ pub(crate) fn run_splitsong(node: &Node, inputs: &Inputs, step: &Step) -> Result
     let (first, files) = gen_stems(step, &model, extra).map_err(cleanvoice_error)?;
     let link_of = |part: &str| files.iter().find(|(stem, _)| stem == part).filter(|(_, link)| !link.is_empty()).map(|(_, link)| json!(link));
     let mut out: Map<_, _> = SONG_PARTS.iter().filter_map(|part| Some(((*part).to_owned(), link_of(part)?))).collect();
-    if let Some(first) = first.filter(|_| out.is_empty()) {
+    if out.is_empty() {
+        let first = first.ok_or_else(|| empty_result("completed but no audio url"))?;
         out.insert(SONG_PARTS[0].into(), first.into()); // the job's own link is the voice
     }
     Ok(NodeOutcome::Done(out))

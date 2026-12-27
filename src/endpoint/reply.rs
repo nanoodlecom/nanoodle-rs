@@ -3,10 +3,11 @@
 
 use super::Mode;
 use crate::client::api_message;
+use crate::reply::{first_link, reply_text};
 use crate::media::{b64_image_mime, bytes_to_data_url, is_generic, is_no_file, sniff_mime};
 use crate::step::{empty_result, Reply};
 use crate::values::{has_prefix, is_link, object, one_line, pretty_json, value_text};
-use crate::{ErrorCode, NanoodleError, Result};
+use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{json, Map, Value};
 use url::Url;
 
@@ -30,11 +31,6 @@ fn sample(text: &str, max: usize) -> String {
 fn is_web_page(text: &str) -> bool {
     let low = text.to_ascii_lowercase();
     ["<html", "<body", "<!doctype"].iter().any(|tag| low.contains(tag))
-}
-
-/// The text of the first of these places that has any.
-fn first_text<'a>(answer: &'a Value, places: &[&str]) -> Option<&'a str> {
-    places.iter().find_map(|place| answer.pointer(place)?.as_str().filter(|text| !text.trim().is_empty()))
 }
 
 /// Why a request came back with an error status.
@@ -78,18 +74,17 @@ fn link(raw: &str, endpoint: &Url) -> Result<String> {
 fn chat(answer: &Value) -> Option<Ports> {
     let text = match answer.pointer("/choices/0/message/content")? {
         Value::Null => return None,
-        Value::Array(parts) => parts.iter().filter_map(|part| part["text"].as_str()).collect(),
-        other => value_text(other),
+        content => reply_text(content).unwrap_or_else(|| value_text(content)),
     };
     Some(object("text", text))
 }
 
 fn image(answer: &Value, endpoint: &Url) -> Result<Option<Ports>> {
     let pictures = answer["data"].as_array().into_iter().flatten().filter_map(|item| {
-        if let Some(bytes) = first_text(item, &["/b64_json"]) {
+        if let Some(bytes) = first_link(item, &["/b64_json"]) {
             return Some(Ok(format!("data:{};base64,{bytes}", b64_image_mime(bytes))));
         }
-        first_text(item, &["/url"]).map(|url| link(url, endpoint))
+        first_link(item, &["/url"]).map(|url| link(url, endpoint))
     });
     let pictures = pictures.collect::<Result<Vec<_>>>()?;
     let Some(first) = pictures.first() else { return Ok(None) };
@@ -115,7 +110,7 @@ fn shown(value: &Value) -> String {
 /// The text in a value that can itself be JSON in text, or wrap a `text`.
 fn unwrapped(value: &Value) -> String {
     match value {
-        Value::String(text) => match serde_json::from_str(text) {
+        Value::String(text) => match json_text::parse(text) {
             Ok(inner @ (Value::Array(_) | Value::Object(_))) => unwrapped(&inner),
             _ => text.clone(),
         },
@@ -152,7 +147,7 @@ pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> 
     if text.trim().is_empty() {
         return Err(empty_result("empty response — the endpoint returned no body; check the URL and mode"));
     }
-    let Ok(answer) = serde_json::from_str::<Value>(text) else {
+    let Ok(answer) = json_text::parse(text) else {
         return Err(empty_result(if is_web_page(text) || mime == "text/html" {
             format!("the endpoint returned a web page, not JSON — check the URL (it must POST {})", shape(mode))
         } else {
@@ -160,7 +155,7 @@ pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> 
         }));
     };
     let linked = |port: &str, places: &[&str]| -> Result<Option<Ports>> {
-        first_text(&answer, places).map(|url| Ok(object(port, link(url, endpoint)?))).transpose()
+        first_link(&answer, places).map(|url| Ok(object(port, link(url, endpoint)?))).transpose()
     };
     let (found, wanted) = match mode {
         Mode::Chat => (chat(&answer), "no text in response"),

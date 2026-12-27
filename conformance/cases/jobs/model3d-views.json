@@ -449,6 +449,42 @@
     }
   },
   {
+    "name": "only-pictures-first-wired",
+    "note": "the same for a model that takes nothing but one picture: it does not ask for another one at image",
+    "catalog": {"model3d": [{"id": "pictures", "architecture": {"input_modalities": ["image"], "output_modalities": ["3d"]}}]},
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
+    "graph": {
+      "nodes": [
+        {"id": "image3", "type": "text", "fields": {"text": "https://cdn.example/image3.png"}},
+        {"id": "empty", "type": "upload", "fields": {"optional": true}},
+        {"id": "v", "type": "model3d", "fields": {"model": "pictures"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "image3", "port": "text"}, "to": {"node": "v", "port": "image3"}},
+        {"id": "l2", "from": {"node": "empty", "port": "image"}, "to": {"node": "v", "port": "image2"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {
+        "path": "^/api/video/status",
+        "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}},
+        "record": false
+      },
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "pictures", "imageDataUrl": "https://cdn.example/image3.png"}
+        }
+      ]
+    }
+  },
+  {
     "name": "no-sides-packed",
     "note": "and the others follow in port order",
     "catalog": {
@@ -516,6 +552,41 @@
         },
         { "path": "/api/video/status?requestId=run-1" }
       ]
+    }
+  },
+  {
+    "name": "a-list-beside-a-3d-file",
+    "note": "a model that takes a 3D file or several pictures: a step that is set to make several of them is not paid for",
+    "catalog": {
+      "image": [{"id": "pics", "pricing": {"per_image": {"auto": 0.01}}, "supported_parameters": {"max_output_images": 4}}],
+      "model3d": [
+        {
+          "id": "either",
+          "architecture": {"input_modalities": ["image", "3d"], "output_modalities": ["3d"]},
+          "supported_parameters": {"parameters": {"images": {"type": "array", "maxItems": 3}, "model_url": {"type": "text"}}}
+        }
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "image", "fields": {"model": "pics", "prompt": "a cup", "variations": 3}},
+        {"id": "m", "type": "mupload", "fields": {"url": "https://cdn.example/m.glb"}},
+        {"id": "a", "type": "model3d", "fields": {"model": "either"}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "i", "port": "images"}, "to": {"node": "a", "port": "image"}},
+        {"id": "l2", "from": {"node": "m", "port": "model"}, "to": {"node": "a", "port": "model"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "unsupported-model-input",
+        "message": {"$contains": "this model takes a 3D file or several pictures, not both — remove one of them"}
+      },
+      "costUsd": 0,
+      "costExact": true,
+      "forbidden": [{"method": "POST"}]
     }
   },
   {
@@ -997,22 +1068,66 @@
   },
   {
     "name": "reference-without-a-catalog",
-    "note": "without a catalog the name is not known, and it is not guessed",
+    "note": "without an entry the name is not known, and it is not guessed",
     "graph": {
       "nodes": [
-        { "id": "image", "type": "text", "fields": { "text": "https://cdn.example/image.png" } },
-        { "id": "reference", "type": "text", "fields": { "text": "https://cdn.example/reference.png" } },
-        { "id": "v", "type": "model3d", "name": "Mesh", "fields": { "model": "fixed" } }
+        {"id": "image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "reference", "type": "text", "fields": {"text": "https://cdn.example/reference.png"}},
+        {"id": "v", "type": "model3d", "fields": {"model": "fixed"}}
       ],
       "links": [
-        { "id": "1", "from": { "node": "image", "port": "text" }, "to": { "node": "v", "port": "image" } },
-        { "id": "2", "from": { "node": "reference", "port": "text" }, "to": { "node": "v", "port": "reference" } }
+        {"id": "l1", "from": {"node": "image", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "reference", "port": "text"}, "to": {"node": "v", "port": "reference"}}
       ]
     },
+    "routes": [{"path": "^/api/v1/3d-models", "status": 500, "json": {"error": "down"}}],
     "expect": {
       "exit": 1,
-      "runError": { "code": "unsupported-model-input", "message": { "$re": "without a model catalog" } },
-      "refused": "v"
+      "runError": {
+        "code": "unsupported-model-input",
+        "message": {"$contains": "The 3D model list is unavailable. Check your connection and try again once it loads."}
+      },
+      "costUsd": 0,
+      "costExact": true,
+      "forbidden": [{"method": "POST"}]
+    }
+  },
+  {
+    "name": "reference-for-a-model-that-the-list-lacks",
+    "note": "the list came, but says nothing about this model. A step without a model uses tripo3d/v2.5",
+    "graph": {
+      "nodes": [
+        {"id": "image", "type": "text", "fields": {"text": "https://cdn.example/image.png"}},
+        {"id": "v", "type": "model3d", "fields": {}}
+      ],
+      "links": [
+        {"id": "l1", "from": {"node": "image", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l2", "from": {"node": "image", "port": "text"}, "to": {"node": "v", "port": "image2"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/3d-models",
+        "json": {
+          "data": [
+            {
+              "id": "views",
+              "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["3d"]},
+              "supported_parameters": {"parameters": {"images": {"type": "array", "maxItems": 3}, "style_image": {"type": "text"}}}
+            }
+          ]
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "unsupported-model-input",
+        "message": {"$contains": "The 3D model list has no “tripo3d/v2.5”, so nothing says how to ask it for this. Pick another model."}
+      },
+      "costUsd": 0,
+      "costExact": true,
+      "forbidden": [{"method": "POST"}]
     }
   },
   {
@@ -1361,7 +1476,7 @@
       ],
       "links": []
     },
-    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "model" } }, "refused": "v" }
+    "expect": { "exit": 1, "runError": { "code": "missing-input", "message": { "$re": "^Connect a 3D file first\\." } }, "refused": "v" }
   },
   {
     "name": "model-from-a-wire",

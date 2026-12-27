@@ -59,14 +59,10 @@ fn files_of<'a>(node: &Node, wired: &[(&'a str, &'a str)], catalog: Option<&Valu
         "endpoint" => Ok(Files { sounds: vec!["audio"], pictures: Vec::new(), others: sum_of(wired, &["image", "video"]) }),
         _ => {
             let entry = VideoModel::new(ty, catalog, &model);
-            let options = entry.options_for(model_opts(node), wired.iter().map(|(port, _)| *port));
-            let wires = entry.wires(&options, wired, &|_| {})?;
-            let own: &[&str] = match ty {
-                "tvideo" => &[],
-                "vedit" => &["image", "keyframe"],
-                _ => &["image"],
-            };
-            let own = own.iter().map(|port| sum_of(wired, &[port]));
+            let ports: Vec<&str> = wired.iter().map(|(port, _)| *port).collect();
+            let options = entry.options_for(model_opts(node), &ports);
+            let wires = entry.wires(node, &options, wired, &|_| {})?;
+            let own = Some(sum_of(wired, &["image"])).filter(|_| ty != "tvideo").into_iter();
             let of = |kind| wires.iter().filter(move |wire| wire.kind == kind);
             Ok(Files {
                 sounds: of(Kind::Audio).map(|wire| wire.port).collect(),
@@ -222,9 +218,7 @@ pub(crate) fn with_fitted_sounds<'i>(node: &Node, inputs: &'i Inputs, step: &Ste
     let files = if hears_speech {
         None
     } else {
-        // An endpoint can get lists of files.
-        let lists = inputs.lists().into_iter().flat_map(|(port, _)| inputs.media(port).map(move |(_, url)| (port, url)));
-        Some(files_of(node, &inputs.filled().into_iter().chain(lists).collect::<Vec<_>>(), step.catalog.as_ref())?)
+        Some(files_of(node, &inputs.filled(), step.catalog.as_ref())?)
     };
     if let Some(files) = &files {
         mine.retain(|(port, _)| files.sounds.contains(port));

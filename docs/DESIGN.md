@@ -174,18 +174,18 @@ Source, by task:
 | --- | --- |
 | `lib`, `main` | What the crate exports, and the program |
 | `workflow`, `preflight`, `engine`, `branches`, `run_only_if`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes, gates and "run only if", results, events, time limits |
-| `graph`, `share`, `spec`, `wires` | Load graphs and links, the step types, check wires |
+| `graph`, `share`, `spec`, `wires`, `shared_inputs`, `picture_lists` | Load graphs and links, the step types, check wires, find two that always bring a value into one input, and say which inputs take a whole list of pictures |
 | `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
 | `setting_ports`, `setting_kit`, `wired_settings`, `planned_settings`, `model_lists` | Text wires into settings: which ports take one, what the model offers there, how a text is read, what is known before the run, and the lists of models that it takes |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
-| `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
+| `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `more_image_settings`, `own_mask`, `music_files`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `documents`, `split_text`, `compare` | Reading and checking the file of a Document input, what a Split text step takes out of a text, and what a Compare answers |
-| `audio`, `audio_params`, `voice_sample`, `transcribe`, `video`, `model3d`, `endpoint`, `endpoint/` | Sound, and the recording whose voice a Speech step copies; transcriptions; video and lipsync jobs; 3D jobs; custom endpoints |
-| `transcript`, `model3d_result`, `result_files`, `missing_outputs`, `picture_sets` | What comes back: lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
-| `video_reference`, `wording` | What a video model takes besides its picture or clip, and which job it does; what the English texts of the catalog say about that |
+| `audio`, `audio_params`, `voice_sample`, `transcribe`, `video`, `model3d`, `model3d_request`, `endpoint`, `endpoint/` | Sound, and the recording whose voice a Speech step copies; transcriptions; video and lipsync jobs; 3D jobs, and what a 3D model is given; custom endpoints |
+| `reply`, `transcript`, `model3d_result`, `result_files`, `missing_outputs`, `picture_sets` | What comes back: which value in an answer is a link and what a chat model said, lines, subtitles and speakers of a transcription, the outputs of a 3D job, files that have to be opened to know what they are, and outputs that a next step waits for in vain |
+| `video_reference`, `video_jobs`, `shot_list`, `wording` | What a video model takes besides its picture or clip, and which job it does: how a portrait that talks, new lips and a film from a layout are asked for, and a list of shots in place of the prompt; what the English texts of the catalog say about that |
 | `paid_parts`, `parts_folder` | [Paid parts](SPEC-engine.md#paid-parts): sends them one after another, and keeps them in memory or in a folder until the step has its result |
 | `speech_parts`, `long_recording`, `fitted_sound`, `linked_sound`, `sound_limit` | Where a long text and a long recording are cut and how the answers become one, smaller copies of sounds that share a request, the steps Split song and Sound for video, and the longest sound that a video model takes |
 | `step`, `client`, `json_text`, `job_status`, `provider_media` | Talk to the provider: requests, polling, prices, downloads |
@@ -196,12 +196,14 @@ Source, by task:
 | `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends. Pages for `makers` reach nothing |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
+| `drawing_turns` | Lets the pictures of `page_drawing` be drawn [one at a time](SPEC-engine.md#local-media) |
+| `saved_drawing` | Whether a picture is one of Draw 2D, which holds its code |
 | `qr_code`, `qr_code/` | What the code of a QR step holds, and its squares |
 | `provider_tests`, `cpu_time` | Tests that need private parts, and how long a test has worked |
 
 In `src/cli/`, `mod` starts the command, `args` reads flags, `help` prints them, `load` finds the key and the graph, `values` reads `@` files, `run` and `inspect` do the work, `interrupt` handles signals, `save` writes files and `report` builds the JSON. `plain` prints the older report without `--json`.
 
-[`model_rules.rs`](../src/model_rules.rs) and [`prompt_caps.rs`](../src/prompt_caps.rs) carry the same tables as nanoodle-js. `vendor/avif/` is the C source of the AVIF decoder, which `build.rs` compiles. [`src/page-assets`](../src/page-assets/README.md) and `src/render3d-assets` are part of the program. Their originals are in nanoodle-js, and `conformance/sync.mjs` copies and checks them.
+[`model_rules.rs`](../src/model_rules.rs) and [`prompt_caps.rs`](../src/prompt_caps.rs) carry the same tables as nanoodle-js. `vendor/avif/` is the C source of the AVIF decoder, which `build.rs` compiles. [`src/page-assets`](../src/page-assets/README.md) and `src/render3d-assets` are part of the program. Their originals are in nanoodle-js, and `conformance/sync.mjs` copies and checks them. `more_image_settings.rs` reads `image-settings.json` there when it compiles.
 
 ## Game, Draw 2D and Build 3D
 
@@ -227,7 +229,7 @@ The prompts, checks, repairs and finished files of these steps are nanoodle-js's
 The step must exist in nanoodle-js first, because the specs, the node table and the conformance cases come from there. [Its guide](https://github.com/nanoodlecom/nanoodle-js/blob/main/docs/DESIGN.md#add-a-step-type) lists the work. Then, here:
 
 1. Copy the shared files: in nanoodle-js, run `node conformance/sync.mjs --to ../nanoodle-rs`. [`spec.rs`](../src/spec.rs) reads [`conformance/nodes.json`](../conformance/nodes.json) when it compiles. Loading, `inspect`, inputs, settings, defaults, number limits, wire checks and the need for a model or key now work.
-2. `cargo test --locked --lib spec::` fails until lists in the code agree with the table. The number of types and the programs of local steps are in the tests of `spec.rs`. Media ports are named in [`inputs.rs`](../src/inputs.rs), ports that can stay empty in [`wires.rs`](../src/wires.rs). A setting whose text a wire brings as a person would write it goes into [`setting_ports.rs`](../src/setting_ports.rs), and a type with a list of models into `list_of` in [`model_lists.rs`](../src/model_lists.rs).
+2. `cargo test --locked --lib spec::` fails until lists in the code agree with the table. The number of types and the programs of local steps are in the tests of `spec.rs`. Ports that carry text are named in [`inputs.rs`](../src/inputs.rs), ports that can stay empty in [`wires.rs`](../src/wires.rs). A setting whose text a wire brings as a person would write it goes into [`setting_ports.rs`](../src/setting_ports.rs), and a type with a list of models into `list_of` in [`model_lists.rs`](../src/model_lists.rs).
 3. [`requirements.rs`](../src/requirements.rs): what must be there. Ports that must carry a value go into `required_ports`, the rest into `check_requirements`. The check runs before anything is paid for, and again when the step's wires have delivered.
 4. For a local step, [`local_media.rs`](../src/local_media.rs): `needed_tools` for the programs it cannot do without, `draws` for its ports whose picture may be an SVG, and `settings_check` when settings alone can make it fail.
 5. The runner, in the file of its closest relative. It gets the `Node`, whose `fields` already have inputs, settings and wired fields, and `Inputs`, the values on its ports. A step that calls the provider also gets the `Step`, and sends only through that. It returns `NodeOutcome::Done` with the values by port name.

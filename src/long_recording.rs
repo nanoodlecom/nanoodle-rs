@@ -3,7 +3,7 @@
 //! an OGG file for the models that read it, else under two minutes of 16 kHz
 //! WAV.
 
-use crate::local_media::{sound_seconds, stated_seconds, Recording, SPEECH_RATE};
+use crate::local_media::{sound_seconds, stated_seconds, Recording, Tracks, SPEECH_RATE};
 use crate::media::{data_url_bytes, sniff_mime};
 use crate::paid_parts::{mark, MOST_PARTS};
 use crate::values::{has_prefix, number};
@@ -43,6 +43,15 @@ fn kind_of(mime: &str) -> &'static str {
         ("m4a", "M4A"), ("mp4", "M4A"),
     ];
     KINDS.iter().filter_map(|(name, kind)| Some((mime.find(name)?, *kind))).min_by_key(|(at, _)| *at).map_or("", |(_, kind)| kind)
+}
+
+/// The media type of a sound to send: the one it comes with, or else what its
+/// first bytes show. Empty when neither tells.
+pub(crate) fn sound_type(bytes: &[u8], stated: String) -> String {
+    let both = [&*stated, sniff_mime(bytes)];
+    let is_sound = |mime: &str| ["audio/", "video/"].iter().any(|kind| mime.strip_prefix(kind).is_some_and(|name| !name.is_empty()));
+    let told = both.iter().find(|mime| !kind_of(mime).is_empty()).or_else(|| both.iter().find(|mime| is_sound(mime)));
+    told.copied().unwrap_or_default().to_owned()
 }
 
 /// The longest recording that the model's row allows, in seconds.
@@ -102,7 +111,7 @@ pub(crate) fn check_held_recording(url: &str, model: &str, row: Option<&Value>, 
         return Ok(());
     }
     let bytes = data_url_bytes(url)?.0;
-    let seconds = seconds.or_else(|| stated_seconds(&bytes)).unwrap_or(0.0);
+    let seconds = seconds.or_else(|| stated_seconds(&bytes, Tracks::All)).unwrap_or(0.0);
     if goes_in_parts(model, row, "", bytes.len(), Some(seconds)) { Plan::new(seconds, model, row, true).check(seconds) } else { Ok(()) }
 }
 
@@ -122,8 +131,7 @@ impl LongRecording {
         let (bytes, mime) = file;
         let is_measured = bytes.len() > TRANSCRIBE_MAX_BYTES || bytes.len() > MEASURED_BYTES && longest(row).is_finite();
         let seconds = if is_measured { sound_seconds(bytes, url)? } else { None };
-        let kind = Some(kind_of(mime)).filter(|kind| !kind.is_empty()).unwrap_or_else(|| kind_of(sniff_mime(bytes)));
-        if !goes_in_parts(model, row, kind, bytes.len(), seconds) {
+        if !goes_in_parts(model, row, kind_of(mime), bytes.len(), seconds) {
             return Ok(None);
         }
         let mark = mark(bytes);

@@ -371,6 +371,8 @@
             "def": "rounded"
           },
           { "key": "x-lettering.finish", "field": "finish", "label": "Finish", "kind": "select", "options": ["patch", "thread", "inlay"], "def": "patch" },
+          { "key": "x-lettering.x", "field": "x", "label": "Left to right (%)", "kind": "number", "def": "50", "when": ["backing", "color"] },
+          { "key": "x-lettering.y", "field": "y", "label": "Top to bottom (%)", "kind": "number", "def": "50", "when": ["backing", "color"] },
           { "key": "x-lettering.color", "field": "color", "label": "Letter color (when no material is wired)", "kind": "color", "def": "#efe6d2" },
           { "key": "x-lettering.backing", "field": "backing", "label": "Background (when none is wired)", "kind": "select", "options": ["color", "transparent"], "def": "color" },
           {
@@ -648,6 +650,8 @@
             "options": ["arrive", "there"],
             "def": "arrive"
           },
+          { "key": "x-vlettering.x", "field": "x", "label": "Left to right (%)", "kind": "number", "def": "50" },
+          { "key": "x-vlettering.y", "field": "y", "label": "Top to bottom (%)", "kind": "number", "def": {"$none": true} },
           {
             "key": "x-vlettering.aspect",
             "field": "aspect",

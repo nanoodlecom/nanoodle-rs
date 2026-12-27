@@ -577,5 +577,6 @@
     },
     "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
     "expect": {"exit": 1, "runError": "missing-input", "refused": "broken"}
-  }
+  },
+  {"name": "drawing-without-code", "note": "a picture in the graph that no Draw 2D step made cannot be changed as a drawing", "assets": {"pic": {"png": [8, 6, "#ff0000"]}}, "graph": {"nodes": [{"id": "paid", "type": "llm", "name": "Paid", "fields": {"model": "m-paid", "prompt": "hi"}}, {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "broken", "type": "draw2d", "name": "Broken", "fields": {"model": "m", "prompt": "make it blue"}}], "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "broken", "port": "drawing"}}]}, "routes": [{"path": "/chat/completions$", "match": "\"m-paid\"", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}], "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "holds no code to change"}}, "refused": "broken"}}
 ]

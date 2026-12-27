@@ -4,6 +4,7 @@ use crate::client::{fetch_file, media_agents, read_error, redacted, Request, Res
 use crate::local_media::is_avif;
 use crate::values::{has_prefix, is_hosted};
 use crate::stop::{self, CancelToken, Deadline, Stop};
+use crate::unset::js_space;
 use crate::{ErrorCode, Kind, NanoodleError, Result};
 use base64::alphabet;
 use base64::engine::{general_purpose::GeneralPurposeConfig, DecodePaddingMode, GeneralPurpose};
@@ -94,7 +95,7 @@ impl Sizes {
         ];
         NanoodleError::with_code(ErrorCode::BodyTooLarge, if self.model > 0 {
             format!(
-                "this 3D file is too large to send ({:.1} MB, and about 3 MB fits) — use a smaller file, or give the 3D input a public link to it",
+                "This 3D file is too large to send: {:.1} MB, and the limit is about 3 MB. Use a smaller file, or give the 3D input a public link to it.",
                 self.model as f64 * 0.75 / 1_048_576.0
             )
         } else {
@@ -127,6 +128,13 @@ pub(crate) fn bytes_to_data_url(bytes: &[u8], mime: Option<&str>) -> String {
     let mut url = format!("data:{};base64,", mime.unwrap_or_else(|| sniff_mime(bytes)));
     BASE64.encode_string(bytes, &mut url);
     url
+}
+
+/// Is this text a file in an address, and not words such as "Data: 7,
+/// roughly"?
+pub(crate) fn holds_file(text: &str) -> bool {
+    let head = text.get(5..).filter(|_| has_prefix(text, "data:")).and_then(|rest| rest.split_once(',')).map(|(head, _)| head);
+    head.is_some_and(|head| !head.split(';').next().unwrap_or_default().contains(js_space))
 }
 
 /// The bytes and type of a `data:` URL.
@@ -336,11 +344,12 @@ fn file_type(stated: String, bytes: &[u8], url: &str) -> String {
 /// unknown too.
 pub(crate) fn clip_type(url: &str) -> Option<String> {
     let is_clip = |mime: &str| ["audio/", "video/"].iter().any(|family| mime.strip_prefix(family).is_some_and(|kind| !kind.is_empty()));
-    let (head, body) = url.split_once(',')?;
-    let stated = head.get(5..)?.split(';').next()?.trim().to_ascii_lowercase();
+    let stated = url.get(5..).unwrap_or_default().split([';', ',']).next()?.trim().to_ascii_lowercase();
     if is_clip(&stated) {
         return Some(stated);
     }
+    // A custom endpoint can get base64 alone.
+    let body = url.split_once(',').map_or(url, |(_, body)| body);
     let start: String = body.chars().filter(|c| !c.is_ascii_whitespace()).take(88).collect();
     Some(sniff_mime(&b64_decode(&start).ok()?)).filter(|mime| is_clip(mime)).map(str::to_owned)
 }
@@ -701,12 +710,12 @@ mod tests {
             (json!({ "messages": [{ "content": [{ "input_audio": { "data": "A".repeat(90) } }, { "url": file("image", 40) }] }] }), "this audio is"),
             (json!({ "file": file("application", 90) }), "this file is"),
             // The pictures beside a 3D file are made to fit.
-            (json!({ "model_url": file("application", 9), "imageDataUrl": file("image", 90) }), "this 3D file is"),
+            (json!({ "model_url": file("application", 9), "imageDataUrl": file("image", 90) }), "This 3D file is"),
         ] {
             assert_eq!(blames(body), what);
         }
         let three_d = Sizes { model: 4 << 20, ..Sizes::default() }.too_large();
         assert_eq!(three_d.code, Some(ErrorCode::BodyTooLarge));
-        assert!(three_d.message.contains("(3.0 MB, and about 3 MB fits)"), "{three_d}");
+        assert!(three_d.message.contains("3.0 MB, and the limit is about 3 MB"), "{three_d}");
     }
 }

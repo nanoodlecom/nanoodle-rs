@@ -19,7 +19,7 @@ use std::time::Duration;
 mod cdp;
 mod closed;
 use cdp::Browser;
-pub(crate) use closed::{ClosedBrowser, ClosedPage, Given, PageFault};
+pub(crate) use closed::{missing_sandbox, ClosedBrowser, ClosedPage, Given, PageFault};
 
 const TIME_LIMIT: Duration = Duration::from_secs(120);
 

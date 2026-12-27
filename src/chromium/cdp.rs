@@ -204,6 +204,49 @@ pub(super) struct Chromium {
     program: Program,
     address: SocketAddr,
     path: String,
+    _lifeline: Lifeline,
+}
+
+/// The ends of two pipes that a Chromium holds as its files 3 and 4, a second
+/// way to be driven. It quits when they are closed. So it stops by itself when
+/// this process is killed, because then nobody is left to stop it. Nothing is
+/// sent there.
+#[cfg(unix)]
+type Lifeline = (io::PipeWriter, io::PipeReader);
+#[cfg(not(unix))]
+type Lifeline = ();
+
+#[cfg(unix)]
+fn lifeline(start: &mut Command) -> io::Result<Lifeline> {
+    use std::os::fd::AsRawFd;
+    let ((orders, ours), (heard, answers)) = (io::pipe()?, io::pipe()?);
+    // SAFETY: runs in the new process before the program starts, and only
+    // makes system calls. The first two move the ends out of the way of 3 and
+    // 4. The copies that the program gets are the only ones that stay open in
+    // it.
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(start, move || {
+            let moved = [orders.as_raw_fd(), answers.as_raw_fd()].map(|file| libc::fcntl(file, libc::F_DUPFD_CLOEXEC, 5));
+            for (file, place) in moved.into_iter().zip([3, 4]) {
+                if file < 0 || libc::dup2(file, place) < 0 {
+                    return Err(io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
+    Ok((ours, heard))
+}
+
+#[cfg(not(unix))]
+fn lifeline(_: &mut Command) -> io::Result<Lifeline> {
+    Ok(())
+}
+
+/// A Chromium that was started, and does not take orders yet.
+pub(super) struct Launched {
+    pub program: Program,
+    lifeline: Lifeline,
 }
 
 /// The command that starts Chromium. It keeps its own files in `profile`.
@@ -219,6 +262,7 @@ pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Command {
     }
     start
         .args(["--headless=new", "--remote-debugging-port=0", "--remote-debugging-address=127.0.0.1", "--no-first-run", "--disable-background-networking"])
+        .args(cfg!(unix).then_some("--remote-debugging-pipe"))
         .args(flags)
         .arg(profile_arg)
         .arg("about:blank")
@@ -228,13 +272,15 @@ pub(super) fn chromium(exe: &Path, profile: &Path, flags: &[&str]) -> Command {
 }
 
 impl Chromium {
-    pub fn launch(step: &'static str, start: &mut Command) -> Result<Program> {
+    pub fn launch(step: &'static str, start: &mut Command) -> Result<Launched> {
         stop::current().check()?;
-        Program::start(start).map_err(|error| not_started(step, format!("could not launch Chromium: {error}")))
+        let started = lifeline(start).and_then(|lifeline| Ok(Launched { program: Program::start(start)?, lifeline }));
+        started.map_err(|error| not_started(step, format!("could not launch Chromium: {error}")))
     }
 
     /// Wait until this one takes orders.
-    pub fn ready(step: &'static str, mut program: Program, profile: &Path, deadline: Option<Instant>) -> Result<Self> {
+    pub fn ready(step: &'static str, launched: Launched, profile: &Path, deadline: Option<Instant>) -> Result<Self> {
+        let Launched { mut program, lifeline } = launched;
         let active_port = profile.join("DevToolsActivePort");
         loop {
             if let Ok(file) = std::fs::read_to_string(&active_port) {
@@ -251,7 +297,7 @@ impl Chromium {
                         })
                     {
                         let address = SocketAddr::from(([127, 0, 0, 1], port));
-                        return Ok(Chromium { step, program, address, path: path.to_string() });
+                        return Ok(Chromium { step, program, address, path: path.to_string(), _lifeline: lifeline });
                     }
                 }
             }
@@ -333,7 +379,14 @@ impl Browser {
             .ok_or_else(|| failed(step, "Chromium did not attach to the target"))?
             .into();
         cdp.set_deadline(None);
-        let navigation = browser.command("Page.navigate", json!({"url": url}))?;
+        // Chromium drops what it loads, also from this computer, when a
+        // network comes or goes, such as that of a container.
+        let navigation = loop {
+            let navigation = browser.command("Page.navigate", json!({"url": url}))?;
+            if navigation["errorText"] != "net::ERR_NETWORK_CHANGED" {
+                break navigation;
+            }
+        };
         if navigation["isDownload"] == true {
             return Err(failed(step, "page navigation started an unexpected download"));
         }
@@ -469,6 +522,57 @@ mod tests {
         let error = connected.unwrap_err();
         assert_eq!(error.code, Some(crate::ErrorCode::MissingTool), "{error}");
         assert!(error.message.contains("could not reach Chromium"), "{error}");
+    }
+
+    /// A program that does what a killed one cannot: it closes the pipes.
+    #[cfg(unix)]
+    #[test]
+    fn chromium_ends_by_itself_when_nobody_holds_its_pipes() {
+        let Some(exe) = crate::chromium::find_chromium() else { return };
+        let folder = crate::local_media::TempDir::new().unwrap();
+        let profile = folder.path("chrome-profile");
+        let mut start = chromium(&exe, &profile, &["--no-sandbox"]);
+        let limit = Instant::now() + 10 * STARTUP_LIMIT;
+        let started = Chromium::ready("test", Chromium::launch("test", &mut start).unwrap(), &profile, Some(limit)).unwrap();
+        let Chromium { mut program, _lifeline, .. } = started;
+        assert!(!program.has_ended().unwrap());
+        drop(_lifeline);
+        while !program.has_ended().unwrap() {
+            assert!(Instant::now() < limit, "it still runs");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// A stand-in for Chromium, which drops the first page that it loads.
+    #[cfg(unix)]
+    #[test]
+    fn a_page_that_chromium_drops_because_a_network_came_or_went_is_opened_again() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let folder = crate::local_media::TempDir::new().unwrap();
+        std::fs::write(folder.path("DevToolsActivePort"), format!("{}\n/devtools/browser/abc\n", listener.local_addr().unwrap().port())).unwrap();
+        let chromium = std::thread::spawn(move || {
+            let mut socket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+            let mut opened = 0;
+            while let Ok(message) = socket.read() {
+                let Message::Text(text) = message else { continue };
+                let asked: Value = serde_json::from_str(&text).unwrap();
+                let result = match asked["method"].as_str().unwrap() {
+                    "Target.getTargets" => json!({"targetInfos": [{"type": "page", "url": "about:blank", "targetId": "t"}]}),
+                    "Target.attachToTarget" => json!({"sessionId": "s"}),
+                    "Page.navigate" => {
+                        opened += 1;
+                        if opened == 1 { json!({"errorText": "net::ERR_NETWORK_CHANGED"}) } else { json!({}) }
+                    }
+                    "Runtime.evaluate" => json!({"result": {"value": {"url": "u", "loaded": true, "initialized": true, "ready": true}}}),
+                    _ => break,
+                };
+                socket.send(Message::text(json!({"id": asked["id"], "result": result}).to_string())).unwrap();
+            }
+            opened
+        });
+        let site = Site { assets: &[], page: "", api: "api", failure: "" };
+        drop(Browser::open("test", Path::new("true"), &folder.path(""), &site, "u").unwrap());
+        assert_eq!(chromium.join().unwrap(), 2);
     }
 
     #[test]

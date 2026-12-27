@@ -47,7 +47,7 @@ fn an_empty_list_is_no_way_to_resize() {
 
 /// The samples of a WAV.
 fn mono(bytes: &[u8]) -> Vec<f32> {
-    let wav = sound::parse_wav(bytes).unwrap();
+    let wav = sound_length::parse_wav(bytes).unwrap();
     (0..wav.len()).map(|index| wav.sample(index) as f32).collect()
 }
 
@@ -488,7 +488,7 @@ fn extracts_audio_from_the_authored_or_wired_start() {
         let graph = materialize(&input).unwrap();
         let result = run_graph(&graph, &ctx).unwrap_or_else(|error| panic!("{}", error.message));
         let (bytes, _) = data_url_bytes(result.outputs["audio"].as_str().unwrap()).unwrap();
-        assert_eq!(sound::parse_wav(&bytes).unwrap().sample_rate, sample_rate);
+        assert_eq!(sound_length::parse_wav(&bytes).unwrap().sample_rate, sample_rate);
         let audio = mono(&bytes);
         assert_eq!(audio.len(), sample_rate as usize / 4);
         let rises = audio.windows(2).filter(|pair| pair[0] <= 0.0 && pair[1] > 0.0).count();
@@ -656,7 +656,7 @@ fn wav_formats_give_the_same_sound() {
         ("pcm_u8", true), ("pcm_s32le", false), ("pcm_f32le", true), ("pcm_f64le", true), ("pcm_s24le", false), ("pcm_alaw", false), ("adpcm_ms", false),
     ] {
         let bytes = tone(codec);
-        assert_eq!(sound::parse_wav(&bytes).is_some(), native, "{codec}");
+        assert_eq!(sound_length::parse_wav(&bytes).is_some(), native, "{codec}");
         let got = cut(&bytes);
         assert_eq!(got.len(), want.len(), "{codec}");
         let worst = got.iter().zip(&want).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);

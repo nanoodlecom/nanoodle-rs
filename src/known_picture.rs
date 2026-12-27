@@ -1,7 +1,13 @@
 //! What is known of a picture before the run, so that a step that is sure to
 //! fail with it is refused while nothing has been paid for.
 
+use crate::image_options::row_options;
 use crate::media::{data_url_bytes, sniff_mime};
+use crate::nodes::model_of;
+use crate::values::{js_string, truthy};
+use crate::video::model_opts;
+use crate::{cat_item, Node};
+use serde_json::{json, Value};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct KnownPicture {
@@ -72,6 +78,16 @@ fn jpeg(bytes: &[u8]) -> Option<KnownPicture> {
 fn webp(bytes: &[u8]) -> Option<KnownPicture> {
     let side = |at| part(bytes, at).map(|side| u32::from(u16::from_le_bytes(side)) & 0x3fff);
     (part(bytes, 12)? == *b"VP8 ").then_some(KnownPicture { solid: true, short: shorter(side(26)?, side(28)?) })
+}
+
+/// Is the picture that this step makes sure to be a JPEG, which has no
+/// see-through parts?
+pub(crate) fn makes_jpeg(node: &Node, catalog: Option<&Value>) -> bool {
+    let model = model_of(node);
+    let row = catalog.and_then(|catalog| cat_item(catalog, "image", &model)).cloned().unwrap_or_else(|| json!({ "id": model }));
+    let usual = || row_options(&row).into_iter().find(|(name, _)| name == "output_format").and_then(|(_, option)| option.default);
+    let format = truthy(model_opts(node).get("output_format")).cloned().or_else(usual);
+    format.is_some_and(|format| ["jpg", "jpeg"].iter().any(|jpeg| js_string(&format).eq_ignore_ascii_case(jpeg)))
 }
 
 #[cfg(test)]

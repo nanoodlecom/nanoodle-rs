@@ -1,11 +1,13 @@
 //! The settings of a Music, Speech or Remix step as request keys, as
 //! `model_settings.rs` does it for the other paid steps.
 
+use crate::inputs::Inputs;
 use crate::media::MEDIA_INLINE_MAX;
 use crate::model_rules::{
     lookup_start, makes_sound_effects, orders_songs, takes_audio_language, AUDIO_FORMAT_MODELS, AUDIO_URL_MODELS, FILLED_IN_LANGUAGES,
 };
 use crate::model_settings::{clamp, is_same, samples_of, supported, Settings};
+use crate::music_files::put_music_files;
 use crate::nodes::model_of;
 use crate::step::Step;
 use crate::unset::{is_unset, js_trim};
@@ -31,13 +33,14 @@ pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
 
 /// What a step sends: its own settings, and `extraJson` over them. A row
 /// without supported_parameters says nothing.
-pub(crate) fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value>> {
+pub(crate) fn audio_params(node: &Node, inputs: &Inputs, step: &Step) -> Result<Map<String, Value>> {
     let row = step.cat_item("audio", &model_of(node));
     let extra = extra_json(node)?;
     let mut sound = Sound { node, row, supported: supported(row), extra: &extra, out: Settings::new(node) };
     let mode = Some(sound.track_mode()).filter(|_| node.ty == "remix");
     sound.read(mode.as_deref());
-    let mut params = sound.out.send(step);
+    let mut out = sound.out;
+    let mut params = out.take_keys();
     params.extend(extra);
     if node.ty != "tts" {
         // After extraJson, which could order, and pay for, several songs.
@@ -51,6 +54,10 @@ pub(crate) fn audio_params(node: &Node, step: &Step) -> Result<Map<String, Value
             params.retain(|key, _| !REPAINT_KEYS.contains(&key.as_str()));
         }
     }
+    if let Some(row) = row.filter(|_| node.ty == "music") {
+        put_music_files(node, inputs, row, &mut params, &mut out);
+    }
+    out.send(step);
     Ok(params)
 }
 
@@ -91,7 +98,7 @@ pub(crate) fn remix_track(node: &Node, source: &str, row: Option<&Value>) -> Res
 }
 
 /// Is this a text, number or yes/no value that is not blank?
-fn is_filled(value: &Value) -> bool {
+pub(crate) fn is_filled(value: &Value) -> bool {
     !is_blank(Some(value)) && !value.is_object() && !value.is_array()
 }
 
