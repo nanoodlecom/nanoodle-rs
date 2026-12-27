@@ -142,7 +142,14 @@ pub(crate) fn absolute(ctx: &Ctx, link: &str) -> Option<String> {
         return Some(Url::parse(link).map_or_else(|_| link.to_owned(), Into::into));
     }
     let path = Some(link).filter(|link| link.starts_with('/'))?;
-    Some(Url::parse(&ctx.base_url).ok()?.join(path).ok()?.into())
+    Some(joined(&Url::parse(&ctx.base_url).ok()?, path)?.into())
+}
+
+/// The link as a browser on the provider's site reads it: more than two
+/// slashes at its start are two.
+fn joined(base: &Url, link: &str) -> Option<Url> {
+    let slashes = link.bytes().take_while(|b| *b == b'/').count();
+    base.join(&link[slashes.saturating_sub(2)..]).ok()
 }
 
 /// What the link to a result leads to.
@@ -216,7 +223,6 @@ fn is_signed(url: &Url) -> bool {
 /// provider's API is refused: its answer would be fetched with the caller's
 /// key and end up in an output.
 fn needs_key(base: &Url, url: &Url) -> Result<bool> {
-    check_file_url(url)?;
     let path = url.path();
     let is_api = ["/api", "/v1"].iter().any(|root| path.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('/')));
     if url.origin() != base.origin() || !is_api || is_signed(url) {
@@ -238,7 +244,8 @@ fn resolve_url(ctx: &Ctx, raw: &str, json: bool) -> Result<String> {
         Err(_) if is_hosted(raw) => return Ok(raw.to_owned()),
         Err(_) => return Err(NanoodleError::new("invalid provider base URL")),
     };
-    let mut current = base.join(raw).map_err(|_| refused("invalid provider media URL"))?;
+    // Not for this step to judge: a custom endpoint can know a file by it.
+    let Some(mut current) = joined(&base, raw) else { return Ok(raw.to_owned()) };
     if !needs_key(&base, &current)? {
         return Ok(if raw.starts_with('/') { current.into() } else { raw.to_owned() });
     }
@@ -250,6 +257,7 @@ fn resolve_url(ctx: &Ctx, raw: &str, json: bool) -> Result<String> {
         }
         let next = response.redirect().filter(|to| !to.trim().is_empty()).and_then(|to| current.join(to).ok());
         current = next.ok_or_else(|| refused(format!("{} redirected to no usable location", shown_url(&current))))?;
+        check_file_url(&current)?;
         if !needs_key(&base, &current)? {
             // Hand the signed link to the next step. No request to the file host.
             return Ok(current.into());
@@ -337,5 +345,23 @@ mod tests {
             let error = resolve_outputs(&ResultFiles::new(&Step::detached(&ctx)), "music", &mut out).unwrap_err();
             assert_eq!((error.code, error.url.as_deref()), (Some(ErrorCode::Download), Some(link)));
         }
+    }
+
+    #[test]
+    fn a_wired_link_is_read_as_a_browser_reads_it() {
+        let ctx = Ctx::new("http://127.0.0.1:9", "k");
+        for (link, goes_on) in [
+            // No address, but a custom endpoint may know a file by it.
+            ("https://", "https://"), ("http://[::1", "http://[::1"), ("//", "//"),
+            ("//files.example.test/a.png", "http://files.example.test/a.png"), ("////files.example.test/a.png", "http://files.example.test/a.png"),
+            ("/a.png", "http://127.0.0.1:9/a.png"), ("http://user:word@files.example.test/a.png", "http://user:word@files.example.test/a.png"),
+        ] {
+            assert_eq!(resolve_wired(&ctx, link).unwrap(), goes_on);
+        }
+        // Who opens it here gives nobody the password.
+        let error = download_recording("http://user:word@127.0.0.1:9/a.mp3", false).unwrap_err();
+        assert_eq!(error.code, Some(ErrorCode::Download));
+        let error = crate::media::download_within("http://user:word@127.0.0.1:9/a.mp3", 9).unwrap_err();
+        assert!(error.code == Some(ErrorCode::Download) && error.message.contains("password") && !error.message.contains("word@"), "{error}");
     }
 }

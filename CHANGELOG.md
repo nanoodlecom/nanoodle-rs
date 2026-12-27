@@ -39,6 +39,8 @@
 - When a wire names another model for a `model3d` step, the settings of the saved one stay behind. They used to go out with a request that is paid for.
 - **No old picture goes out beside a new character.** A picture that is wired to `image` of a `vedit` that puts it into the clip now replaces every picture saved in `modelOpts`, whichever of the five names it has.
 - **A paid result is no longer lost when its link has no scheme**, such as `//files.example/a.png`.
+- A text on a wire that only begins like a link, such as `https://`, goes on to a custom endpoint, which takes any text. It used to stop the step, after what it needs was paid for.
+- A link with a user name or a password in it is not opened, as in the other executors. The name and the password used to go out with the request.
 - A link in an answer that is a number or an object fails the step with `empty-result` and its price.
 - `splitsong` fails with `empty-result` when the finished job has no sound that can be used. It used to end as `done` without an output or a warning.
 - A chat answer that is a list of plain texts is read. It used to be empty.
