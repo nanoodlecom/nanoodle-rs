@@ -588,6 +588,10 @@ impl Plan<'_> {
                 Some(recipe) => drawn(Some(if recipe["size"] == 1024 { 1024 } else { 512 })),
                 None => self.held(link).map(picture_head).unwrap_or_default(),
             },
+            "image" | "edit" | "inpaint" => {
+                let is_known = !["model", "modelOpts", "modelOpts.output_format"].iter().any(|field| later.contains(field));
+                KnownPicture { solid: is_known && makes_jpeg(node, catalog), short: None }
+            }
             "lettering" => {
                 let can_be = |field: &str, value: &str| later.contains(&field) || node.fields.get(field).is_some_and(|own| own == value);
                 let mut behind = self.wires(source).filter(|link| link.to_port == "background").peekable();
@@ -595,9 +599,6 @@ impl Plan<'_> {
                 let is_covered = behind.peek().is_some() && behind.all(|link| self.brings_picture(link));
                 let is_cut = can_be("backing", "transparent") && !is_covered;
                 KnownPicture { solid: !is_cut, short: Some(1024).filter(|_| !is_cut && !is_shaped) }
-            }
-            "image" | "edit" | "inpaint" if ["model", "modelOpts", "modelOpts.output_format"].iter().all(|field| !later.contains(field)) => {
-                KnownPicture { solid: makes_jpeg(node, catalog), short: None }
             }
             "qr" if self.wires(source).any(|link| link.to_port == "image") => drawn(before().short),
             "qr" => drawn(Some(1024)),

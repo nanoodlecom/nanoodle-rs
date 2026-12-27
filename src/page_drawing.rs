@@ -205,8 +205,8 @@ mod tests {
             }
         }
         let name = |file: &std::path::PathBuf| format!("/{}", file.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/"));
-        // Game, Draw 2D and Build 3D use another page, and the settings of
-        // picture models are for no page.
+        // Game, Draw 2D and Build 3D use another page, and no page reads the
+        // settings of picture models.
         let is_ours = |name: &String| !name.ends_with(".md") && !name.ends_with(".txt") && !name.starts_with("/makers/") && name != "/image-settings.json";
         let mut names: Vec<_> = files.iter().map(name).filter(is_ours).collect();
         names.sort();
