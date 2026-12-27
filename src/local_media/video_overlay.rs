@@ -390,7 +390,7 @@ fn lay_over(dir: &TempDir, low: &Film, high: &Film, asked: &Request, tell: &dyn 
     let edge = |part: &Shown, by: f64| (micros(part.clock) - first) as f64 / 1e6 + by;
     let mut shown = parts.iter().filter(|part| part.on);
     let left = match shown.next() {
-        Some(on) => format!(r"if(between(t\,{:.6}\,{:.6})\,{}\,W)", edge(on, -SURE), edge(shown.last().unwrap_or(on), SURE), across.at),
+        Some(on) => format!(r"if(between(t\,{:.6}\,{:.6})\,{}\,W)", edge(on, -SURE), edge(shown.next_back().unwrap_or(on), SURE), across.at),
         None => "W".into(),
     };
     let begin = first as f64 / 1e6;

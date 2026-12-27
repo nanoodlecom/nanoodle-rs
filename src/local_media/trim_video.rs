@@ -14,7 +14,7 @@ use super::mp4::{is_mp4, parse_mp4, sound_track, write_mp4, OutSample, OutTrack,
 use super::picture::js_round;
 use crate::media::{bytes_to_data_url, media_bytes};
 use crate::unset::js_trim;
-use crate::values::{number, text_number};
+use crate::values::{js_string, number, text_number};
 use crate::{Node, Result};
 use std::borrow::Cow;
 use std::path::Path;
@@ -53,7 +53,7 @@ pub(super) struct Request {
 impl Request {
     pub(super) fn from_node(node: &Node) -> Request {
         let time = |field: &str| node.fields.get(field).and_then(number).filter(|seconds| *seconds > 0.0);
-        let size = node.field_str("size").unwrap_or_default();
+        let size = node.fields.get("size").filter(|size| !size.is_null()).map(js_string).unwrap_or_default();
         Request {
             start: time("start").unwrap_or(0.0),
             length: time("length"),
@@ -370,6 +370,19 @@ pub(super) fn trim(url: &str, asked: &Request) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_size_that_means_nothing_is_720p() {
+        for (size, wanted) in [
+            (json!(null), "Send"), (json!(" "), "Send"), (json!(" Keep "), "Keep"), (json!("640"), "Side(640.0)"),
+            (json!("-3"), "Side(1280.0)"), (json!("huge"), "Side(1280.0)"), (json!({ "a": 1 }), "Side(1280.0)"),
+        ] {
+            let fields = json!({ "size": size }).as_object().unwrap().clone();
+            let node = Node { id: "x".into(), ty: "trimvideo".into(), name: None, fields, unknown: false };
+            assert_eq!(format!("{:?}", Request::from_node(&node).size), wanted, "{size}");
+        }
+    }
 
     #[test]
     fn a_longer_part_gets_a_smaller_picture_and_fits() {

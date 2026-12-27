@@ -22,7 +22,8 @@
 - A recording that is served without a real type, such as `application/octet-stream`, is sent under the type that its first bytes show.
 - `game`, `draw2d` and `build3d` are refused before anything is paid when Chromium cannot start its sandbox, as on a new Ubuntu. The steps in front of them used to be paid for nothing. The same goes for a picture in the graph on `drawing` that no `draw2d` step made.
 - A PNG with damaged pixels is called damaged. The step used to pass on the words of the library that unpacks it.
-- Chromium no longer keeps running on macOS when the command that started it is killed, nor behind a program that starts it on any system but Windows.
+- Chromium ends when the command that started it is killed, now also on macOS and when a script starts Chromium. On Windows it can still keep running.
+- A Trim video step whose saved `size` is an object makes 720p, as in the other executors. It used to make the file small enough for a request.
 - A step that draws in Chromium no longer fails when a network of the computer comes or goes at that moment, such as that of a container.
 
 ## 0.7.0 (2026-12-26)
