@@ -195,3 +195,33 @@ pub(crate) fn fit_options(options: Option<&Value>, row: &Value, size: Option<&Va
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_step_uses_the_settings_for_its_kind() {
+        let suits = |model: &str, key: &str| {
+            let (_, declared) = row_options(&json!({ "id": model })).into_iter().find(|(name, _)| name == key).unwrap();
+            ["image", "edit", "inpaint"].map(|ty| declared.suits_step(ty))
+        };
+        assert_eq!(suits("ideogram/v4.6", "edit_precision"), [false, true, true]);
+        assert_eq!(suits("ideogram/v4.6", "quality"), [true; 3]);
+        assert_eq!(suits("luma/agent/uni-1/v1", "enable_web_search"), [true, false, false]);
+    }
+
+    #[test]
+    fn a_saved_value_goes_to_another_model_in_its_own_type() {
+        let whole = Declared { range: Some((1.0, 4.0)), int: true, ..Declared::default() };
+        let listed = Declared { values: Some(vec!["2".into()]), ..Declared::default() };
+        for (value, fitted) in [(json!(2.5), None), (json!("3"), Some(json!(3))), (json!(5), None), (json!(""), None)] {
+            assert_eq!(whole.value_for(&value), fitted, "{value}");
+        }
+        assert_eq!(Declared { int: false, ..whole }.value_for(&json!(2.5)), Some(json!(2.5)));
+        assert_eq!(listed.value_for(&json!(2)), Some(json!("2")));
+        assert_eq!(Declared { numeric: true, ..listed }.value_for(&json!("2")), Some(json!(2)));
+        assert_eq!(Declared { is_switch: true, ..Declared::default() }.value_for(&json!(true)), Some(json!(true)));
+    }
+}

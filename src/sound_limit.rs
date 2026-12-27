@@ -142,7 +142,7 @@ pub(crate) fn check_sound_length(node: &Node, inputs: &Inputs, catalog: Option<&
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{json, Map};
 
     #[test]
     fn a_text_names_the_longest_length() {
@@ -165,5 +165,39 @@ mod tests {
         assert_eq!(of(json!({ "supported_parameters": { "parameters": { "audio": { "description": "A voice, up to 15 seconds." } } } })), Some(15.0));
         assert_eq!(of(json!({ "description": "Clips of up to 90 seconds. Takes audio of 2-30 seconds, at most 1 minute.\nUp to 5 minutes." })), Some(60.0));
         assert_eq!(longest_sound(&json!({ "pricing": { "max_audio_seconds": 30 } })), None);
+    }
+
+    #[test]
+    fn a_portrait_talks_as_long_as_its_own_limit_says() {
+        // Mono at 8 kHz, 8 bits.
+        let wav = |seconds: u32| {
+            let (length, rate) = (8000 * seconds, 8000_u32.to_le_bytes());
+            let head = [b"RIFF", &(length + 36).to_le_bytes()[..], b"WAVEfmt ", &16_u32.to_le_bytes(), &[1, 0, 1, 0], &rate, &rate, &[1, 0, 8, 0], b"data", &length.to_le_bytes()];
+            crate::media::bytes_to_data_url(&[head.concat(), vec![0; length as usize]].concat(), Some("audio/wav"))
+        };
+        let row = |id: &str, mode: &str, pricing: Value| {
+            let mut row = json!({ "id": id, "capabilities": { "audio_input": true, "image_to_video": true }, "pricing": pricing, "supported_parameters": { "parameters": {
+                "audio": { "description": "Talking Avatar follows the supplied audio for 1–180 seconds; Lipsync dubs up to 60 seconds." }, "video": {},
+            } } });
+            row["supported_parameters"]["parameters"][mode] = json!({ "options": [{ "value": "auto" }, { "value": "talking-avatar" }, { "value": "lipsync" }] });
+            row
+        };
+        let catalog = json!({ "video": [
+            row("seedance", "mode", json!({ "talking_avatar": { "per_second_by_resolution": { "720p": 0.5 }, "max_duration": 120 } })),
+            row("wan", "mode", json!({ "talking_avatar_per_second_by_resolution": { "720p": 0.1 }, "maximum_billable_duration": 45 })),
+            row("p-video", "generation_mode", json!({ "per_second": 0.04, "lipsync": { "per_second": 0.025 } })),
+        ] });
+        let check = |ty: &str, model: &str, seconds: u32, options: Value| {
+            let fields = Map::from_iter([("model".into(), model.into()), ("modelOpts".into(), options)]);
+            let node = Node { id: "n".into(), ty: ty.into(), fields, name: None, unknown: false };
+            check_held_length(&node, &[("image", "https://m.example/a.png"), ("audio", &wav(seconds))], Some(&catalog))
+        };
+        for (model, longest) in [("seedance", 120), ("wan", 45), ("p-video", 180)] {
+            check("lipsync", model, longest, json!({})).unwrap();
+            let error = check("lipsync", model, longest + 1, json!({})).unwrap_err();
+            assert!(error.code == Some(ErrorCode::UnsupportedModelInput) && error.message.contains(&format!("takes up to {longest} s")), "{model}: {error}");
+        }
+        // New lips end with the clip.
+        check("vedit", "p-video", 200, json!({ "generation_mode": "lipsync" })).unwrap();
     }
 }

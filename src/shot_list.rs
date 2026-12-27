@@ -79,4 +79,16 @@ mod tests {
             assert_eq!(json_list(text), None, "{text}");
         }
     }
+
+    #[test]
+    fn a_list_is_read_at_once_however_many_blanks_a_model_writes() {
+        for text in ["```json\n[1]\n```", "```[1]```", " \n```\u{a0}[1]\u{a0}``` "] {
+            assert_eq!(json_list(text), Some(vec![json!(1)]), "{text}");
+        }
+        let since = std::time::Instant::now();
+        for text in [format!("[1{}x", " ".repeat(200_000)), format!("```{}x", "\n".repeat(200_000))] {
+            assert_eq!(json_list(&text), None);
+        }
+        assert!(since.elapsed().as_secs() < 2);
+    }
 }

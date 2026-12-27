@@ -16,7 +16,7 @@ use crate::requirements::model_name;
 use crate::shot_list::{check_shots, is_instead_of_prompt, json_list, makes_clip, shots_secs};
 use crate::spec::{node_spec, port_number};
 use crate::unset::{js_parse_float, js_trim};
-use crate::values::{compact_json, is_hosted, number, object, truthy, value_text};
+use crate::values::{compact_json, is_hosted, js_string, number, object, truthy, value_text};
 use crate::video::{input_mods, parameters};
 use crate::video_jobs::{default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, option_values, talk_key, value_now, JOB_KEYS};
 use crate::wording::{enabled_name, follows, is_word, joint_limit, most_files, most_images, named_modes, says, shared_limit, starts_word};
@@ -118,7 +118,7 @@ pub(crate) fn sound_key(sound: &str) -> &'static str {
 fn keyframe_time(fields: &Map<String, Value>, port: &str) -> Option<f64> {
     let place = port_number(port, "keyframe").filter(|place| *place > 1);
     let field = place.map_or_else(|| "keyframeTime".to_owned(), |place| format!("keyframeTime{place}"));
-    let given = fields.get(&field).map(value_text).and_then(|text| js_parse_float(&text)).filter(|seconds| *seconds >= 0.0);
+    let given = fields.get(&field).map(js_string).and_then(|text| js_parse_float(&text)).filter(|seconds| *seconds >= 0.0);
     given.or_else(|| place.is_none().then_some(0.0))
 }
 
@@ -288,7 +288,7 @@ impl<'c> VideoModel<'c> {
     /// instead. Other modes give way to the one that the step does.
     fn lost_mode(&self, options: &Map<String, Value>) -> Option<LostMode> {
         JOB_KEYS.into_iter().find_map(|key| {
-            let saved = options.get(key).map(value_text).filter(|saved| is_other_start(saved) && !self.can_do(key, saved))?;
+            let saved = options.get(key).map(js_string).filter(|saved| is_other_start(saved) && !self.can_do(key, saved))?;
             let menu = self.parameter(key)?["options"].as_array()?;
             let option = menu.iter().find(|option| option.get("value").is_some_and(|value| value_text(value) == saved))?;
             let step = match saved.as_str() {
@@ -316,17 +316,17 @@ impl<'c> VideoModel<'c> {
         let mut possible = self.values(key);
         possible.retain(|job| self.can_do(key, job));
         let default = default_of(self.row(), key).map(value_text).unwrap_or_default();
-        let saved = options.get(key).map(value_text).unwrap_or_default();
+        let saved = options.get(key).map(js_string).unwrap_or_default();
         if !saved.is_empty() && self.lost_mode(options).is_some() {
             return Some(Job { key, value: saved, default });
         }
-        let task = options.get("task").and_then(Value::as_str).unwrap_or_default();
+        let task = truthy(options.get("task")).map(js_string).unwrap_or_default();
         let mut value = if possible.contains(&saved) {
             saved
         } else if possible.contains(&default) || possible.is_empty() {
             default.clone()
         } else {
-            let fits = |job: &&String| match task {
+            let fits = |job: &&String| match task.as_str() {
                 "generate" => !job.ends_with("edit") && !job.ends_with("extend"),
                 task => job.ends_with(task),
             };
@@ -609,7 +609,7 @@ impl<'c> VideoModel<'c> {
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
         if let Some(row) = self.row {
             saved.retain(|key, value| match key.as_str() {
-                "task" => truthy(Some(value)).is_none_or(|task| self.can_do("task", &value_text(task))),
+                "task" => truthy(Some(value)).is_none_or(|task| self.can_do("task", &js_string(task))),
                 "mode" | "generation_mode" => !is_other_talk(row, key, value),
                 key => !(self.ty == "vedit" && SAVED_PICTURES.contains(&key) && self.takes_character() && wired.contains(&"image")),
             });
@@ -617,7 +617,7 @@ impl<'c> VideoModel<'c> {
         let with_job = |with_references| {
             let mut options = saved.clone();
             if let Some(Job { key, value, default }) = self.job(&saved, with_references) {
-                if saved.get(key).filter(|saved| !saved.is_null()).map_or(default, value_text) != value {
+                if saved.get(key).filter(|saved| !saved.is_null()).map_or(default, js_string) != value {
                     options.insert(key.into(), value.into());
                 }
             }

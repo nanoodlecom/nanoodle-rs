@@ -3,7 +3,7 @@
 //! catalog row says how to ask for such a job and which settings it has.
 //! Asked for wrongly, the model makes another clip, at full price.
 
-use crate::values::{number, truthy, value_text};
+use crate::values::{js_string, number, truthy, value_text};
 use crate::video::parameters;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -49,7 +49,7 @@ pub(crate) fn value_now(row: &Value, options: &Options, key: &str) -> Option<Str
     let ty = parameter["type"].as_str().unwrap_or_default();
     let first = || Some(&parameter["options"][0]["value"]).filter(|value| matches!(ty, "select" | "string" | "text") && !value.is_null());
     let value = options.get(key).filter(|value| is_set(value)).or_else(|| default_of(row, key)).or_else(first);
-    value.map(value_text).or_else(|| matches!(ty, "switch" | "boolean").then(|| "false".into()))
+    value.map(js_string).or_else(|| matches!(ty, "switch" | "boolean").then(|| "false".into()))
 }
 
 /// Does a setting have one of these values now? One that the row does not
@@ -83,8 +83,8 @@ pub(crate) fn is_other_talk(row: &Value, key: &str, value: &Value) -> bool {
 /// list was saved for another one, and asks for nothing.
 pub(crate) fn is_sound_job(options: &Options, row: Option<&Value>) -> bool {
     JOB_KEYS.into_iter().any(|key| {
-        let job = options.get(key).and_then(Value::as_str).filter(|job| [TALK, "lipsync"].contains(job));
-        job.is_some_and(|job| row.is_none_or(|row| lists(row, key, job)))
+        let job = options.get(key).map(js_string).filter(|job| [TALK, "lipsync"].contains(&job.as_str()));
+        job.is_some_and(|job| row.is_none_or(|row| lists(row, key, &job)))
     })
 }
 
@@ -189,7 +189,7 @@ pub(crate) fn job_options(ty: &str, row: &Value, job: &Value, options: &Options)
     let (all, own) = (parameters(row), parameters(job));
     let fits = |key: &str, value: &Value| match own.get(key) {
         None => all.get(key).is_none(),
-        Some(_) => key != "resolution" || !has_own_sizes || lists(job, key, &value_text(value)),
+        Some(_) => key != "resolution" || !has_own_sizes || lists(job, key, &js_string(value)),
     };
     options.iter().filter(|(key, value)| fits(key, value)).map(|(key, value)| (key.clone(), value.clone())).collect()
 }
