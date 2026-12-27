@@ -1406,7 +1406,7 @@
   },
   {
     "name": "own-textures",
-    "note": "and a texture of its own by its name, in any case. A name that nobody knows is the side of the look, for plain that of snow",
+    "note": "and a texture of its own by its name, in any case. A name that nobody knows is the side of the look, for plain a plain color. An unknown look is snow",
     "requires": ["chrome"],
     "killAfterMs": 180000,
     "apiKey": null,
@@ -1415,7 +1415,8 @@
         {"id": "w", "type": "text", "fields": {"text": "PALEWOOD"}},
         {"id": "x", "type": "text", "fields": {"text": "marshmallow"}},
         {"id": "a", "type": "qr", "name": "Code", "fields": {"text": "nanoodle.com", "codeTexture": "Terracotta"}},
-        {"id": "b", "type": "qr", "name": "Look", "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#102080"}}
+        {"id": "b", "type": "qr", "name": "Look", "fields": {"text": "nanoodle.com", "look": "plain", "codeColor": "#102080"}},
+        {"id": "c", "type": "qr", "name": "Snow", "fields": {"text": "nanoodle.com", "look": "constructor", "codeTexture": "toString"}}
       ],
       "links": [
         {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "backTexture"}},
@@ -1432,6 +1433,13 @@
           "pixels": [[60, 60, "#d3ae84ff", 60], [133, 133, "#624936ff", 30]]
         },
         "Look": {
+          "$media": "image/jpeg",
+          "width": 1024,
+          "height": 1024,
+          "qr": {"text": "https://nanoodle.com", "at": [120, 120], "cell": 27, "size": 29, "level": "H", "flaws": {"max": 12}},
+          "pixels": [[60, 60, "#ffffffff"], [133, 133, "#102080ff", 30]]
+        },
+        "Snow": {
           "$media": "image/jpeg",
           "width": 1024,
           "height": 1024,

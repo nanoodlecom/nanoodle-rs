@@ -382,6 +382,374 @@
     "expect": {"statuses": {"c": "done"}}
   },
   {
+    "name": "background-picked-from-files",
+    "note": "a Decide that picks hands on one of its pictures, and here all are files",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "memo": {"wav": {}}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "pick", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "3", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}
+      },
+      "refused": "n"
+    }
+  },
+  {
+    "name": "background-picked-from-a-file-and-a-link",
+    "note": "where one of them is a link, only the run can tell",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "memo": {"wav": {}}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "pick", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "3", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "background-that-is-the-first-picture",
+    "note": "in the other modes it hands on the first",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "memo": {"wav": {}}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "score", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "3", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}
+      },
+      "refused": "n"
+    }
+  },
+  {
+    "name": "background-that-is-the-first-link",
+    "note": "which is a link here",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}, "memo": {"wav": {}}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "score", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "3", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {"name": "background-drawn-by-a-model", "note": "these models answer with the picture itself, so the run is refused before the prompt is paid for", "catalog": {"video": [{"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}]}, "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}}, {"id": "i", "type": "image", "fields": {"model": "m1"}}, {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}, {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}}, {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "background"}}]}, "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}}, "refused": "n"}},
+  {"name": "background-picked-from-a-link-or-a-drawing", "note": "a Decide picks from a link without https and a drawn picture, and neither can be a background", "catalog": {"video": [{"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}]}, "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}}, {"id": "a", "type": "upload", "fields": {"image": "http://files.example/p.png"}}, {"id": "b", "type": "image", "fields": {"model": "m1"}}, {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "pick"}}, {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}, {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "b", "port": "prompt"}}, {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}}, {"id": "4", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}}, {"id": "5", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}}, {"id": "6", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}]}, "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}}, "refused": "n"}},
+  {
+    "name": "background-picked-from-a-file-and-the-unknown",
+    "note": "one of the two is not known before the run",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "upload", "fields": {}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "pick"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "b", "port": "image"}},
+        {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "4", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "5", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "6", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "background-that-is-the-first-by-number",
+    "note": "the number of the port counts, not the order of the wires",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "b", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "score", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "3", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "4", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}}, "refused": "n"}
+  },
+  {
+    "name": "background-after-a-picture-that-may-be-missing",
+    "note": "a cut video can have fewer pictures than ports, and then the second picture is handed on",
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "c", "type": "vupload", "fields": {}},
+        {"id": "a", "type": "vframes", "fields": {"frames": 2}},
+        {"id": "b", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "score", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "c", "port": "video"}},
+        {"id": "3", "from": {"node": "c", "port": "video"}, "to": {"node": "a", "port": "video"}},
+        {"id": "4", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "5", "from": {"node": "a", "port": "frame1"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "6", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "7", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "background-after-a-game",
+    "note": "a game can come without its picture",
+    "requires": ["chrome"],
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "game", "fields": {"model": "c1"}},
+        {"id": "b", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "score", "options": "a\nb"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "prompt"}},
+        {"id": "3", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "4", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "5", "from": {"node": "b", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "6", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "background-from-the-answer-of-a-decide",
+    "note": "the answer is a text and can be a link, whatever the picture is",
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "a", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "mode": "choose", "options": "https://files.example/p.png\nhttps://files.example/q.png"}},
+        {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "3", "from": {"node": "a", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "d", "port": "text"}, "to": {"node": "n", "port": "background"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "clip-that-is-cut-by-the-saved-start",
+    "note": "an optional text that was left empty changes nothing, so the saved start cuts the clip",
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "e", "type": "text", "name": "Start", "fields": {"text": "", "optional": true}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": "0.5"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "t", "port": "start"}},
+        {"id": "3", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "clip-that-is-cut-by-a-written-start",
+    "note": "a text that is known before the run decides the start, so this clip is cut",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "s", "type": "text", "name": "Start", "fields": {"text": "0:02"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": ""}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "2", "from": {"node": "s", "port": "text"}, "to": {"node": "t", "port": "start"}},
+        {"id": "3", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}}, "refused": "n"}
+  },
+  {
+    "name": "clip-that-a-written-start-leaves-whole",
+    "note": "the text takes the place of the saved start, and at 0 nothing has to be cut",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "http://files.example/v.mp4"}},
+        {"id": "s", "type": "text", "name": "Start", "fields": {"text": "0"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": "2"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "2", "from": {"node": "s", "port": "text"}, "to": {"node": "t", "port": "start"}},
+        {"id": "3", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}, {"origin": "files.example", "path": "^/v\\.mp4$", "status": 404, "record": false}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "clip-whose-start-is-still-to-come",
+    "note": "a start that a model still has to say can be zero",
+    "catalog": {
+      "video": [
+        {"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://cdn.example/v.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": "0.5"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "t", "port": "start"}},
+        {"id": "3", "from": {"node": "t", "port": "video"}, "to": {"node": "n", "port": "video"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
     "name": "clip-that-begins-a-hair-later",
     "note": "less than a hundredth of a second is no cut",
     "graph": {
@@ -442,6 +810,23 @@
       {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 404, "json": {"error": "no"}}
     ],
     "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "requests": [{"body": {"audio": "https://cdn.example/a.mp3"}}]}
+  },
+  {
+    "name": "file-that-a-text-brings-to-an-input",
+    "note": "a text that is known before the run fills the input step, so what the step hands on is known too",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "s", "type": "text", "name": "File", "fields": {"text": "data:audio/mpeg;base64,SUQzBAAAAAAA"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "https://cdn.example/a.mp3"}},
+        {"id": "n", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "s", "port": "text"}, "to": {"node": "a", "port": "audio"}},
+        {"id": "2", "from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "audio"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}}, "refused": "n"}
   },
   {
     "name": "made-by-trim",
@@ -946,5 +1331,78 @@
       {"method": "POST", "path": "^/api/v1/audio/speech$", "status": 404, "json": {"error": "no"}}
     ],
     "expect": {"exit": 1, "errors": [{"nodeId": "n", "code": "http"}], "requests": [{"path": "/api/v1/chat/completions"}, {"body": {"video_url": "http://files.example/in.mp4"}}]}
+  },
+  {"name": "background-drawn-by-an-edit", "note": "a changed picture has no link either, whatever it was made from", "catalog": {"video": [{"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}]}, "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}}, {"id": "u", "type": "text", "fields": {"text": "https://cdn.example/own.png"}}, {"id": "i", "type": "edit", "fields": {"model": "m1"}}, {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}, {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}}, {"id": "3", "from": {"node": "u", "port": "text"}, "to": {"node": "i", "port": "image"}}, {"id": "4", "from": {"node": "i", "port": "picture1"}, "to": {"node": "n", "port": "background"}}]}, "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}}, "refused": "n"}},
+  {"name": "background-drawn-by-recraft", "note": "Recraft models can answer with a link, so the run starts", "catalog": {"video": [{"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}]}, "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}], "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}}, {"id": "i", "type": "image", "fields": {"model": "recraft-ai/recraft-v4.1/text-to-image"}}, {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}, {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}}, {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "background"}}]}, "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}},
+  {"name": "background-drawn-by-a-model-of-a-wire", "note": "nor does it stop when an earlier step still has to name the model", "catalog": {"video": [{"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}]}, "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}], "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}}, {"id": "i", "type": "image", "fields": {"model": "m1"}}, {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}, {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}}, {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "background"}}, {"id": "4", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "model"}}]}, "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}},
+  {"name": "background-drawn-by-a-named-model", "note": "a text that is there before the run names it for sure", "catalog": {"video": [{"id": "bg", "supported_parameters": {"parameters": {"background_image": {"type": "string"}, "output_format": {"type": "select", "default": "mp4", "options": [{"value": "mp4"}, {"value": "webm"}]}}}}]}, "graph": {"nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}}, {"id": "i", "type": "image", "fields": {"model": "recraft-ai/recraft-v4.1/text-to-image"}}, {"id": "k", "type": "text", "fields": {"text": "m1"}}, {"id": "n", "type": "vedit", "fields": {"model": "bg", "prompt": "p"}}], "links": [{"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "n", "port": "video"}}, {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}}, {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "background"}}, {"id": "4", "from": {"node": "k", "port": "text"}, "to": {"node": "i", "port": "model"}}]}, "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Use the sample background or connect an image with a public HTTPS URL."}}, "refused": "n"}},
+  {
+    "name": "words-where-a-picture-belongs",
+    "note": "the text is known, so the first step is not paid for. A step that works on this computer is told the same",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "name": "Idea", "fields": {"text": "a fox"}},
+        {"id": "n", "type": "resize", "fields": {"width": "4"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "the image port needs a link to a file or the file itself, but Idea gave something else"}}, "refused": "n"}
+  },
+  {
+    "name": "a-link-without-a-host",
+    "note": "it starts like a link and is none",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "fields": {"text": "https://"}},
+        {"id": "n", "type": "vision", "fields": {"model": "c1"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "n"}
+  },
+  {
+    "name": "words-that-begin-like-a-file",
+    "note": "a file has no white space before its first comma",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "fields": {"text": "Data: a fox, in snow"}},
+        {"id": "n", "type": "vision", "fields": {"model": "c1"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "n"}
+  },
+  {
+    "name": "a-blank-text-where-a-picture-belongs",
+    "note": "it brings nothing, so the step has no picture",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "fields": {"text": "  "}},
+        {"id": "n", "type": "vision", "fields": {"model": "c1"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-input", "refused": "n"}
+  },
+  {
+    "name": "words-that-a-model-writes-for-a-picture",
+    "note": "only the run can tell. The step stops before its own request",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "name": "Writer", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "vision", "fields": {"model": "c1"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "routes": [{"path": "/chat/completions$", "say": "a fox"}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "invalid-input", "message": {"$contains": "but Writer gave something else"}}],
+      "requests": [{"path": "/api/v1/chat/completions"}]
+    }
   }
 ]

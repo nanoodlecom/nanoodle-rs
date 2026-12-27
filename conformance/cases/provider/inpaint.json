@@ -646,5 +646,341 @@
         }
       ]
     }
+  },
+  {
+    "name": "mask-with-black-for-the-change",
+    "note": "this model has a name of its own for the mask, and there black marks what to change. The picture keeps its size, so the saved one does not go out",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"prompt": "hat", "model": "ideogram/v4.5/edit", "size": "1024x1024", "modelOpts": {"quality": "low"}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": ["setting-dropped"],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "ideogram/v4.5/edit",
+            "quality": "low",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#000000ff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "see-through-mask-with-black-for-the-change",
+    "note": "what is not marked is white then",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]},
+      "clear": {"png": [60, 40, "#ffffff00"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:clear}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"prompt": "hat", "model": "ideogram/v4.5/edit", "size": "auto"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "ideogram/v4.5/edit",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "setting-that-gives-way-to-the-mask",
+    "note": "a setting that the model does not take beside a mask is left out",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"prompt": "hat", "model": "ideogram/v4.6", "size": "auto", "modelOpts": {"background": "transparent"}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": ["setting-dropped"],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "ideogram/v4.6",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#000000ff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "setting-that-the-mask-decides",
+    "note": "this one marks the change with white and needs two settings beside it. A shape does not go out either. The second step holds the mode that goes out anyway, so nothing of it is left out",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"prompt": "hat", "model": "bria/fibo-2", "size": "auto", "aspect": "16:9", "modelOpts": {"fibo2_mode": "inspire"}}},
+        {"id": "s", "type": "inpaint", "fields": {"prompt": "cap", "model": "bria/fibo-2", "modelOpts": {"fibo2_mode": "edit"}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}},
+        {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "s", "port": "image"}},
+        {"id": "4", "from": {"node": "k", "port": "image"}, "to": {"node": "s", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": ["setting-dropped", "setting-dropped"],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "bria/fibo-2",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]},
+            "fibo2_masked_edit": true,
+            "fibo2_mode": "edit"
+          }
+        },
+        {"path": "/v1/images/generations", "body": {"prompt": "cap", "fibo2_mode": "edit", "fibo2_masked_edit": true}}
+      ]
+    }
+  },
+  {
+    "name": "mask-of-a-wired-model",
+    "note": "a model from a wire counts",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "t", "type": "text", "fields": {"text": "bria/fibo-2"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"model": "m", "prompt": "hat", "size": "auto"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}},
+        {"id": "3", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "model"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "bria/fibo-2",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#ffffffff"]]},
+            "fibo2_masked_edit": true,
+            "fibo2_mode": "edit"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "mask-without-a-list",
+    "note": "the name of the model is enough, no list is needed. So a saved shape gives one warning, and none that asks for a catalog",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]},
+      "mask": {"png": [60, 40, "#ffffff"]}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "k", "type": "upload", "fields": {"image": "{{data:mask}}"}},
+        {"id": "n", "type": "inpaint", "name": "Out", "fields": {"prompt": "hat", "model": "ideogram/v4.6", "size": "auto", "aspect": "16:9"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "k", "port": "image"}, "to": {"node": "n", "port": "mask"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": ["setting-dropped"],
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "prompt": "hat",
+            "n": 1,
+            "response_format": "b64_json",
+            "size": "auto",
+            "imageDataUrl": "{{data:src}}",
+            "model": "ideogram/v4.6",
+            "mask_url": {"$media": "image/png", "width": 60, "height": 40, "pixels": [[5, 5, "#000000ff"]]}
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "same-model-without-a-mask",
+    "note": "an Edit with the same model has no mask and keeps its size and settings",
+    "assets": {
+      "pic": {"png": [8, 6, "#ff0000"]},
+      "src": {"png": [60, 40, "#ff0000"]}
+    },
+    "catalog": {
+      "image": [
+        {"id": "ideogram/v4.5/edit", "name": "Ideogram V4.5 Edit", "pricing": {"per_image": {"1024x1024": 0.06, "auto": 0.06}}, "supported_parameters": {"resolutions": ["auto", "1024x1024"], "max_output_images": 8, "max_input_images": 5}},
+        {
+          "id": "ideogram/v4.6",
+          "name": "Ideogram 4.6",
+          "pricing": {"per_image": {"square": 0.06, "4096x4096": 0.12, "auto": 0.06}},
+          "supported_parameters": {"resolutions": ["auto", "square", "4096x4096"], "max_output_images": 8, "max_input_images": 5}
+        },
+        {"id": "bria/fibo-2", "name": "FIBO 2", "pricing": {"per_image": {"auto": 0.04}}, "supported_parameters": {"resolutions": ["auto"], "aspect_ratio": ["auto", "1:1", "16:9"], "max_output_images": 1, "max_input_images": 4}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "i", "type": "upload", "fields": {"image": "{{data:src}}"}},
+        {"id": "n", "type": "edit", "name": "Out", "fields": {"model": "ideogram/v4.6", "size": "square", "prompt": "hat", "modelOpts": {"background": "transparent"}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.06}}],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/v1/images/generations", "bodyExact": {"model": "ideogram/v4.6", "prompt": "hat", "n": 1, "response_format": "b64_json", "size": "square", "background": "transparent", "imageDataUrl": "{{data:src}}"}}
+      ]
+    }
   }
 ]

@@ -407,52 +407,94 @@
   },
   {
     "name": "views-without-a-catalog",
-    "note": "without a catalog extra views are ignored, because the key is never guessed. The report warns about what was left out",
+    "note": "only the entry of its model says how several views or a reference picture go out, so the provider's list is read once, without the key. One picture needs no list",
     "graph": {
       "nodes": [
-        {"id": "i1", "type": "text", "fields": {"text": "https://cdn.example/1.png"}},
-        {"id": "i2", "type": "text", "fields": {"text": "https://cdn.example/2.png"}},
-        {"id": "i3", "type": "text", "fields": {"text": "https://cdn.example/3.png"}},
-        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "m1"}}
+        {"id": "i1", "type": "text", "fields": {"text": "https://cdn.example/i1.png"}},
+        {"id": "i2", "type": "text", "fields": {"text": "https://cdn.example/i2.png"}},
+        {"id": "one", "type": "model3d", "fields": {"model": "elsewhere"}},
+        {"id": "v", "type": "model3d", "fields": {"model": "views"}},
+        {"id": "w", "type": "model3d", "fields": {"model": "views", "prompt": "a cup"}}
       ],
       "links": [
-        {"id": "l1", "from": {"node": "i3", "port": "text"}, "to": {"node": "v", "port": "image3"}},
+        {"id": "l1", "from": {"node": "i1", "port": "text"}, "to": {"node": "one", "port": "image"}},
         {"id": "l2", "from": {"node": "i2", "port": "text"}, "to": {"node": "v", "port": "image2"}},
-        {"id": "l3", "from": {"node": "i1", "port": "text"}, "to": {"node": "v", "port": "image"}}
+        {"id": "l3", "from": {"node": "i1", "port": "text"}, "to": {"node": "v", "port": "image"}},
+        {"id": "l4", "from": {"node": "i1", "port": "text"}, "to": {"node": "w", "port": "reference"}}
       ]
     },
     "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
     "routes": [
+      {
+        "path": "^/api/v1/3d-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "views",
+              "architecture": {"input_modalities": ["text", "image"], "output_modalities": ["3d"]},
+              "supported_parameters": {"parameters": {"images": {"type": "array", "maxItems": 3}, "style_image": {"type": "text"}}}
+            }
+          ]
+        }
+      },
       {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
       {
         "path": "^/api/video/status",
-        "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}
+        "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}},
+        "record": false
       },
       {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
     ],
+    "serial": true,
     "expect": {
-      "nodes": {"v": {"status": "done", "runId": "run-1"}},
-      "costUsd": 0.5,
-      "costExact": true,
+      "statuses": {"one": "done", "v": "done", "w": "done"},
+      "warnings": 0,
       "requests": [
-        {"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "m1", "imageDataUrl": "https://cdn.example/1.png"}},
-        {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}
-      ],
-      "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}},
-      "report": {"warnings": {"$contains": {"code": "input-dropped", "nodeId": "v"}}}
+        {"path": {"$contains": "/api/v1/3d-models"}, "auth": false},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "elsewhere", "imageDataUrl": "https://cdn.example/i1.png"}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "views", "images": ["https://cdn.example/i1.png", "https://cdn.example/i2.png"]}
+        },
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "views", "prompt": "a cup", "style_image": "https://cdn.example/i1.png"}
+        }
+      ]
     }
   },
   {
     "name": "views-without-the-first",
-    "note": "views without the first image are refused before anything is sent",
+    "note": "one view alone is not sent either when no list says which side it shows. An earlier step is not paid for",
     "graph": {
       "nodes": [
-        {"id": "i2", "type": "text", "fields": {"text": "https://cdn.example/2.png"}},
-        {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "m1", "prompt": "p"}}
+        {"id": "t", "type": "text", "fields": {"text": "a cup"}},
+        {"id": "i2", "type": "image", "fields": {"model": "m"}},
+        {"id": "v", "type": "model3d", "fields": {"model": "m1", "prompt": "p"}}
       ],
-      "links": [{"id": "l1", "from": {"node": "i2", "port": "text"}, "to": {"node": "v", "port": "image2"}}]
+      "links": [
+        {"id": "l1", "from": {"node": "t", "port": "text"}, "to": {"node": "i2", "port": "prompt"}},
+        {"id": "l2", "from": {"node": "i2", "port": "image"}, "to": {"node": "v", "port": "image2"}}
+      ]
     },
-    "expect": {"exit": 1, "runError": "missing-input", "refused": "v"}
+    "routes": [{"path": "^/api/v1/3d-models", "status": 500, "json": {"error": "down"}}],
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "unsupported-model-input",
+        "message": {"$contains": "The 3D model list is unavailable. Check your connection and try again once it loads."}
+      },
+      "costUsd": 0,
+      "costExact": true,
+      "forbidden": [{"method": "POST"}]
+    }
   },
   {
     "name": "no-image",
@@ -773,5 +815,145 @@
   },
   {"name": "meshy-takes-a-file-without-its-type", "note": "Meshy refuses a data URL that names a 3D type", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "{{data:model}}"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "meshy/rigging"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "meshy/rigging", "model_url": "data:application/octet-stream;base64,{{b64:model}}"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}},
   {"name": "meshy-takes-a-link-as-it-is", "note": "a link stays as it is", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "https://cdn.example/in.glb"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "meshy/remesh"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "meshy/remesh", "model_url": "https://cdn.example/in.glb"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}},
-  {"name": "others-get-the-type", "note": "every other model gets the file with its type", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "{{data:model}}"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/rigging"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "hyper3d/rigging", "model_url": "{{data:model}}"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}}
+  {"name": "others-get-the-type", "note": "every other model gets the file with its type", "graph": {"nodes": [{"id": "s", "type": "mupload", "fields": {"model": "{{data:model}}"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "hyper3d/rigging"}}], "links": [{"id": "l1", "from": {"node": "s", "port": "model"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done", "runId": "run-1"}}, "costUsd": 0.5, "costExact": true, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "hyper3d/rigging", "model_url": "{{data:model}}"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}},
+  {"name": "settings-for-a-model-that-a-wire-names", "note": "the options were saved for another model. One that this model does not have stays here, and so does one that needs another choice. A value that it does not offer becomes its default, of a list of file types those stay that it offers, and none at all is no list. A number goes out as it is", "graph": {"nodes": [{"id": "m", "type": "text", "fields": {"text": "new"}}, {"id": "v", "type": "model3d", "name": "Mesh", "fields": {"model": "old", "prompt": "a fox", "modelOpts": {"style": "stone", "detail": "high", "faces": 5000, "only": "two", "formats": ["obj", "stl"], "clips": ["jump"], "texture": false, "paint": "red", "mode": "edit", "seed": 7, "note": ""}}}], "links": [{"id": "l1", "from": {"node": "m", "port": "text"}, "to": {"node": "v", "port": "model"}}]}, "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}}, "catalog": {"model3d": [{"id": "old", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"style": {"type": "text"}, "detail": {"type": "text"}, "faces": {"type": "text"}, "only": {"type": "text"}, "formats": {"type": "text"}, "clips": {"type": "text"}, "texture": {"type": "text"}, "paint": {"type": "text"}, "mode": {"type": "text"}, "seed": {"type": "text"}, "note": {"type": "text"}}}}, {"id": "new", "architecture": {"input_modalities": ["text"]}, "supported_parameters": {"parameters": {"style": {"type": "select", "options": [{"value": "clay"}, {"value": "metal"}, {"value": "wood"}], "default": "metal"}, "detail": {"type": "select", "options": [{"value": "low"}, {"value": "high"}]}, "faces": {"type": "number", "min": 100, "max": 2000}, "only": {"type": "select", "options": [{"value": "one"}]}, "formats": {"type": "multiselect", "options": [{"value": "glb"}, {"value": "stl"}]}, "clips": {"type": "array", "items": {"type": "string", "enum": ["walk", "run"]}}, "texture": {"type": "switch", "default": false}, "paint": {"type": "text", "showWhen": {"texture": [true]}}, "mode": {"type": "select", "options": [{"value": "edit"}, {"value": "make"}]}}}}]}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}}}, {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}], "expect": {"nodes": {"v": {"status": "done"}}, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true, "bodyExact": {"model": "new", "prompt": "a fox", "style": "metal", "detail": "high", "faces": 5000, "formats": ["stl"], "texture": false, "mode": "edit"}}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}], "outputs": {"Mesh": {"$media": "*", "same": "{{data:model}}"}}}},
+  {
+    "name": "settings-beside-another-one",
+    "note": "a setting that only counts beside another one goes out with it alone. It is named when it was set to something else than usual, and its JSON is not looked at",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "rig",
+          "architecture": {"input_modalities": ["text"], "output_modalities": ["3d"]},
+          "supported_parameters": {
+            "parameters": {
+              "rig": {"type": "switch", "default": false},
+              "animations": {"type": "multiselect", "options": [{"value": "walk"}, {"value": "run"}], "requires": "rig"},
+              "surface": {"type": "select", "default": "plain", "options": [{"value": "plain"}, {"value": "painted"}]},
+              "gloss": {"type": "number", "default": 1, "showWhen": {"surface": ["painted"]}},
+              "extras": {"type": "object", "label": "Extras", "showWhen": {"surface": "painted"}}
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "model3d",
+          "fields": {"model": "rig", "prompt": "a", "modelOpts": {"rig": false, "animations": ["walk"], "extras": "{broken", "gloss": 2}}
+        },
+        {"id": "c", "type": "model3d", "fields": {"model": "rig", "prompt": "c", "modelOpts": {"gloss": 1, "animations": []}}},
+        {
+          "id": "b",
+          "type": "model3d",
+          "fields": {"model": "rig", "prompt": "b", "modelOpts": {"animations": ["walk"], "rig": "true", "surface": "painted", "gloss": 2}}
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {
+        "path": "^/api/video/status",
+        "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}},
+        "record": false
+      },
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "serial": true,
+    "expect": {
+      "statuses": {"a": "done", "c": "done", "b": "done"},
+      "warnings": [
+        {
+          "code": "setting-dropped",
+          "nodeId": "a",
+          "message": {"$contains": "animations was not sent, because rig takes it only with rig true. Set that too, or clear animations."}
+        },
+        {
+          "code": "setting-dropped",
+          "nodeId": "a",
+          "message": {"$contains": "extras was not sent, because rig takes it only with surface painted. Set that too, or clear extras."}
+        },
+        {
+          "code": "setting-dropped",
+          "nodeId": "a",
+          "message": {"$contains": "gloss was not sent, because rig takes it only with surface painted. Set that too, or clear gloss."}
+        }
+      ],
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "rig", "prompt": "a", "rig": false}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "rig", "prompt": "c"}},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "rig", "prompt": "b", "animations": ["walk"], "rig": "true", "surface": "painted", "gloss": 2}
+        }
+      ]
+    }
+  },
+  {
+    "name": "a-3d-file-decides-the-mode",
+    "note": "with a 3D file the mode is mesh whatever is saved, and the other settings follow that",
+    "catalog": {
+      "model3d": [
+        {
+          "id": "hyper3d/lowpoly",
+          "architecture": {"input_modalities": ["text", "image", "3d"], "output_modalities": ["3d"]},
+          "supported_parameters": {
+            "parameters": {
+              "input_mode": {"type": "select", "default": "generate", "options": [{"value": "generate"}, {"value": "mesh"}]},
+              "material": {
+                "type": "select",
+                "default": "Shaded",
+                "options": [{"value": "Shaded"}, {"value": "PBR"}],
+                "showWhen": {"input_mode": "generate"}
+              },
+              "transfer_texture": {"type": "switch", "default": true, "showWhen": {"input_mode": "mesh"}}
+            }
+          }
+        }
+      ]
+    },
+    "assets": {"model": {"base64": "Z2xURgIAAAAMAAAA", "mime": "model/gltf-binary", "ext": "glb"}},
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "mupload", "fields": {"model": "https://cdn.example/m.glb"}},
+        {
+          "id": "v",
+          "type": "model3d",
+          "fields": {"model": "hyper3d/lowpoly", "modelOpts": {"material": "PBR", "transfer_texture": false}}
+        }
+      ],
+      "links": [{"id": "l1", "from": {"node": "m", "port": "model"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {
+        "path": "^/api/video/status",
+        "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "format": "glb", "model_url": "{{other}}/m.glb"}}},
+        "record": false
+      },
+      {"origin": "other", "path": "^/m\\.glb$", "asset": "model", "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "warnings": [
+        {
+          "code": "setting-dropped",
+          "nodeId": "v",
+          "message": {"$contains": "material was not sent, because hyper3d/lowpoly takes it only with input_mode generate."}
+        }
+      ],
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "hyper3d/lowpoly", "transfer_texture": false, "model_url": "https://cdn.example/m.glb", "input_mode": "mesh"}
+        }
+      ]
+    }
+  }
 ]

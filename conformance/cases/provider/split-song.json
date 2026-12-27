@@ -291,5 +291,101 @@
       {"origin": "other", "path": "^/vocals.wav$", "asset": "vocals", "record": false}
     ],
     "expect": {"statuses": {"n": "done"}, "requests": [{"body": {"duration": 3}}]}
+  },
+  {
+    "name": "no-sound-in-the-answer",
+    "note": "a finished job without a link that can be used fails the step. It says what was paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "aupload",
+          "name": "Source",
+          "fields": {
+            "audio": "{{other}}/song.wav"
+          }
+        },
+        {
+          "id": "n",
+          "type": "splitsong",
+          "name": "Out",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "1",
+          "from": {
+            "node": "a",
+            "port": "audio"
+          },
+          "to": {
+            "node": "n",
+            "port": "audio"
+          }
+        }
+      ]
+    },
+    "assets": {
+      "song": {
+        "wav": {
+          "seconds": 2.5
+        }
+      }
+    },
+    "routes": [
+      {
+        "origin": "other",
+        "path": "^/song.wav$",
+        "asset": "song",
+        "record": false
+      },
+      {
+        "method": "POST",
+        "path": "^/api/v1/audio/speech$",
+        "json": {
+          "runId": "r1",
+          "status": "pending",
+          "cost": 0.00231
+        },
+        "status": 202
+      },
+      {
+        "method": "GET",
+        "path": "^/api/tts/status\\?",
+        "json": {
+          "status": "completed",
+          "audioOutputs": [
+            [
+              "x"
+            ],
+            {
+              "name": "vocals",
+              "url": 7
+            }
+          ]
+        },
+        "record": false
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {
+        "n": "error"
+      },
+      "errors": [
+        {
+          "nodeId": "n",
+          "code": "empty-result"
+        }
+      ],
+      "nodes": {
+        "n": {
+          "runId": "r1"
+        }
+      },
+      "costUsd": 0.00231,
+      "costExact": true
+    }
   }
 ]

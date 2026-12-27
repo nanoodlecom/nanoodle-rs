@@ -172,7 +172,7 @@
   },
   {
     "name": "nobody-speaks-in-a-part",
-    "note": "an answer without a text costs the other parts nothing: they are paid for",
+    "note": "an answer without a text costs the other parts nothing: they are paid for. It has no words that somebody could have said, so nothing is missing",
     "assets": { "a": { "wav": { "seconds": 150, "rate": 16000 } } },
     "graph": {
       "nodes": [
@@ -200,6 +200,7 @@
     ],
     "expect": {
       "outputs": { "Words": "[Part 1, from 0:00]\nSpeaker 1: Hi.\nSpeaker 2: Hello.\n\n[Part 2, from 1:15]\n" },
+      "warnings": [],
       "requests": [{ "path": "/api/v1/audio/transcriptions", "form": { "diarize": "true" }, "times": 2 }]
     }
   },
@@ -598,5 +599,41 @@
       }
     ],
     "expect": {"exit": 1, "errors": [{"nodeId": "t", "code": "empty-result"}], "costUsd": 0.02, "requestCount": 2}
+  },
+  {
+    "name": "exactly-the-longest",
+    "note": "the silence that an encoder adds around the sound of an MP3 or an M4A does not count, so a recording of exactly the longest length goes out in one request. The second model reads no M4A and gets the sound as one part",
+    "requires": ["ffmpeg"],
+    "assets": {
+      "mp3": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=20:r=44100", "-b:a", "320k"], "ext": "mp3"},
+      "m4a": {"ffmpeg": ["-f", "lavfi", "-i", "sine=440:d=20:r=48000", "-c:a", "aac"], "ext": "m4a"}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:mp3}}"}},
+        {"id": "b", "type": "aupload", "fields": {"audio": "{{data:m4a}}"}},
+        {"id": "t", "type": "transcribe", "name": "First", "fields": {"model": "m1"}},
+        {"id": "u", "type": "transcribe", "name": "Second", "fields": {"model": "voxtral-small-transcribe"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "t", "port": "audio"}},
+        {"from": {"node": "b", "port": "audio"}, "to": {"node": "u", "port": "audio"}}
+      ]
+    },
+    "catalog": {
+      "audio": [
+        {"id": "m1", "supported_parameters": {"max_duration_seconds": 20}},
+        {"id": "voxtral-small-transcribe", "supported_parameters": {"max_duration_seconds": 20, "supported_formats": ["WAV"]}}
+      ]
+    },
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "la"}, "headers": {"x-cost": "0.01"}}],
+    "expect": {
+      "outputs": {"First": "la", "Second": "la"},
+      "costUsd": 0.02,
+      "requests": [
+        {"path": "/api/v1/audio/transcriptions", "form": {"model": "m1", "file": {"$media": "audio/mpeg", "same": "{{data:mp3}}"}}},
+        {"path": "/api/v1/audio/transcriptions", "form": {"model": "voxtral-small-transcribe", "file": {"$media": "audio/wav", "rate": 16000, "seconds": 20, "tol": 0.001}}}
+      ]
+    }
   }
 ]

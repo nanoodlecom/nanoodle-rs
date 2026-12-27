@@ -99,19 +99,6 @@
     "expect": {"exit": 1, "runError": "invalid-input", "requestCount": 0}
   },
   {
-    "name": "text-on-a-media-port-of-an-endpoint",
-    "note": "an image port of a custom endpoint takes a link or a file, as every media port does",
-    "routes": [],
-    "graph": {
-      "nodes": [
-        {"id": "t", "type": "text", "fields": {"text": "hello"}},
-        {"id": "e", "type": "endpoint", "name": "E", "fields": {"url": "{{other}}/api", "prompt": "p"}}
-      ],
-      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "e", "port": "image"}}]
-    },
-    "expect": {"exit": 1, "runError": "invalid-input", "errors": [{"nodeId": "e", "code": "invalid-input"}], "requestCount": 0}
-  },
-  {
     "name": "base64-that-is-none",
     "note": "b64_json with something else in it is no picture",
     "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "<html>"}], "cost": 0.3}}],

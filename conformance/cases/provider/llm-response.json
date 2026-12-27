@@ -163,5 +163,52 @@
     "baseUrl": "{{closed}}",
     "graph": {"nodes": [{"id": "n", "type": "llm", "name": "Out", "fields": {"model": "m", "prompt": "hi"}}], "links": []},
     "expect": {"exit": 1, "runError": "network", "costUsd": 0, "costExact": true, "requests": []}
+  },
+  {
+    "name": "content-as-a-list-of-texts",
+    "note": "plain texts in the list of an answer count like parts with a text",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n",
+          "type": "llm",
+          "name": "Out",
+          "fields": {
+            "model": "m",
+            "prompt": "hi"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/v1/chat/completions$",
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": [
+                  "no ",
+                  {
+                    "type": "text",
+                    "text": "and "
+                  },
+                  "yes"
+                ]
+              }
+            }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Out": "no and yes"
+      },
+      "costUsd": 0.01
+    }
   }
 ]

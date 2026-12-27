@@ -767,5 +767,171 @@
       "costUsd": 0.5
     }
   },
-  {"name": "mesh-link-that-leads-to-a-picture", "note": "the provider's link for the mesh leads to a file whose name says that it is a picture", "catalog": {"model3d": [{"id": "relief", "description": "Relief from one picture, with a 16-bit depth map.", "architecture": {"input_modalities": ["image", "text"], "output_modalities": ["3d", "image"]}}]}, "graph": {"nodes": [{"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "relief", "prompt": "p"}}, {"id": "e", "type": "edit", "name": "Next", "fields": {"model": "m2", "prompt": "q"}}], "links": [{"id": "1", "from": {"node": "v", "port": "depth"}, "to": {"node": "e", "port": "image"}}]}, "assets": {"pic": {"png": [8, 6, "#808080"]}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status\\?requestId=run-1$", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "/api/generate-video/content?id=1"}}}}, {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}, {"path": "^/api/generate-video/content\\?id=1$", "redirect": "{{other}}/height.png"}, {"origin": "other", "path": "^/height\\.png$", "asset": "pic"}], "expect": {"statuses": {"v": "done", "e": "done"}, "costUsd": 0.52, "warnings": 0, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}, {"path": "/api/generate-video/content?id=1", "auth": true}, {"method": "POST", "path": "/v1/images/generations", "auth": true, "body": {"imageDataUrl": "{{other}}/height.png"}}]}}
+  {"name": "mesh-link-that-leads-to-a-picture", "note": "the provider's link for the mesh leads to a file whose name says that it is a picture", "catalog": {"model3d": [{"id": "relief", "description": "Relief from one picture, with a 16-bit depth map.", "architecture": {"input_modalities": ["image", "text"], "output_modalities": ["3d", "image"]}}]}, "graph": {"nodes": [{"id": "v", "type": "model3d", "name": "Out", "fields": {"model": "relief", "prompt": "p"}}, {"id": "e", "type": "edit", "name": "Next", "fields": {"model": "m2", "prompt": "q"}}], "links": [{"id": "1", "from": {"node": "v", "port": "depth"}, "to": {"node": "e", "port": "image"}}]}, "assets": {"pic": {"png": [8, 6, "#808080"]}}, "routes": [{"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}}, {"path": "^/api/video/status\\?requestId=run-1$", "json": {"data": {"status": "COMPLETED", "output": {"kind": "3d", "model_url": "/api/generate-video/content?id=1"}}}}, {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}, {"path": "^/api/generate-video/content\\?id=1$", "redirect": "{{other}}/height.png"}, {"origin": "other", "path": "^/height\\.png$", "asset": "pic"}], "expect": {"statuses": {"v": "done", "e": "done"}, "costUsd": 0.52, "warnings": 0, "requests": [{"method": "POST", "path": "/api/generate-video", "auth": true}, {"method": "GET", "path": "/api/video/status?requestId=run-1", "auth": true}, {"path": "/api/generate-video/content?id=1", "auth": true}, {"method": "POST", "path": "/v1/images/generations", "auth": true, "body": {"imageDataUrl": "{{other}}/height.png"}}]}},
+  {
+    "name": "link-without-a-scheme",
+    "note": "a field with a link that begins with two slashes is a file too, on that host",
+    "graph": {
+      "nodes": [
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Out",
+          "fields": {
+            "model": "relief",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#808080"
+        ]
+      }
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "json": {
+          "runId": "run-1",
+          "cost": 0.5
+        }
+      },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "depth_map": "//127.0.0.1:{{otherPort}}/d.png"
+            }
+          }
+        },
+        "record": false
+      },
+      {
+        "origin": "other",
+        "path": "^/d.png$",
+        "asset": "pic"
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Out": {
+          "$media": "image/png",
+          "same": "{{data:pic}}"
+        }
+      },
+      "costUsd": 0.5,
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "mesh-link-that-is-no-text",
+    "note": "a number in the place of a link is no mesh, so the next place is read. Without a link anywhere the job returned nothing",
+    "graph": {
+      "nodes": [
+        {
+          "id": "v",
+          "type": "model3d",
+          "name": "Out",
+          "fields": {
+            "model": "relief",
+            "prompt": "p"
+          }
+        },
+        {
+          "id": "w",
+          "type": "model3d",
+          "name": "Empty",
+          "fields": {
+            "model": "other",
+            "prompt": "p"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "match": "relief",
+        "json": {
+          "runId": "run-1",
+          "cost": 0.5
+        }
+      },
+      {
+        "method": "POST",
+        "path": "^/api/generate-video$",
+        "match": "other",
+        "json": {
+          "runId": "run-2",
+          "cost": 0.5
+        }
+      },
+      {
+        "path": "^/api/video/status\\?requestId=run-1$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model_url": -1,
+              "model": {
+                "url": "{{other}}/m.glb"
+              }
+            }
+          }
+        },
+        "record": false
+      },
+      {
+        "path": "^/api/video/status\\?requestId=run-2$",
+        "json": {
+          "data": {
+            "status": "COMPLETED",
+            "output": {
+              "kind": "3d",
+              "model": {
+                "url": -1
+              }
+            }
+          }
+        },
+        "record": false
+      },
+      {
+        "origin": "other",
+        "path": "^/m.glb$",
+        "base64": "Z2xURgIAAAA="
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {
+        "v": "done",
+        "w": "error"
+      },
+      "errors": [
+        {
+          "nodeId": "w",
+          "code": "empty-result"
+        }
+      ],
+      "outputs": {
+        "Out": {
+          "$media": "*"
+        }
+      },
+      "costUsd": 1
+    }
+  }
 ]

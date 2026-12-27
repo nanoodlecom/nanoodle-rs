@@ -1,0 +1,397 @@
+[
+  {
+    "name": "numbers",
+    "note": "a number is rounded where the setting is whole, and moved into its limits",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "flux-realism", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "flux-lora", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "about 12.5 steps"}},
+        {"id": "t2", "type": "text", "fields": {"text": "7.25"}},
+        {"id": "t3", "type": "text", "fields": {"text": "200"}},
+        {"id": "t4", "type": "text", "fields": {"text": "0"}},
+        {"id": "i", "type": "image", "fields": {"model": "flux-realism", "prompt": "p-i"}},
+        {"id": "j", "type": "image", "fields": {"model": "flux-lora", "prompt": "p-j"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.num_inference_steps"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "i", "port": "modelOpts.guidance_scale"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "j", "port": "modelOpts.num_inference_steps"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "j", "port": "modelOpts.guidance_scale"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "flux-realism", "prompt": "p-i", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 13, "guidance_scale": 7.25}}, {"path": "/v1/images/generations", "bodyExact": {"model": "flux-lora", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 50, "guidance_scale": 1}}]
+    }
+  },
+  {
+    "name": "choices",
+    "note": "a choice goes out as text, one of a list of numbers as a number: the nearest one, the lower on a tie",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "Upscaler", "supported_parameters": {"resolutions": ["1024x1024"], "max_images": 1, "max_input_images": 1}}, {"id": "persona:376130@2456367", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "ideogram-ai/ideogram-v2", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "3"}},
+        {"id": "t2", "type": "text", "fields": {"text": "9 times"}},
+        {"id": "t3", "type": "text", "fields": {"text": "render 3d"}},
+        {"id": "t4", "type": "text", "fields": {"text": "off"}},
+        {"id": "i", "type": "edit", "fields": {"model": "Upscaler", "prompt": "p-i"}},
+        {"id": "j", "type": "edit", "fields": {"model": "Upscaler", "prompt": "p-j"}},
+        {"id": "k", "type": "image", "fields": {"model": "ideogram-ai/ideogram-v2", "prompt": "p-k"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.upscaling_resize"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "j", "port": "image"}},
+        {"id": "4", "from": {"node": "t2", "port": "text"}, "to": {"node": "j", "port": "modelOpts.upscaling_resize"}},
+        {"id": "5", "from": {"node": "t3", "port": "text"}, "to": {"node": "k", "port": "modelOpts.style_type"}},
+        {"id": "6", "from": {"node": "t4", "port": "text"}, "to": {"node": "k", "port": "modelOpts.magic_prompt_option"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "Upscaler", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "upscaling_resize": 2}}, {"path": "/v1/images/generations", "bodyExact": {"model": "Upscaler", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "upscaling_resize": 4}}, {"path": "/v1/images/generations", "bodyExact": {"model": "ideogram-ai/ideogram-v2", "prompt": "p-k", "size": "1024x1024", "n": 1, "response_format": "b64_json", "style_type": "Render 3D", "magic_prompt_option": "Off"}}]
+    }
+  },
+  {
+    "name": "switch",
+    "note": "a switch goes out as true or false, also when that is what the model does by itself",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "flux-pro/v1.1-ultra", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "bria/remove-background-guided", "supported_parameters": {"resolutions": ["1024x1024"], "max_images": 1, "max_input_images": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "Yes"}},
+        {"id": "t2", "type": "text", "fields": {"text": "on"}},
+        {"id": "i", "type": "image", "fields": {"model": "flux-pro/v1.1-ultra", "prompt": "p-i"}},
+        {"id": "j", "type": "edit", "fields": {"model": "bria/remove-background-guided", "prompt": "p-j"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.raw"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "j", "port": "image"}},
+        {"id": "3", "from": {"node": "t2", "port": "text"}, "to": {"node": "j", "port": "modelOpts.preserve_alpha"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "flux-pro/v1.1-ultra", "prompt": "p-i", "size": "1024x1024", "n": 1, "response_format": "b64_json", "raw": true}}, {"path": "/v1/images/generations", "bodyExact": {"model": "bria/remove-background-guided", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "preserve_alpha": true}}]
+    }
+  },
+  {
+    "name": "shape-of-its-own",
+    "note": "the shape is a setting like any other for the model that makes a picture wider",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "bria/fibo-edit-1.5/expand", "supported_parameters": {"resolutions": ["auto"], "max_images": 1, "max_input_images": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "9:16"}},
+        {"id": "i", "type": "edit", "fields": {"model": "bria/fibo-edit-1.5/expand", "prompt": "p-i"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.aspect_ratio"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "bria/fibo-edit-1.5/expand", "prompt": "p-i", "size": "auto", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "aspect_ratio": "9:16"}}]
+    }
+  },
+  {
+    "name": "shape-by-this-port",
+    "note": "for all others it has a port of its own",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"resolutions": ["1024x1024"], "aspect_ratio": ["1:1", "16:9"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "t1", "type": "text", "fields": {"text": "16:9"}},
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "p-i"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.aspect_ratio"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$re": "A wire can’t set “aspect_ratio” on this model\\. Remove that wire from the workflow\\."}},
+      "refused": "i"
+    }
+  },
+  {
+    "name": "text",
+    "note": "no wire fills a setting that takes any text",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "bria-fibo", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "t1", "type": "text", "fields": {"text": "blurry"}},
+        {"id": "i", "type": "image", "fields": {"model": "bria-fibo", "prompt": "p-i"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.negative_prompt"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$re": "A wire can’t set “Negative prompt” on this model\\."}},
+      "refused": "i"
+    }
+  },
+  {
+    "name": "not-a-choice",
+    "note": "the message has the name of the setting and its choices",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "dall-e-3", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "t1", "type": "text", "fields": {"text": "loud"}},
+        {"id": "i", "type": "image", "fields": {"model": "dall-e-3", "prompt": "p-i"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.style"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$re": "Style got “loud” from its wire\\. Use one of these: vivid, natural\\."}},
+      "refused": "i"
+    }
+  },
+  {
+    "name": "not-a-number",
+    "note": "some settings have a plainer name than their key",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "proteus", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "t1", "type": "text", "fields": {"text": "high"}},
+        {"id": "i", "type": "image", "fields": {"model": "proteus", "prompt": "p-i"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.CFGScale"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$re": "Guidance got “high” from its wire\\. Use one number from 1 to 15\\."}},
+      "refused": "i"
+    }
+  },
+  {
+    "name": "with-or-without-a-picture",
+    "note": "a setting that only counts with a picture is left out of a step without one, and the other way round. A saved one goes out as it is",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "z-image-base", "supported_parameters": {"resolutions": ["1024x1024"], "max_images": 1, "max_input_images": 1}}, {"id": "bria/fibo-2", "supported_parameters": {"resolutions": ["1024x1024"], "max_images": 1, "max_input_images": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "0.4"}},
+        {"id": "t2", "type": "text", "fields": {"text": "Hard Flash"}},
+        {"id": "i", "type": "image", "fields": {"model": "z-image-base", "prompt": "p-i"}},
+        {"id": "j", "type": "edit", "fields": {"model": "z-image-base", "prompt": "p-j"}},
+        {"id": "k", "type": "edit", "fields": {"model": "bria/fibo-2", "prompt": "p-k"}},
+        {"id": "l", "type": "image", "fields": {"model": "z-image-base", "prompt": "p-l", "modelOpts": {"strength": 0.4}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.strength"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "j", "port": "image"}},
+        {"id": "3", "from": {"node": "t1", "port": "text"}, "to": {"node": "j", "port": "modelOpts.strength"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "k", "port": "image"}},
+        {"id": "5", "from": {"node": "t2", "port": "text"}, "to": {"node": "k", "port": "modelOpts.style"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "z-image-base", "prompt": "p-i", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}, {"path": "/v1/images/generations", "bodyExact": {"model": "z-image-base", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "strength": 0.4}}, {"path": "/v1/images/generations", "bodyExact": {"model": "bria/fibo-2", "prompt": "p-k", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}}}, {"path": "/v1/images/generations", "bodyExact": {"model": "z-image-base", "prompt": "p-l", "size": "1024x1024", "n": 1, "response_format": "b64_json", "strength": 0.4}}]
+    }
+  },
+  {
+    "name": "beside-another-choice",
+    "note": "a setting that needs another choice stays only while that is made, by its default, in the step or by another wire",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "seedvr2-image", "supported_parameters": {"resolutions": ["2k"], "max_images": 1, "max_input_images": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "3"}},
+        {"id": "t2", "type": "text", "fields": {"text": "factor"}},
+        {"id": "i", "type": "edit", "fields": {"model": "seedvr2-image", "prompt": "p-i"}},
+        {"id": "j", "type": "edit", "fields": {"model": "seedvr2-image", "prompt": "p-j"}},
+        {"id": "k", "type": "edit", "fields": {"model": "seedvr2-image", "prompt": "p-k", "modelOpts": {"upscale_mode": "megapixels", "target_megapixels": 9}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.upscale_factor"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "j", "port": "image"}},
+        {"id": "4", "from": {"node": "t1", "port": "text"}, "to": {"node": "j", "port": "modelOpts.upscale_factor"}},
+        {"id": "5", "from": {"node": "t2", "port": "text"}, "to": {"node": "j", "port": "modelOpts.upscale_mode"}},
+        {"id": "6", "from": {"node": "u", "port": "image"}, "to": {"node": "k", "port": "image"}},
+        {"id": "7", "from": {"node": "t2", "port": "text"}, "to": {"node": "k", "port": "modelOpts.upscale_mode"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "seedvr2-image", "size": "2k", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}}}, {"path": "/v1/images/generations", "bodyExact": {"model": "seedvr2-image", "size": "2k", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "upscale_mode": "factor", "upscale_factor": "3"}}, {"path": "/v1/images/generations", "bodyExact": {"model": "seedvr2-image", "size": "2k", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "upscale_mode": "factor"}}]
+    }
+  },
+  {
+    "name": "limit-in-the-catalog",
+    "note": "a plain number, false or null in the catalog says nothing about the setting. true, a list or an object does",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "bytedance/seedream-v5.5/layer-decomposition", "supported_parameters": {"resolutions": ["1024x1024"], "max_images": 1, "max_input_images": 1}}, {"id": "flux-realism", "supported_parameters": {"resolutions": ["1024x1024"], "guidance_scale": {"min": 2, "max": 3}}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "5"}},
+        {"id": "t2", "type": "text", "fields": {"text": "20"}},
+        {"id": "i", "type": "edit", "fields": {"model": "bytedance/seedream-v5.5/layer-decomposition", "prompt": "p-i"}},
+        {"id": "j", "type": "image", "fields": {"model": "flux-realism", "prompt": "p-j"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "modelOpts.max_images"}},
+        {"id": "3", "from": {"node": "t2", "port": "text"}, "to": {"node": "j", "port": "modelOpts.num_inference_steps"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "bytedance/seedream-v5.5/layer-decomposition", "prompt": "p-i", "size": "1024x1024", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "max_images": 5}}, {"path": "/v1/images/generations", "bodyExact": {"model": "flux-realism", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 20}}]
+    }
+  },
+  {
+    "name": "another-model",
+    "note": "settings saved for one model go to another that has them, as it writes them. 2.5 is no whole number, and is not rounded",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "sdxl", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "persona:376130@2456367", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "luma/agent/uni-1/v1", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "stable-diffusion-xl-turbo", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "t1", "type": "text", "fields": {"text": "stable-diffusion-xl-turbo"}},
+        {"id": "t2", "type": "text", "fields": {"text": "persona:376130@2456367"}},
+        {"id": "t3", "type": "text", "fields": {"text": "luma/agent/uni-1/v1"}},
+        {"id": "t4", "type": "text", "fields": {"text": "nobody/knows"}},
+        {"id": "i", "type": "image", "fields": {"model": "sdxl", "prompt": "p-i", "modelOpts": {"steps": "3", "CFGScale": 2.5, "raw": true}}},
+        {"id": "j", "type": "image", "fields": {"model": "sdxl", "prompt": "p-j", "modelOpts": {"steps": 2.5, "CFGScale": 99, "style": "vivid"}}},
+        {"id": "k", "type": "image", "fields": {"model": "sdxl", "prompt": "p-k", "modelOpts": {"style": "manga", "output_format": "webp", "enable_web_search": true}}},
+        {"id": "l", "type": "image", "fields": {"model": "sdxl", "prompt": "p-l", "modelOpts": {"steps": 2.5, "style": "vivid"}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "model"}},
+        {"id": "2", "from": {"node": "t2", "port": "text"}, "to": {"node": "j", "port": "model"}},
+        {"id": "3", "from": {"node": "t3", "port": "text"}, "to": {"node": "k", "port": "model"}},
+        {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "l", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "stable-diffusion-xl-turbo", "prompt": "p-i", "size": "1024x1024", "n": 1, "response_format": "b64_json", "steps": 3, "CFGScale": 2.5}}, {"path": "/v1/images/generations", "bodyExact": {"model": "persona:376130@2456367", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}, {"path": "/v1/images/generations", "bodyExact": {"model": "luma/agent/uni-1/v1", "prompt": "p-k", "size": "1024x1024", "n": 1, "response_format": "b64_json", "style": "manga", "enable_web_search": true}}, {"path": "/v1/images/generations", "bodyExact": {"model": "nobody/knows", "prompt": "p-l", "size": "1024x1024", "n": 1, "response_format": "b64_json", "steps": 2.5, "style": "vivid"}}]
+    }
+  },
+  {
+    "name": "setting-of-the-other-shape",
+    "note": "a wider picture is no shape for the next model: it uses its own",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "bria/fibo-edit-1.5/expand", "supported_parameters": {"resolutions": ["auto"], "max_images": 1, "max_input_images": 1}}, {"id": "m", "supported_parameters": {"resolutions": ["1k", "2k"], "max_images": 1, "max_input_images": 1, "aspect_ratio": ["1:1", "16:9"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "m"}},
+        {"id": "i", "type": "edit", "fields": {"model": "bria/fibo-edit-1.5/expand", "prompt": "p-i", "modelOpts": {"aspect_ratio": "16:9"}}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "model"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "m", "prompt": "p-i", "size": "1k", "n": 1, "response_format": "b64_json", "imageDataUrl": {"$media": "image/*"}, "aspect_ratio": "1:1"}}]
+    }
+  },
+  {
+    "name": "factor-and-model-by-wire",
+    "note": "the size of the new model comes first, so that the wired factor counts for the largest result: 72 megapixels at 4 times the sides",
+    "assets": {"pic": {"png": [400, 300, "#336699"]}},
+    "catalog": {"image": [{"id": "sdxl", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "bria/upscale-exact", "supported_parameters": {"max_images": 1, "max_input_images": 1, "resolutions": ["scale"]}, "pricing": {"max_output_megapixels": 0.72}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "t1", "type": "text", "fields": {"text": "bria/upscale-exact"}},
+        {"id": "t2", "type": "text", "fields": {"text": "4"}},
+        {"id": "i", "type": "edit", "fields": {"model": "sdxl", "prompt": "p-i", "size": "1024x1024"}},
+        {"id": "j", "type": "edit", "fields": {"model": "bria/upscale-exact", "prompt": "p-j"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}},
+        {"id": "2", "from": {"node": "t1", "port": "text"}, "to": {"node": "i", "port": "model"}},
+        {"id": "3", "from": {"node": "t2", "port": "text"}, "to": {"node": "i", "port": "modelOpts.upscale_factor"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "j", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "expect": {
+      "warnings": ["setting-dropped", "image-resized"],
+      "requests": [{"body": {"size": "scale", "upscale_factor": 4, "imageDataUrl": {"$media": "image/*", "width": 244, "height": 183}}}, {"body": {"size": "scale", "upscale_factor": {"$absent": true}, "imageDataUrl": {"$media": "image/*", "width": 400, "height": 300}}}]
+    },
+    "requires": ["ffmpeg"]
+  },
+  {
+    "name": "jpeg-before-a-mask",
+    "note": "a model that makes a JPEG has no see-through parts to go by. Here that is its default",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "glm-image", "supported_parameters": {"resolutions": ["1024x1024"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "fields": {"model": "glm-image", "prompt": "p"}},
+        {"id": "x", "type": "mask", "fields": {"mode": "transparency"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "x", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "media-failed", "message": {"$re": "This picture has no see-through parts\\. Connect a cutout, or go by brightness instead\\."}},
+      "refused": "x"
+    }
+  },
+  {
+    "name": "jpeg-by-choice",
+    "note": "and here it was chosen",
+    "assets": {"pic": {"png": [8, 6, "#336699"]}},
+    "catalog": {"image": [{"id": "m", "supported_parameters": {"resolutions": ["1024x1024"], "output_format": ["png", "jpg"]}}]},
+    "graph": {
+      "nodes": [
+        {"id": "paid", "type": "llm", "fields": {"model": "chat", "prompt": "hi"}},
+        {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "p", "modelOpts": {"output_format": "jpg"}}},
+        {"id": "x", "type": "mask", "fields": {"mode": "transparency"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "x", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "media-failed", "message": {"$re": "This picture has no see-through parts\\. Connect a cutout, or go by brightness instead\\."}},
+      "refused": "x"
+    }
+  },
+  {"name": "another-model-with-lists", "note": "a number of a list goes out as a number. A setting that needs another choice counts that one's default, as nothing else is saved. A setting for which the catalog says true is not the one of the table", "assets": {"pic": {"png": [8, 6, "#336699"]}}, "catalog": {"image": [{"id": "sdxl", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "Upscaler", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "bytedance/seedream-v5.5", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "flux-realism", "supported_parameters": {"resolutions": ["1024x1024"], "guidance_scale": true, "num_inference_steps": false}}]}, "graph": {"nodes": [{"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}}, {"id": "t-i", "type": "text", "fields": {"text": "Upscaler"}}, {"id": "t-j", "type": "text", "fields": {"text": "bytedance/seedream-v5.5"}}, {"id": "t-k", "type": "text", "fields": {"text": "flux-realism"}}, {"id": "i", "type": "edit", "fields": {"model": "sdxl", "prompt": "p-i", "modelOpts": {"upscaling_resize": "4"}}}, {"id": "j", "type": "image", "fields": {"model": "sdxl", "prompt": "p-j", "modelOpts": {"background": "transparent"}}}, {"id": "k", "type": "image", "fields": {"model": "sdxl", "prompt": "p-k", "modelOpts": {"guidance_scale": 3, "num_inference_steps": 20}}}], "links": [{"id": "1", "from": {"node": "t-i", "port": "text"}, "to": {"node": "i", "port": "model"}}, {"id": "2", "from": {"node": "t-j", "port": "text"}, "to": {"node": "j", "port": "model"}}, {"id": "3", "from": {"node": "t-k", "port": "text"}, "to": {"node": "k", "port": "model"}}, {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}}]}, "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}], "expect": {"warnings": [], "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "Upscaler", "size": "1024x1024", "n": 1, "response_format": "b64_json", "upscaling_resize": 4, "imageDataUrl": {"$media": "image/*"}}}, {"path": "/v1/images/generations", "bodyExact": {"model": "bytedance/seedream-v5.5", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json", "background": "transparent"}}, {"path": "/v1/images/generations", "bodyExact": {"model": "flux-realism", "prompt": "p-k", "size": "1024x1024", "n": 1, "response_format": "b64_json", "num_inference_steps": 20}}]}},
+  {"name": "jpeg-or-png-by-wire", "note": "a text decides which kind of file it is, or which model makes it, so the run starts. The picture that comes is judged", "assets": {"pic": {"png": [8, 6, "#33669980"]}}, "catalog": {"image": [{"id": "glm-image", "supported_parameters": {"resolutions": ["1024x1024"]}}, {"id": "m", "supported_parameters": {"resolutions": ["1024x1024"], "output_format": ["png", "jpeg"]}}]}, "graph": {"nodes": [{"id": "a", "type": "llm", "fields": {"model": "chat", "prompt": "which kind?"}}, {"id": "b", "type": "llm", "fields": {"model": "chat", "prompt": "which model?"}}, {"id": "i", "type": "image", "fields": {"model": "m", "prompt": "p", "modelOpts": {"output_format": "jpeg"}}}, {"id": "j", "type": "image", "fields": {"model": "glm-image", "prompt": "p"}}, {"id": "x", "type": "mask", "fields": {"mode": "transparency"}}, {"id": "y", "type": "mask", "fields": {"mode": "transparency"}}], "links": [{"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "i", "port": "modelOpts.output_format"}}, {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "j", "port": "model"}}, {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "x", "port": "image"}}, {"id": "4", "from": {"node": "j", "port": "image"}, "to": {"node": "y", "port": "image"}}]}, "routes": [{"path": "/chat/completions$", "match": "which kind", "say": "png"}, {"path": "/chat/completions$", "match": "which model", "say": "m"}, {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}], "expect": {"statuses": {"x": "done", "y": "done"}}}
+]

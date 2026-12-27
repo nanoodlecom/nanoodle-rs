@@ -1,0 +1,2192 @@
+[
+  {
+    "name": "picture",
+    "note": "the list names the key that the picture goes out under",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://files.example/p.png"}}
+      ]
+    }
+  },
+  {
+    "name": "without-one",
+    "note": "the same model without a picture",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain"}}]
+    }
+  },
+  {
+    "name": "video",
+    "note": "and a video, with a length and a number of sounds",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain", "num_samples": "1", "duration": "30"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "rain", "video_url": "https://files.example/v.mp4", "num_samples": 1, "duration": 30}}
+      ]
+    }
+  },
+  {
+    "name": "short-sound-for-a-video",
+    "note": "for a video the shortest length is another one than for a text. A shorter one is raised, with one warning",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain", "duration": "0.4"}},
+        {"id": "b", "type": "music", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "snow", "duration": "0.4"}},
+        {"id": "c", "type": "music", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "hail", "duration": "0.01"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"id": "2", "from": {"node": "u", "port": "video"}, "to": {"node": "c", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": ["setting-dropped", "setting-dropped"],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "rain", "video_url": "https://files.example/v.mp4", "duration": 1}},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "snow", "duration": 0.4}},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "hail", "video_url": "https://files.example/v.mp4", "duration": 1}}
+      ]
+    }
+  },
+  {
+    "name": "extra-settings",
+    "note": "a wire wins over the same key there. A length there is held to the shortest one too, also for a video that only stands there",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain", "extraJson": "{\"video_url\": \"https://files.example/old.mp4\", \"duration\": 0.5}"}},
+        {"id": "b", "type": "music", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "snow", "extraJson": "{\"video_url\": \"https://files.example/old.mp4\", \"duration\": 0.5}"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": ["setting-dropped", "setting-dropped"],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "rain", "video_url": "https://files.example/v.mp4", "duration": 1}},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "snow", "video_url": "https://files.example/old.mp4", "duration": 1}}
+      ]
+    }
+  },
+  {
+    "name": "link-in-a-text",
+    "note": "a text can bring the link, blanks around it do not count",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "text", "fields": {"text": " https://files.example/p.png\n"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "text"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://files.example/p.png"}}
+      ]
+    }
+  },
+  {
+    "name": "optional-picture-left-empty",
+    "note": "an optional input without a picture brings none",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "Cover", "fields": {"optional": true}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain"}}]
+    }
+  },
+  {
+    "name": "picture-for-this-run",
+    "note": "--input can give the link",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "name": "Cover", "fields": {}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "inputs": {"Cover": "https://files.example/p.png"},
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://files.example/p.png"}}
+      ]
+    }
+  },
+  {
+    "name": "video-of-a-model",
+    "note": "a video of a step before goes on by its link. A content path of the provider is asked for with the key, and only the link behind it goes on",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "v1", "prompt": "waves"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "/api/generate-video/content?id=1"}}}}},
+      {"path": "^/api/generate-video/content", "redirect": "https://files.example/v.mp4?sig=1"},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/generate-video"},
+        {"path": "/api/video/status?requestId=r1"},
+        {"path": "/api/generate-video/content?id=1", "auth": true},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "mirelo-ai/sfx2.0", "input": "rain", "video_url": "https://files.example/v.mp4?sig=1"}}
+      ]
+    }
+  },
+  {
+    "name": "file",
+    "note": "a file from this computer has no link, and nothing is paid before that is said",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "video-file",
+    "note": "nor has a video file",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "{{data:clip}}"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a video by public link only. Paste a link into a Video input, or connect a step that makes a video. A file from your device has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "file-in-a-text",
+    "note": "nor has a file that a text holds",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "text", "fields": {"text": "{{data:pic}}"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "text"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "no-https",
+    "note": "a link without https will not do",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"image": "http://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "no-https-in-a-text",
+    "note": "nor one in a text",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "text", "fields": {"text": "http://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "text"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a video by public link only. Paste a link into a Video input, or connect a step that makes a video. A file from your device has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "words-in-a-text",
+    "note": "words are no link either",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "text", "fields": {"text": "a red fox"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "text"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "drawn-picture",
+    "note": "an Image, Edit or Inpaint step gets its picture inside the answer",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "prompt": "a fox"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "picture-made-here",
+    "note": "a step that runs here makes a file, whatever goes into it",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "r", "type": "resize", "fields": {"width": "4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"id": "2", "from": {"node": "r", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "cut-video",
+    "note": "and so does Trim video that starts later",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "t", "type": "trimvideo", "fields": {"start": "2"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "t", "port": "video"}},
+        {"id": "2", "from": {"node": "t", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a video by public link only. Paste a link into a Video input, or connect a step that makes a video. A file from your device has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "given-for-this-run",
+    "note": "--input can bring a file too",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "name": "Cover", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "inputs": {"Cover": "@{{file:pic}}"},
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "no-picture-for-this-model",
+    "note": "a wire that the model has no use for",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/song", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "unsupported-model-input",
+        "message": {"$contains": "nanoodle can’t send “image” to Plain Song. Remove that wire or pick another model."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "key-that-is-no-setting",
+    "note": "only an object in the entry names a setting. This one says yes to something else",
+    "catalog": {"audio": [{"id": "t/flag", "name": "Flag", "supported_parameters": {"image_url": true}}]},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/flag", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "nanoodle can’t send “image” to Flag. Remove that wire or pick another model."}},
+      "refused": "m"
+    }
+  },
+  {
+    "name": "both-for-a-model-that-takes-none",
+    "note": "the picture is named first, whatever the order of the wires",
+    "catalog": {"audio": [{"id": "t/song", "supported_parameters": {}}]},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/song", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "nanoodle can’t send “image” to t/song. Remove that wire or pick another model."}},
+      "refused": "m"
+    }
+  },
+  {
+    "name": "extra-settings-of-a-model-without-a-video",
+    "note": "they go out as they are written",
+    "catalog": {"audio": [{"id": "t/song", "name": "Plain Song", "supported_parameters": {}}]},
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/song", "prompt": "rain", "extraJson": "{\"video_url\": \"https://files.example/v.mp4\", \"duration\": \"0.3\"}"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "t/song", "input": "rain", "video_url": "https://files.example/v.mp4", "duration": "0.3"}}]
+    }
+  },
+  {
+    "name": "raised-length-names-the-one-that-was-typed",
+    "note": "0.05 is below both shortest lengths, and one warning tells what became of it",
+    "catalog": {"audio": [{"id": "t/sound", "name": "Sound", "supported_parameters": {"video_url": {"type": "string"}, "min_duration": 0.1, "max_duration": 600, "video_min_duration": 1}}]},
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/sound", "prompt": "rain", "duration": "0.05"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "v", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "report": {"warnings": [{"nodeId": "m", "code": "setting-dropped", "message": {"$re": "duration.*0\\.05.*\"1\""}}]},
+      "requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "t/sound", "input": "rain", "video_url": "https://files.example/v.mp4", "duration": 1}}]
+    }
+  },
+  {
+    "name": "video-for-a-picture-model",
+    "note": "each model takes its own kind",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "unsupported-model-input",
+        "message": {"$contains": "nanoodle can’t send “video” to Lyria 3.5. Remove that wire or pick another model."}
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "needed",
+    "note": "the list can say that a model needs one",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/picture", "prompt": "rain"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "This model needs “image”. Connect it or pick another model."}},
+      "refused": "m"
+    }
+  },
+  {
+    "name": "needed-and-left-empty",
+    "note": "an optional input that was left empty brings none",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "name": "Cover", "fields": {"optional": true}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/picture", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "This model needs “image”. Connect it or pick another model."}},
+      "refused": "m"
+    }
+  },
+  {
+    "name": "needed-and-in-the-extra-settings",
+    "note": "the extra settings can hold it",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "t/picture", "prompt": "rain", "extraJson": "{\"image_url\": \"https://files.example/p.png\"}"}}
+      ],
+      "links": []
+    },
+    "routes": [
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "t/picture", "input": "rain", "image_url": "https://files.example/p.png"}}
+      ]
+    }
+  },
+  {
+    "name": "list-is-asked-for",
+    "note": "a model that nothing is known of is looked up when a picture is wired",
+    "catalog": {"audio": [{"id": "t/song", "name": "Plain Song", "supported_parameters": {}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "^/api/v1/audio-models$", "json": [{"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}}]},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"method": "GET", "path": "/api/v1/audio-models", "auth": false},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://files.example/p.png"}}
+      ]
+    }
+  },
+  {
+    "name": "unknown-model",
+    "note": "a picture for one that nobody lists stops the run",
+    "catalog": {"audio": [{"id": "t/song", "name": "Plain Song", "supported_parameters": {}}]},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "nobody", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/audio-models$",
+        "json": [
+          {
+            "id": "google/lyria-3.5",
+            "name": "Lyria 3.5",
+            "pricing": {"per_generation": 0.11},
+            "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}
+          }
+        ],
+        "record": false
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "This model’s settings are not known"}},
+      "refused": "m"
+    }
+  },
+  {
+    "name": "model-from-a-text",
+    "note": "a model that a text names counts",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "vupload", "fields": {"video": "https://files.example/v.mp4"}},
+        {"id": "n", "type": "text", "fields": {"text": "google/lyria-3.5"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "video"}, "to": {"node": "m", "port": "video"}},
+        {"id": "2", "from": {"node": "n", "port": "text"}, "to": {"node": "m", "port": "model"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "nanoodle can’t send “video” to Lyria 3.5"}},
+      "refused": "m"
+    }
+  },
+  {
+    "name": "model-from-a-model",
+    "note": "one that another model names is checked when it is known, before its step is paid for",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "model"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "t/song"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "statuses": {"w": "done", "m": "error"},
+      "errors": [{"nodeId": "m", "code": "unsupported-model-input"}],
+      "requests": [{"path": "/api/v1/chat/completions"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "skipped-failure",
+    "note": "where a failure is passed over, the run starts, and the step stops before it is paid for",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain", "onError": "skip"}},
+        {"id": "w", "type": "llm", "name": "Text", "fields": {"model": "c1", "prompt": "write"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "ok"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": "any",
+      "statuses": {"m": "skipped", "w": "done"},
+      "requests": [{"path": "/api/v1/chat/completions"}],
+      "outputs": {"Text": "ok"}
+    }
+  },
+  {
+    "name": "two-drawn-pictures",
+    "note": "a Decide that picks hands on one of its pictures, and none of these has a link",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "prompt": "a fox"}},
+        {"id": "j", "type": "image", "fields": {"model": "i1", "prompt": "a fox"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?", "mode": "pick"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "3", "from": {"node": "j", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "4", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "drawn-picture-and-a-file",
+    "note": "nor does either of these",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "assets": {"pic": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "prompt": "a fox"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "4", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "first-picture-of-a-decide",
+    "note": "in the other modes it hands on its first picture, also when a link is wired beside it",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "prompt": "a fox"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?", "mode": "choose", "options": "a\nb"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "4", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "picture-that-may-be-picked",
+    "note": "a link among the pictures of a pick may be the one, so the run starts",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "4", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "first-picture-that-may-be-missing",
+    "note": "and so may the second picture where the step of the first can be passed over",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "prompt": "a fox", "runIf": "yes"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?", "mode": "yesno"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "runIf"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "4", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "first-picture-that-may-fail",
+    "note": "or can fail without stopping the run",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "onError": "skip"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?", "mode": "yesno"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "mode-from-a-wire",
+    "note": "or where a model still has to say the mode",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1"}},
+        {"id": "u", "type": "upload", "fields": {"url": "https://files.example/p.png"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?", "mode": "choose", "options": "a\nb"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "i", "port": "prompt"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "mode"}},
+        {"id": "3", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "d", "port": "img2"}},
+        {"id": "5", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "status": 400, "json": {"error": {"message": "no"}}}],
+    "expect": {"exit": 1, "statuses": {"w": "error"}, "requests": [{"path": "/api/v1/chat/completions"}]}
+  },
+  {
+    "name": "through-two-decides",
+    "note": "one Decide after the other",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "i", "type": "image", "fields": {"model": "i1", "prompt": "a fox"}},
+        {"id": "d", "type": "decide", "fields": {"model": "j1", "q": "which?", "mode": "yesno"}},
+        {"id": "e", "type": "decide", "fields": {"model": "j1", "mode": "yesno"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "d", "port": "text"}},
+        {"id": "2", "from": {"node": "i", "port": "image"}, "to": {"node": "d", "port": "img1"}},
+        {"id": "3", "from": {"node": "d", "port": "image"}, "to": {"node": "e", "port": "img1"}},
+        {"id": "4", "from": {"node": "e", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+        }
+      },
+      "refused": "m"
+    }
+  },
+  {
+    "name": "link-of-an-endpoint",
+    "note": "a link from a custom endpoint goes on as it came, also one that looks like a content path of the provider",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "mode": "image", "prompt": "p"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "e", "port": "image"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"data": [{"url": "https://files.example/api/images/content?id=7"}]}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"origin": "other", "path": "/x", "auth": false},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://files.example/api/images/content?id=7"}}
+      ],
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "content-link-of-an-endpoint",
+    "note": "an endpoint that names a content path of the provider does not get the key used for it",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "e", "type": "endpoint", "fields": {"url": "{{other}}/x", "mode": "chat", "prompt": "p"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "e", "port": "text"}, "to": {"node": "m", "port": "video"}}
+      ]
+    },
+    "routes": [
+      {"origin": "other", "path": "^/x$", "json": {"choices": [{"message": {"content": "{{base}}/api/generate-video/content?id=7"}}]}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {
+          "nodeId": "m",
+          "code": "invalid-input",
+          "message": {
+            "$contains": "This model takes a video by public link only. Paste a link into a Video input, or connect a step that makes a video. A file from your device has none."
+          }
+        }
+      ],
+      "requests": [{"origin": "other", "path": "/x", "auth": false}],
+      "costUsd": 0,
+      "noCredentialsAtOther": true
+    }
+  },
+  {
+    "name": "link-of-a-model",
+    "note": "a link that a model wrote goes on as it is, and nothing opens it",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "https://files.example/p.png"}}], "cost": 0.01}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}},
+      {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
+    ],
+    "expect": {
+      "warnings": [],
+      "requests": [
+        {"path": "/api/v1/chat/completions"},
+        {"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://files.example/p.png"}}
+      ]
+    }
+  },
+  {
+    "name": "words-of-a-model",
+    "note": "words are no picture, and the step stops before it is paid for",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [{"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "a red fox"}}], "cost": 0.01}}],
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "m", "code": "invalid-input"}],
+      "requests": [{"path": "/api/v1/chat/completions"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {
+    "name": "link-of-a-model-without-https",
+    "note": "and so does one that wrote a link without https",
+    "catalog": {
+      "audio": [
+        {"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}},
+        {
+          "id": "mirelo-ai/sfx2.0",
+          "name": "Mirelo SFX 2.0",
+          "pricing": {
+            "per_second": 0.0165,
+            "multiplier_parameter": "num_samples",
+            "multiplier_min": 1,
+            "multiplier_max": 4,
+            "multiplier_default": 2
+          },
+          "supported_parameters": {
+            "video_url": {"type": "string", "required": false},
+            "min_duration": 0.1,
+            "max_duration": 600,
+            "video_min_duration": 1,
+            "default_text_duration": 30,
+            "default_video_duration": 10,
+            "num_samples": {"min": 1, "max": 4, "default": 2}
+          }
+        },
+        {"id": "t/picture", "name": "Needs One", "supported_parameters": {"image_url": {"type": "string", "required": true}}},
+        {"id": "t/song", "name": "Plain Song", "supported_parameters": {}}
+      ]
+    },
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "m", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {"path": "/chat/completions$", "json": {"choices": [{"message": {"content": "http://files.example/p.png"}}], "cost": 0.01}}
+    ],
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {
+          "nodeId": "m",
+          "code": "invalid-input",
+          "message": {
+            "$contains": "This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none."
+          }
+        }
+      ],
+      "requests": [{"path": "/api/v1/chat/completions"}],
+      "costUsd": 0.01,
+      "costExact": true
+    }
+  },
+  {"name": "picture-drawn-by-recraft", "note": "Recraft models can answer with a link, so the run starts, and the picture goes out by it", "catalog": {"audio": [{"id": "google/lyria-3.5", "name": "Lyria 3.5", "pricing": {"per_generation": 0.11}, "supported_parameters": {"image_url": {"type": "string", "label": "Image URL", "required": false}}}]}, "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "recraft-ai/recraft-v4.1/text-to-image", "prompt": "a fox"}}, {"id": "m", "type": "music", "name": "Out", "fields": {"model": "google/lyria-3.5", "prompt": "rain"}}], "links": [{"id": "1", "from": {"node": "i", "port": "image"}, "to": {"node": "m", "port": "image"}}]}, "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"url": "https://cdn.example/p1.png"}], "cost": 0.1}, "record": false}, {"path": "^/api/v1/audio/speech$", "json": {"url": "{{other}}/a.mp3", "cost": 0.11}}, {"path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}], "expect": {"requests": [{"path": "/api/v1/audio/speech", "bodyExact": {"model": "google/lyria-3.5", "input": "rain", "image_url": "https://cdn.example/p1.png"}}]}}
+]
