@@ -155,11 +155,9 @@ fn joined(base: &Url, link: &str) -> Option<Url> {
 /// What the link to a result leads to.
 pub(crate) fn resolve_file(ctx: &Ctx, link: &str, json: bool) -> Result<String> {
     // Whatever a provider calls a result, only a web link or the file itself
-    // may become an output.
-    if !is_hosted(link) && !link.starts_with('/') {
-        return Err(refused("the result is not an http(s) link"));
-    }
-    resolve_url(ctx, link, json)
+    // may become an output. "//" names no site.
+    let file = if is_hosted(link) || link.starts_with('/') { resolve_url(ctx, link, json)? } else { link.to_owned() };
+    if is_hosted(&file) || has_prefix(&file, "data:") { Ok(file) } else { Err(refused("the result is not an http(s) link")) }
 }
 
 /// Take what a wire brings to this port of a step. Links that
@@ -339,7 +337,7 @@ mod tests {
 
     #[test]
     fn a_lost_result_that_is_no_web_link_is_named_too() {
-        for link in ["ftp://files.example.test/a", "a.mp3"] {
+        for link in ["ftp://files.example.test/a", "a.mp3", "//"] {
             let ctx = Ctx::new("http://127.0.0.1:9", "k");
             let mut out = Map::from_iter([("audio".to_owned(), Value::from(link))]);
             let error = resolve_outputs(&ResultFiles::new(&Step::detached(&ctx)), "music", &mut out).unwrap_err();
