@@ -97,6 +97,39 @@ fn an_answer_without_a_result_says_so() {
 }
 
 #[test]
+fn a_sound_can_have_a_name_that_only_the_server_knows() {
+    let server = Provider::start(|_| chat("heard", 0.0));
+    let names = [
+        ("song-7", "wav"), ("take 2.wav", "wav"), ("file:///srv/song.mp3", "wav"), ("[1", "wav"), ("Data: 7, roughly", "wav"),
+        ("SUQzBAAAAAAAI1RTU0U", "mp3"),
+    ];
+    for (name, format) in names {
+        let nodes = [node("t", "text", json!({ "text": name })), endpoint(&server, "chat")];
+        server.workflow(graph(&nodes, &["t.text > e.audio"])).run(RunOptions::new()).unwrap();
+        let sent = server.requests().pop().unwrap().body;
+        assert_eq!(sent["messages"][0]["content"][1]["input_audio"], json!({ "data": name, "format": format }), "{name}");
+    }
+}
+
+#[test]
+fn an_answer_is_read_as_a_browser_reads_it() {
+    let deep = format!("{}1{}", "[".repeat(200), "]".repeat(200));
+    let answers = [
+        ("chat", json!({ "choices": [{ "message": { "content": "HALF" } }] }).to_string(), "a\u{fffd}"),
+        ("json", json!({ "text": "HALF" }).to_string(), "a\u{fffd}"),
+        ("json", format!("{{\"data\":{deep}}}"), "1"),
+        ("json", json!({ "data": deep }).to_string(), "1"),
+    ];
+    for (mode, answer, holds) in answers {
+        let body = answer.replace("HALF", r"a\ud83d");
+        let server = Provider::start(move |_| Reply::file("application/json", body.clone()));
+        let result = server.workflow(graph(&[endpoint(&server, mode)], &[])).run(RunOptions::new()).unwrap();
+        let text = result.outputs["e"].as_str().unwrap();
+        assert!(text == holds || text.lines().any(|line| line.trim() == holds), "{mode}: {}", &answer[..40]);
+    }
+}
+
+#[test]
 fn a_hosted_sound_goes_into_a_chat_message_as_bytes() {
     let server = Provider::start(|request| match request.method.as_str() {
         "GET" => Reply::file("audio/wav", "RIFFsound"),

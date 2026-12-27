@@ -175,13 +175,15 @@ Transcribe as a link.
 A saved graph can name a file that is online in the `url` of an image, audio or video input.
 The link has to start with `https://`, and it must not lead to your own computer or network.
 
+Three steps of the editor are not in this version: Animate 2D (`animate2d`), Motion director
+(`motiondirector`) and Particle backdrop (`particles`).
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
 - † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
   with `dedup: false` work without FFmpeg. Other files, and steps that make a film or mix
   sounds, need `ffmpeg` and `ffprobe` on your `PATH`. An SVG needs Chromium.
-- \* **inpaint:** white in the mask is painted, black is kept, whatever the model expects. A cutout, a picture without its
-  background, is painted over in its shape.
+- \* **inpaint:** white in the mask is painted, black is kept, whatever the model expects. A cutout,
+  a picture without its background, is painted over in its shape.
 - ‖ **decide:** picks a picture, chooses a label, scores, or answers yes or no.
   [It can also stop or route a workflow](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#gates-and-routes).
 - ‡ **model3d:** turns pictures or a prompt into a 3D file, or works on a file you have.
@@ -240,7 +242,7 @@ sound into `audio`. Videos go into `vid1`, `vid2`, and need FFmpeg.
 `build3d` gives a GLB file with named parts and animations. Both can change what they made too.
 
 What the model wrote runs in Chromium's sandbox and reaches no network. If the sandbox cannot
-start, the step ends before its model is asked. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
+start, the run stops before anything is paid. Set `NANOODLE_CHROME_NO_SANDBOX=1` only inside a
 container of its own.
 
 ## Local examples

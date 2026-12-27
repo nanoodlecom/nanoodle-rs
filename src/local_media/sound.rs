@@ -7,7 +7,7 @@ use super::{media_failed, INLINE_IMAGE_BUDGET};
 use super::picture::js_round;
 use super::sound_length::{dword, parse_wav, stated_seconds, word, Tracks, Wav};
 use crate::media::{bytes_to_data_url, media_bytes, sniff_mime};
-use crate::values::{number, number_text};
+use crate::values::{number, number_text, to_fixed};
 use crate::{stop, ErrorCode, Result};
 use std::io::Read;
 use std::path::Path;
@@ -151,8 +151,8 @@ fn piece(start: f64, seconds: Option<f64>, duration: Option<f64>) -> Result<(f64
     let Some(duration) = duration else { return Ok((start, seconds)) };
     if start >= duration {
         return Err(media_failed(format!(
-            "the start point ({}s) is past the end of this clip, which is only {duration:.1}s long — pick an earlier start",
-            number_text(js_round(start * 10.0) / 10.0)
+            "the start point ({}s) is past the end of this clip, which is only {}s long — pick an earlier start",
+            number_text(js_round(start * 10.0) / 10.0), to_fixed(duration, 1)
         )));
     }
     let start = start.min((duration - MIN_SECONDS).max(0.0));

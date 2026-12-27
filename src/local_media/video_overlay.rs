@@ -11,7 +11,7 @@ use super::clip::{is_webm, no_clear_reader, Clip, Pictures, SLACK, SQUARE};
 use super::combine::MP4;
 use super::ffmpeg::{is_final, Args, Bits, Encode, TempDir};
 use super::media_failed;
-use super::mix::{mix_video_sounds, VideoSound};
+use super::mix::{mix_video_sounds, start_in, VideoSound};
 use super::mp4::{bx_box, bx_fullbox, is_mp4, parse_mp4, words, write_mp4, OutSample, OutTrack};
 use super::picture::js_round;
 use super::sound_length::{stated_seconds, Tracks};
@@ -48,15 +48,10 @@ fn exact(seconds: f64) -> f64 {
 
 // ---------------------------------------------------------------- what goes where, and when
 
-/// When the upper video appears, in seconds.
-fn start_of(node: &Node) -> f64 {
-    node.fields.get("start").and_then(number).unwrap_or(0.0).max(0.0)
-}
-
 /// Refuse a start that is sure to be too late: the lower video, when the graph
 /// holds the file, says itself how long it is.
 pub(crate) fn check_start(node: &Node, below: &str) -> Result<()> {
-    let start = start_of(node);
+    let start = start_in(node, "start");
     let is_late = start > 0.0 && stated_seconds(&data_url_bytes(below)?.0, Tracks::All).is_some_and(|seconds| start >= seconds);
     if is_late { Err(media_failed(TOO_LATE)) } else { Ok(()) }
 }
@@ -106,7 +101,7 @@ impl Request {
             x: percent("x"),
             y: percent("y"),
             scale: percent("scale"),
-            start: start_of(node),
+            start: start_in(node, "start"),
             ending: match &*word("ending", "stay") {
                 "loop" => Ending::Loop,
                 "leave" => Ending::Leave,
@@ -236,8 +231,8 @@ fn table_of(bytes: &[u8]) -> Option<Times> {
 fn times_of(pictures: Pictures, clip: &Clip, webm: bool) -> Result<Times> {
     let Pictures { start, times, end } = pictures;
     let (Some(first), Some(last)) = (times.first().copied(), times.last().copied()) else {
-        // No picture has a time.
-        let seconds = clip.duration.ok_or_else(unread)?;
+        // No picture has a time. An AVI can claim millions of them a second.
+        let seconds = clip.duration.filter(|_| clip.frame >= 1e-3).ok_or_else(unread)?;
         let count = (seconds / clip.frame).ceil() as usize;
         return Ok(Times { starts: (0..count).map(|at| at as f64 * clip.frame).collect(), seconds, fps: clip.frame.recip() });
     };
@@ -528,6 +523,24 @@ mod tests {
         for name in ["x264", "openh264", "lavc", "lavf"] {
             assert!(!bytes.windows(name.len()).any(|part| part.eq_ignore_ascii_case(name.as_bytes())), "{name}");
         }
+    }
+
+    #[test]
+    fn a_film_that_claims_too_many_pictures_a_second_is_not_read() {
+        if !can_encode() { return; }
+        let dir = TempDir::new().unwrap();
+        let out = dir.path("clip.avi");
+        ffmpeg(Args::new("-f lavfi -i testsrc=s=64x48:r=25:d=1 -c:v mpeg4 -bf 2").arg(&out)).unwrap();
+        let mut avi = read_output(&out).unwrap();
+        let stream = avi.windows(4).position(|name| name == b"strh").unwrap() + 8;
+        let mut lay = |rate: u32| {
+            for at in [24, 32] { // the pictures a second, and how many there are
+                avi[stream + at..stream + at + 4].copy_from_slice(&rate.to_le_bytes());
+            }
+            overlay(&clip("testsrc2=s=64x48:r=5:d=1"), &bytes_to_data_url(&avi, Some("video/x-msvideo")), &asked(json!({})), &|_| ())
+        };
+        assert!(lay(25).is_ok());
+        assert_eq!(lay(4000).err().map(|error| error.message), Some(unread().message));
     }
 
     #[test]

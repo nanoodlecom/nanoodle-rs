@@ -41,9 +41,14 @@ pub(super) fn loudness(percent: Option<&Value>) -> f64 {
     percent.and_then(number).unwrap_or(100.0).clamp(0.0, 400.0) / 100.0
 }
 
-/// When the sound on a port starts, in seconds.
+/// The start that this field sets, in seconds.
+pub(super) fn start_in(node: &Node, field: &str) -> f64 {
+    node.fields.get(field).and_then(number).unwrap_or(0.0).max(0.0)
+}
+
+/// When the sound on a port starts.
 fn start_of(node: &Node, port: &str) -> f64 {
-    node.fields.get(&port.replace("audio", "start")).and_then(number).unwrap_or(0.0).max(0.0)
+    start_in(node, &port.replace("audio", "start"))
 }
 
 fn in_sequence(node: &Node) -> bool {

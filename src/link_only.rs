@@ -13,7 +13,7 @@ use crate::preflight::Plan;
 use crate::requirements::held_media;
 use crate::spec::port_number;
 use crate::unset::js_trim;
-use crate::values::{has_prefix, number};
+use crate::values::{has_prefix, number, truthy};
 use crate::{cat_item, ErrorCode, Link, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
 
@@ -157,7 +157,7 @@ pub(crate) fn check_no_file(node: &Node, known: impl Fn(&str) -> bool, catalog: 
 /// Fails when the background of a Video edit cannot go out: only a public link
 /// can, and only into an MP4.
 pub(crate) fn check_background(options: &Map<String, Value>, link: Option<Address>) -> Result<()> {
-    if !matches!(options.get("output_format").and_then(Value::as_str), None | Some("" | "mp4")) {
+    if truthy(options.get("output_format")).is_some_and(|format| format != "mp4") {
         return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose MP4 to use a background image."));
     }
     match link {
@@ -232,6 +232,13 @@ mod tests {
         // The best of several counts.
         let steps = [("d", "compare", json!({})), ("x", "vlettering", json!({})), ("a", "vupload", json!({ "video": LINK })), reader()];
         assert_eq!(brought(&steps, &["d.yes > x.runIf", "d.no > a.runIf", "x.video > n.video", "a.video > n.video"], "video"), Some(Address::Https));
+    }
+
+    #[test]
+    fn a_background_needs_an_mp4() {
+        let goes = |format: Value| check_background(json!({ "output_format": format }).as_object().unwrap(), Some(Address::Https)).is_ok();
+        assert!([json!("mp4"), json!(""), json!(null), json!(0)].into_iter().all(goes));
+        assert!(![json!("webm"), json!("MP4"), json!(5), json!(["mp4"])].into_iter().any(goes));
     }
 
     #[test]

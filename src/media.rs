@@ -344,11 +344,12 @@ fn file_type(stated: String, bytes: &[u8], url: &str) -> String {
 /// unknown too.
 pub(crate) fn clip_type(url: &str) -> Option<String> {
     let is_clip = |mime: &str| ["audio/", "video/"].iter().any(|family| mime.strip_prefix(family).is_some_and(|kind| !kind.is_empty()));
-    let (head, body) = url.split_once(',')?;
-    let stated = head.get(5..)?.split(';').next()?.trim().to_ascii_lowercase();
+    let stated = url.get(5..).unwrap_or_default().split([';', ',']).next()?.trim().to_ascii_lowercase();
     if is_clip(&stated) {
         return Some(stated);
     }
+    // A custom endpoint can get base64 alone.
+    let body = url.split_once(',').map_or(url, |(_, body)| body);
     let start: String = body.chars().filter(|c| !c.is_ascii_whitespace()).take(88).collect();
     Some(sniff_mime(&b64_decode(&start).ok()?)).filter(|mime| is_clip(mime)).map(str::to_owned)
 }

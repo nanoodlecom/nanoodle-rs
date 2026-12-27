@@ -3,7 +3,7 @@
 //! are make a clip as long as all of them together.
 
 use crate::unset::{js_number, js_parse_float, js_trim};
-use crate::values::{number_text, value_text};
+use crate::values::{number_text, to_fixed, value_text};
 use crate::video::parameters;
 use crate::video_jobs::option_values;
 use crate::wording::{is_word, says};
@@ -35,7 +35,7 @@ pub(crate) fn shots_secs(row: &Value, list: &[Value]) -> Option<String> {
     }
     // None when one shot does not say.
     let seconds: Option<f64> = list.iter().map(|shot| js_parse_float(&value_text(shot.get("duration")?))).sum();
-    seconds.filter(|seconds| *seconds > 0.0).map(|seconds| number_text(format!("{seconds:.3}").parse().unwrap_or(seconds)))
+    seconds.filter(|seconds| *seconds > 0.0).map(|seconds| number_text(to_fixed(seconds, 3).parse().unwrap_or(seconds)))
 }
 
 /// Does the model make a clip of this length?
@@ -70,6 +70,7 @@ mod tests {
         assert_eq!(shots_secs(&row(&["5"], "A list."), &shots), None);
         assert_eq!(shots_secs(&row(&[], INSTEAD), &shots), None);
         assert_eq!(shots_secs(&row(&["5"], INSTEAD), &[json!({ "duration": 5 }), json!("walk")]), None);
+        assert_eq!(shots_secs(&row(&["5"], INSTEAD), &[json!({ "duration": "2.0625" }), json!({ "duration": 3 })]).as_deref(), Some("5.063"));
         assert!(check_shots(&row(&["4", "5"], INSTEAD), &shots).is_ok());
         for (lengths, named) in [(&["6", "8"][..], "6, 8"), (&["6", "7"], "6, 7"), (&["6", "7", "8"], "6–8"), (&["auto", "6", "7"], "auto, 6, 7")] {
             let error = check_shots(&row(lengths, INSTEAD), &shots).unwrap_err();

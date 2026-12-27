@@ -2,6 +2,8 @@
 
 ## 0.8.0 (unreleased)
 
+The steps `animate2d`, `motiondirector` and `particles` of the editor are not in this version.
+
 ### New
 - **New step `overlayvideo`**: lays one video over another, such as a cutout or a small picture in a corner. It has the inputs `video` and `top`. `place` or `x` and `y` say where the upper one goes, `scale` how wide it is in percent, `start` when it appears, `ending` whether its last picture stays, it starts again or it goes away, and `sound` which of the two is heard. Clear parts of a WebM or MOV let the lower video through. It is free and runs with ffmpeg. The same videos and settings always give the same file.
 - A text on a wire can set `scale`, `x`, `y` and `start` of that step. `30%` counts as 30 there.
@@ -10,7 +12,7 @@
 - **More models make a portrait talk.** `lipsync` works with models that also make plain clips: Seedance 2.6, HappyWan and P-Video 2 Pro. It always asks them for that job, sends no length and no shape, and refuses a sound that is too long for it. Such a step used to get a plain clip when the mode was not saved.
 - **New lips for a clip.** `vedit` with the mode `lipsync` gives the people in a clip new lips for the sound at `audio` (P-Video 2 Pro). The run used to be refused.
 - **A list of shots in place of the prompt.** Models that take either one, such as Kling 3.0 Turbo, get the list from `multi_prompt` alone. `tvideo` then needs no prompt. The durations of the shots set the length of the clip, and a sum that the model does not make is refused before anything is paid.
-- **Several keyframes, each with its time.** `vedit` has `keyframe2`, `keyframe3` and so on, with the settings `keyframeTime2` and `keyframeTime3`, for LTX-2.5 Shot Edit. Two at the same time, or a later one without a time, are refused.
+- **Several keyframes, each with its time.** `vedit` has `keyframe2`, `keyframe3` and so on, with the settings `keyframeTime2` and `keyframeTime3`, for LTX-2.5 Shot Edit. Two at the same time, a later one without a time, and that model without any are refused.
 - **Pictures in the middle.** `ivideo` has `middle1`, `middle2` and so on, for the pictures between the first and the last one (Kling 4.0).
 - **A film from a 3D layout.** `vedit` with the mode `layout-to-render` gives the video of a 3D scene the look of the picture at `look` (LTX-2.5 Upscale).
 - **Background music.** `tvideo` and `vedit` have the port `background_music` for models that load music from a link (Copycat).
@@ -43,6 +45,7 @@
 - The length of a bare AAC file is right. It used to be a guess from its size.
 - A sound file that is made to be slow to read no longer holds up a run.
 - A part of a recording for which the model sends no text at all is empty, without the warning that the names of the speakers are missing.
+- `transcribe` sends a link with a space in it as a link. The file behind it used to be uploaded.
 - A recording that is served without a real type, such as `application/octet-stream`, is sent under the type that its first bytes show.
 - `game`, `draw2d` and `build3d` are refused before anything is paid when Chromium cannot start its sandbox, as on a new Ubuntu. The steps in front of them used to be paid for nothing. The same goes for a picture in the graph on `drawing` that no `draw2d` step made.
 - A PNG with damaged pixels is called damaged. The step used to pass on the words of the library that unpacks it.
@@ -59,6 +62,8 @@
 - A link in an answer that is a number or an object fails the step with `empty-result` and its price.
 - `splitsong` fails with `empty-result` when the finished job has no sound that can be used. It used to end as `done` without an output or a warning.
 - A chat answer that is a list of plain texts is read. It used to be empty.
+- An answer of a custom endpoint with half an emoji, or with lists more than 128 deep, is read. It used to be refused as not JSON, after the server had done the work.
+- A sound that a custom endpoint in chat mode gets as bare base64 goes out under the format that its first bytes show, no longer always as `wav`.
 - An Image input that is wired to `images` gets the first picture, not the whole list, and so does an input that reads text.
 - **A picture, sound or clip that is wired into a setting is refused**, before the run when an input step holds it. Its base64 could name a shape such as `7x3` by chance.
 - The same text wired twice into one setting is checked before anything is paid.

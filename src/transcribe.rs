@@ -4,7 +4,7 @@
 use crate::client::Job;
 use crate::inputs::Inputs;
 use crate::long_recording::{limits_matter, sound_type, LongRecording};
-use crate::media::{data_url_bytes, download_within, is_https, is_no_file};
+use crate::media::{data_url_bytes, download_within, is_no_file};
 use crate::nodes::{model_of, trimmed, NodeOutcome};
 use crate::paid_parts::{in_parts, After, Parts, Work};
 use crate::step::{Answer, Expect, Step};
@@ -43,7 +43,7 @@ pub(crate) fn run_transcribe(node: &Node, inputs: &Inputs, step: &Step) -> Resul
 /// provider refuses a link that it cannot open with status 400, before it does
 /// anything, and then the file is uploaded if it can be read from here.
 fn transcribe(step: &Step, params: Map<String, Value>, source: &str, takes_links: bool) -> Result<Heard> {
-    if !takes_links || !is_https(source) {
+    if !takes_links || !has_prefix(source, "https:") {
         return upload(step, params, sound_file(source)?, source);
     }
     let mut body = params.clone();
@@ -227,6 +227,15 @@ mod tests {
             let body = String::from_utf8(body).unwrap();
             assert!(body.contains(&format!("name=\"file\"; filename=\"{head}\r\n\r\n\u{1}\r\n")), "{body}");
         }
+    }
+
+    #[test]
+    fn a_link_with_a_space_in_it_goes_out_as_it_came() {
+        let net = Net::new(|_| json!({ "text": "hello" }).into());
+        let ctx = Ctx::new("https://nano-gpt.com", "test-key");
+        let link = "https://files.example/my talk.webm";
+        transcribe(&Step::detached(&ctx), Map::from_iter([("model".to_owned(), json!("m"))]), link, true).unwrap();
+        assert_eq!((net.opened().len(), &net.posts()[0].body["file_url"]), (0, &json!(link)));
     }
 
     #[test]

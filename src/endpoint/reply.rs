@@ -7,7 +7,7 @@ use crate::reply::{first_link, reply_text};
 use crate::media::{b64_image_mime, bytes_to_data_url, is_generic, is_no_file, sniff_mime};
 use crate::step::{empty_result, Reply};
 use crate::values::{has_prefix, is_link, object, one_line, pretty_json, value_text};
-use crate::{ErrorCode, NanoodleError, Result};
+use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{json, Map, Value};
 use url::Url;
 
@@ -110,7 +110,7 @@ fn shown(value: &Value) -> String {
 /// The text in a value that can itself be JSON in text, or wrap a `text`.
 fn unwrapped(value: &Value) -> String {
     match value {
-        Value::String(text) => match serde_json::from_str(text) {
+        Value::String(text) => match json_text::parse(text) {
             Ok(inner @ (Value::Array(_) | Value::Object(_))) => unwrapped(&inner),
             _ => text.clone(),
         },
@@ -147,7 +147,7 @@ pub(super) fn parse(mode: Mode, reply: &Reply, endpoint: &Url) -> Result<Ports> 
     if text.trim().is_empty() {
         return Err(empty_result("empty response — the endpoint returned no body; check the URL and mode"));
     }
-    let Ok(answer) = serde_json::from_str::<Value>(text) else {
+    let Ok(answer) = json_text::parse(text) else {
         return Err(empty_result(if is_web_page(text) || mime == "text/html" {
             format!("the endpoint returned a web page, not JSON — check the URL (it must POST {})", shape(mode))
         } else {
