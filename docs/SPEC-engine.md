@@ -2033,7 +2033,7 @@ The first and the two last ones are `missing-input`, all others `invalid-setting
 
 The saved settings and the texts that are [known](#checks-before-a-run) are checked, and then nothing is paid. This needs no Chromium.
 
-- As long as the `plan` or the `effect` is not known, it can bring particles. So `density`, `seed` and `cycles` have to be right.
+- As long as the `plan` or the `effect` is not known, it can bring particles. Check known values for `density`, `seed` and `cycles`. A [director wired to a particle control](#director-output-on-a-film-control) is checked once the step is sure to use particles.
 - A `layout` that a step brings needs an `image` too.
 - When `image` and `layout` come from the ports `image` and `layout` of the same `draw2d`, the picture is not the sheet: `Connect the sprite sheet output of Draw 2D to the cutout or sheet input.`, with `missing-input`.
 - When the step runs, this and the rule for a sheet without its layout go by the wires that bring something.
@@ -2057,6 +2057,16 @@ Both steps take a [transition plan](SPEC-motion-diff.md#transition-plans) as JSO
 - A direct wire from a Motion director's `text` to `plan` must match its destination. The source's `target` must equal the destination type, or the destination's own `target` when chaining two directors. Apply setting overrides before comparing. A mismatch is `invalid-setting` with `Choose the matching animation in Motion director before running.`
 - Connecting a director to `word`, `effect`, `layout` or `clip` on a motion step is `invalid-input` with `Connect Motion director to Motion plan.`
 - Before a paid request, check the eligible wires between steps certain to run, plus saved settings and [known texts](#checks-before-a-run). When all sources of a pending plan are directors, a complete plan will replace all its controls. Skip their saved values. Another source may give a partial plan, so check the fallback controls. Defer an unknown word and a word whose mode is still unknown. Check again with the values and sources that actually arrived before drawing the film.
+
+#### Director output on a film control
+
+A Motion director always returns a JSON object as text. Connect its `text` output to `plan`. If an individual control on `particles`, `animate2d`, `particlemorph` or `inktransition` is certain to read that object as a number, a color or a choice, refuse the run before any paid request. Use `invalid-setting` and the same message as for that value on the running step. The separate rules for `word`, `effect`, `layout` and `clip` above still apply.
+
+Only apply this check when the film is certain to run and every wire into the control comes directly from a director that is certain to supply a plan. Check the actual values again at the step. A control may be unused in these cases.
+
+- A plan can replace `path`, `size` or `travel` on Animate 2D, or any key of a [transition plan](SPEC-motion-diff.md#transition-plans) on its own transition. A known plan replaces only the keys it supplies. If the plan has yet to arrive, defer the check on those wires.
+- On Animate 2D, a director wired to `density`, `cycles` or `seed` matters only when particles are on. Defer when the effect is still unknown, including when it follows a pending plan. An explicit particle scene turns the check on even with a pending plan.
+- On Particle morph, `fit` applies only with an end picture. An optional upload with a picture supplied for this run counts. An empty upload, a conditional source or an output that might omit the picture cannot establish that the control will be used. Ink transition always reads `fit`.
 
 #### Picture and word settings
 

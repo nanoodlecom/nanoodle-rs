@@ -225,3 +225,91 @@ fn saved_target_uses_the_same_select_spelling_as_an_override() {
     assert!(result.outputs["d"].as_str().unwrap().contains("orbit"));
     assert_eq!(provider.requests().len(), 1);
 }
+
+/// Stop before tools or requests even when the film passes preflight.
+fn stop_after_film() -> Value {
+    node("stop", "particles", json!({"aspect":"invalid"}))
+}
+
+#[test]
+fn a_director_into_an_active_scalar_fails_as_its_json_text_would() {
+    let provider = Provider::echo();
+    let end = node("end", "upload", json!({"optional":true, "image":common::noise(12, 12, 255)}));
+    for (ty, fields, controls) in [
+        ("animate2d", json!({"effect":"stars"}), "path size travel duration aspect backdrop color density cycles seed"),
+        ("particles", json!({}), "duration aspect density cycles seed"),
+        ("particlemorph", json!({}), "aspect mode backdrop color fit scatter duration hold playback seed"),
+        ("inktransition", json!({}), "aspect color fit detail direction duration hold playback seed"),
+    ] {
+        for port in controls.split_whitespace() {
+            let diagnostic = |source: &str| {
+                let wire = format!("{source}.text > film.{port}");
+                let mut links = vec![wire.as_str()];
+                if ty == "particlemorph" && port == "fit" {
+                    links.push("end.image > film.image2");
+                }
+                let workflow = provider.workflow(graph(&[
+                    director(), node("json", "text", json!({"text":"{\"path\":\"orbit\"}"})), end.clone(),
+                    node("film", ty, fields.clone()), stop_after_film(),
+                ], &links));
+                let failure = workflow.run(RunOptions::new()).unwrap_err();
+                assert_eq!(failure.code, Some(ErrorCode::InvalidSetting), "{ty}.{port}: {failure}");
+                assert_eq!(failure.node_id.as_deref(), Some("film"), "{ty}.{port}: {failure}");
+                assert!(failure.result.is_none());
+                failure.message
+            };
+            assert_eq!(diagnostic("d"), diagnostic("json"), "{ty}.{port}");
+        }
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn a_director_control_can_be_overridden_or_inactive() {
+    let provider = Provider::echo();
+    for (ty, port, fields, other) in [
+        ("animate2d", "path", json!({"plan":" Orbit "}), ""),
+        ("animate2d", "size", json!({"plan":{"size":50}}), ""),
+        ("animate2d", "travel", json!({}), "write.text > film.plan"),
+        ("animate2d", "seed", json!({"effect":"none"}), ""),
+        ("animate2d", "density", json!({"effect":"plan"}), "write.text > film.plan"),
+        ("animate2d", "cycles", json!({"effect":"stars"}), "write.text > film.effect"),
+        ("particlemorph", "fit", json!({}), ""),
+        ("particlemorph", "fit", json!({}), "blank.image > film.image2"),
+        ("particlemorph", "fit", json!({}), "game.image > film.image2"),
+        ("particlemorph", "scatter", json!({"plan":{"scatter":0}}), ""),
+        ("inktransition", "hold", json!({}), "write.text > film.plan"),
+    ] {
+        let wire = format!("d.text > film.{port}");
+        let mut links = vec![wire.as_str()];
+        if !other.is_empty() { links.push(other); }
+        let workflow = provider.workflow(graph(&[
+            director(), node("write", "llm", json!({"model":"demo", "prompt":"write"})),
+            node("blank", "upload", json!({"optional":true})),
+            node("game", "game", json!({"model":"demo", "prompt":"draw"})),
+            node("film", ty, fields), stop_after_film(),
+        ], &links));
+        let failure = workflow.run(RunOptions::new()).unwrap_err();
+        assert_eq!(failure.node_id.as_deref(), Some("stop"), "{ty}.{port} {other}: {failure}");
+        assert!(failure.result.is_none());
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn an_optional_end_upload_can_receive_a_picture_on_a_wire() {
+    let provider = Provider::echo();
+    for (source, refused) in [
+        (node("u", "text", json!({"text":common::noise(12, 12, 255)})), "film"),
+        (node("u", "llm", json!({"model":"demo", "prompt":"image URL"})), "stop"),
+    ] {
+        let workflow = provider.workflow(graph(&[
+            director(), source, node("end", "upload", json!({"optional":true})),
+            node("film", "particlemorph", json!({})), stop_after_film(),
+        ], &["u.text > end.image", "end.image > film.image2", "d.text > film.fit"]));
+        let failure = workflow.run(RunOptions::new()).unwrap_err();
+        assert_eq!(failure.node_id.as_deref(), Some(refused), "{failure}");
+        assert!(failure.result.is_none());
+    }
+    assert!(provider.requests().is_empty());
+}

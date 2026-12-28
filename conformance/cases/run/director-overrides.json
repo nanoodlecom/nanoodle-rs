@@ -1,0 +1,550 @@
+[
+  {
+    "name": "path-name",
+    "note": "A path name in the plan replaces the path wire.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": "  Bounce "}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-path", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "path"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "partial-json",
+    "note": "An explicit size overrides the wire without changing the other controls.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"size": 25}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-size", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "size"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "supplied-plan",
+    "note": "The input overrides a saved partial plan with an explicit zero travel.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "text", "type": "text", "fields": {"text": "{\"x\":52}"}, "name": "Plan"},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-travel", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "travel"}},
+        {"id": "text-film-plan", "from": {"node": "text", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "inputs": {"Plan": "{\"travel\":0}"},
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "choice",
+    "note": "A selected preset replaces the path wire.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "choice", "type": "choice", "fields": {"options": "orbit\nstill", "selected": "still"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-path", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "path"}},
+        {"id": "choice-film-plan", "from": {"node": "choice", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "full-plan",
+    "note": "A matching director plan supplies all three controls. Ignore the corresponding wires.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-plan", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "plan"}},
+        {"id": "d-film-path", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "path"}},
+        {"id": "d-film-size", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "size"}},
+        {"id": "d-film-travel", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "travel"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "pending-plan",
+    "note": "An ordinary model can still supply the size. Wait for that plan.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-size", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "size"}},
+        {"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "morph-plan",
+    "note": "Zero scatter in the transition plan overrides the scatter wire.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "film", "type": "particlemorph", "fields": {"plan": "{\"scatter\":0}"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-scatter", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "scatter"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "ink-plan",
+    "note": "The plan chooses an ink direction.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "film", "type": "inktransition", "fields": {"plan": {"direction": "center"}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-direction", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "direction"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "pending-transition",
+    "note": "A generated transition plan can supply the hold.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "film", "type": "inktransition", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-hold", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "hold"}},
+        {"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "no-particles",
+    "note": "Without a particle scene all three particle controls are inactive.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-density", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "density"}},
+        {"id": "d-film-seed", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "seed"}},
+        {"id": "d-film-cycles", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "cycles"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "disabled-scene",
+    "note": "The explicit setting disables the particles from the plan.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"effect": "rain"}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-seed", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "seed"}}]
+    },
+    "settings": {"film.effect": "none"},
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "pending-scene",
+    "note": "An unknown effect can turn off particles.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"effect": "rain"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-density", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "density"}},
+        {"id": "writer-film-effect", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "effect"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "pending-plan-scene",
+    "note": "The plan may still omit particles. A path cycle count in a plan is independent of particle loops.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"effect": "plan"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-cycles", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "cycles"}},
+        {"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "word",
+    "note": "Without a second picture the picture fit is inactive.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "film", "type": "particlemorph", "fields": {"word": "STAR"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "optional-end",
+    "note": "An empty optional upload leaves the word active and the fit unused.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "upload", "fields": {"optional": true}, "name": "End"},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "skippable-end",
+    "note": "The picture step may fail and be skipped, leaving fit unused.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "image", "fields": {"model": "m", "prompt": "Draw a cloud.", "onError": "skip"}},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "conditional-end",
+    "note": "The end image is on a branch that may not be taken.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "branch", "type": "compare", "fields": {"op": "contains", "value": "cloud"}},
+        {"id": "end", "type": "image", "fields": {"model": "m", "prompt": "Draw a cloud."}},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "writer-branch-text", "from": {"node": "writer", "port": "text"}, "to": {"node": "branch", "port": "text"}},
+        {"id": "branch-end-runIf", "from": {"node": "branch", "port": "yes"}, "to": {"node": "end", "port": "runIf"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "optional-preview",
+    "note": "A game can finish without a preview picture. That output cannot prove fit will be used.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "game", "fields": {"model": "m", "prompt": "Reach the flag.", "rounds": 0}},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "skippable-director",
+    "note": "A director allowed to fail may leave the size control at its default.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d", "onError": "skip"}
+        },
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-size", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "size"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "conditional-director",
+    "note": "Only one branch supplies a director. The other can supply numeric text.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "branch", "type": "compare", "fields": {"op": "contains", "value": "cloud"}},
+        {"id": "other", "type": "llm", "fields": {"model": "m", "prompt": "Choose a distance."}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-travel", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "travel"}},
+        {"id": "writer-branch-text", "from": {"node": "writer", "port": "text"}, "to": {"node": "branch", "port": "text"}},
+        {"id": "branch-d-runIf", "from": {"node": "branch", "port": "yes"}, "to": {"node": "d", "port": "runIf"}},
+        {"id": "branch-other-runIf", "from": {"node": "branch", "port": "no"}, "to": {"node": "other", "port": "runIf"}},
+        {"id": "other-film-travel", "from": {"node": "other", "port": "text"}, "to": {"node": "film", "port": "travel"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  },
+  {
+    "name": "ordinary-text",
+    "note": "An ordinary model may supply the numeric control. A director on the same film edits its plan only.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-plan", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "plan"}},
+        {"id": "writer-film-duration", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "duration"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}
+      },
+      "refused": "guard",
+      "requests": []
+    }
+  }
+]

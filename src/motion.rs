@@ -18,6 +18,26 @@ fn missing(message: &str) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::MissingInput, message)
 }
 
+/// Can preflight check a director's JSON as the value of this control?
+/// A plan that is still to come might override a control. When the plan
+/// is known, the usual film checks already honor its overrides.
+pub(crate) fn checks_scalar(node: &Node, pending: &[&str], field: &str) -> bool {
+    let plan_known = !pending.contains(&"plan");
+    match (node.ty.as_str(), field) {
+        ("animate2d", "path" | "size" | "travel")
+        | ("particlemorph" | "inktransition", "scatter" | "detail" | "direction" | "duration" | "playback" | "hold" | "seed") => plan_known,
+        ("animate2d", "density" | "cycles" | "seed") => {
+            // A pending effect can turn particles off, as can a plan
+            // when the choice is blank or "From plan".
+            let uses_plan = node.fields.get("effect").and_then(Value::as_str).map(js_trim)
+                .is_none_or(|name| name.is_empty() || name.eq_ignore_ascii_case("plan"));
+            !pending.contains(&"effect") && (plan_known || !uses_plan)
+        }
+        (_, "duration" | "aspect" | "color" | "backdrop" | "density" | "cycles" | "seed" | "mode" | "fit") => true,
+        _ => false,
+    }
+}
+
 /// A plan or an effect that an earlier step still has to write could bring
 /// particles. Only an explicit "none" always overrides a plan.
 pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {

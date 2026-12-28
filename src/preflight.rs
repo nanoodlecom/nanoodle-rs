@@ -751,6 +751,46 @@ impl Plan<'_> {
         Ok(Settled { node, later })
     }
 
+    /// The director always returns JSON object text. For the film's
+    /// scalar checks, "{}" fails exactly as a real plan does. Keep it in
+    /// a temporary copy so it never reaches execution or another step.
+    fn director_controls<'a>(&self, index: usize, settled: &'a [Settled]) -> Option<Settled<'a>> {
+        let Settled { node, later } = &settled[index];
+        if later.is_empty() || !crate::spec::is_motion_film(&node.ty) {
+            return None;
+        }
+        let from_directors = |field: &str| {
+            let mut wires = self.wires(index).filter(|link| link.to_port == field).peekable();
+            wires.peek().is_some() && wires.all(|link| link.from_port == "text" && self.is_sure(link) && self.source(link).ty == "motiondirector")
+        };
+        let end_picture = || self.wires(index).filter(|link| link.to_port == "image2").any(|link| {
+            if !self.is_sure(link) || !self.brings(link) {
+                return false;
+            }
+            let Settled { node, later } = &settled[self.wiring.source(link)];
+            if node.ty != "upload" {
+                return true;
+            }
+            if later.contains(&"image") {
+                return !node.optional() && !later.contains(&"optional");
+            }
+            !is_blank(node.fields.get("image"))
+        });
+
+        let mut changes = Changes::new();
+        for &field in later {
+            if crate::motion::checks_scalar(node, later, field) && from_directors(field)
+                && (field != "fit" || node.ty != "particlemorph" || end_picture()) {
+                changes.insert(field.to_owned(), Some("{}".into()));
+            }
+        }
+        if changes.is_empty() {
+            return None;
+        }
+        let later = later.iter().copied().filter(|field| !changes.contains_key(*field)).collect();
+        Some(Settled { node: with_changes(node, changes), later })
+    }
+
     /// Fails when the text of a wire is sure to bring this step at the provider
     /// a link that it cannot open. The step would stop too, but after others
     /// were paid for. `ports` are those that take a file, and whether they do.
@@ -797,7 +837,8 @@ impl Plan<'_> {
         let users = LocalFiles::new(self.nodes.iter().map(Cow::as_ref));
         for (index, node) in self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index]) {
             let at_node = |e: NanoodleError| e.at_node(&node.id);
-            let Settled { node: own, later } = &settled[index];
+            let film = self.director_controls(index, &settled);
+            let Settled { node: own, later } = film.as_ref().unwrap_or(&settled[index]);
             // Data ports count as filled: only the run can tell what they
             // carry. One port with several suppliers counts once.
             let wires = self.wires_into(index, false);

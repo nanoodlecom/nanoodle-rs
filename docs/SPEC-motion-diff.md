@@ -104,7 +104,7 @@ Characters are UTF-16 units everywhere on this page. An emoji counts as two.
 
 Check the target after applying any setting override and before any paid request. This check also applies to a director on a conditional path, a director with `onError: "skip"`, and a director whose plan or prompt has yet to arrive. The cost estimate checks the saved target even without a catalog. Accept a name in any case with outer whitespace. Reject an explicit `null`, a blank string, a list, any other non-string, or an unknown name with `invalid-setting`.
 
-Check the target again at the step. Check a direct wire from another Motion director to `plan` for a [matching target](SPEC-engine.md#particle-morph-and-ink-transition). Then check the plan (`invalid-setting`), the prompt and the model in order. The run checks everything it already knows before any paid request.
+Check the target again at the step. Check a direct wire from another Motion director to `plan` for a [matching target](SPEC-engine.md#particle-morph-and-ink-transition). Then check the plan (`invalid-setting`), the prompt and the model in order. The run checks everything it already knows before any paid request, including whether an [individual film control](SPEC-engine.md#director-output-on-a-film-control) would have to read the whole plan.
 
 | Problem | Message | Code |
 | --- | --- | --- |

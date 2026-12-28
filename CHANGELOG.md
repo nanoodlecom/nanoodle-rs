@@ -6,7 +6,7 @@
 - **Particle morph** (`particlemorph`) turns a picture into sparks that form a word or another picture. **Ink transition** (`inktransition`) reveals one picture through another. Both make a silent MP4 locally, either one way or in a loop.
 - Partial Animate 2D plans keep the card’s path, size and travel unless the plan replaces them. Particle morph can auto-fit both pictures with `fit: "auto"`. Existing films keep their original framing.
 - **Motion director** (`motiondirector`) edits a motion plan for Animate 2D, Particle morph or Ink transition. Set `target` to match the receiving step. Only an omitted target defaults to Animate 2D. Invalid targets stop the run before any model request. The director uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
-- The executor checks wires to these steps and validates known plans, sprite layouts, particle settings and transitions before any paid step runs. Diagnostics for broken wires name the nodes to reconnect.
+- The executor checks wires to these steps and validates known plans, sprite layouts, particle settings and transitions before any paid step runs. A Motion director wired to a setting such as size or picture fit now stops the run early when that setting is certain to read the whole plan as one value. Diagnostics for broken wires name the nodes to reconnect.
 - Motion plans and other JSON sent to models match the editor’s number formatting, including ties in the last decimal place.
 - Image inputs can draw version 3 texture recipes. MOSS Image accepts up to three LoRAs.
 - Saved settings and text wires can trigger a model list lookup before the run. Known invalid settings on wires now stop the run early. Video requests use the sound switch named by the model.
