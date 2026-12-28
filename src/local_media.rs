@@ -112,8 +112,12 @@ fn settings_check(ty: &str) -> Option<SettingsCheck> {
 /// Nothing is checked while a wire still decides one of them.
 pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Result<()> {
     if node.ty == "transitionvideo" {
-        if known("effect") { video_transition::effect(node)?; }
-        if known("duration") { video_transition::overlap(node)?; }
+        if known("effect") {
+            video_transition::effect(node)?;
+        }
+        if known("duration") {
+            video_transition::overlap(node)?;
+        }
         return Ok(());
     }
     match settings_check(&node.ty) {
@@ -236,7 +240,14 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
         "mixaudio" => ("audio", mix::mix(node, inputs)?),
         "transitionvideo" => {
             let tell = |message| step.report(Event::NodeProgress { message });
-            ("video", video_transition::transition(node, [media(inputs, "video"), media(inputs, "video2")], &tell)?)
+            (
+                "video",
+                video_transition::transition(
+                    node,
+                    [media(inputs, "video"), media(inputs, "video2")],
+                    &tell,
+                )?,
+            )
         }
         "overlayvideo" => {
             let tell = |message| step.report(Event::NodeProgress { message });

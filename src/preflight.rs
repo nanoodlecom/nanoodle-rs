@@ -328,8 +328,11 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
         let node = wiring.by_id[setting.node_id.as_str()];
         // Keep the old Particle morph override, including the check for a wire.
         let target = &graph.nodes[node];
-        if setting.field == "fit" && target.ty == "transitionimage" && target.field_str("effect").as_deref() == Some("particlemorph")
-            && matches!(value.as_str(), Some("auto" | "original")) {
+        if setting.field == "fit"
+            && target.ty == "transitionimage"
+            && target.field_str("effect").as_deref() == Some("particlemorph")
+            && matches!(value.as_str(), Some("auto" | "original"))
+        {
             setting = &settings[names.find(&format!("{}.morphFit", target.id))?];
         }
         if setting.locked {

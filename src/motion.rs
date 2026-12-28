@@ -25,7 +25,10 @@ pub(crate) fn checks_scalar(node: &Node, pending: &[&str], field: &str) -> bool 
     let plan_known = !pending.contains(&"plan");
     match (node.ty.as_str(), field) {
         ("animate2d", "path" | "size" | "travel")
-        | ("transitionimage", "scatter" | "detail" | "direction" | "duration" | "playback" | "hold" | "seed") => plan_known,
+        | (
+            "transitionimage",
+            "scatter" | "detail" | "direction" | "duration" | "playback" | "hold" | "seed",
+        ) => plan_known,
         ("animate2d", "density" | "cycles" | "seed") => {
             // A pending effect can turn particles off, as can a plan
             // when the choice is blank or "From plan".
@@ -33,7 +36,11 @@ pub(crate) fn checks_scalar(node: &Node, pending: &[&str], field: &str) -> bool 
                 .is_none_or(|name| name.is_empty() || name.eq_ignore_ascii_case("plan"));
             !pending.contains(&"effect") && (plan_known || !uses_plan)
         }
-        (_, "duration" | "aspect" | "color" | "backdrop" | "density" | "cycles" | "seed" | "mode" | "fit" | "morphFit") => true,
+        (
+            _,
+            "duration" | "aspect" | "color" | "backdrop" | "density" | "cycles" | "seed" | "mode"
+            | "fit" | "morphFit",
+        ) => true,
         _ => false,
     }
 }
@@ -55,7 +62,8 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
     if node.ty == "transitionimage" {
         if given.pending.contains(&"effect") {
             // Until a wire decides, it is enough that either effect can render.
-            return check_transition(node, given, "particlemorph").or_else(|_| check_transition(node, given, "inktransition"));
+            return check_transition(node, given, "particlemorph")
+                .or_else(|_| check_transition(node, given, "inktransition"));
         }
         return check_transition(node, given, image_effect(node)?);
     }
@@ -167,7 +175,10 @@ fn check_transition(node: &Node, given: &Given, effect: &str) -> Result<()> {
     if !given.pending.contains(&"mode") {
         let mode = truthy(fields.get("mode"));
         if mode.is_none_or(|v| *v == "morph") {
-            if end && truthy(fields.get("morphFit")).is_some_and(|v| !matches!(v.as_str(), Some("auto" | "original"))) {
+            if end
+                && truthy(fields.get("morphFit"))
+                    .is_some_and(|v| !matches!(v.as_str(), Some("auto" | "original")))
+            {
                 return Err(invalid("Choose Auto-fit both or Original."));
             }
             if !end && fields.get("word").is_some_and(|v| !v.is_null() && !v.as_str().is_some_and(valid_word)) {
