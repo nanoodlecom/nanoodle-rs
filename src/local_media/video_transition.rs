@@ -48,22 +48,24 @@ fn filters(
     let mut graph = Vec::new();
     for (i, c) in clips.iter().enumerate() {
         let count = frames[i];
+        let offset = c.sound_begins.unwrap_or(c.begins) - c.begins;
+        let hold = ((-offset * 30.0).round() as u32).min(count);
         graph.push(format!(
             "[{i}:V:0]setpts=PTS-STARTPTS,{SQUARE},scale={w}:{h}:force_original_aspect_ratio=decrease:force_divisible_by=2,\
-             pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv444p,fps=30,tpad=stop_mode=clone:stop=-1,trim=end_frame={count}[v{i}]"
+             pad={w}:{h}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv444p,fps=30,tpad=start_mode=clone:start={hold}:stop_mode=clone:stop=-1,trim=end_frame={count}[v{i}]"
         ));
         if audio {
             let samples = count * 1600;
             let src = if c.audio {
-                let wait = (((c.sound_begins.unwrap_or(c.begins) - c.begins) * 48000.0).round()
-                    as u32)
-                    .min(samples);
+                let wait = ((offset * 48000.0).round() as u32).min(samples);
                 let stereo = if c.mono {
                     "pan=stereo|c0=c0|c1=c0"
                 } else {
                     "aformat=channel_layouts=stereo"
                 };
-                format!("[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,{stereo},adelay={wait}S:all=1,apad")
+                format!(
+                    "[{i}:a:0]asetpts=PTS-STARTPTS,aresample=48000,{stereo},adelay={wait}S:all=1,apad"
+                )
             } else {
                 "anullsrc=r=48000:cl=stereo".into()
             };
@@ -74,7 +76,9 @@ fn filters(
         f64::from(overlap) / 30.0,
         f64::from(frames[0] - overlap) / 30.0,
     );
-    graph.push(format!("[v0][v1]xfade=transition={effect}:duration={length:.6}:offset={start:.6},format=yuv420p[v]"));
+    graph.push(format!(
+        "[v0][v1]xfade=transition={effect}:duration={length:.6}:offset={start:.6},format=yuv420p[v]"
+    ));
     if audio {
         graph.push(format!("[a0][a1]acrossfade=ns={}[a]", overlap * 1600));
     }
@@ -91,7 +95,10 @@ pub(super) fn transition(node: &Node, urls: [&str; 2], tell: &dyn Fn(String)) ->
         tell(format!("reading clip {}/2…", index + 1));
         let file = dir.write(&format!("clip{index}"), &media_bytes(url)?, url)?;
         let clip = Part::measure(&file)?.clip;
-        let seconds = clip.duration.unwrap_or(0.0);
+        let mut seconds = clip.duration.unwrap_or(0.0);
+        if clip.audio {
+            seconds = seconds.max(clip.presentation.unwrap_or(0.0));
+        }
         if seconds > LONGEST {
             return Err(media_failed(
                 "Each video can be 10 minutes long at most. Shorten it with a Trim video step.",

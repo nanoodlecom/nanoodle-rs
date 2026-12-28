@@ -1873,7 +1873,7 @@ Here `w` and `h` are the fitted sides, `rate = min(cap, fps)`, and `bits = (room
 
 Each clip can last up to 10 minutes and must yield at least two pictures at 30 fps. Round both lengths and the overlap to whole frames at that rate. Cap the overlap at one frame less than the shorter clip so both endpoints remain visible. For example, two 3-second clips with a 1-second overlap produce a 5-second video. Use `combine` for a straight cut.
 
-The first clip sets the frame shape, at most 1920 pixels on the long side. Scale the second to fit, with black bars as needed. The output is H.264 MP4 at 30 fps. The crossfade changes the mix linearly. A wipe reveals the second picture from the opposite edge to the direction of travel. Sound fades linearly over the same interval for all five effects. Missing audio contributes silence. Two silent inputs produce a silent file without an audio track.
+The first clip sets the frame shape, at most 1920 pixels on the long side. Scale the second to fit, with black bars as needed. The output is H.264 MP4 at 30 fps. The crossfade changes the mix linearly. A wipe reveals the second picture from the opposite edge to the direction of travel. Sound fades linearly over the same interval for all five effects. Hold the first or last frame while the clip’s audio plays outside its picture track. Missing audio contributes silence. Two silent inputs produce a silent file without an audio track.
 
 ### One video over another
 

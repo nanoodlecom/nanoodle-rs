@@ -26,6 +26,32 @@
     }
   },
   {
+    "name": "sound-outside-pictures",
+    "note": "Use the playback clock. Sound leads the first picture by 0.4 s and outlasts the last picture by 0.4 s.",
+    "requires": ["ffmpeg", "h264"],
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "vupload", "fields": {"video": "{{data:a}}"}},
+        {"id": "b", "type": "vupload", "fields": {"video": "{{data:b}}"}},
+        {"id": "x", "type": "transitionvideo", "fields": {"duration": "0.4"}, "name": "Out"}
+      ],
+      "links": [
+        {"id": "a", "from": {"node": "a", "port": "video"}, "to": {"node": "x", "port": "video"}},
+        {"id": "b", "from": {"node": "b", "port": "video"}, "to": {"node": "x", "port": "video2"}}
+      ]
+    },
+    "assets": {
+      "a": {"ffmpeg": ["-copyts", "-itsoffset", "0.4", "-f", "lavfi", "-i", "color=red:s=100x60:r=30:d=1", "-f", "lavfi", "-i", "sine=f=250:sample_rate=48000:d=0.25", "-c:a", "aac", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"},
+      "b": {"ffmpeg": ["-f", "lavfi", "-i", "color=blue:s=100x60:r=30:d=1", "-f", "lavfi", "-i", "sine=f=250:sample_rate=48000:d=1.4", "-c:a", "aac", "-c:v", "libx264", "-qp", "0"], "ext": "mp4"}
+    },
+    "expect": {
+      "outputs": {"Out": {"$media": "video/mp4", "codec": "h264", "pixfmt": "yuv420p", "tol": 0.03, "width": 100, "height": 60, "frames": 72, "seconds": 2.4, "audio": true, "pixels": [[50, 30, "#ff0000", 10, 0], [50, 30, "#800080", 14, 36], [50, 30, "#0000ff", 10, 71]], "samples": [[0.101, 0, 4096, 1800], [0.601, 0, 0, 40], [2.201, 1, 4096, 1800]]}},
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
     "name": "wipeleft",
     "note": "Wired effect and overlap replace a saved wipe direction and invalid duration before the clips render.",
     "requires": ["ffmpeg", "h264"],
