@@ -50,6 +50,7 @@ fn required_ports(ty: &str) -> &'static [(&'static str, &'static str)] {
     match ty {
         "resize" | "mask" | "vision" | "ivideo" => &[("image", IMAGE)],
         "vedit" | "vframes" | "trimvideo" | "extractaudio" => &[("video", VIDEO)],
+        "transitionvideo" => &[("video", "Connect the first clip."), ("video2", "Connect the second clip.")],
         "overlayvideo" => &[("video", local_media::NO_LOWER), ("top", local_media::NO_UPPER)],
         "soundtrack" => &[("video", VIDEO), ("audio", AUDIO)],
         "splitsong" => &[("audio", "Connect a song to split.")],

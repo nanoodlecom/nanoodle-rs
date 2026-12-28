@@ -85,6 +85,56 @@
     }
   },
   {
+    "name": "morph-framing",
+    "note": "A complete JSON plan cannot select the framing for Transition image.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "film", "type": "transitionimage", "fields": {"effect": "particlemorph"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "morphFit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "assets": {"blue": {"png": [8, 8, "#0044ff"]}},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Auto-fit both or Original."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "ink-crop",
+    "note": "With Ink selected the same card checks the separate crop control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "end", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "film", "type": "transitionimage", "fields": {"effect": "inktransition"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "assets": {"blue": {"png": [8, 8, "#0044ff"]}},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Fill frame or Fit picture."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
     "name": "supplied-fit",
     "note": "A caller supplied the optional end picture. The fitting mode is required.",
     "hide": ["chrome"],

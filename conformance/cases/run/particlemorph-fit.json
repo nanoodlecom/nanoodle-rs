@@ -125,5 +125,42 @@
     },
     "assets": {"end": {"png": [16, 16, "#e02020"]}},
     "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Auto-fit both"}}, "refused": "film"}
+  },
+  {
+    "name": "switched-fit",
+    "note": "Switching effects on a saved morph keeps its old fit key independent of the Ink crop.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"optional": true}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch", "word": "A\nB"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "inputs": {"End": "{{data:end}}"},
+    "settings": {"film.effect": "inktransition", "film.fit": "auto"},
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "wired-override",
+    "note": "The migrated wire still prevents an override through the old key.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"image": "{{data:end}}"}},
+        {"id": "s", "type": "text", "fields": {"text": "original"}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch"}}
+      ],
+      "links": [
+        {"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}},
+        {"id": "s-film-fit", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "fit"}}
+      ]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "settings": {"film.fit": "auto"},
+    "expect": {"exit": 1, "runError": "wired", "refused": "film"}
   }
 ]

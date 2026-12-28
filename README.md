@@ -157,7 +157,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
-| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, animate2d, particlemorph, inktransition, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
+| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, animate2d, transitionimage, transitionvideo, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
 | NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, motiondirector |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
@@ -197,8 +197,7 @@ The link has to start with `https://`, and it must not lead to your own computer
 - ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
   The step runs it in Chromium and lets the model improve it. See below.
 
-**render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **particlemorph**,
-**inktransition**, **qr** in another `look` than `plain`, **game**,
+**render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **transitionimage**, **qr** in another `look` than `plain`, **game**,
 **draw2d**, **build3d** and an image input that holds a recipe of the editor's Texture maker need
 Chromium. Set `NANOODLE_CHROME` when it is not found.
 
@@ -214,29 +213,41 @@ with an H.264 encoder. No model or key is needed. Set `duration` to 1–30 secon
   `image` and `layout`.
 - **Particle backdrop** (`particles`) draws a looping scene such as fireflies, petals or rain.
   Both `particles` and `animate2d` can draw lights over an optional `background` picture.
-- **Particle morph** (`particlemorph`) turns the first picture (`image`) into sparks that form
+
+**Transition image** (`transitionimage`) offers two choices for `effect`.
+
+- **Particle morph** (`particlemorph`, the default) turns the first picture (`image`) into sparks that form
   a word (`word`) or a second picture (`image2`). With no inputs a butterfly becomes BLOOM.
-  With an end picture, set `fit` to `auto` to center the visible subjects and trim transparent
-  margins. Leave `fit` out or use `original` to keep the pictures’ framing.
+  With an end picture, set `morphFit` to `auto` to center the visible subjects and trim transparent
+  margins. Leave `morphFit` out or use `original` to keep the pictures’ framing.
   For just the first picture breaking apart or coming together, set `mode` to `scatter` or
   `gather` and leave `image2` disconnected.
 - **Ink transition** (`inktransition`) reveals `image2` through `image`. Try `direction` set to
   `center` to spread from the middle and `fit` set to `contain` to keep the whole picture in view.
   Empty inputs show cherry blossoms and an aurora.
 
-Both transitions return to the start by default. Set `playback` to `once` for a one-way
+Both image effects return to the start by default. Set `playback` to `once` for a one-way
 film. A partial JSON `plan` overrides just the settings it names. For example,
 `{"hold":15,"playback":"once"}` holds each end for 15% of the film.
 
+Old `particlemorph` and `inktransition` steps still run. They load as `transitionimage` with
+the matching `effect` and keep their original output names.
+
 To edit [a motion plan](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-motion-diff.md#the-plan)
-with **Motion director** (`motiondirector`), set its `target` to `animate2d`,
-`particlemorph` or `inktransition` and wire `text` to the matching step’s `plan`.
+with **Motion director** (`motiondirector`), set its `target` to `animate2d` (the default),
+`particlemorph` or `inktransition` and wire `text` to `plan` on the step with the matching effect.
 Omit `target` to use Animate 2D. A blank, `null` or unrecognized target stops the run
 before any model request. You can correct a saved target with `--set d.target=particlemorph`
 if the director’s node ID is `d`.
 The director sends your instructions and starting plan in one paid chat request.
 Rust applies the edit in memory. If it fails, the report keeps the cost and the step
 makes no second request.
+
+**Transition video** (`transitionvideo`) joins clips on `video` and `video2`. Set `effect` to
+`crossfade` (default), `wipeleft`, `wiperight`, `wipeup` or `wipedown`. The sound fades over the
+same overlap. Set `duration` to 0.1 through 10 seconds (default 1). Short clips reduce the
+overlap automatically. Two 3-second clips with a 1-second overlap make a 5-second MP4.
+This step runs locally with FFmpeg. Use `combine` for straight cuts.
 
 ### Long recordings and texts
 

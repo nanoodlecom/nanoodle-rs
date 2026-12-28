@@ -73,13 +73,17 @@ On `animate2d`, `plan`, `layout` and `clip` come from the file or a wire. The se
 - When every wire into `plan` comes from a Motion director, hide all three controls. Each director writes a complete plan.
 - Also hide `path` when all the sources of `plan` are directors or Choice steps offering only paths. Each such Choice must have at least one option and all its options must be `drift`, `orbit`, `figure8`, `bounce` or `still`, ignoring case, outer spaces and empty lines.
 
-On `particlemorph` and `inktransition`, `plan` is a text area. A saved object appears as compact JSON. A [transition plan](SPEC-motion-diff.md#transition-plans) can replace individual controls. Those controls stay in the list unless wired. On `particlemorph`, `word` is listed with `when: ["mode", "morph"]` and `color` with `when: ["backdrop", "solid"]`. A wire into `image2` makes `fit` available. It hides `word` unless all end pictures come from optional Image inputs. The director's `target` can be set with `--set` and cannot be wired.
+`morphFit` is available only with a wire to `image2`. For older Particle morph scripts, `--set film.fit=auto` and `--set film.fit=original` still target `film.morphFit`. On `transitionimage` the `effect` menu selects `particlemorph` (default) or `inktransition`. The settings list includes both effects’ controls so that a run can change the effect and its controls together. The `when` entries identify which controls each effect uses. Ink defaults to `hold` 6, `seed` 42 and `color` `#0a1320`. Explicit values, including zero, survive switching effects. Particle morph uses `word` only in Morph mode and `color` only with a solid background. A picture on `image2` hides `word` unless an optional Image input can leave that port empty.
+
+A [transition plan](SPEC-motion-diff.md#transition-plans) can replace individual controls. Those controls stay in the list unless wired. The `plan` field is a text area. A saved object appears as compact JSON. A director's `target` must match the selected effect. Set it with `--set` or in the file.
+
+On `transitionvideo`, `effect` selects a crossfade or the direction in which a wipe moves. The `duration` setting is the [overlap](SPEC-engine.md#video-transitions) in seconds.
 
 The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An input cannot be set with `--set`.
 
 ## How values are read
 
-These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way, and so are the saved and wired settings of [`particles` and `animate2d`](SPEC-engine.md#particle-backdrops-and-animate-2d) and [`particlemorph` and `inktransition`](SPEC-engine.md#particle-morph-and-ink-transition).
+These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way, and so are the saved and wired settings of [`particles` and `animate2d`](SPEC-engine.md#particle-backdrops-and-animate-2d) and [`transitionimage`](SPEC-engine.md#particle-morph-and-ink-transition) and [`transitionvideo`](SPEC-engine.md#video-transitions).
 
 | Kind | Rule |
 | --- | --- |
@@ -205,16 +209,6 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `image` | guidance | number | — | — |
 | `image` | promptExpansion | boolean | — | true, false |
 | `image` | customCivitaiAir | text | blank | — (when model is custom-civitai) |
-| `inktransition` | direction | select | `right` | right, left, up, down, center |
-| `inktransition` | detail | number | `74` | 0 to 150 |
-| `inktransition` | fit | select | `cover` | cover, contain |
-| `inktransition` | color | color | `#0a1320` | — |
-| `inktransition` | playback | select | `loop` | loop, once |
-| `inktransition` | hold | number | `6` | 0 to 40 |
-| `inktransition` | duration | number | `8` | 1 to 30 |
-| `inktransition` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
-| `inktransition` | seed | number | `42` | 0 to 9999 |
-| `inktransition` | plan | textarea | — | — |
 | `inpaint` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
 | `inpaint` | aspect | select | blank | — |
 | `inpaint` | variations | number | `1` | — |
@@ -266,18 +260,6 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `overlayvideo` | start | number | `0` | — |
 | `overlayvideo` | ending | select | `stay` | stay, loop, leave |
 | `overlayvideo` | sound | select | `below` | below, top, both |
-| `particlemorph` | mode | select | `morph` | morph, scatter, gather |
-| `particlemorph` | fit | select | `original` | auto, original (when image2 is wired) |
-| `particlemorph` | word | text | `BLOOM` | — (when mode is morph) |
-| `particlemorph` | scatter | number | `83` | 0 to 150 |
-| `particlemorph` | backdrop | select | `night` | night, solid |
-| `particlemorph` | color | color | `#101522` | — (when backdrop is solid) |
-| `particlemorph` | playback | select | `loop` | loop, once |
-| `particlemorph` | hold | number | `10` | 0 to 40 |
-| `particlemorph` | duration | number | `8` | 1 to 30 |
-| `particlemorph` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
-| `particlemorph` | seed | number | `1` | 0 to 9999 |
-| `particlemorph` | plan | textarea | — | — |
 | `particles` | effect | select | `fireflies` | suggested: fireflies, current, stars, aurora, petals, galaxy, rain |
 | `particles` | density | select | `medium` | light, medium, dense |
 | `particles` | cycles | number | `1` | 1 to 4 |
@@ -341,6 +323,24 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `transcribe` | language | text | `auto` | — |
 | `transcribe` | output | select | `text` | text, times, srt, speakers |
 | `transcribe` | url | text | — | — |
+| `transitionimage` | effect | select | `particlemorph` | particlemorph, inktransition |
+| `transitionimage` | mode | select | `morph` | morph, scatter, gather (when effect is particlemorph) |
+| `transitionimage` | morphFit | select | `original` | auto, original (when effect is particlemorph) (when image2 is wired) |
+| `transitionimage` | word | text | `BLOOM` | — (when effect is particlemorph) |
+| `transitionimage` | scatter | number | `83` | 0 to 150 (when effect is particlemorph) |
+| `transitionimage` | backdrop | select | `night` | night, solid (when effect is particlemorph) |
+| `transitionimage` | direction | select | `right` | right, left, up, down, center (when effect is inktransition) |
+| `transitionimage` | detail | number | `74` | 0 to 150 (when effect is inktransition) |
+| `transitionimage` | fit | select | `cover` | cover, contain (when effect is inktransition) |
+| `transitionimage` | color | color | `#101522` | — |
+| `transitionimage` | playback | select | `loop` | loop, once |
+| `transitionimage` | hold | number | `10` | 0 to 40 |
+| `transitionimage` | duration | number | `8` | 1 to 30 |
+| `transitionimage` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
+| `transitionimage` | seed | number | `1` | 0 to 9999 |
+| `transitionimage` | plan | textarea | — | — |
+| `transitionvideo` | effect | select | `crossfade` | crossfade, wipeleft, wiperight, wipeup, wipedown |
+| `transitionvideo` | duration | number | `1` | 0.1 to 10 |
 | `trim` | start | number | `0` | — |
 | `trim` | length | number | `30` | — |
 | `trimvideo` | start | number | `0` | — |

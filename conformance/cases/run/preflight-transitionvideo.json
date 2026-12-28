@@ -1,0 +1,490 @@
+[
+  {
+    "name": "first",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "b",
+          "from": {
+            "node": "b",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {
+          "$contains": "Connect the first clip."
+        }
+      },
+      "refused": "x"
+    }
+  },
+  {
+    "name": "second",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "a",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {
+          "$contains": "Connect the second clip."
+        }
+      },
+      "refused": "x"
+    }
+  },
+  {
+    "name": "effect",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {
+            "effect": "unknown"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "a",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video"
+          }
+        },
+        {
+          "id": "b",
+          "from": {
+            "node": "b",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Choose Crossfade or a wipe direction."
+        }
+      },
+      "refused": "x"
+    }
+  },
+  {
+    "name": "duration",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {
+            "duration": 0
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "a",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video"
+          }
+        },
+        {
+          "id": "b",
+          "from": {
+            "node": "b",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "duration"
+        }
+      },
+      "refused": "x"
+    }
+  },
+  {
+    "name": "duration-text",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {
+            "duration": "forever"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "a",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video"
+          }
+        },
+        {
+          "id": "b",
+          "from": {
+            "node": "b",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "x"
+    }
+  },
+  {
+    "name": "effect-wire",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "inktransition"
+          }
+        },
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "a",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video"
+          }
+        },
+        {
+          "id": "b",
+          "from": {
+            "node": "b",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video2"
+          }
+        },
+        {
+          "id": "s-x",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "x",
+            "port": "effect"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "x"
+    }
+  },
+  {
+    "name": "duration-wire",
+    "note": "Refuse before the chat request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "-2"
+          }
+        },
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "c1",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/a.mp4"
+          }
+        },
+        {
+          "id": "b",
+          "type": "vupload",
+          "fields": {
+            "video": "https://cdn.example/b.mp4"
+          }
+        },
+        {
+          "id": "x",
+          "type": "transitionvideo",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "a",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video"
+          }
+        },
+        {
+          "id": "b",
+          "from": {
+            "node": "b",
+            "port": "video"
+          },
+          "to": {
+            "node": "x",
+            "port": "video2"
+          }
+        },
+        {
+          "id": "s-x",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "x",
+            "port": "duration"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "x"
+    }
+  }
+]

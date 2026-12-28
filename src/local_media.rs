@@ -39,6 +39,7 @@ mod stills;
 mod tests;
 mod trim_video;
 mod video_overlay;
+mod video_transition;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
 pub(crate) use fit::{fit_image_inline, model_image, picture_size, smallest_inline, Fitted, INLINE_IMAGE_BUDGET};
@@ -110,6 +111,11 @@ fn settings_check(ty: &str) -> Option<SettingsCheck> {
 /// Fails when a step's own settings cannot work, whatever its media is.
 /// Nothing is checked while a wire still decides one of them.
 pub(crate) fn check_settings(node: &Node, known: impl Fn(&str) -> bool) -> Result<()> {
+    if node.ty == "transitionvideo" {
+        if known("effect") { video_transition::effect(node)?; }
+        if known("duration") { video_transition::overlap(node)?; }
+        return Ok(());
+    }
     match settings_check(&node.ty) {
         Some((fields, check)) if fields.iter().all(|field| known(field)) => check(node),
         _ => Ok(()),
@@ -128,7 +134,7 @@ pub(crate) fn needed_tools(
     match node.ty.as_str() {
         "extractaudio" | "soundtrack" | "mixaudio" => &[Ffmpeg],
         "vframes" => &[Ffmpeg, Ffprobe],
-        "trimvideo" | "overlayvideo" => &[Ffmpeg, Ffprobe, H264],
+        "trimvideo" | "transitionvideo" | "overlayvideo" => &[Ffmpeg, Ffprobe, H264],
         "depthshift" => &[Ffmpeg, H264],
         // Matching clips are joined without ffmpeg when every picture stays.
         "combine" if known("dedup") && drops_seams(node) => &[Ffmpeg, Ffprobe, H264],
@@ -228,6 +234,10 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
             ("video", soundtrack::replace(media(inputs, "video"), media(inputs, "audio"), is_on(node.fields.get("loop")), volumes)?)
         }
         "mixaudio" => ("audio", mix::mix(node, inputs)?),
+        "transitionvideo" => {
+            let tell = |message| step.report(Event::NodeProgress { message });
+            ("video", video_transition::transition(node, [media(inputs, "video"), media(inputs, "video2")], &tell)?)
+        }
         "overlayvideo" => {
             let tell = |message| step.report(Event::NodeProgress { message });
             ("video", video_overlay::overlay(media(inputs, "video"), media(inputs, "top"), &video_overlay::Request::from_node(node), &tell)?)

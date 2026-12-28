@@ -50,15 +50,20 @@ fn target(node: &Node) -> Result<&'static str> {
 
 /// Both ends can have their animation changed by a setting override. Only
 /// compare certain sources before the run, then check what actually arrived.
-pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a Link, &'a Node)>) -> Result<()> {
-    let expected = if node.ty == "motiondirector" { target(node)? } else { &node.ty };
+pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a Link, &'a Node)>, effect_known: bool) -> Result<()> {
+    let expected = match node.ty.as_str() {
+        "motiondirector" => Some(target(node)?),
+        "transitionimage" if !effect_known => None,
+        "transitionimage" => Some(crate::motion::image_effect(node)?),
+        ty => Some(ty),
+    };
     let mut mismatch = false;
     for (link, source) in sources.filter(|(_, source)| source.ty == "motiondirector") {
         match link.to_port.as_str() {
             "word" | "effect" | "layout" | "clip" => {
                 return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "Connect Motion director to Motion plan."));
             }
-            "plan" if target(source)? != expected => mismatch = true,
+            "plan" if expected.is_some() && Some(target(source)?) != expected => mismatch = true,
             _ => {}
         }
     }

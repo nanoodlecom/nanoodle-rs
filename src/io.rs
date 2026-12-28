@@ -444,9 +444,9 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         // A wired setting is decided upstream.
         let ports = wired.get(node.id.as_str());
         let is_wired = |field: &str| ports.is_some_and(|ports| ports.contains(field));
-        let preset = node.field_str("preset");
+        let preset = node.field_str(if node.ty == "transitionimage" { "effect" } else { "preset" });
         // A second picture replaces the end word, unless the upload can be left empty.
-        let fixed_end = node.ty == "particlemorph" && wiring.inbound[index].iter().any(|&i| {
+        let fixed_end = node.ty == "transitionimage" && wiring.inbound[index].iter().any(|&i| {
             let link = &graph.links[i];
             let source = &graph.nodes[wiring.source(link)];
             link.to_port == "image2" && !(source.ty == "upload" && source.optional())

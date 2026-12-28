@@ -153,5 +153,113 @@
       "runError": "invalid-target-port",
       "refused": true
     }
+  },
+  {
+    "name": "wrong-clip",
+    "note": "Only clips go to clip inputs and only text goes to the effect menu.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "upload",
+          "fields": {}
+        },
+        {
+          "id": "n",
+          "type": "transitionvideo",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "l",
+          "from": {
+            "node": "a",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "video2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
+  },
+  {
+    "name": "video-as-setting",
+    "note": "Only clips go to clip inputs and only text goes to the effect menu.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "vupload",
+          "fields": {}
+        },
+        {
+          "id": "n",
+          "type": "transitionvideo",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "l",
+          "from": {
+            "node": "a",
+            "port": "video"
+          },
+          "to": {
+            "node": "n",
+            "port": "effect"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
+  },
+  {
+    "name": "picture-as-effect",
+    "note": "Only clips go to clip inputs and only text goes to the effect menu.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "upload",
+          "fields": {}
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "l",
+          "from": {
+            "node": "a",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "effect"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
   }
 ]

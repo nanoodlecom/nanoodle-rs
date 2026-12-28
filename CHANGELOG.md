@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 (2026-12-28)
+
+- **Transition image** (`transitionimage`) offers Particle morph and Ink transition under one `effect` setting. Existing `particlemorph` and `inktransition` workflows keep their effect, connections and output names. Motion director targets the selected effect.
+- **Transition video** (`transitionvideo`) joins two clips with a crossfade or a wipe in any of four directions. `duration` sets the overlap in seconds. Sound fades across the join. The step runs locally with FFmpeg.
+
 ## 0.9.0 (unreleased)
 
 - **Animate 2D** (`animate2d`) draws a moving picture or a sprite sheet. **Particle backdrop** (`particles`) draws one of seven looping scenes. Both render locally with Chromium and FFmpeg and need no key.

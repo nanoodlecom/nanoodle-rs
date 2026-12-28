@@ -69,7 +69,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 
 A wire decides, also when it brings a blank. Blank is a text of nothing but white space, and white space is everywhere what JavaScript's `\s` matches, U+00A0 and U+FEFF included. So an `upload` without a file that is marked `optional` leaves the port it is wired to empty: `image` and `mask` of `inpaint` and `image` of `model3d` are then missing, although the step holds a picture of its own. That is known before the run, and the run is refused before an earlier step is paid. The same goes for a blank `text` that is marked `optional`. A wire that brings nothing is over no limit, fills no place that a model needs, and brings no lyrics.
 
-**What a wire brings** is known when it comes from a `text`, a `choice` or the `text` of a `dupload` without a wire of its own, and no other wire into its port brings something else. The `document` of such a `dupload` is known too. That counts for the `model` of every step, which is then checked as if it was saved there, [fitted](#settings-when-a-wire-names-the-model), for the [settings of a model](#text-wires-into-settings), and for [`vlettering`](#video-lettering), [`particles`, `animate2d`](#particle-backdrops-and-animate-2d), [`particlemorph`, `inktransition`](#particle-morph-and-ink-transition), [`motiondirector`](#motion-director), [`dupload`](#documents), [`split`](#split-text) and [`compare`](#compare). It also counts for every field of a step that holds a number, a color or JSON, such as `width`, `maxTokens`, `modelOpts`, `extraJson` and `timeoutMs`, and for the `url` of `transcribe` and `cleanvoice`. A text that leaves the field [alone](#wires-that-leave-a-field-alone) does not count as a wire. A blank one leaves any other field that takes text empty, so a step that needs a prompt is refused.
+**What a wire brings** is known when it comes from a `text`, a `choice` or the `text` of a `dupload` without a wire of its own, and no other wire into its port brings something else. The `document` of such a `dupload` is known too. That counts for the `model` of every step, which is then checked as if it was saved there, [fitted](#settings-when-a-wire-names-the-model), for the [settings of a model](#text-wires-into-settings), and for [`vlettering`](#video-lettering), [`particles`, `animate2d`](#particle-backdrops-and-animate-2d), [`transitionimage`](#particle-morph-and-ink-transition), [`transitionvideo`](#video-transitions), [`motiondirector`](#motion-director), [`dupload`](#documents), [`split`](#split-text) and [`compare`](#compare). It also counts for every field of a step that holds a number, a color or JSON, such as `width`, `maxTokens`, `modelOpts`, `extraJson` and `timeoutMs`, and for the `url` of `transcribe` and `cleanvoice`. A text that leaves the field [alone](#wires-that-leave-a-field-alone) does not count as a wire. A blank one leaves any other field that takes text empty, so a step that needs a prompt is refused.
 
 Not checked in advance, because the step may never run or the value is not known yet:
 
@@ -840,7 +840,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `particlemorph`, `inktransition`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -1556,12 +1556,12 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `tts` with a [voice sample](#a-voice-sample) that goes out as a file and is no WAV | `ffmpeg`. A short MP3 stays as it is. |
 | `videosound` with a wire from its `audio` | `ffmpeg` |
 | `transcribe`, `remix` and the video steps with a sound in the graph that is no WAV and [too large](#sounds-that-share-a-request) to go out as it is | `ffmpeg` |
-| `trimvideo`, `overlayvideo`, `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
+| `trimvideo`, `transitionvideo`, `overlayvideo`, `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
 | `depthshift` | `ffmpeg`, an H.264 encoder |
 | `render3d` | Chromium or Chrome. For a video also `ffmpeg` and an H.264 encoder. |
 | `lettering`, and `qr` unless its `look` is `plain` and it has [no side of its own](#qr-codes) | Chromium or Chrome |
 | `vlettering` | Chromium or Chrome, `ffmpeg`, an H.264 encoder. With a clip also `ffprobe`. |
-| `particles`, `animate2d`, `particlemorph`, `inktransition` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
+| `particles`, `animate2d`, `transitionimage` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
 | `game`, `draw2d`, `build3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
@@ -1607,6 +1607,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. `keepSound` [adds the new sound to the video's own](#adding-sounds-up). |
 | `mixaudio` | One WAV from several sounds, `together` or in `sequence`. See [adding sounds up](#adding-sounds-up). |
 | `trimvideo` | A part of a clip, made small enough for a request or fitted into a size, as an MP4. See [trimming a video](#trimming-a-video). |
+| `transitionvideo` | [Two clips with a crossfade or a directional wipe](#video-transitions), with a matching audio fade. |
 | `overlayvideo` | One video over another, as an MP4. See [one video over another](#one-video-over-another). |
 | `trim`, `extractaudio` | WAV from `start`, [in full quality](#the-quality-of-a-cut-sound). A `trim` without a length takes 30 seconds, an `extractaudio` everything. |
 | `composite` | Two or more pictures as a PNG: stacked (`over`), side by side (`row`), in a grid (`grid`) or [all on the first one](#pictures-on-the-first-one) (`layer`). At most 8192 pixels a side. |
@@ -1619,7 +1620,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `lettering` | Words cut from one material and sewn on another. A JPEG of 1024 × 1024 pixels, unless it takes [the shape of its background](#lettering-and-texture-maker-recipes), or a PNG of the words alone. |
 | `vlettering` | [Words that move](#video-lettering), alone or over a clip or a picture. An MP4 of at most 3 minutes. |
 | `particles`, `animate2d` | A [loop of moving lights](#particle-backdrops-and-animate-2d), and a picture or a sprite sheet that moves along a path. An MP4 of 1 to 30 seconds without sound. |
-| `particlemorph`, `inktransition` | A [transition](#particle-morph-and-ink-transition) made with sparks or spreading ink. A silent MP4 of 1 to 30 seconds, one way or there and back. |
+| `transitionimage` | A [transition](#particle-morph-and-ink-transition) made with sparks or spreading ink. A silent MP4 of 1 to 30 seconds, one way or there and back. |
 | `upload` | Hands on its picture. A Texture maker recipe is drawn first: a JPEG of 1024 × 1024 pixels for `size` 1024, otherwise of 512 × 512. |
 
 #### The quality of a cut sound
@@ -1637,9 +1638,9 @@ More than two channels become two. Without ffmpeg, a WAV file that has more beco
 
 The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`. So has a playlist (HLS, DASH or ffconcat) in place of a file, because ffmpeg would open the files and addresses that it lists.
 
-A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering`, `particles`, `animate2d`, `particlemorph` and `inktransition` get two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
+A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering`, `particles`, `animate2d` and `transitionimage` get two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
 
-Without a graphics chip Chromium draws on the processor, and a single picture can keep every core busy for a minute. Several at once would all run out of time. So these are drawn one at a time in a process, for all its runs together: `lettering`, the `qr` that needs Chromium, and the picture of a Texture maker recipe. The first that is ready comes first. The two minutes count from the turn of a step, and what it reads for the drawing counts too. A turn ends when its Chromium is gone. A stop and the time limit of the step or the run end the wait at once, without a start of Chromium, and leave the others in their order. Equal recipes in one run are still drawn once. `vlettering`, `particles`, `animate2d`, `particlemorph`, `inktransition`, `render3d`, an SVG that becomes pixels and the pages of `game`, `draw2d` and `build3d` do not wait.
+Without a graphics chip Chromium draws on the processor, and a single picture can keep every core busy for a minute. Several at once would all run out of time. So these are drawn one at a time in a process, for all its runs together: `lettering`, the `qr` that needs Chromium, and the picture of a Texture maker recipe. The first that is ready comes first. The two minutes count from the turn of a step, and what it reads for the drawing counts too. A turn ends when its Chromium is gone. A stop and the time limit of the step or the run end the wait at once, without a start of Chromium, and leave the others in their order. Equal recipes in one run are still drawn once. `vlettering`, `particles`, `animate2d`, `transitionimage`, `render3d`, an SVG that becomes pixels and the pages of `game`, `draw2d` and `build3d` do not wait.
 
 ### Files from links
 
@@ -1738,7 +1739,7 @@ It is a cutout when it is clear, not white, and has hued > seen ÷ 100 or light 
 
 ### Reading a clip
 
-`vframes`, `combine`, `soundtrack`, `trimvideo` and `overlayvideo` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
+`vframes`, `combine`, `soundtrack`, `trimvideo`, `transitionvideo` and `overlayvideo` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
 
 **Size.** With a pixel shape other than 1:1 the narrow side grows, rounded to the nearest pixel. So 720x480 at 32:27 is 853x480, and 720x480 at 8:9 is 720x540. No stated shape, or one with a 0, is 1:1. A stored quarter turn swaps the sides afterwards. In ffmpeg the filter is `scale=round(iw*max(sar\,1)):round(ih/min(sar\,1)),setsar=1`; without `round` it cuts the fraction off. In `combine` it comes before the scale that fits a clip into the frame.
 
@@ -1860,6 +1861,19 @@ Here `w` and `h` are the fitted sides, `rate = min(cap, fps)`, and `bits = (room
 **The same bytes every time.** A paid step finds a job that it already started by exactly what it sent. So the same clip, `start`, `length` and `size` have to give the same bytes in every run of one executor on one computer. A fixed number of encoder threads does it, but not with `libx264` under a limit: there only one thread does. The file holds no date and no name of an encoder: the times in `mvhd`, `tkhd` and `mdhd` are 0, the name in the `avc1` entry is empty, and the messages (SEI) in the stream are removed (`-bsf:v filter_units=remove_types=6`). An encoder that cannot do this needs a cache under the SHA-256 of the clip together with `start`, `length` and `size`.
 
 **How exact.** Executors have to agree on the width and height, the number of pictures, the 3,000,000 bytes, the length of the video to within 0.02 seconds and that of the sound to within 0.05. AAC that is copied is right from the first sample on. A flat colour comes out to within 8 of 255 of what the source shows, and a clip full of noise takes the bytes of its bit rate, give or take a third. Bytes and pixels may differ from one executor, encoder or version of ffmpeg to the next. So may the width and height when the first try was too large: OpenH264 keeps to a bit rate less well than `libx264`.
+
+### Video transitions
+
+`transitionvideo` joins the first clip on `video` to the second on `video2`. A missing clip gives `missing-input` with `Connect the first clip.` or `Connect the second clip.`. The two settings can come from a text wire or a run override. A known invalid choice stops the run with `invalid-setting` before any paid step.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `effect` | `crossfade` or a wipe moving in the named direction, `wipeleft`, `wiperight`, `wipeup` or `wipedown` | `crossfade` |
+| `duration` | Overlap in seconds, from 0.1 through 10. A numeric string is accepted. | `1` |
+
+Each clip can last up to 10 minutes and must yield at least two pictures at 30 fps. Round both lengths and the overlap to whole frames at that rate. Cap the overlap at one frame less than the shorter clip so both endpoints remain visible. For example, two 3-second clips with a 1-second overlap produce a 5-second video. Use `combine` for a straight cut.
+
+The first clip sets the frame shape, at most 1920 pixels on the long side. Scale the second to fit, with black bars as needed. The output is H.264 MP4 at 30 fps. The crossfade changes the mix linearly. A wipe reveals the second picture from the opposite edge to the direction of travel. Sound fades linearly over the same interval for all five effects. Missing audio contributes silence. Two silent inputs produce a silent file without an audio track.
 
 ### One video over another
 
@@ -2047,33 +2061,39 @@ A wire of the wrong kind is refused with `invalid-target-port`, on whatever rout
 
 ### Particle morph and Ink transition
 
-`particlemorph` and `inktransition` take optional pictures on `image` (start) and `image2` (end). Either may be given alone. Both return `video`, a silent H.264 MP4 drawn locally by the editor's own modules in Chromium and encoded by ffmpeg. The [frame sizes, picture loading and two-minute limit between frames](#particle-backdrops-and-animate-2d) are the same as for Animate 2D.
+`transitionimage` offers two effects. Set `effect` to `particlemorph` (the default) or `inktransition`. A different value fails with `invalid-setting` and `Choose Particle morph or Ink transition.`. The old step types [load with the corresponding effect](SPEC-format.md#node-types-and-ports).
+
+Both effects take optional pictures on `image` (start) and `image2` (end). Either may be given alone. Both return `video`, a silent H.264 MP4 drawn locally by the editor's own modules in Chromium and encoded by ffmpeg. The [frame sizes, picture loading and two-minute limit between frames](#particle-backdrops-and-animate-2d) are the same as for Animate 2D.
+
+With an end picture, `morphFit: "auto"` centers and fits each visible subject for Particle morph.
+The editor sets this on new cards. Omit `morphFit` or use `"original"` to keep each picture’s
+existing margins. Ink transition uses its own `fit` setting. Switching effects preserves both.
 
 #### Plans and wires
 
-Both steps take a [transition plan](SPEC-motion-diff.md#transition-plans) as JSON on `plan`. Each key replaces the corresponding setting, even when the setting underneath it is invalid. For example, `{"direction":"center","hold":15}` changes only the direction and pauses of an Ink transition. The other controls keep their values. In a control, a missing value, `null` or an empty string uses the default. Numeric controls also take nonblank numeric strings. Numeric values in a plan must be numbers.
+Both effects take a [transition plan](SPEC-motion-diff.md#transition-plans) as JSON on `plan`. Each key replaces the corresponding setting, even when the setting underneath it is invalid. For example, `{"direction":"center","hold":15}` changes only the direction and pauses of an Ink transition. The other controls keep their values. In a control, a missing value, `null` or an empty string uses the default. Numeric controls also take nonblank numeric strings. Numeric values in a plan must be numbers.
 
 - `image` and `image2` accept picture outputs only. A text containing a URL is still a text. Other ports except `runIf` need text outputs. These are [structural wire checks](SPEC-format.md#what-the-loader-refuses) on every route.
-- A direct wire from a Motion director's `text` to `plan` must match its destination. The source's `target` must equal the destination type, or the destination's own `target` when chaining two directors. Apply setting overrides before comparing. A mismatch is `invalid-setting` with `Choose the matching animation in Motion director before running.`
+- A direct wire from a Motion director's `text` to `plan` must match its destination. The source's `target` must match `effect` for `transitionimage`, `animate2d` for Animate 2D, or the next director's `target` for a chain of directors. Apply setting overrides before comparing. A mismatch is `invalid-setting` with `Choose the matching animation in Motion director before running.`
 - Connecting a director to `word`, `effect`, `layout` or `clip` on a motion step is `invalid-input` with `Connect Motion director to Motion plan.`
 - Before a paid request, check the eligible wires between steps certain to run, plus saved settings and [known texts](#checks-before-a-run). When all sources of a pending plan are directors, a complete plan will replace all its controls. Skip their saved values. Another source may give a partial plan, so check the fallback controls. Defer an unknown word and a word whose mode is still unknown. Check again with the values and sources that actually arrived before drawing the film.
 
 #### Director output on a film control
 
-A Motion director always returns a JSON object as text. Connect its `text` output to `plan`. If an individual control on `particles`, `animate2d`, `particlemorph` or `inktransition` is certain to read that object as a number, a color or a choice, refuse the run before any paid request. Use `invalid-setting` and the same message as for that value on the running step. The separate rules for `word`, `effect`, `layout` and `clip` above still apply.
+A Motion director always returns a JSON object as text. Connect its `text` output to `plan`. If an individual control on `particles`, `animate2d` or `transitionimage` is certain to read that object as a number, a color or a choice, refuse the run before any paid request. Use `invalid-setting` and the same message as for that value on the running step. The separate rules for `word`, `effect`, `layout` and `clip` above still apply.
 
 Only apply this check when the film is certain to run and every wire into the control comes directly from a director that is certain to supply a plan. Check the actual values again at the step. A control may be unused in these cases.
 
 - A plan can replace `path`, `size` or `travel` on Animate 2D, or any key of a [transition plan](SPEC-motion-diff.md#transition-plans) on its own transition. A known plan replaces only the keys it supplies. If the plan has yet to arrive, defer the check on those wires.
 - On Animate 2D, a director wired to `density`, `cycles` or `seed` matters only when particles are on. Defer when the effect is still unknown, including when it follows a pending plan. An explicit particle scene turns the check on even with a pending plan.
-- On Particle morph, `fit` applies only with an end picture. An optional upload with a picture supplied for this run counts. An empty upload, a conditional source or an output that might omit the picture cannot establish that the control will be used. Ink transition always reads `fit`.
+- On Transition image, only check the controls used by the chosen effect. Particle morph reads `morphFit` only with an end picture. An optional upload with a picture supplied for this run counts. An empty upload, a conditional source or an output that might omit the picture cannot establish that the control will be used. Ink transition always reads `fit`.
 
 #### Picture and word settings
 
 **Particle morph.** The start picture is centered and scaled to fit, with a margin on each side. Without one the step draws a butterfly. The particles sample the visible parts of the artwork. `scatter` sets their spread and `seed` determines their paths.
 
 - In `morph` the sparks form the end picture. Without one they form the trimmed `word`, or `BLOOM` for a blank word. When an end picture arrives, the word is ignored.
-- With an end picture, `fit` applies to both pictures. `original` preserves their transparent margins and is the default for saved workflows without `fit`. `auto` measures each picture’s visible bounds separately, centers that region and scales it to fit. Enlarging a cutout isolates its edges from the surrounding transparent pixels. Without an end picture the step ignores `fit` and keeps the original framing.
+- With an end picture, `morphFit` applies to both pictures. `original` preserves their transparent margins and is the default for saved workflows without `morphFit`. `auto` measures each picture’s visible bounds separately, centers that region and scales it to fit. Enlarging a cutout isolates its edges from the surrounding transparent pixels. Without an end picture the step ignores `morphFit` and keeps the original framing.
 - In `scatter` the start picture disperses. In `gather` the sparks assemble into that picture. Both actions ignore `word` and refuse an end picture.
 - The `night` backdrop is a night sky. `solid` fills the frame with `color`, by default `#101522`.
 
@@ -2088,7 +2108,7 @@ After the plan, check the following in order. Each failure is `invalid-setting`.
 | Ink transition, `fit` | `cover`, `contain` | `Choose Fill frame or Fit picture.` |
 | Particle morph, `mode` | `morph`, `scatter`, `gather` | `Choose Morph, Scatter or Gather.` |
 | `image2` on Particle morph | Only in `morph` | `Only Morph uses an end image. Choose Morph or disconnect that picture.` |
-| Particle morph, `fit` with `image2` | `auto`, `original` | `Choose Auto-fit both or Original.` |
+| Particle morph, `morphFit` with an end image | `auto`, `original` | `Choose Auto-fit both or Original.` |
 | `word` when used | Text up to 256 UTF-16 units before trimming and 64 Unicode code points after trimming, with no CR or LF left | `Use one line of up to 64 characters for the end word.` |
 | Particle morph, `backdrop` | `night`, `solid` | `Choose Night sky or Solid.` |
 

@@ -175,6 +175,7 @@ fn motion_output(source: &Node, spec: &NodeSpec, port: &str) -> Option<Kind> {
         return Some(output.kind);
     }
     match port {
+        "video" if source.ty == "endpoint" => Some(Kind::Video),
         "decision" | "yes" | "no" => Some(Kind::Text),
         "image" | "images" | "layers" => Some(Kind::Image),
         _ if port.starts_with("picture") || port.starts_with("frame") => Some(Kind::Image),
@@ -219,8 +220,10 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
         ));
     }
     let output = source.spec()?;
-    if crate::spec::is_motion_step(&target.ty) && !is_run_if(link) {
+    if (crate::spec::is_motion_step(&target.ty) || target.ty == "transitionvideo") && !is_run_if(link) {
         let (kind, message) = match link.to_port.as_str() {
+            "video" | "video2" => (Kind::Video, "Connect a video to this clip input."),
+            _ if target.ty == "transitionvideo" => (Kind::Text, "Connect text to this transition setting."),
             "image" | "image2" | "background" => (Kind::Image, "Connect a picture to this animation input."),
             _ => (Kind::Text, "Connect a text output to this motion setting."),
         };
@@ -350,10 +353,14 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
     let mut warnings = Vec::new();
     let mut nodes = Vec::with_capacity(raw_nodes.len());
     let mut seen = HashSet::with_capacity(raw_nodes.len());
+    let mut legacy_morphs = HashSet::new();
     for (index, raw) in raw_nodes.into_iter().enumerate() {
         let (mut node, saved_type) = read_node(raw).map_err(|issue| NanoodleError::with_code(
             ErrorCode::InvalidNodeRecord, format!("node at position {} {issue}", index + 1),
         ))?;
+        if saved_type == "particlemorph" {
+            legacy_morphs.insert(node.id.clone());
+        }
         if !seen.insert(node.id.clone()) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidGraph, format!(
                 "duplicate node id \"{}\" — every node must have a unique id", node.id
@@ -375,7 +382,7 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
         Link { from_node: end("from", "node"), from_port: end("from", "port"), to_node: end("to", "node"), to_port: end("to", "port") }
     }).collect();
     let mut graph = Graph { nodes, links, warnings };
-    rename_old_ports(&mut graph);
+    rename_old_ports(&mut graph, &legacy_morphs);
     let found = check_wires(&graph);
     graph.warnings.extend(found);
     Ok(graph)
@@ -401,7 +408,14 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     if let Some(Value::Object(implied)) = implied {
         fields.extend(implied.clone());
     }
-    if matches!(ty, "motiondirector" | "particlemorph" | "inktransition") {
+    if saved_type == "particlemorph" {
+        if let Some(fit) = fields.remove("fit").filter(|v| !v.is_null()) {
+            if fields.get("morphFit").is_none_or(Value::is_null) {
+                fields.insert("morphFit".to_owned(), fit);
+            }
+        }
+    }
+    if matches!(ty, "motiondirector" | "transitionimage") {
         if let Some(plan) = fields.get_mut("plan").filter(|value| value.is_object()) {
             *plan = compact_json(plan).into();
         }
@@ -409,6 +423,10 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     // A numeric name is a name someone typed. Nothing else but text is one.
     let name = raw.get("name").filter(|name| name.is_string() || name.is_number()).map(value_text)
         .map(|name| json_text::readable(&name).into_owned());
+    // Keep the original implicit output key when an old transition is loaded.
+    let name = if ty == "transitionimage" && ty != saved_type && name.as_deref().is_none_or(|s| js_trim(s).is_empty()) {
+        Some(if saved_type == "inktransition" { "Ink transition" } else { "Particle morph" }.to_owned())
+    } else { name };
     let mut node = Node { id, ty: ty.to_owned(), name, fields, unknown: node_spec(ty).is_none() };
     if let Some(successor) = successor(&node) {
         node.fields.insert("model".into(), successor.into());
@@ -416,9 +434,12 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     Ok((node, saved_type))
 }
 
-fn rename_old_ports(graph: &mut Graph) {
+fn rename_old_ports(graph: &mut Graph, legacy_morphs: &HashSet<String>) {
     let specs: HashMap<_, _> = graph.nodes.iter().filter_map(|node| Some((node.id.as_str(), node.spec()?))).collect();
     for link in &mut graph.links {
+        if link.to_port == "fit" && legacy_morphs.contains(&link.to_node) {
+            link.to_port = "morphFit".into();
+        }
         if let Some(spec) = specs.get(link.to_node.as_str()) {
             let port = spec.current_port(&link.to_port);
             if port != link.to_port {

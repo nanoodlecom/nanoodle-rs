@@ -161,7 +161,7 @@ These problems are warnings on load, so that you can inspect and repair the file
 | A wire from a port that the type does not have | `invalid-source-port` |
 | A wire to a port that the type does not have | `invalid-target-port` |
 | A wire from `document` of a `dupload` to a port that is not called `document`, or one to `document` of an `llm` from anything else | `invalid-target-port` |
-| A wire of the wrong kind into `motiondirector`, `animate2d`, `particles`, `particlemorph` or `inktransition`. Their `image`, `image2` and `background` ports require pictures. The other ports require text, including `yes`, `no` and `decision`. A wire to `runIf` may bring anything | `invalid-target-port` |
+| A wire of the wrong kind into `motiondirector`, `animate2d`, `particles`, `transitionimage` or `transitionvideo`. Their `image`, `image2` and `background` ports require pictures. The `video` and `video2` ports require video. The other ports require text, including `yes`, `no` and `decision`. A wire to `runIf` may bring anything | `invalid-target-port` |
 | A wire into `onError`, into `branch` of a Decide or into `target` of a Motion director | `unsupported-target-port` |
 | Two wires that are sure to compete for one input | `competing-input-wires` |
 
@@ -180,6 +180,8 @@ The messages for a wire that leads nowhere have the ids of both steps, `{from}` 
 | --- | --- |
 | type `audio` | `tts` |
 | type `decide-branch` | `decide` with `branch: true` |
+| type `particlemorph` | `transitionimage` with `effect: "particlemorph"`. Move the `fit` setting and any wire to it to `morphFit`. An unnamed step keeps the output key `Particle morph` |
+| type `inktransition` | `transitionimage` with `effect: "inktransition"`. An unnamed step keeps the output key `Ink transition` |
 | model `perplexity/pplx-decider-v1.1-27b` on `decide` | `perplexity/pplx-decider-v1.2`, its successor. Also when it comes from a wire or a setting. |
 | port `text` on `music` and `tts` | `prompt` |
 | `vid1…` on `combine` | the same as `clip1…` |
@@ -246,8 +248,8 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `lettering` | Lettering | material, background | image | text, font, finish, x, y, color, backing, backgroundColor, shape | text |
 | `vlettering` | Video lettering | video, background, audio, material | video | text, finish, font, color, backgroundColor, size, place, x, y, start, ending, aspect, duration | text |
 | `particles` | Particle backdrop | background | video | effect, density, cycles, seed, aspect, duration | — |
-| `particlemorph` | Particle morph | image, image2 | video | mode, fit, word, scatter, backdrop, color, playback, hold, duration, aspect, seed, plan | — |
-| `inktransition` | Ink transition | image, image2 | video | direction, detail, fit, color, playback, hold, duration, aspect, seed, plan | — |
+| `transitionimage` | Transition image | image, image2 | video | effect, mode, word, scatter, backdrop, direction, detail, fit, morphFit, color, playback, hold, duration, aspect, seed, plan | — |
+| `transitionvideo` | Transition video | video, video2 | video | effect, duration | video, video2 |
 | `animate2d` | Animate 2D | image, background | video | path, size, travel, plan, layout, clip, duration, aspect, backdrop, color, effect, density, cycles, seed | — |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |

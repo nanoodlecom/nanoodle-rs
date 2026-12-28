@@ -25,7 +25,7 @@ pub(crate) fn checks_scalar(node: &Node, pending: &[&str], field: &str) -> bool 
     let plan_known = !pending.contains(&"plan");
     match (node.ty.as_str(), field) {
         ("animate2d", "path" | "size" | "travel")
-        | ("particlemorph" | "inktransition", "scatter" | "detail" | "direction" | "duration" | "playback" | "hold" | "seed") => plan_known,
+        | ("transitionimage", "scatter" | "detail" | "direction" | "duration" | "playback" | "hold" | "seed") => plan_known,
         ("animate2d", "density" | "cycles" | "seed") => {
             // A pending effect can turn particles off, as can a plan
             // when the choice is blank or "From plan".
@@ -33,16 +33,31 @@ pub(crate) fn checks_scalar(node: &Node, pending: &[&str], field: &str) -> bool 
                 .is_none_or(|name| name.is_empty() || name.eq_ignore_ascii_case("plan"));
             !pending.contains(&"effect") && (plan_known || !uses_plan)
         }
-        (_, "duration" | "aspect" | "color" | "backdrop" | "density" | "cycles" | "seed" | "mode" | "fit") => true,
+        (_, "duration" | "aspect" | "color" | "backdrop" | "density" | "cycles" | "seed" | "mode" | "fit" | "morphFit") => true,
         _ => false,
+    }
+}
+
+pub(crate) fn image_effect(node: &Node) -> Result<&'static str> {
+    match node.fields.get("effect") {
+        None | Some(Value::Null) => Ok("particlemorph"),
+        Some(value) => match value.as_str() {
+            Some("" | "particlemorph") => Ok("particlemorph"),
+            Some("inktransition") => Ok("inktransition"),
+            _ => Err(invalid("Choose Particle morph or Ink transition.")),
+        },
     }
 }
 
 /// A plan or an effect that an earlier step still has to write could bring
 /// particles. Only an explicit "none" always overrides a plan.
 pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
-    if matches!(node.ty.as_str(), "particlemorph" | "inktransition") {
-        return check_transition(node, given);
+    if node.ty == "transitionimage" {
+        if given.pending.contains(&"effect") {
+            // Until a wire decides, it is enough that either effect can render.
+            return check_transition(node, given, "particlemorph").or_else(|_| check_transition(node, given, "inktransition"));
+        }
+        return check_transition(node, given, image_effect(node)?);
     }
     let known = |name: &str| !given.pending.contains(&name);
     let field = |name: &str| node.fields.get(name).filter(|value| known(name) && !value.is_null());
@@ -127,7 +142,7 @@ fn directed(given: &Given) -> bool {
     given.pending.contains(&"plan") && plans.peek().is_some() && plans.all(|source| source.3 == "motiondirector")
 }
 
-fn check_transition(node: &Node, given: &Given) -> Result<()> {
+fn check_transition(node: &Node, given: &Given, effect: &str) -> Result<()> {
     let settled;
     let fields = if given.pending.is_empty() {
         &node.fields
@@ -137,11 +152,11 @@ fn check_transition(node: &Node, given: &Given) -> Result<()> {
         &settled
     };
     if !directed(given) {
-        transition(&node.ty, fields.get("plan"), fields)?;
+        transition(effect, fields.get("plan"), fields)?;
     }
     check_aspect(fields.get("aspect"))?;
     check_color(fields.get("color"))?;
-    if node.ty == "inktransition" {
+    if effect == "inktransition" {
         if truthy(fields.get("fit")).is_some_and(|v| !matches!(v.as_str(), Some("cover" | "contain"))) {
             return Err(invalid("Choose Fill frame or Fit picture."));
         }
@@ -152,6 +167,9 @@ fn check_transition(node: &Node, given: &Given) -> Result<()> {
     if !given.pending.contains(&"mode") {
         let mode = truthy(fields.get("mode"));
         if mode.is_none_or(|v| *v == "morph") {
+            if end && truthy(fields.get("morphFit")).is_some_and(|v| !matches!(v.as_str(), Some("auto" | "original"))) {
+                return Err(invalid("Choose Auto-fit both or Original."));
+            }
             if !end && fields.get("word").is_some_and(|v| !v.is_null() && !v.as_str().is_some_and(valid_word)) {
                 return Err(invalid("Use one line of up to 64 characters for the end word."));
             }
@@ -160,9 +178,6 @@ fn check_transition(node: &Node, given: &Given) -> Result<()> {
         } else if end {
             return Err(invalid("Only Morph uses an end image. Choose Morph or disconnect that picture."));
         }
-    }
-    if end && truthy(fields.get("fit")).is_some_and(|v| !matches!(v.as_str(), Some("auto" | "original"))) {
-        return Err(invalid("Choose Auto-fit both or Original."));
     }
     if truthy(fields.get("backdrop")).is_some_and(|v| !matches!(v.as_str(), Some("night" | "solid"))) {
         return Err(invalid("Choose Night sky or Solid."));

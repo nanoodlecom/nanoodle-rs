@@ -35,8 +35,7 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
     let name = match node.ty.as_str() {
         "particles" => "particles",
         "animate2d" => "animate2d",
-        "particlemorph" => "particlemorph",
-        "inktransition" => "inktransition",
+        "transitionimage" => "transitionimage",
         "vlettering" => "vlettering",
         _ => unreachable!("not a film step"),
     };

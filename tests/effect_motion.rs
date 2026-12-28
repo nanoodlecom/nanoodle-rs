@@ -42,11 +42,11 @@ fn picture_fit_needs_an_end_wire_even_if_the_picture_is_optional() {
     let provider = Provider::echo();
     let film = node("film", "particlemorph", json!({}));
     let no_end = provider.workflow(graph(std::slice::from_ref(&film), &[]));
-    assert!(no_end.find_setting("film.fit").is_err());
+    assert!(no_end.find_setting("film.morphFit").is_err());
     for optional in [true, false] {
         let end = node("end", "upload", json!({"optional":optional}));
         let workflow = provider.workflow(graph(&[end, film.clone()], &["end.image > film.image2"]));
-        let fit = workflow.find_setting("film.fit").unwrap();
+        let fit = workflow.find_setting("film.morphFit").unwrap();
         assert_eq!(fit.options, ["auto", "original"]);
         assert_eq!(fit.default, Some(json!("original")));
         assert_eq!(workflow.find_setting("film.word").is_ok(), optional);

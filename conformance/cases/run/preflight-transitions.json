@@ -946,5 +946,285 @@
         }
       ]
     }
+  },
+  {
+    "name": "wrong-via-wire",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "text",
+          "fields": {
+            "text": "inktransition"
+          }
+        },
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        },
+        {
+          "id": "wire-effect",
+          "from": {
+            "node": "e",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "effect"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "invalid-effect",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "crossfade"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "unknown-image-effect",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": [
+              "inktransition"
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "ink-control",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "inktransition",
+            "detail": 200
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "default-action",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "mode": "wrong"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "framing",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "particlemorph",
+            "morphFit": "fill"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-image2",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "image2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "wired-framing",
+    "graph": {
+      "nodes": [
+        {
+          "id": "f",
+          "type": "text",
+          "fields": {
+            "text": "fill"
+          }
+        },
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "particlemorph",
+            "morphFit": "original"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-image2",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "image2"
+          }
+        },
+        {
+          "id": "f-n-morphFit",
+          "from": {
+            "node": "f",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "morphFit"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n",
+      "requestCount": 0
+    }
   }
 ]

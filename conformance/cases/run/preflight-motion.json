@@ -659,6 +659,33 @@
     "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Choose drift, orbit, figure8, bounce, still or custom."}}, "refused": "n"}
   },
   {
+    "name": "partial-plan-and-invalid-path",
+    "note": "a plan that only sets x still reads the saved path control before a paid call",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "n", "type": "animate2d", "fields": {"plan": "{\"x\": 20}", "path": "nowhere"}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Choose drift, orbit, figure8, bounce, still or custom."}}, "refused": "n"}
+  },
+  {
+    "name": "partial-plan-and-invalid-size",
+    "note": "a plan that only sets x still reads the saved size control before a paid call",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "n", "type": "animate2d", "fields": {"plan": "{\"x\": 20}", "size": 0}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set size to a number from 1 to 100."}}, "refused": "n"}
+  },
+  {
+    "name": "partial-plan-and-invalid-travel",
+    "note": "a plan that only sets x still reads the saved travel control before a paid call",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "n", "type": "animate2d", "fields": {"plan": "{\"x\": 20}", "travel": 46}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set travel to a number from 0 to 45."}}, "refused": "n"}
+  },
+  {
     "name": "animation-into-an-input-for-links",
     "note": "what these steps make is a file, and this input takes only a link",
     "graph": {

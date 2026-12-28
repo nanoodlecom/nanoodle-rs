@@ -405,7 +405,7 @@ impl<'g> Run<'_, 'g> {
             stop.check()?;
             if crate::spec::is_motion_step(&node.ty) {
                 let sources = ready.supplied.iter().map(|(link, _)| (*link, self.plan.nodes[wiring.source(link)].as_ref()));
-                crate::motion_director::check_sources(node, sources)?;
+                crate::motion_director::check_sources(node, sources, true)?;
             }
             let inputs = self.inputs(index, ready, &step)?;
             at_home.set(node.ty == "endpoint" && is_at_home(node, &inputs));

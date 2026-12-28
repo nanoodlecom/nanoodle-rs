@@ -221,7 +221,7 @@ impl NodeSpec {
             inputs: fields("inputs"),
             settings: fields("settings"),
             has_default_model: node["defaultModel"].is_string(),
-            raw_settings: is_motion_film(ty),
+            raw_settings: is_motion_film(ty) || ty == "transitionvideo",
             unlisted_text: match ty {
                 "choice" => &["options", "selected"],
                 "edit" => &["negativePrompt"],
@@ -355,7 +355,7 @@ fn table() -> &'static Table {
 
 /// Animation and transition steps that share the editor's film controls.
 pub(crate) fn is_motion_film(ty: &str) -> bool {
-    matches!(ty, "animate2d" | "particles" | "particlemorph" | "inktransition")
+    matches!(ty, "animate2d" | "particles" | "transitionimage")
 }
 
 pub(crate) fn is_motion_step(ty: &str) -> bool {
@@ -492,7 +492,7 @@ mod coverage {
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
-                | "mixaudio" | "trimvideo" | "overlayvideo" | "animate2d" | "particles" | "particlemorph" | "inktransition" => true,
+                | "mixaudio" | "trimvideo" | "transitionvideo" | "overlayvideo" | "animate2d" | "particles" | "transitionimage" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
                 | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

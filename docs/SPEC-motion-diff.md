@@ -6,7 +6,7 @@ nanoodle-js runs the website's own code for this, with [Patchling](https://githu
 
 ## The plan
 
-The director's `target` chooses the kind of plan. Only an omitted target defaults to `animate2d`. The other choices are `particlemorph` and `inktransition`. The target is a [select setting](SPEC-io.md#how-values-are-read) on the step and stays out of the JSON. The director always writes all the keys of the chosen plan in the order given below.
+The director's `target` chooses the kind of plan. An omitted target defaults to `animate2d`. For a `transitionimage` step, choose its `effect`, either `particlemorph` or `inktransition`. A saved blank, `null` or list is invalid. Refuse it before paying for the director or an earlier step that supplies its prompt. The target is a [select setting](SPEC-io.md#how-values-are-read) on the step and stays out of the JSON. The director always writes all the keys of the chosen plan in the order given below.
 
 ### Animate 2D
 

@@ -324,8 +324,14 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
     let names = SettingNames::new(graph, wiring, &settings);
     let (mut resolved, mut problems) = (Vec::new(), Vec::new());
     for (name, value) in supplied {
-        let setting = &settings[names.find(&name)?];
+        let mut setting = &settings[names.find(&name)?];
         let node = wiring.by_id[setting.node_id.as_str()];
+        // Keep the old Particle morph override, including the check for a wire.
+        let target = &graph.nodes[node];
+        if setting.field == "fit" && target.ty == "transitionimage" && target.field_str("effect").as_deref() == Some("particlemorph")
+            && matches!(value.as_str(), Some("auto" | "original")) {
+            setting = &settings[names.find(&format!("{}.morphFit", target.id))?];
+        }
         if setting.locked {
             let message = format!(
                 "setting \"{name}\" targets locked node {} ({}) — a locked node always runs with its stored fields, so settings can't override {}",
@@ -393,7 +399,7 @@ fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool 
             ("audio", &["trim", "mixaudio", "tts", "vlettering", "lipsync", "game", "transcribe", "remix", "vedit"]),
             ("refaudio", &["tvideo", "ivideo", "vedit"]), ("presenter_audio", &["tvideo", "vedit"]), ("guest_audio", &["tvideo", "vedit"]),
         ],
-        "vupload" => &[("video", &["trimvideo", "overlayvideo", "extractaudio", "vframes", "vlettering"]), ("top", &["overlayvideo"]), ("vid", &["game"])],
+        "vupload" => &[("video", &["trimvideo", "transitionvideo", "overlayvideo", "extractaudio", "vframes", "vlettering"]), ("top", &["overlayvideo"]), ("vid", &["game"])],
         _ => &[],
     };
     let uses = &wiring.outbound[entry.node];
@@ -708,7 +714,7 @@ impl Plan<'_> {
         let node = &*self.nodes[index];
         let text_of = |link: &Link| self.sure_text(link);
         let looks_ahead = crate::spec::is_motion_step(&node.ty)
-            || matches!(node.ty.as_str(), "vlettering" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
+            || matches!(node.ty.as_str(), "vlettering" | "transitionvideo" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
         let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
         let early: Vec<&Link> = fields.iter().copied().filter(|link| {
             looks_ahead || may_misread(node, &link.to_port) || is_blank_text(&link.to_port)
@@ -780,7 +786,7 @@ impl Plan<'_> {
         let mut changes = Changes::new();
         for &field in later {
             if crate::motion::checks_scalar(node, later, field) && from_directors(field)
-                && (field != "fit" || node.ty != "particlemorph" || end_picture()) {
+                && (field != "morphFit" || end_picture()) {
                 changes.insert(field.to_owned(), Some("{}".into()));
             }
         }
@@ -884,7 +890,7 @@ impl Plan<'_> {
             let spoken = Some(self.spoken(index)).filter(|_| node.ty == "tts").and_then(Brought::text);
             let origins: Vec<_> = if crate::spec::is_motion_step(&node.ty) {
                 let sure = self.wires(index).filter(|link| self.certain[self.wiring.source(link)]);
-                crate::motion_director::check_sources(own, sure.map(|link| (link, self.source(link)))).map_err(at_node)?;
+                crate::motion_director::check_sources(own, sure.map(|link| (link, self.source(link))), !later.contains(&"effect")).map_err(at_node)?;
                 self.wires(index).map(|link| crate::requirements::origin(link, self.source(link))).collect()
             } else {
                 Vec::new()

@@ -259,6 +259,13 @@
     "graph": {
       "nodes": [
         {
+          "id": "e",
+          "type": "text",
+          "fields": {
+            "text": "inktransition"
+          }
+        },
+        {
           "id": "r",
           "type": "upload",
           "fields": {
@@ -290,7 +297,7 @@
         },
         {
           "id": "i",
-          "type": "inktransition",
+          "type": "transitionimage",
           "name": "Reveal",
           "fields": {
             "plan": "{",
@@ -333,6 +340,17 @@
           "to": {
             "node": "i",
             "port": "plan"
+          }
+        },
+        {
+          "id": "switch",
+          "from": {
+            "node": "e",
+            "port": "text"
+          },
+          "to": {
+            "node": "i",
+            "port": "effect"
           }
         }
       ]
@@ -464,7 +482,7 @@
         },
         {
           "id": "p",
-          "type": "particlemorph",
+          "type": "transitionimage",
           "name": "Title",
           "fields": {
             "word": "broken\nword",
@@ -472,7 +490,8 @@
             "color": "#103020",
             "aspect": "1:1",
             "scatter": -1,
-            "plan": "{"
+            "plan": "{",
+            "effect": "inktransition"
           }
         }
       ],
@@ -582,6 +601,9 @@
           ]
         }
       }
+    },
+    "settings": {
+      "p.effect": "particlemorph"
     }
   }
 ]

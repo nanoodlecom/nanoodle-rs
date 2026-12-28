@@ -299,12 +299,18 @@ mod tests {
             };
             for &field in fields {
                 for value in values.as_array().unwrap() {
-                    cases.push(json!({ "id": "n", "type": ty, "fields": { (field): value } }));
+                    let mut case = json!({ "id": "n", "type": ty, "fields": { (field): value } });
+                    if matches!(ty, "particlemorph" | "inktransition") {
+                        case["type"] = "transitionimage".into();
+                        case["fields"]["effect"] = ty.into();
+                    }
+                    cases.push(case);
                 }
             }
         }
         for value in values.as_array().unwrap().iter().chain(&[json!("original"), json!("auto")]) {
             cases.push(json!({"id":"n", "type":"particlemorph", "end":true, "fields":{"fit":value}}));
+            cases.push(json!({"id":"n", "type":"transitionimage", "end":true, "fields":{"effect":"particlemorph", "morphFit":value}}));
         }
         for fields in [
             json!({"path":"bad", "size":"", "travel":"0", "plan":" OrBiT "}),
@@ -318,9 +324,12 @@ mod tests {
             json!({"word": " ".repeat(256)}), json!({"word": " ".repeat(257)}), json!({"mode":"gather", "word": false}),
             json!({"plan": {"scatter": 0, "playback": "once"}, "scatter": "bad", "backdrop": "night"}),
         ] {
-            cases.push(json!({"id":"n", "type":"particlemorph", "fields":fields}));
+            cases.push(json!({"id":"n", "type":"transitionimage", "fields":fields}));
         }
-        cases.push(json!({"id":"n", "type":"inktransition", "fields":{"plan":{"direction":"center"}, "direction":"bad", "fit":"contain"}}));
+        for effect in values.as_array().unwrap() {
+            cases.push(json!({"id":"n", "type":"transitionimage", "fields":{"effect":effect}}));
+        }
+        cases.push(json!({"id":"n", "type":"transitionimage", "fields":{"effect":"inktransition", "plan":{"direction":"center"}, "direction":"bad", "fit":"contain"}}));
         let read = with_chromium("test", |session| {
             let folder = TempDir::new()?;
             session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
@@ -338,12 +347,11 @@ mod tests {
         let read = read.as_array().unwrap();
         assert_eq!(read.len(), cases.len());
         for (case, expected) in cases.iter().zip(read) {
-            let node = Node {
-                id: "n".into(), ty: case["type"].as_str().unwrap().into(), name: None,
-                fields: case["fields"].as_object().unwrap().clone(), unknown: false,
-            };
+            // Exercise the same legacy step and fit migration as a saved graph.
+            let graph = crate::graph::from_value(json!({"nodes":[case]})).unwrap();
+            let node = &graph.nodes[0];
             given.ports = if case["end"] == true { &[("image", true), ("image2", true)] } else { &[("image", true)] };
-            let text = crate::motion::check(&node, &given).err().map(|error| error.message);
+            let text = crate::motion::check(node, &given).err().map(|error| error.message);
             assert_eq!(text.as_deref(), expected.as_str(), "{case}");
         }
     }
