@@ -3,14 +3,11 @@
 ## 0.10.0 (2026-12-28)
 
 - **Transition image** (`transitionimage`) offers Particle morph and Ink transition under one `effect` setting. Existing `particlemorph` and `inktransition` workflows keep their effect, connections and output names. Motion director targets the selected effect.
-- **Transition video** (`transitionvideo`) joins two clips with a crossfade or a wipe in any of four directions. `duration` sets the overlap in seconds. Sound fades across the join. The step runs locally with FFmpeg.
-
-## 0.9.0 (unreleased)
-
+- **Transition video** (`transitionvideo`) joins two clips with a crossfade or a wipe in any of four directions. `duration` sets the overlap in seconds. Sound fades across the join. If the sound starts before the first picture or ends after the last, the video holds that picture. The step runs locally with FFmpeg.
 - **Animate 2D** (`animate2d`) draws a moving picture or a sprite sheet. **Particle backdrop** (`particles`) draws one of seven looping scenes. Both render locally with Chromium and FFmpeg and need no key.
-- **Particle morph** (`particlemorph`) turns a picture into sparks that form a word or another picture. **Ink transition** (`inktransition`) reveals one picture through another. Both make a silent MP4 locally, either one way or in a loop.
-- Partial Animate 2D plans keep the card’s path, size and travel unless the plan replaces them. Particle morph can auto-fit both pictures with `fit: "auto"`. Existing films keep their original framing.
-- **Motion director** (`motiondirector`) edits a motion plan for Animate 2D, Particle morph or Ink transition. Set `target` to match the receiving step. Only an omitted target defaults to Animate 2D. Invalid targets stop the run before any model request. The director uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
+- **Particle morph** turns a picture into sparks that form a word or another picture. **Ink transition** reveals one picture through another. Both make a silent MP4 locally, either one way or in a loop.
+- Partial Animate 2D plans keep the card’s path, size and travel unless the plan replaces them. Particle morph can auto-fit both pictures with `morphFit: "auto"`. Existing films keep their original framing.
+- **Motion director** (`motiondirector`) edits a motion plan for Animate 2D, Particle morph or Ink transition. Set `target` to `animate2d` or the selected image effect. Only an omitted target defaults to Animate 2D. Invalid targets stop the run before any model request. The director uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
 - The executor checks wires to these steps and validates known plans, sprite layouts, particle settings and transitions before any paid step runs. A Motion director wired to a setting such as size or picture fit now stops the run early when that setting is certain to read the whole plan as one value. Diagnostics for broken wires name the nodes to reconnect.
 - Motion plans and other JSON sent to models match the editor’s number formatting, including ties in the last decimal place.
 - Image inputs can draw version 3 texture recipes. MOSS Image accepts up to three LoRAs.
