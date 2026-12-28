@@ -246,9 +246,9 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `lettering` | Lettering | material, background | image | text, font, finish, x, y, color, backing, backgroundColor, shape | text |
 | `vlettering` | Video lettering | video, background, audio, material | video | text, finish, font, color, backgroundColor, size, place, x, y, start, ending, aspect, duration | text |
 | `particles` | Particle backdrop | background | video | effect, density, cycles, seed, aspect, duration | — |
-| `particlemorph` | Particle morph | image, image2 | video | mode, word, scatter, backdrop, color, playback, hold, duration, aspect, seed, plan | — |
+| `particlemorph` | Particle morph | image, image2 | video | mode, fit, word, scatter, backdrop, color, playback, hold, duration, aspect, seed, plan | — |
 | `inktransition` | Ink transition | image, image2 | video | direction, detail, fit, color, playback, hold, duration, aspect, seed, plan | — |
-| `animate2d` | Animate 2D | image, background | video | path, plan, layout, clip, duration, aspect, backdrop, color, effect, density, cycles, seed | — |
+| `animate2d` | Animate 2D | image, background | video | path, size, travel, plan, layout, clip, duration, aspect, backdrop, color, effect, density, cycles, seed | — |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
 

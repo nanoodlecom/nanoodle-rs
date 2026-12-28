@@ -4,7 +4,7 @@ use crate::branches::{is_answer, is_run_if};
 use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
-use crate::spec::{port_number, Kind, MAX_FRAMES};
+use crate::spec::{port_number, FieldSpec, Kind, MAX_FRAMES};
 use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
@@ -396,6 +396,26 @@ fn in_order<'p>(ports: impl Iterator<Item = &'p str>, family: &str) -> impl Iter
     found.into_iter().map(|(_, _, port)| port)
 }
 
+/// Only hide a control if every writer supplies it. A Motion director
+/// fills the whole plan. A Choice of path names replaces just the path.
+fn plan_sets(graph: &Graph, wiring: &Wiring, index: usize, control: &FieldSpec) -> bool {
+    if graph.nodes[index].ty != "animate2d" || !matches!(control.field, "path" | "size" | "travel") {
+        return false;
+    }
+    let mut plans = wiring.inbound[index].iter().map(|&i| &graph.links[i]).filter(|link| link.to_port == "plan").peekable();
+    plans.peek().is_some() && plans.all(|link| {
+        let source = &graph.nodes[wiring.source(link)];
+        match source.ty.as_str() {
+            "motiondirector" => true,
+            "choice" if control.field == "path" => {
+                let choices = choice_options(source.fields.get("options"));
+                !choices.is_empty() && choices.iter().all(|choice| control.options.iter().any(|path| path.eq_ignore_ascii_case(choice)))
+            }
+            _ => false,
+        }
+    })
+}
+
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
     let mut wired: HashMap<&str, HashSet<&str>> = HashMap::new();
     for link in &graph.links {
@@ -434,7 +454,8 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         let is_set = |field: &str| stored(field).is_some();
         let is_replaced = |by: &[&str]| !by.is_empty() && by.iter().all(|field| is_set(field) || is_wired(field));
         for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
-            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) || fixed_end && item.field == "word" {
+            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) || item.needs.is_some_and(|port| !is_wired(port))
+                || fixed_end && item.field == "word" || plan_sets(graph, &wiring, index, item) {
                 continue;
             }
             // The number of stills may not drop below the highest wired one.

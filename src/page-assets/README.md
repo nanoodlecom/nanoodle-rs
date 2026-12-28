@@ -15,7 +15,7 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 | `image-settings.json` | Settings of picture models that the catalog leaves out, made from `scripts/lib/image-settings.js` of the website. How to read it: "Settings that the catalog leaves out" in `docs/SPEC-engine.md` |
 
 Everything except `page.html`, `vlettering.mjs`, `motion.mjs`, `film-out.mjs`, `image-settings.json` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
-commit `1cd4565c`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
+commit `d8e5db6a`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
 

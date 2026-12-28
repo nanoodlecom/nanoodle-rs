@@ -18,7 +18,7 @@ use serde_json::{json, Map, Value};
 
 static PAGE: Site = Site {
     assets: assets!("page-assets":
-        "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs",
+        "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs", "lettering/picker.mjs",
         "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "texture/texture-net-2.json", "qr/qr.mjs",
         "film-out.mjs", "motion.mjs", "motion/card.mjs", "motion/plan.mjs", "motion/director.mjs", "motion/particles.mjs", "motion/sea.mjs",
         "motion/butterfly.mjs", "motion/ink.mjs", "motion/morph.mjs",
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn motion_settings_are_read_as_the_cards_read_them() {
         if chromium::missing().is_some() { return; }
-        let given = crate::requirements::Given {
+        let mut given = crate::requirements::Given {
             sources: &[], ports: &[("image", true)], lists: &[], media: &[], link: &|_| None,
             meshes: &|_| Vec::new(), picture: &crate::known_picture::KnownPicture::default,
             pending: &[], catalog: None, text_wired: false, spoken: None,
@@ -295,13 +295,23 @@ mod tests {
             let fields: &[&str] = if matches!(ty, "particlemorph" | "inktransition") {
                 &["aspect", "duration", "backdrop", "color", "seed", "plan", "mode", "word", "fit", "direction", "detail", "scatter", "playback", "hold"]
             } else {
-                &["aspect", "duration", "backdrop", "color", "effect", "density", "seed", "cycles", "path", "plan", "clip", "layout"]
+                &["aspect", "duration", "backdrop", "color", "effect", "density", "seed", "cycles", "path", "size", "travel", "plan", "clip", "layout"]
             };
             for &field in fields {
                 for value in values.as_array().unwrap() {
                     cases.push(json!({ "id": "n", "type": ty, "fields": { (field): value } }));
                 }
             }
+        }
+        for value in values.as_array().unwrap().iter().chain(&[json!("original"), json!("auto")]) {
+            cases.push(json!({"id":"n", "type":"particlemorph", "end":true, "fields":{"fit":value}}));
+        }
+        for fields in [
+            json!({"path":"bad", "size":"", "travel":"0", "plan":" OrBiT "}),
+            json!({"path":"still", "size":0, "travel":46, "plan":{"size":40}}),
+            json!({"path":"custom", "size":"bad", "plan":{"points":[[0,0,0],[20,80,50]], "size":65}}),
+        ] {
+            cases.push(json!({"id":"n", "type":"animate2d", "fields":fields}));
         }
         for fields in [
             json!({"word": "🌸".repeat(64)}), json!({"word": "🌸".repeat(65)}), json!({"word": " A\nB "}),
@@ -316,8 +326,9 @@ mod tests {
             session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
                 "import('./motion/card.mjs').then(({{ blocked }}) => {{
                     const loadMedia = async () => ({{ media: {{ animationReady() {{}} }} }});
-                    const links = [{{from: {{node:'u', port:'image'}}, to: {{node:'n', port:'image'}}}}];
                     return Promise.all({}.map(async n => {{
+                        const ports = n.end ? ['image', 'image2'] : ['image'];
+                        const links = ports.map(port => ({{from: {{node:'u', port:'image'}}, to: {{node:'n', port}}}}));
                         const nodes = [{{id:'u', type:'upload'}}, n];
                         return (await blocked({{nodes, links}}, new Set(['n']), {{loadMedia}}))?.message ?? null;
                     }}));
@@ -331,6 +342,7 @@ mod tests {
                 id: "n".into(), ty: case["type"].as_str().unwrap().into(), name: None,
                 fields: case["fields"].as_object().unwrap().clone(), unknown: false,
             };
+            given.ports = if case["end"] == true { &[("image", true), ("image2", true)] } else { &[("image", true)] };
             let text = crate::motion::check(&node, &given).err().map(|error| error.message);
             assert_eq!(text.as_deref(), expected.as_str(), "{case}");
         }

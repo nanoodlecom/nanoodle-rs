@@ -4,6 +4,7 @@
 
 - **Animate 2D** (`animate2d`) draws a moving picture or a sprite sheet. **Particle backdrop** (`particles`) draws one of seven looping scenes. Both render locally with Chromium and FFmpeg and need no key.
 - **Particle morph** (`particlemorph`) turns a picture into sparks that form a word or another picture. **Ink transition** (`inktransition`) reveals one picture through another. Both make a silent MP4 locally, either one way or in a loop.
+- Partial Animate 2D plans keep the card’s path, size and travel unless the plan replaces them. Particle morph can auto-fit both pictures with `fit: "auto"`. Existing films keep their original framing.
 - **Motion director** (`motiondirector`) edits a motion plan for Animate 2D, Particle morph or Ink transition. Set `target` to match the receiving step. Only an omitted target defaults to Animate 2D. Invalid targets stop the run before any model request. The director uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
 - The executor checks wires to these steps and validates known plans, sprite layouts, particle settings and transitions before any paid step runs. Diagnostics for broken wires name the nodes to reconnect.
 - Motion plans and other JSON sent to models match the editor’s number formatting, including ties in the last decimal place.

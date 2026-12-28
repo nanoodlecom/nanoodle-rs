@@ -292,6 +292,16 @@
             "key": "p.mode"
           },
           {
+            "key": "p.fit",
+            "label": "Picture fit",
+            "kind": "select",
+            "def": "original",
+            "options": [
+              "auto",
+              "original"
+            ]
+          },
+          {
             "key": "p.scatter"
           },
           {
@@ -373,7 +383,7 @@
   },
   {
     "name": "optional",
-    "note": "An optional end picture can be missing, so the word remains a setting.",
+    "note": "An optional end picture exposes both its fit and the fallback word.",
     "command": "inspect",
     "graph": {
       "nodes": [
@@ -408,10 +418,22 @@
       "warnings": [],
       "report": {
         "settings": {
-          "$contains": {
-            "key": "p.word",
-            "def": "BLOOM"
-          }
+          "$contains": [
+            {
+              "key": "p.fit",
+              "label": "Picture fit",
+              "kind": "select",
+              "def": "original",
+              "options": [
+                "auto",
+                "original"
+              ]
+            },
+            {
+              "key": "p.word",
+              "def": "BLOOM"
+            }
+          ]
         }
       }
     }

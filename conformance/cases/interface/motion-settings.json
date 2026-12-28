@@ -1,7 +1,7 @@
 [
   {
     "name": "listed",
-    "note": "the path is not listed when there is a plan. The plan, the layout and the clip never are, and a wired setting is not either",
+    "note": "A saved or text plan can be partial. Keep path, size and travel available. Omit the plan, layout, clip and wired settings.",
     "command": "inspect",
     "graph": {
       "nodes": [
@@ -27,6 +27,9 @@
           {"key": "p.seed", "kind": "number", "def": 7, "min": 0, "max": 9999},
           {"key": "p.aspect", "kind": "select", "def": "16:9", "options": ["16:9", "9:16", "1:1"]},
           {"key": "p.duration", "kind": "number", "def": "5", "min": 1, "max": 30},
+          {"key": "n.path", "kind": "select", "def": "drift", "options": ["drift", "orbit", "figure8", "bounce", "still"]},
+          {"key": "n.size", "kind": "number", "def": "42", "min": 1, "max": 100},
+          {"key": "n.travel", "kind": "number", "def": "18", "min": 0, "max": 45},
           {"key": "n.duration", "kind": "number", "def": "5", "min": 1, "max": 30},
           {"key": "n.aspect", "kind": "select", "def": "16:9", "options": ["16:9", "9:16", "1:1"]},
           {"key": "n.backdrop", "kind": "select", "def": "auto", "options": ["auto", "sea", "solid"]},
@@ -42,6 +45,8 @@
           {"key": "n.cycles", "kind": "number", "def": "1", "min": 1, "max": 4},
           {"key": "n.seed", "kind": "number", "def": "1", "min": 0, "max": 9999},
           {"key": "m.path", "kind": "select", "def": "drift", "options": ["drift", "orbit", "figure8", "bounce", "still"]},
+          {"key": "m.size"},
+          {"key": "m.travel"},
           {"key": "m.duration"},
           {"key": "m.aspect"},
           {"key": "m.backdrop", "kind": "select", "def": "Sea", "options": ["auto", "sea", "solid"]},
@@ -50,6 +55,9 @@
           {"key": "m.density"},
           {"key": "m.cycles"},
           {"key": "m.seed"},
+          {"key": "w.path"},
+          {"key": "w.size"},
+          {"key": "w.travel"},
           {"key": "w.duration"},
           {"key": "w.aspect"},
           {"key": "w.backdrop"},

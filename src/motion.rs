@@ -3,7 +3,7 @@
 //! can be checked without Chromium, even before an earlier step is paid for.
 //! The page checks the sheet against its actual picture when it draws.
 
-use crate::motion_plan::{longer_than, parse_json, read, transition, EFFECTS};
+use crate::motion_plan::{animation, longer_than, parse_json, transition, EFFECTS};
 use crate::requirements::Given;
 use crate::unset::{js_number, js_trim};
 use crate::values::{compact_json, js_string, number, truthy};
@@ -27,11 +27,11 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
     let known = |name: &str| !given.pending.contains(&name);
     let field = |name: &str| node.fields.get(name).filter(|value| known(name) && !value.is_null());
     let alone = node.ty == "particles";
-    let planned = if alone || !known("plan") {
+    let planned = if alone || directed(given) {
         true
     } else {
-        let plan = field("plan").filter(|value| !value.as_str().is_some_and(|s| js_trim(s).is_empty()));
-        read(plan.or_else(|| field("path")))?["effect"] != "none"
+        let plan = animation(field("plan"), &node.fields, given.pending)?;
+        !known("plan") || plan["effect"] != "none"
     };
 
     if !known("effect") || particles(field("effect"), alone, planned)? {
@@ -102,9 +102,12 @@ fn check_color(color: Option<&Value>) -> Result<()> {
 
 /// A director supplies every motion setting. A Text, Choice or other
 /// source may only replace some of them, so check the others now.
-fn check_transition(node: &Node, given: &Given) -> Result<()> {
+fn directed(given: &Given) -> bool {
     let mut plans = given.sources.iter().filter(|source| source.0 == "plan").peekable();
-    let directed = given.pending.contains(&"plan") && plans.peek().is_some() && plans.all(|source| source.3 == "motiondirector");
+    given.pending.contains(&"plan") && plans.peek().is_some() && plans.all(|source| source.3 == "motiondirector")
+}
+
+fn check_transition(node: &Node, given: &Given) -> Result<()> {
     let settled;
     let fields = if given.pending.is_empty() {
         &node.fields
@@ -113,7 +116,7 @@ fn check_transition(node: &Node, given: &Given) -> Result<()> {
             .map(|(key, value)| (key.clone(), value.clone())).collect();
         &settled
     };
-    if !directed {
+    if !directed(given) {
         transition(&node.ty, fields.get("plan"), fields)?;
     }
     check_aspect(fields.get("aspect"))?;
@@ -125,8 +128,8 @@ fn check_transition(node: &Node, given: &Given) -> Result<()> {
         return Ok(());
     }
 
+    let end = given.ports.contains(&("image2", true));
     if !given.pending.contains(&"mode") {
-        let end = given.ports.contains(&("image2", true));
         let mode = truthy(fields.get("mode"));
         if mode.is_none_or(|v| *v == "morph") {
             if !end && fields.get("word").is_some_and(|v| !v.is_null() && !v.as_str().is_some_and(valid_word)) {
@@ -137,6 +140,9 @@ fn check_transition(node: &Node, given: &Given) -> Result<()> {
         } else if end {
             return Err(invalid("Only Morph uses an end image. Choose Morph or disconnect that picture."));
         }
+    }
+    if end && truthy(fields.get("fit")).is_some_and(|v| !matches!(v.as_str(), Some("auto" | "original"))) {
+        return Err(invalid("Choose Auto-fit both or Original."));
     }
     if truthy(fields.get("backdrop")).is_some_and(|v| !matches!(v.as_str(), Some("night" | "solid"))) {
         return Err(invalid("Choose Night sky or Solid."));

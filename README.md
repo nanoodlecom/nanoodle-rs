@@ -207,12 +207,17 @@ Chromium. Set `NANOODLE_CHROME` when it is not found.
 These four steps make a silent MP4 on the `video` output. They use Chromium and FFmpeg
 with an H.264 encoder. No model or key is needed. Set `duration` to 1–30 seconds.
 
-- **Animate 2D** (`animate2d`) moves an `image` along a path such as `orbit`. For a moving sprite,
-  connect `sheet` and `layout` from the same Draw 2D step to `image` and `layout`.
+- **Animate 2D** (`animate2d`) moves an `image` along a `path` such as `orbit`. Set `size`
+  to 1–100% of the shorter side and `travel` to 0–45% of each axis. A partial `plan`
+  such as `{"size":65}` keeps your path and travel. A Motion director supplies all three.
+  For a moving sprite, connect `sheet` and `layout` from the same Draw 2D step to
+  `image` and `layout`.
 - **Particle backdrop** (`particles`) draws a looping scene such as fireflies, petals or rain.
   Both `particles` and `animate2d` can draw lights over an optional `background` picture.
 - **Particle morph** (`particlemorph`) turns the first picture (`image`) into sparks that form
   a word (`word`) or a second picture (`image2`). With no inputs a butterfly becomes BLOOM.
+  With an end picture, set `fit` to `auto` to center the visible subjects and trim transparent
+  margins. Leave `fit` out or use `original` to keep the pictures’ framing.
   For just the first picture breaking apart or coming together, set `mode` to `scatter` or
   `gather` and leave `image2` disconnected.
 - **Ink transition** (`inktransition`) reveals `image2` through `image`. Try `direction` set to

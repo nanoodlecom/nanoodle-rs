@@ -69,3 +69,67 @@ fn the_films_report_progress_and_cost_nothing() {
     assert_eq!((run.cost_usd, run.cost_exact), (0.0, true));
     assert!(provider.requests().is_empty());
 }
+
+#[test]
+fn animation_controls_stay_visible_under_partial_plans() {
+    let provider = Provider::echo();
+    let film = node("film", "animate2d", json!({"plan":{"size":60}}));
+    let saved = provider.workflow(graph(std::slice::from_ref(&film), &[]));
+    for (key, default, min, max) in [("film.size", "42", 1.0, 100.0), ("film.travel", "18", 0.0, 45.0)] {
+        let setting = saved.find_setting(key).unwrap();
+        assert_eq!(setting.kind, nanoodle::Kind::Number);
+        assert_eq!((setting.default, setting.min, setting.max), (Some(json!(default)), Some(min), Some(max)));
+    }
+    assert_eq!(saved.find_setting("film.path").unwrap().default, Some(json!("drift")));
+    for (source, visible) in [
+        (node("s", "text", json!({"text":"orbit"})), [true, true, true]),
+        (node("s", "choice", json!({"options":" Drift \n ORBIT \n still "})), [false, true, true]),
+        (node("s", "choice", json!({"options":"orbit\n{\"size\":65}"})), [true, true, true]),
+        (node("s", "choice", json!({"options":"  "})), [true, true, true]),
+        (node("s", "llm", json!({})), [true, true, true]),
+        (node("s", "motiondirector", json!({})), [false, false, false]),
+    ] {
+        let workflow = provider.workflow(graph(&[source, film.clone()], &["s.text > film.plan"]));
+        assert_eq!(["film.path", "film.size", "film.travel"].map(|key| workflow.find_setting(key).is_ok()), visible);
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn check_fallback_controls_before_paying_for_a_partial_plan() {
+    let provider = Provider::echo();
+    for (fields, wire, problem) in [
+        (json!({"size":0}), "write.text > film.plan", "Set size"),
+        (json!({"path":"zigzag"}), "write.text > film.plan", "Choose drift"),
+        (json!({"size":0, "travel":46}), "partial.text > film.plan", "Set travel"),
+        (json!({"plan":{"travel":0}}), "bad.text > film.size", "Set size"),
+        (json!({"plan":{"size":65}}), "bad.text > film.travel", "Set travel"),
+    ] {
+        let workflow = provider.workflow(graph(&[
+            node("write", "llm", json!({"model":"demo", "prompt":"move"})),
+            node("bad", "text", json!({"text":"101"})),
+            node("partial", "text", json!({"text":"{\"size\":65}"})),
+            node("film", "animate2d", fields),
+        ], &[wire]));
+        let failure = workflow.run(RunOptions::new()).unwrap_err();
+        assert_eq!(failure.code, Some(ErrorCode::InvalidSetting), "{wire}: {failure}");
+        assert_eq!(failure.node_id.as_deref(), Some("film"));
+        assert!(failure.message.contains(problem), "{wire}: {failure}");
+        assert!(failure.result.is_none());
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn a_director_replaces_every_animation_control() {
+    if chromium().is_none() || on_path("ffmpeg").is_none() { return; }
+    let edit = "--- a/motion.json\n+++ b/motion.json\n@@ -2 +2 @@\n-  \"path\": \"drift\",\n+  \"path\": \"orbit\",";
+    let provider = Provider::start(move |_| common::chat(edit, 0.0));
+    let workflow = provider.workflow(graph(&[
+        node("d", "motiondirector", json!({"model":"demo", "prompt":"Orbit"})),
+        node("film", "animate2d", json!({"duration":1, "path":"bad", "size":-1, "travel":100})),
+    ], &["d.text > film.plan"]));
+    let run = workflow.run(RunOptions::new()).unwrap();
+    assert!(run.nodes["film"].out["video"].as_str().unwrap().starts_with("data:video/mp4;base64,"));
+    assert_eq!(provider.requests().len(), 1);
+}

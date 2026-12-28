@@ -38,7 +38,9 @@
     "path",
     "plan",
     "seed",
-    "timeoutMs"
+    "size",
+    "timeoutMs",
+    "travel"
    ],
    "runIf": true,
    "outputs": [
@@ -67,10 +69,23 @@
       "bounce",
       "still"
      ],
-     "unlessSet": [
-      "plan"
-     ],
      "default": "drift"
+    },
+    {
+     "field": "size",
+     "label": "Size (%)",
+     "kind": "number",
+     "min": 1,
+     "max": 100,
+     "default": "42"
+    },
+    {
+     "field": "travel",
+     "label": "Travel (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 45,
+     "default": "18"
     },
     {
      "field": "duration",
@@ -2638,6 +2653,7 @@
     "backdrop",
     "color",
     "duration",
+    "fit",
     "hold",
     "mode",
     "plan",
@@ -2673,6 +2689,17 @@
       "gather"
      ],
      "default": "morph"
+    },
+    {
+     "field": "fit",
+     "label": "Picture fit",
+     "kind": "select",
+     "options": [
+      "auto",
+      "original"
+     ],
+     "needs": "image2",
+     "default": "original"
     },
     {
      "field": "word",

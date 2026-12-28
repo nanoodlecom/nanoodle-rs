@@ -9,10 +9,12 @@ use serde_json::{json, Value};
 #[test]
 fn a_bad_transition_stops_the_workflow_before_a_request() {
     let provider = Provider::echo();
-    let cases: [(&str, Value, &[&str], &str); 7] = [
+    let cases: [(&str, Value, &[&str], &str); 9] = [
         ("particlemorph", json!({"word":"A\nB"}), &[], "one line"),
         ("particlemorph", json!({"word":"🌸".repeat(65)}), &[], "64 characters"),
         ("particlemorph", json!({"mode":"scatter"}), &["art.image > film.image2"], "Only Morph"),
+        ("particlemorph", json!({"fit":"stretch"}), &["art.image > film.image2"], "Auto-fit both"),
+        ("particlemorph", json!({}), &["art.image > film.image2", "fit.text > film.fit"], "Auto-fit both"),
         // A model may return a partial plan. The other controls must be usable.
         ("particlemorph", json!({"scatter":"151"}), &["write.text > film.plan"], "Set scatter"),
         ("inktransition", json!({"plan":{"detail":"20"}}), &[], "Set edge detail"),
@@ -23,6 +25,7 @@ fn a_bad_transition_stops_the_workflow_before_a_request() {
         let workflow = provider.workflow(graph(&[
             node("write", "llm", json!({"model":"demo", "prompt":"write"})),
             node("art", "upload", json!({"image":noise(12, 12, 255)})),
+            node("fit", "text", json!({"text":"cover"})),
             node("film", ty, fields),
         ], links));
         let failure = workflow.run(RunOptions::new()).unwrap_err();
@@ -32,6 +35,23 @@ fn a_bad_transition_stops_the_workflow_before_a_request() {
         assert!(failure.result.is_none());
         assert!(provider.requests().is_empty());
     }
+}
+
+#[test]
+fn picture_fit_needs_an_end_wire_even_if_the_picture_is_optional() {
+    let provider = Provider::echo();
+    let film = node("film", "particlemorph", json!({}));
+    let no_end = provider.workflow(graph(std::slice::from_ref(&film), &[]));
+    assert!(no_end.find_setting("film.fit").is_err());
+    for optional in [true, false] {
+        let end = node("end", "upload", json!({"optional":optional}));
+        let workflow = provider.workflow(graph(&[end, film.clone()], &["end.image > film.image2"]));
+        let fit = workflow.find_setting("film.fit").unwrap();
+        assert_eq!(fit.options, ["auto", "original"]);
+        assert_eq!(fit.default, Some(json!("original")));
+        assert_eq!(workflow.find_setting("film.word").is_ok(), optional);
+    }
+    assert!(provider.requests().is_empty());
 }
 
 #[test]

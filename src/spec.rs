@@ -154,6 +154,8 @@ pub(crate) struct FieldSpec {
     pub when: Option<(&'static str, &'static Value)>,
     /// With a wire into this port it counts anyway.
     pub always: Option<&'static str>,
+    /// Listed only with a wire into this port.
+    pub needs: Option<&'static str>,
     /// Listed only when the workflow holds a value.
     pub only_set: bool,
     /// Not listed when each of these fields holds one or is wired.
@@ -407,6 +409,7 @@ fn field_spec(v: &'static Value) -> FieldSpec {
         max: v["max"].as_f64(),
         when: v["when"].as_array().map(|when| (when[0].as_str().expect("a field"), &when[1])),
         always: v["always"].as_str(),
+        needs: v["needs"].as_str(),
         only_set: v["onlySet"] == true,
         unless_set: texts(v, "unlessSet"),
     }

@@ -2000,7 +2000,17 @@ The editor's own modules draw this film too, in the same Chromium. They need no 
 
 #### Motion plans
 
-What a `plan` may hold, how it is read and what is refused stands with [Motion director](SPEC-motion-diff.md#the-plan), which writes them. When `plan` is blank, the field `path` takes its place and is read in the same way. A plan with keys but without `path` ignores that field.
+An `animate2d` step reads the [motion plan](SPEC-motion-diff.md#animate-2d) first. For each of `path`, `size` and `travel`, a key in the plan takes precedence over the step's own control, even if the control holds an invalid value. A path name alone replaces only `path`. A blank plan leaves all three controls in effect.
+
+| Control | Default | How the step reads it |
+| --- | --- | --- |
+| `path` | `drift` | A path name in any case, ignoring outer spaces. Whitespace alone uses the default. A custom path needs points in the plan. |
+| `size` | 42 | 1 to 100, the picture's longer side as a percentage of the shorter side of the frame. |
+| `travel` | 18 | 0 to 45, the distance from the center of the path as a percentage of each frame dimension. |
+
+Missing controls, `null` and the empty string use the default. The two numbers can also be nonblank numeric strings. A boolean or a string containing only spaces is invalid. A number inside the JSON plan must be a number. The step's `cycles` counts particle loops, while the plan's `cycles` counts trips along the path.
+
+Check the resolved settings before any paid request, including [known text wires](#checks-before-a-run). A pending plan from Motion directors alone will replace all three controls. For any other pending plan, check the controls with an empty plan because the source may supply only some keys. A pending wire into a control defers that control's check. With a pending path, a valid list of points may still receive `custom`. Check again when the wires arrive.
 
 #### Sprite sheets
 
@@ -2053,6 +2063,7 @@ Both steps take a [transition plan](SPEC-motion-diff.md#transition-plans) as JSO
 **Particle morph.** The start picture is centered and scaled to fit, with a margin on each side. Without one the step draws a butterfly. The particles sample the visible parts of the artwork. `scatter` sets their spread and `seed` determines their paths.
 
 - In `morph` the sparks form the end picture. Without one they form the trimmed `word`, or `BLOOM` for a blank word. When an end picture arrives, the word is ignored.
+- With an end picture, `fit` applies to both pictures. `original` preserves their transparent margins and is the default for saved workflows without `fit`. `auto` measures each picture’s visible bounds separately, centers that region and scales it to fit. Enlarging a cutout isolates its edges from the surrounding transparent pixels. Without an end picture the step ignores `fit` and keeps the original framing.
 - In `scatter` the start picture disperses. In `gather` the sparks assemble into that picture. Both actions ignore `word` and refuse an end picture.
 - The `night` backdrop is a night sky. `solid` fills the frame with `color`, by default `#101522`.
 
@@ -2067,6 +2078,7 @@ After the plan, check the following in order. Each failure is `invalid-setting`.
 | Ink transition, `fit` | `cover`, `contain` | `Choose Fill frame or Fit picture.` |
 | Particle morph, `mode` | `morph`, `scatter`, `gather` | `Choose Morph, Scatter or Gather.` |
 | `image2` on Particle morph | Only in `morph` | `Only Morph uses an end image. Choose Morph or disconnect that picture.` |
+| Particle morph, `fit` with `image2` | `auto`, `original` | `Choose Auto-fit both or Original.` |
 | `word` when used | Text up to 256 UTF-16 units before trimming and 64 Unicode code points after trimming, with no CR or LF left | `Use one line of up to 64 characters for the end word.` |
 | Particle morph, `backdrop` | `night`, `solid` | `Choose Night sky or Solid.` |
 

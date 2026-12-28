@@ -541,7 +541,7 @@
         {"id": "n7", "type": "animate2d", "fields": {"aspect": 0, "backdrop": 0, "color": false}},
         {"id": "n8", "type": "animate2d", "fields": {"plan": " STILL ", "color": "#AaBbCc"}},
         {"id": "n9", "type": "animate2d", "fields": {"plan": " ", "path": " Orbit "}},
-        {"id": "n10", "type": "animate2d", "fields": {"plan": "{\"x\":  20}", "path": "nowhere"}},
+        {"id": "n10", "type": "animate2d", "fields": {"plan": "{\"path\":\"orbit\",\"x\":  20}", "path": "nowhere"}},
         {"id": "n11", "type": "animate2d", "fields": {"plan": { "effect": "rain", "tilt": -0.5}}},
         {"id": "n12", "type": "animate2d", "fields": {"layout": { "cell": [4,4], "clips": { "a": { "row": 0, "frames": 2, "seconds": 1}}}, "clip": " a "}},
         {"id": "n13", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 15,\"frames\": 32,\"seconds\": 0.05,\"loop\": false}}}", "clip": null}},
@@ -651,12 +651,12 @@
   },
   {
     "name": "blank-plan-and-an-unknown-path",
-    "note": "a blank plan leaves the word to the path, which is read like a plan",
+    "note": "A blank plan uses the path control. An unknown path is invalid.",
     "graph": {
       "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "n", "type": "animate2d", "fields": {"plan": "  ", "path": "zigzag"}}],
       "links": []
     },
-    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "The motion plan needs valid JSON."}}, "refused": "n"}
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Choose drift, orbit, figure8, bounce, still or custom."}}, "refused": "n"}
   },
   {
     "name": "animation-into-an-input-for-links",

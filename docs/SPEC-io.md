@@ -66,9 +66,14 @@ If one input is given twice, the last one counts.
 
 ## Setting names
 
-Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired, and the `path` of `animate2d` while its `plan` is. The `plan`, `layout` and `clip` of an `animate2d` step are not listed: they come from the file or a wire. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
+Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
-On `particlemorph` and `inktransition`, `plan` is a text area. A saved object appears as compact JSON. A [transition plan](SPEC-motion-diff.md#transition-plans) can replace individual controls. Those controls stay in the list unless wired. On `particlemorph`, `word` is listed with `when: ["mode", "morph"]` and `color` with `when: ["backdrop", "solid"]`. An end picture on `image2` hides `word` unless an optional Image input can leave that port empty. The director's `target` can be set with `--set` and cannot be wired.
+On `animate2d`, `plan`, `layout` and `clip` come from the file or a wire. The settings list includes `path`, `size` and `travel` as [fallbacks for a partial plan](SPEC-engine.md#motion-plans). A saved plan or a text wire keeps all three available. A wire into the setting itself hides it as usual.
+
+- When every wire into `plan` comes from a Motion director, hide all three controls. Each director writes a complete plan.
+- Also hide `path` when all the sources of `plan` are directors or Choice steps offering only paths. Each such Choice must have at least one option and all its options must be `drift`, `orbit`, `figure8`, `bounce` or `still`, ignoring case, outer spaces and empty lines.
+
+On `particlemorph` and `inktransition`, `plan` is a text area. A saved object appears as compact JSON. A [transition plan](SPEC-motion-diff.md#transition-plans) can replace individual controls. Those controls stay in the list unless wired. On `particlemorph`, `word` is listed with `when: ["mode", "morph"]` and `color` with `when: ["backdrop", "solid"]`. A wire into `image2` makes `fit` available. It hides `word` unless all end pictures come from optional Image inputs. The director's `target` can be set with `--set` and cannot be wired.
 
 The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An input cannot be set with `--set`.
 
@@ -144,7 +149,9 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 
 | Step | Setting | Kind | Default | Allowed |
 | --- | --- | --- | --- | --- |
-| `animate2d` | path | select | `drift` | drift, orbit, figure8, bounce, still (unless plan is set) |
+| `animate2d` | path | select | `drift` | drift, orbit, figure8, bounce, still |
+| `animate2d` | size | number | `42` | 1 to 100 |
+| `animate2d` | travel | number | `18` | 0 to 45 |
 | `animate2d` | duration | number | `5` | 1 to 30 |
 | `animate2d` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
 | `animate2d` | backdrop | select | `auto` | auto, sea, solid |
@@ -260,6 +267,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `overlayvideo` | ending | select | `stay` | stay, loop, leave |
 | `overlayvideo` | sound | select | `below` | below, top, both |
 | `particlemorph` | mode | select | `morph` | morph, scatter, gather |
+| `particlemorph` | fit | select | `original` | auto, original (when image2 is wired) |
 | `particlemorph` | word | text | `BLOOM` | — (when mode is morph) |
 | `particlemorph` | scatter | number | `83` | 0 to 150 |
 | `particlemorph` | backdrop | select | `night` | night, solid |

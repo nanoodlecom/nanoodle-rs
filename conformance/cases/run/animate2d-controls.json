@@ -1,0 +1,244 @@
+[
+  {
+    "name": "missing-path",
+    "note": "The saved plan sets only size. Check the path control before the writer can run.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"path": "climb", "plan": {"size": 65}}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Choose drift"}}, "refused": "film"}
+  },
+  {
+    "name": "path-name",
+    "note": "A preset replaces the saved path but still reads the size control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": " Bounce ", "path": "climb", "size": 0, "travel": "12.5"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set size"}}, "refused": "film"}
+  },
+  {
+    "name": "choice",
+    "note": "The selected JSON overrides size and leaves travel to the card.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "c", "type": "choice", "fields": {"options": "bounce\n{\"size\":65}", "selected": "{\"size\":65}"}},
+        {"id": "film", "type": "animate2d", "fields": {"path": "orbit", "size": -1, "travel": "55"}}
+      ],
+      "links": [{"id": "c-film-plan", "from": {"node": "c", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set travel"}}, "refused": "film"}
+  },
+  {
+    "name": "input",
+    "note": "A supplied text input replaces the plan. Its numeric size hides the stale size control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "p", "type": "text", "name": "Plan", "fields": {"text": "{\"size\":0}"}},
+        {"id": "film", "type": "animate2d", "fields": {"path": " Orbit ", "size": -1, "travel": "12.5", "plan": "{"}}
+      ],
+      "links": [{"id": "p-film-plan", "from": {"node": "p", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "inputs": {"Plan": "```json\n{\"size\":65}\n```"},
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "zero",
+    "note": "The saved plan overrides all three invalid controls. Zero travel is an explicit override.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {
+          "id": "film",
+          "type": "animate2d",
+          "fields": {"path": "climb", "size": true, "travel": 46, "plan": {"path": "still", "size": 12.5, "travel": 0}}
+        }
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "json-numbers",
+    "note": "Numeric strings work on the card only. The JSON override must contain a number.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {
+          "id": "film",
+          "type": "animate2d",
+          "fields": {"path": "orbit", "size": "32", "travel": "12.5", "plan": "{\"size\":\"65\"}"}
+        }
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set size"}}, "refused": "film"}
+  },
+  {
+    "name": "unknown-plan",
+    "note": "A generated plan can be partial. Check the card before the model call, ignoring stale JSON under the wire.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"size": -2, "plan": "{\"size\":65}"}}
+      ],
+      "links": [{"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set size"}}, "refused": "film"}
+  },
+  {
+    "name": "boolean-size",
+    "note": "Keep a saved boolean distinct from a number when an unknown plan could use the size control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"size": true}}
+      ],
+      "links": [{"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set size"}}, "refused": "film"}
+  },
+  {
+    "name": "whitespace-travel",
+    "note": "Only an empty string uses the default. A travel control containing spaces fails before a partial plan can cost money.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"path": " Orbit ", "size": "42.5", "travel": " "}}
+      ],
+      "links": [{"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set travel"}}, "refused": "film"}
+  },
+  {
+    "name": "director",
+    "note": "A Motion Director plan replaces all three controls. The browser check comes before the director chat.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the path."}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": "{", "path": "climb", "size": -1, "travel": 46}}
+      ],
+      "links": [{"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "known-control-wires",
+    "note": "Text and Choice set the effective path, size and travel under a partial plan.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "p", "type": "text", "fields": {"text": " Orbit "}},
+        {"id": "s", "type": "text", "fields": {"text": "42.5"}},
+        {"id": "d", "type": "choice", "fields": {"options": "12.5\n0", "selected": "0"}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"x": 30}, "path": "bad", "size": -1, "travel": 55}}
+      ],
+      "links": [
+        {"id": "p-film-path", "from": {"node": "p", "port": "text"}, "to": {"node": "film", "port": "path"}},
+        {"id": "s-film-size", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "size"}},
+        {"id": "d-film-travel", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "travel"}}
+      ]
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "bad-control-wire",
+    "note": "Check the wired value instead of the valid default.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "s", "type": "text", "fields": {"text": "101"}},
+        {"id": "film", "type": "animate2d", "fields": {"size": 24, "plan": "still"}}
+      ],
+      "links": [{"id": "s-film-size", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "size"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set size"}}, "refused": "film"}
+  },
+  {
+    "name": "pending-path",
+    "note": "A pending path can supply custom for a partial plan containing points. The saved path underneath the wire is inactive.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"path": "still", "plan": {"points": [[0, 20, 70], [50, 40, 90]]}}}
+      ],
+      "links": [{"id": "writer-film-path", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "path"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "pending-size",
+    "note": "The generated size will replace the saved one. The other two controls are valid.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"size": 0, "path": "drift", "travel": "0", "plan": "{}"}}
+      ],
+      "links": [{"id": "writer-film-size", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "size"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "pending-size-bad-travel",
+    "note": "A pending size wire does not hide a bad travel control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"size": 0, "travel": 46, "plan": "{}"}}
+      ],
+      "links": [{"id": "writer-film-size", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "size"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Set travel"}}, "refused": "film"}
+  },
+  {
+    "name": "set",
+    "note": "The three settings can repair bad card values under a partial plan.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"tilt": 15}, "path": "climb", "size": 0, "travel": 50}}
+      ],
+      "links": []
+    },
+    "settings": {"film.path": "ORBIT", "film.size": "39.5", "film.travel": "0"},
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "set-limits",
+    "note": "An out-of-range override is refused before any model request.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"x": 25}}}
+      ],
+      "links": []
+    },
+    "settings": {"film.travel": "45.5"},
+    "expect": {"exit": 1, "runError": "invalid-setting", "requests": []}
+  }
+]
