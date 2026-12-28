@@ -31,26 +31,34 @@ fn system(target: &str) -> String {
     format!(include_str!("motion-director.txt"), instructions = instructions)
 }
 
-/// A missing target keeps old graphs on Animate 2D. The ordinary select
-/// reader has already normalized saved values and caller overrides.
-fn target(node: &Node) -> &str {
-    match node.fields.get("target") {
-        None | Some(Value::Null) => "animate2d",
-        Some(value) => value.as_str().unwrap_or_default(),
-    }
+/// This select has a default only when omitted. Even a saved null must
+/// survive inspection and setting overrides so preflight can reject it.
+pub(crate) fn is_target(node: &Node, field: &str) -> bool {
+    node.ty == "motiondirector" && field == "target"
+}
+
+/// Only strings can name an animation. Use the select's own accepted
+/// spelling for saved fields, overrides and both ends of a plan wire.
+pub(crate) fn read_target(value: &Value) -> Result<&'static str> {
+    value.as_str().and_then(|text| crate::spec::node_spec("motiondirector")?.reading("target")?.word(text))
+        .ok_or_else(motion_plan::invalid_target)
+}
+
+fn target(node: &Node) -> Result<&'static str> {
+    node.fields.get("target").map_or(Ok("animate2d"), read_target)
 }
 
 /// Both ends can have their animation changed by a setting override. Only
 /// compare certain sources before the run, then check what actually arrived.
 pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a Link, &'a Node)>) -> Result<()> {
-    let expected = if node.ty == "motiondirector" { target(node) } else { &node.ty };
+    let expected = if node.ty == "motiondirector" { target(node)? } else { &node.ty };
     let mut mismatch = false;
     for (link, source) in sources.filter(|(_, source)| source.ty == "motiondirector") {
         match link.to_port.as_str() {
             "word" | "effect" | "layout" | "clip" => {
                 return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "Connect Motion director to Motion plan."));
             }
-            "plan" if target(source) != expected => mismatch = true,
+            "plan" if target(source)? != expected => mismatch = true,
             _ => {}
         }
     }
@@ -69,7 +77,7 @@ fn inline_file(text: &str) -> bool {
 }
 
 pub(crate) fn check(node: &Node, known: impl Fn(&str) -> bool) -> Result<()> {
-    motion_plan::director(target(node), node.fields.get("plan").filter(|_| known("plan")))?;
+    motion_plan::director(target(node)?, node.fields.get("plan").filter(|_| known("plan")))?;
     for (key, missing, message, invalid) in [
         ("prompt", ErrorCode::MissingInput, "Describe how the subject should move.", ErrorCode::InvalidInput),
         ("model", ErrorCode::NoModel, "Choose a chat model for Motion director.", ErrorCode::InvalidSetting),
@@ -95,7 +103,7 @@ fn repeat_system(model: &str) -> bool {
 
 pub(crate) fn run(node: &Node, step: &Step) -> Result<NodeOutcome> {
     let model = model_of(node);
-    let target = target(node);
+    let target = target(node)?;
     let before = pretty_json(&motion_plan::director(target, node.fields.get("plan"))?);
     let system = system(target);
     let mut user = format!("{}\nFile: motion.json\nContent:\n{before}", prompt_of(node));

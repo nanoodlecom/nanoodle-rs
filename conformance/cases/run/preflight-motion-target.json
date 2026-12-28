@@ -1,0 +1,36 @@
+[
+  {
+    "name": "null",
+    "note": "an explicit null is not an omitted target. Refuse it before asking the first model to write the prompt",
+    "graph": {
+      "nodes": [
+        { "id": "w", "type": "llm", "fields": { "model": "m", "prompt": "Describe a movement" } },
+        { "id": "d", "type": "motiondirector", "fields": { "model": "m", "target": null } }
+      ],
+      "links": [{ "from": { "node": "w", "port": "text" }, "to": { "node": "d", "port": "prompt" } }]
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "d", "requestCount": 0 }
+  },
+  {
+    "name": "empty",
+    "note": "reading a saved setting must not turn a blank target into a paid Animate 2D edit",
+    "graph": {
+      "nodes": [
+        { "id": "d", "type": "motiondirector", "fields": { "model": "m", "target": "", "prompt": "Make it drift" } }
+      ],
+      "links": []
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "d", "requestCount": 0 }
+  },
+  {
+    "name": "list",
+    "note": "a one-item list cannot choose an animation by being read as text",
+    "graph": {
+      "nodes": [
+        { "id": "d", "type": "motiondirector", "fields": { "model": "m", "target": ["inktransition"], "prompt": "Spread from the center" } }
+      ],
+      "links": []
+    },
+    "expect": { "exit": 1, "runError": "invalid-setting", "refused": "d", "requestCount": 0 }
+  }
+]

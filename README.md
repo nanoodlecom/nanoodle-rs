@@ -224,8 +224,11 @@ film. A partial JSON `plan` overrides just the settings it names. For example,
 `{"hold":15,"playback":"once"}` holds each end for 15% of the film.
 
 To edit [a motion plan](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-motion-diff.md#the-plan)
-with **Motion director** (`motiondirector`), set its `target` to `animate2d` (the default),
+with **Motion director** (`motiondirector`), set its `target` to `animate2d`,
 `particlemorph` or `inktransition` and wire `text` to the matching step’s `plan`.
+Omit `target` to use Animate 2D. A blank, `null` or unrecognized target stops the run
+before any model request. You can correct a saved target with `--set d.target=particlemorph`
+if the director’s node ID is `d`.
 The director sends your instructions and starting plan in one paid chat request.
 Rust applies the edit in memory. If it fails, the report keeps the cost and the step
 makes no second request.

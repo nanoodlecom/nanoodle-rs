@@ -23,6 +23,10 @@ fn invalid(message: impl Into<String>) -> NanoodleError {
     NanoodleError::with_code(ErrorCode::InvalidSetting, message)
 }
 
+pub(crate) fn invalid_target() -> NanoodleError {
+    invalid("Choose Animate 2D, Particle morph or Ink transition.")
+}
+
 /// The editor counts UTF-16 units. A stored half-pair is one such unit.
 pub(crate) fn longer_than(text: &str, limit: usize) -> bool {
     if text.len() <= limit {
@@ -122,7 +126,7 @@ pub(crate) fn transition(ty: &str, value: Option<&Value>, fields: &Map<String, V
             json!({ "detail": 74, "direction": "right", "duration": 8, "playback": "loop", "hold": 6, "seed": 42 }),
             "Use detail, direction, duration, playback, hold or seed for Ink transition.",
         ),
-        _ => return Err(invalid("Choose Animate 2D, Particle morph or Ink transition.")),
+        _ => return Err(invalid_target()),
     };
     let parsed;
     let input = match value {

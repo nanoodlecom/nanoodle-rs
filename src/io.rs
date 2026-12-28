@@ -168,10 +168,14 @@ pub(crate) struct InputEntry<'g> {
     pub options: Vec<String>,
 }
 
-/// What a saved graph holds in a field. An empty text or list is nothing, and
-/// so is a list of nothing.
+/// A director's target must stay visible even when invalid. For other
+/// fields an empty text, an empty list or a list of nothing is absent.
 fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
-    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !(value.is_array() && js_string(value).is_empty()))
+    let value = node.fields.get(field)?;
+    if crate::motion_director::is_target(node, field) {
+        return Some(value);
+    }
+    (!value.is_null() && *value != "" && !(value.is_array() && js_string(value).is_empty())).then_some(value)
 }
 
 pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
@@ -712,8 +716,13 @@ impl<'a> SettingNames<'a> {
 
 /// An override in the form the graph stores it, or why it cannot run. Only
 /// what is knowable offline is refused: model ids and lists that depend on
-/// the model are left to the provider. The stored value is always accepted.
-pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Value>) -> std::result::Result<Value, String> {
+/// the model are left to the provider. A stored value is accepted unless
+/// it is an invalid Motion director target.
+pub(crate) fn setting_value(setting: &Setting, value: &Value, node: &Node) -> std::result::Result<Value, String> {
+    if crate::motion_director::is_target(node, &setting.field) {
+        return crate::motion_director::read_target(value).map(Value::from).map_err(|error| error.message);
+    }
+    let stored = node.fields.get(&setting.field);
     let key = &setting.key;
     if let Some(shape) = crate::values::not_scalar(value) {
         return Err(format!("setting \"{key}\" expects a scalar — got {shape}"));

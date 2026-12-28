@@ -1,5 +1,39 @@
 [
   {
+    "name": "ink-transition-target",
+    "note": "a misspelled Ink transition target must stop the earlier picture request even with an empty starting plan",
+    "graph": {
+      "nodes": [
+        { "id": "e", "type": "image", "fields": { "model": "m1", "prompt": "cat" } },
+        { "id": "a", "type": "motiondirector", "fields": { "model": "m", "prompt": "Spread from the center", "target": "ink-transition" } }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "particle-morph-target",
+    "note": "a blank override cannot replace Particle morph with a paid Animate 2D edit",
+    "settings": { "a.target": "   " },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "motiondirector", "fields": { "model": "m", "prompt": "Hold the word longer", "target": "particlemorph" } }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
     "name": "plan-is-no-json",
     "note": "a saved plan is read before anything is paid",
     "graph": {

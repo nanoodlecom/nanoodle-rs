@@ -47,7 +47,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | A setting, plan or sprite layout of `particles` or `animate2d` that [the editor refuses](#particle-backdrops-and-animate-2d) | `invalid-setting`, `missing-input` |
 | A [transition](#particle-morph-and-ink-transition) with an invalid control, plan or end word, an end image that the action cannot use, or a Motion director connected to the wrong step or field | `invalid-setting`, `invalid-input` |
 | A `finish` of `vlettering` that does not exist, or a texture for a [`qr`](#qr-codes) that is no whole recipe | `invalid-setting` |
-| A plan, a prompt or a model that [Motion director](SPEC-motion-diff.md#before-the-request) cannot take | `invalid-setting`, `invalid-input`, `missing-input`, `no-model` |
+| A target, plan, prompt or model that [Motion director](SPEC-motion-diff.md#before-the-request) cannot take | `invalid-setting`, `invalid-input`, `missing-input`, `no-model` |
 | A Choice without options, a pick with fewer than two pictures, fewer than two labels or levels | `missing-input` |
 | A picture, sound, clip or document wired to a model that the [catalog](#catalogs) says cannot take it, or [more of them](#how-many-pictures-an-edit-takes) than it takes | `unsupported-model-input` |
 | A picture or video model that [needs an input](#what-a-model-needs) which the step has no port for | `unsupported-model-input` |
@@ -739,7 +739,7 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 
 ### Motion director
 
-`motiondirector` sends one chat request, with `temperature` 0, for a change to a motion plan. The director's `target` selects the plan for `animate2d` (the default), `particlemorph` or `inktransition`. Patchling applies the returned diff locally. The `text` output is the complete new plan for the selected step. An unusable answer fails the step with `empty-result` and its price. There is no paid repair. See [plan formats and diff rules](SPEC-motion-diff.md) and [matching a director with its destination](#particle-morph-and-ink-transition).
+`motiondirector` sends one chat request, with `temperature` 0, for a change to a motion plan. The director's `target` selects the plan for `animate2d`, `particlemorph` or `inktransition`. Only a missing target defaults to `animate2d`. An explicit blank, `null` or any other [invalid target](SPEC-motion-diff.md#before-the-request) stops the whole run before any paid request. Patchling applies the returned diff locally. The `text` output is the complete new plan for the selected step. An unusable answer fails the step with `empty-result` and its price. There is no paid repair. See [plan formats and diff rules](SPEC-motion-diff.md) and [matching a director with its destination](#particle-morph-and-ink-transition).
 
 ### Decide
 

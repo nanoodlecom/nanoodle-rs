@@ -100,13 +100,14 @@ A choice that is not in the list goes to the step unchanged, whether it was save
 
 Any other wired number is checked against the limits as it arrived. `0`, `-1`, `49` or `100` on `frames` of a `vframes` step fails the step. It is not moved into the range first.
 
-`--set` always accepts the value that is already saved.
+`--set` accepts the value that is already saved except for an invalid Motion director `target`. A valid override can repair the saved target before a run.
 
 `inspect` shows a saved value as it is written. What depends on it follows these rules: the outputs of a `render3d` step with the `mode` `VIDEO`, the defaults of a `slice-3d` step with the `preset` `Character`, and the check for [two wires into one input](SPEC-format.md#a-wire) behind a `decide` step with the `mode` `YesNo`.
 
 ### Blank values
 
-- A blank setting means "not set". The default applies. That holds for a yes/no and a choice too: a blank `outline` of `slice-3d` is a yes, because that is its default.
+- A Motion director defaults to `animate2d` only when `target` is missing. Inspection keeps an explicit blank or `null` visible. A blank, a non-string or an unknown target is [refused before any paid request](SPEC-motion-diff.md#before-the-request).
+- For other settings a blank means "not set". The default applies. That holds for a yes/no and a choice too: a blank `outline` of `slice-3d` is a yes, because that is its default.
 - A blank value for a required input keeps the saved one. A blank value for an optional input clears it.
 - A saved `system` message that is missing or `""` becomes `You are a helpful, concise assistant.` A message of spaces, or a blank value from a caller or a wire, means no system message, unless the wire comes from an [optional Text or Document input](SPEC-engine.md#wires-that-leave-a-field-alone).
 - For lengths, sizes and token limits, zero also means "not set": the empty text, `false`, `0`, `"0"`, and anything that is not text or a number. The step then uses its default or sends nothing. See [requests](SPEC-engine.md#empty-lengths-and-sizes).

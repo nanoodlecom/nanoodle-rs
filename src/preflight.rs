@@ -169,6 +169,12 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                 continue;
             }
             let normal = match field_of(graph, &changes, index, field) {
+                // A director's target cannot be wired. Check it even when a
+                // gate or onError could defer the rest of the step's checks.
+                Some(value) if crate::motion_director::is_target(node, field) => {
+                    let target = crate::motion_director::read_target(value).map_err(|error| error.at_node(&node.id))?;
+                    (value != target).then(|| Some(target.into()))
+                }
                 Some(value) => normal_field(&node.id, field, reading, value)?,
                 None => None,
             };
@@ -327,7 +333,7 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
             );
             return Err(NanoodleError::with_code(ErrorCode::Locked, message).blaming(&setting.node_id));
         }
-        match setting_value(setting, &value, graph.nodes[node].fields.get(&setting.field)) {
+        match setting_value(setting, &value, &graph.nodes[node]) {
             Ok(value) => resolved.push((node, setting.field.clone(), Some(value).filter(|value| !value.is_null()))),
             Err(problem) => problems.push(NanoodleError::with_code(ErrorCode::InvalidSetting, problem).at_node(&setting.node_id)),
         }

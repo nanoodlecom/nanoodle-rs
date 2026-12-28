@@ -6,7 +6,7 @@ nanoodle-js runs the website's own code for this, with [Patchling](https://githu
 
 ## The plan
 
-The director's `target` chooses the kind of plan. It defaults to `animate2d`. The other choices are `particlemorph` and `inktransition`. The target is a [select setting](SPEC-io.md#how-values-are-read) on the step and stays out of the JSON. The director always writes all the keys of the chosen plan in the order given below.
+The director's `target` chooses the kind of plan. Only an omitted target defaults to `animate2d`. The other choices are `particlemorph` and `inktransition`. The target is a [select setting](SPEC-io.md#how-values-are-read) on the step and stays out of the JSON. The director always writes all the keys of the chosen plan in the order given below.
 
 ### Animate 2D
 
@@ -102,7 +102,9 @@ Characters are UTF-16 units everywhere on this page. An emoji counts as two.
 
 ## Before the request
 
-Check the target even when the plan has yet to arrive. Check a direct wire from another Motion director to `plan` for a [matching target](SPEC-engine.md#particle-morph-and-ink-transition). Then check the plan (`invalid-setting`), the prompt and the model in order. The run checks everything it already knows before any paid request.
+Check the target after applying any setting override and before any paid request. This check also applies to a director on a conditional path, a director with `onError: "skip"`, and a director whose plan or prompt has yet to arrive. The cost estimate checks the saved target even without a catalog. Accept a name in any case with outer whitespace. Reject an explicit `null`, a blank string, a list, any other non-string, or an unknown name with `invalid-setting`.
+
+Check the target again at the step. Check a direct wire from another Motion director to `plan` for a [matching target](SPEC-engine.md#particle-morph-and-ink-transition). Then check the plan (`invalid-setting`), the prompt and the model in order. The run checks everything it already knows before any paid request.
 
 | Problem | Message | Code |
 | --- | --- | --- |

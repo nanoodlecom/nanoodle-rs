@@ -95,8 +95,8 @@ fn the_selected_animation_determines_the_file_and_the_instructions() {
     ] {
         let edit = format!("--- a/motion.json\n+++ b/motion.json\n@@ -{line} +{line} @@\n-  {old},\n+  {new},");
         let provider = Provider::start(move |_| chat(&edit, 0.02));
-        let workflow = provider.workflow(graph(&[transition_director("d", "animate2d")], &[]));
-        let result = workflow.run(RunOptions::new().setting("d.target", target.to_uppercase())).unwrap();
+        let workflow = provider.workflow(graph(&[transition_director("d", "")], &[]));
+        let result = workflow.run(RunOptions::new().setting("d.target", format!(" {} ", target.to_uppercase()))).unwrap();
         let requests = provider.requests();
         assert_eq!(requests.len(), 1);
         let system = requests[0].body["messages"][0]["content"].as_str().unwrap();
@@ -170,12 +170,58 @@ fn a_conditional_director_is_checked_when_its_plan_arrives() {
 }
 
 #[test]
-fn a_saved_list_does_not_select_an_animation_by_implicit_conversion() {
+fn only_an_omitted_target_defaults_to_animate_2d() {
     let provider = Provider::echo();
-    let mut director = transition_director("d", "animate2d");
-    director["fields"]["target"] = json!(["inktransition"]);
-    let failure = provider.workflow(graph(&[director], &[])).run(RunOptions::new()).unwrap_err();
-    assert_eq!(failure.code, Some(ErrorCode::InvalidSetting));
-    assert!(failure.result.is_none());
+    let omitted = provider.workflow(graph(&[director()], &[]));
+    assert_eq!(omitted.find_setting("d.target").unwrap().default, Some(json!("animate2d")));
+    for target in [
+        json!(null), json!(""), json!(" \t\u{feff} "), json!([]), json!(["inktransition"]),
+        json!({"name":"animate2d"}), json!(false), json!(0), json!("particles"),
+    ] {
+        let mut saved = director();
+        saved["fields"]["target"] = target.clone();
+        let workflow = provider.workflow(graph(&[saved], &[]));
+        assert_eq!(workflow.find_setting("d.target").unwrap().default.as_ref(), Some(&target));
+        for (candidate, options) in [
+            (&workflow, RunOptions::new()),
+            (&workflow, RunOptions::new().setting("d.target", target.clone())),
+            (&omitted, RunOptions::new().setting("d.target", target.clone())),
+        ] {
+            let failure = candidate.run(options).unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::InvalidSetting), "{target}: {failure}");
+            assert!(failure.message.contains("Choose Animate 2D, Particle morph or Ink transition."));
+            assert_eq!(failure.node_id.as_deref(), Some("d"));
+            assert!(failure.result.is_none());
+        }
+    }
     assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn a_bad_target_is_known_before_even_an_upstream_request() {
+    let provider = Provider::echo();
+    for wire in ["first.text > d.prompt", "first.text > d.runIf", "first.text > d.plan", "d.text > first.plan"] {
+        let first = transition_director("first", "animate2d");
+        for (stored, options) in [("  ", RunOptions::new()), ("animate2d", RunOptions::new().setting("d.target", Value::Null))] {
+            let mut bad = transition_director("d", stored);
+            if !wire.ends_with("runIf") {
+                bad["fields"]["onError"] = "skip".into();
+            }
+            let workflow = provider.workflow(graph(&[first.clone(), bad], &[wire]));
+            let failure = workflow.run(options).unwrap_err();
+            assert_eq!(failure.code, Some(ErrorCode::InvalidSetting), "{wire}: {failure}");
+            assert_eq!(failure.node_id.as_deref(), Some("d"));
+            assert!(failure.result.is_none());
+        }
+    }
+    assert!(provider.requests().is_empty());
+}
+
+#[test]
+fn saved_target_uses_the_same_select_spelling_as_an_override() {
+    let provider = Provider::start(|_| chat(EDIT, 0.0));
+    let workflow = provider.workflow(graph(&[transition_director("d", "  Animate2D  ")], &[]));
+    let result = workflow.run(RunOptions::new()).unwrap();
+    assert!(result.outputs["d"].as_str().unwrap().contains("orbit"));
+    assert_eq!(provider.requests().len(), 1);
 }
