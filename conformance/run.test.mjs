@@ -2,7 +2,7 @@
 // The executors here are tiny fakes, so this needs no nanoodle build and no network.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -479,6 +479,9 @@ test("sync writes, copies, removes and checks", () => {
   assert.deepEqual(readdirSync(join(to, "docs")), ["SPEC-x.md"]);
   assert.equal(existsSync(join(to, "conformance", ".tool")), false, "folders that tools leave are not shared");
   assert.equal(sync("--check", "--to", to).status, 0);
+  chmodSync(join(from, "conformance", "MANIFEST.sha256"), 0o444);
+  assert.equal(sync("--to", to).status, 0, "a copy that nobody may write to can be copied on");
+  chmodSync(join(from, "conformance", "MANIFEST.sha256"), 0o644);
   const font = join(to, "src", "nanoodle", "page_assets", "fonts", "a.woff2");
   assert.equal(readFileSync(font, "utf8"), "a\nb\n", "Python keeps the pages under another path");
   assert.deepEqual(readdirSync(join(to, "src")), ["nanoodle"]);

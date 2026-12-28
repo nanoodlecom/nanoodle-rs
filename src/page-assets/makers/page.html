@@ -25,7 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 -->
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/prYWucrjFv7Wsz/eEVxUelwT/tfdn9LTJgQ+9ekmnw='; require-trusted-types-for 'script'; trusted-types 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1i1rRB3S8B0sHz9cSQ/sdfmw8uewn+P5/qyondqQXGw='; require-trusted-types-for 'script'; trusted-types 'none'">
 <script>
 "use strict";
 const modules = {};
@@ -1217,13 +1217,14 @@ const LORA_FAMILIES = [
   [["z-image"], "zimage"],
   [["ltx"], "ltx"],
   [["minimax-h3"], "h3"],
+  [["moss-image/text-to-image-lora"], "moss"],
   [["anima", "lora"], "anima"],
   [["qwen-image-2.1", "lora"], "qwen21"],
   [["lora", "krea"], "krea"],
   [["lora"], "flux"],
 ];
 /** Families that take several, as lora_url_1, lora_scale_1, … The others take one. */
-const LORA_SLOTS = { flux2dev: 4, flux2klein: 3, zimage: 3, ltx: 3, krea: 3, h3: 3, anima: 3, qwen21: 3, ph3: 3 };
+const LORA_SLOTS = { flux2dev: 4, flux2klein: 3, zimage: 3, ltx: 3, krea: 3, h3: 3, anima: 3, qwen21: 3, ph3: 3, moss: 3 };
 /**
  * A video model of a known family takes LoRAs. An image model must also be one of these: some of a
  * family's edit and base models refuse the parameters.
@@ -8001,7 +8002,7 @@ return { get SmartApplyError() { return SmartApplyError; }, get buildEnvironment
 
 // ---------- patchling/index.js
 modules["patchling/index.js"] = (() => {
-// The part of Patchling 0.3.6 that the Game step uses. See VENDORED.md.
+// The part of Patchling 0.3.6 that Game and Motion director use. See VENDORED.md.
 return { get buildEnvironment() { return modules["patchling/gptdiff.js"].buildEnvironment; }, get callLlmForApply() { return modules["patchling/gptdiff.js"].callLlmForApply; }, get generateDiff() { return modules["patchling/gptdiff.js"].generateDiff; }, get smartapply() { return modules["patchling/gptdiff.js"].smartapply; }, get SmartApplyError() { return modules["patchling/gptdiff.js"].SmartApplyError; } };
 })();
 

@@ -1,4 +1,4 @@
-# What the lettering steps, QR codes and Texture maker recipes are drawn with
+# What the lettering and motion steps, QR codes and Texture maker recipes are drawn with
 
 These are nanoodle.com's own drawing modules, run in a local headless Chromium. They use no network and no model service.
 
@@ -6,13 +6,16 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 | --- | --- |
 | `page.html` | Written for the executors. Starts one drawing and hands back a picture or an error text. Also [turns an SVG into pixels](#an-svg-as-pixels) |
 | `vlettering.mjs` | Written for the executors. Connects the film of Video lettering with ffmpeg: [the addresses](#a-film-of-moving-letters) |
+| `motion.mjs` | Written for the executors. Draws the films of [animations and transitions](#animations-and-transitions) |
+| `film-out.mjs` | Written for the executors. How the pages of all these films hand over their pictures |
 | `lettering/`, `righteous/` | Lettering, Video lettering (`card.mjs`, `film.mjs`, `film/`) and their fonts |
+| `motion/` | Particle backdrop, Animate 2D and both Transition image effects (`card.mjs`, `director.mjs`), the seven scenes, and `plan.mjs`, which reads motion plans and sprite layouts |
 | `qr/` | QR codes out of two colors, pictures, or materials that `texture/` grows: [the job](#a-qr-code). The executors draw the black and white look themselves |
-| `texture/` | The Texture maker, its recipes and its small network |
+| `texture/` | The Texture maker, its recipes and its two small networks: `texture-net.json` draws recipes of `v` 1 and 2, `texture-net-2.json` those of `v` 3 |
 | `image-settings.json` | Settings of picture models that the catalog leaves out, made from `scripts/lib/image-settings.js` of the website. How to read it: "Settings that the catalog leaves out" in `docs/SPEC-engine.md` |
 
-Everything except `page.html`, `vlettering.mjs`, `image-settings.json` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
-commit `e44b95d4`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
+Everything except `page.html`, `vlettering.mjs`, `motion.mjs`, `film-out.mjs`, `image-settings.json` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
+commit `70c2b344`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
 
@@ -59,13 +62,26 @@ The page sends these requests, all POST:
 | `sound` | the wired song, cut and faded: 48000 Hz, 32-bit floats, left and right in turn | 204. Once, before the first picture |
 | `film?width=1280&height=720&fps=30&picture=0` | one picture, counted from 0: RGBA, 4 × width × height bytes | 204, and only when ffmpeg has taken it, so that pictures do not pile up |
 
+This holds for all films:
+
 - Answer a POST only when its `Origin` is this server's own `http://127.0.0.1:PORT`, and with 404 otherwise. Any other website that is open on the computer could send one.
 - Requests overlap: the clip is still on its way while pictures and signs of life arrive.
 - Each request is a sign of life. Stop when none came for two minutes. While a picture is not taken, or does not come, the page is silent.
 - Pictures come in order, one request at a time. The film ends with the job, not with a request.
 - On a busy computer Chromium now and then drops a request before its body is out. Then the page sends the same picture once more. Go on after the bytes that ffmpeg has already, also when they are all of them, and take nothing more from the request that broke off.
+And this for the moving letters:
+
 - The sound of the clip never passes through the page. It is up to the executor.
 - `film.mjs` slows down much without a graphics chip. `vlettering.mjs` replaces two pieces of its shader by faster ones with the same result. When the website changes those pieces, a test in nanoodle-js fails.
+
+## Animations and transitions
+
+The job `motion` draws the film of a `particles`, `animate2d` or `transitionimage` step. On `transitionimage`, `fields.effect` chooses `particlemorph` or `inktransition`. It answers with `{ value }` or `{ error, code }` as above. It sends `alive` and `film`.
+
+- `input` has the step `type`, its settings in `fields`, and the addresses of its wired pictures on this server. An SVG is a `data:` URL, as above.
+- For image transitions, `image` is the start and `image2` is the destination. Each can be omitted independently. For Animate 2D, `image` is the subject. Animate 2D and Particle backdrop can take a `background` picture.
+- What the executor refuses before the run comes from the same modules: `readParticles` in `motion/particles.mjs`, `readPlan`, `readTransitionPlan` and `readLayout` in `motion/plan.mjs`, and `movie` and `blocked` in `motion/card.mjs`. They need no page.
+- `motion.mjs` has every canvas painted by the processor. Chromium otherwise paints as if there was a graphics chip, and without one a picture takes seconds. The pictures are the same.
 
 ## Licences
 

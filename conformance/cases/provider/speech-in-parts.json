@@ -387,5 +387,18 @@
     "assets": {"a": {"wav": {"seconds": 0.1}}},
     "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "a", "headers": {"x-cost": "0.01"}}],
     "expect": {"outputs": {"Voice": {"$media": "audio/wav", "seconds": 4, "tol": 0.001}}, "costUsd": 0.4, "requestCount": 40}
+  },
+  {
+    "name": "one-character-a-request",
+    "note": "the two halves of an emoji stay together, also where the limit is less than both",
+    "graph": {"nodes": [{"id": "s", "type": "tts", "fields": {"model": "m1", "prompt": "🙂a"}, "name": "Voice"}], "links": []},
+    "assets": {"tone": {"wav": {"seconds": 0.1}}},
+    "routes": [{"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone"}],
+    "catalog": {"audio": [{"id": "m1", "supported_parameters": {"max_chars": 1}}]},
+    "expect": {
+      "statuses": {"s": "done"},
+      "ordered": true,
+      "requests": [{"path": "/api/v1/audio/speech", "body": {"input": "🙂"}}, {"path": "/api/v1/audio/speech", "body": {"input": "a"}}]
+    }
   }
 ]

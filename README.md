@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.8.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.10.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -122,11 +122,16 @@ Look at its inputs and models first. This is free:
 nanoodle-rs inspect workflow.json
 ```
 
-Each video model has its own names for length, resolution and frame rate. Save
-[NanoGPT’s list](https://nano-gpt.com/api/v1/video-models) as `video-models.json` and
-pass it along. Without it the resolution and the frame rate are left out, and the provider
-may use a more expensive one. Most settings of pictures and sound, such as `aspect` and the
-language of speech, need the image and the audio list in the same way. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
+Each video model has its own names for length, resolution and frame rate. When a saved
+setting needs the model’s entry, the run [asks NanoGPT for the list](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#when-a-run-asks-for-a-list)
+before the first paid request. This lookup is free and sends no key. It also covers
+picture and sound settings such as `aspect` and the language of speech.
+
+You can supply a list yourself. For the example below, save
+[NanoGPT’s video list](https://nano-gpt.com/api/v1/video-models) as `video-models.json`,
+or omit `--catalog video-models.json` to use the automatic lookup. Your entries take
+precedence. If a model is missing from both lists, watch for `setting-dropped` warnings.
+The model may use a more expensive default.
 
 With the list, a model that cannot work with what you wired is also refused before anything is
 paid: one that takes no reference, fewer pictures, or only a public link, or one that
@@ -152,8 +157,8 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
-| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶ |
+| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, animate2d, transitionimage, transitionvideo, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, motiondirector |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
@@ -175,8 +180,6 @@ Transcribe as a link.
 A saved graph can name a file that is online in the `url` of an image, audio or video input.
 The link has to start with `https://`, and it must not lead to your own computer or network.
 
-Three steps of the editor are not in this version: Animate 2D (`animate2d`), Motion director
-(`motiondirector`) and Particle backdrop (`particles`).
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
 - † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
@@ -194,9 +197,57 @@ Three steps of the editor are not in this version: Animate 2D (`animate2d`), Mot
 - ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
   The step runs it in Chromium and lets the model improve it. See below.
 
-**render3d**, **lettering**, **vlettering**, **qr** in another `look` than `plain`, **game**,
+**render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **transitionimage**, **qr** in another `look` than `plain`, **game**,
 **draw2d**, **build3d** and an image input that holds a recipe of the editor's Texture maker need
 Chromium. Set `NANOODLE_CHROME` when it is not found.
+
+### Animate a picture
+
+These four steps make a silent MP4 on the `video` output. They use Chromium and FFmpeg
+with an H.264 encoder. No model or key is needed. Set `duration` to 1–30 seconds.
+
+- **Animate 2D** (`animate2d`) moves an `image` along a `path` such as `orbit`. Set `size`
+  to 1–100% of the shorter side and `travel` to 0–45% of each axis. A partial `plan`
+  such as `{"size":65}` keeps your path and travel. A Motion director supplies all three.
+  For a moving sprite, connect `sheet` and `layout` from the same Draw 2D step to
+  `image` and `layout`.
+- **Particle backdrop** (`particles`) draws a looping scene such as fireflies, petals or rain.
+  Both `particles` and `animate2d` can draw lights over an optional `background` picture.
+
+**Transition image** (`transitionimage`) offers two choices for `effect`.
+
+- **Particle morph** (`particlemorph`, the default) turns the first picture (`image`) into sparks that form
+  a word (`word`) or a second picture (`image2`). With no inputs a butterfly becomes BLOOM.
+  With an end picture, set `morphFit` to `auto` to center the visible subjects and trim transparent
+  margins. Leave `morphFit` out or use `original` to keep the pictures’ framing.
+  For just the first picture breaking apart or coming together, set `mode` to `scatter` or
+  `gather` and leave `image2` disconnected.
+- **Ink transition** (`inktransition`) reveals `image2` through `image`. Try `direction` set to
+  `center` to spread from the middle and `fit` set to `contain` to keep the whole picture in view.
+  Empty inputs show cherry blossoms and an aurora.
+
+Both image effects return to the start by default. Set `playback` to `once` for a one-way
+film. A partial JSON `plan` overrides just the settings it names. For example,
+`{"hold":15,"playback":"once"}` holds each end for 15% of the film.
+
+Old `particlemorph` and `inktransition` steps still run. They load as `transitionimage` with
+the matching `effect` and keep their original output names.
+
+To edit [a motion plan](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-motion-diff.md#the-plan)
+with **Motion director** (`motiondirector`), set its `target` to `animate2d` (the default),
+`particlemorph` or `inktransition` and wire `text` to `plan` on the step with the matching effect.
+Omit `target` to use Animate 2D. A blank, `null` or unrecognized target stops the run
+before any model request. You can correct a saved target with `--set d.target=particlemorph`
+if the director’s node ID is `d`.
+The director sends your instructions and starting plan in one paid chat request.
+Rust applies the edit in memory. If it fails, the report keeps the cost and the step
+makes no second request.
+
+**Transition video** (`transitionvideo`) joins clips on `video` and `video2`. Set `effect` to
+`crossfade` (default), `wipeleft`, `wiperight`, `wipeup` or `wipedown`. The sound fades over the
+same overlap. Set `duration` to 0.1 through 10 seconds (default 1). Short clips reduce the
+overlap automatically. Two 3-second clips with a 1-second overlap make a 5-second MP4.
+This step runs locally with FFmpeg. Use `combine` for straight cuts.
 
 ### Long recordings and texts
 

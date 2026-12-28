@@ -1,0 +1,143 @@
+[
+  {
+    "name": "the-name-of-the-model",
+    "note": "the switch for the sound has two names. The entry has one of them, so the saved one goes out under it. A value that is there already counts",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "snake", "prompt": "a", "modelOpts": {"generateAudio": false}}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "camel", "prompt": "b", "modelOpts": {"generate_audio": false}}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "snake", "prompt": "c", "modelOpts": {"generateAudio": false, "generate_audio": true}}},
+        {"id": "d", "type": "tvideo", "fields": {"model": "snake", "prompt": "d", "modelOpts": {"generateAudio": null}}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {"id": "snake", "supported_parameters": {"parameters": {"generate_audio": {"type": "switch", "default": true}}}},
+        {"id": "camel", "supported_parameters": {"parameters": {"generateAudio": {"type": "boolean", "default": true}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done", "d": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "snake", "prompt": "a", "generate_audio": false}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "camel", "prompt": "b", "generateAudio": false}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "snake", "prompt": "c", "generate_audio": true}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "snake", "prompt": "d", "generateAudio": null}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "two-settings",
+    "note": "a model with both names has two settings, and one whose setting is no switch gets what was saved",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "both", "prompt": "a", "modelOpts": {"generateAudio": false}}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "words", "prompt": "b", "modelOpts": {"generateAudio": false}}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {
+          "id": "both",
+          "supported_parameters": {"parameters": {"generate_audio": {"type": "switch", "default": true}, "generateAudio": {"type": "switch", "default": true}}}
+        },
+        {"id": "words", "supported_parameters": {"parameters": {"generate_audio": {"type": "select", "options": [{"value": "yes"}, {"value": "no"}]}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "both", "prompt": "a", "generateAudio": false}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "words", "prompt": "b", "generateAudio": false}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "a-model-by-wire",
+    "note": "the setting goes along to the model that a wire names",
+    "graph": {
+      "nodes": [
+        {"id": "m", "type": "text", "fields": {"text": "snake"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "camel", "prompt": "a", "modelOpts": {"generateAudio": false}}}
+      ],
+      "links": [{"from": {"node": "m", "port": "text"}, "to": {"node": "a", "port": "model"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {"id": "snake", "supported_parameters": {"parameters": {"generate_audio": {"type": "switch", "default": true}}}},
+        {"id": "camel", "supported_parameters": {"parameters": {"generateAudio": {"type": "boolean", "default": true}}}}
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [{"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "snake", "prompt": "a", "generate_audio": false}}],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "the-list-says-the-name",
+    "note": "without an entry nobody knows the name, and the model would make a sound that costs more. So the list is asked for",
+    "graph": {"nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "snake", "prompt": "a", "modelOpts": {"generateAudio": false}}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {"data": [{"id": "snake", "supported_parameters": {"parameters": {"generate_audio": {"type": "switch", "default": true}}}}]}
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "snake", "prompt": "a", "generate_audio": false}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "no-list-for-the-name",
+    "note": "it goes out as it was saved when the list does not come",
+    "graph": {"nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "snake", "prompt": "a", "modelOpts": {"generateAudio": false}}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"path": "^/api/v1/video-models", "status": 404, "json": {"error": "no"}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "snake", "prompt": "a", "generateAudio": false}}
+      ],
+      "warnings": 0
+    }
+  }
+]

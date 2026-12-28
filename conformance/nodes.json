@@ -9,10 +9,167 @@
  ],
  "neverWired": [
   "onError",
-  "branch"
+  "branch",
+  "target"
  ],
  "maxFrames": 48,
  "nodes": {
+  "animate2d": {
+   "title": "Animate 2D",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background",
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "backdrop",
+    "clip",
+    "color",
+    "cycles",
+    "density",
+    "duration",
+    "effect",
+    "layout",
+    "path",
+    "plan",
+    "seed",
+    "size",
+    "timeoutMs",
+    "travel"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "path",
+     "label": "Path",
+     "kind": "select",
+     "options": [
+      "drift",
+      "orbit",
+      "figure8",
+      "bounce",
+      "still"
+     ],
+     "default": "drift"
+    },
+    {
+     "field": "size",
+     "label": "Size (%)",
+     "kind": "number",
+     "min": 1,
+     "max": 100,
+     "default": "42"
+    },
+    {
+     "field": "travel",
+     "label": "Travel (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 45,
+     "default": "18"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "5"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "backdrop",
+     "label": "Background (when none is wired)",
+     "kind": "select",
+     "options": [
+      "auto",
+      "sea",
+      "solid"
+     ],
+     "default": "auto"
+    },
+    {
+     "field": "color",
+     "label": "Background color (when nothing else is behind the picture)",
+     "kind": "color",
+     "default": "#101522"
+    },
+    {
+     "field": "effect",
+     "label": "Particles",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "plan",
+      "none",
+      "fireflies",
+      "current",
+      "stars",
+      "aurora",
+      "petals",
+      "galaxy",
+      "rain"
+     ],
+     "default": "plan"
+    },
+    {
+     "field": "density",
+     "label": "Density",
+     "kind": "select",
+     "options": [
+      "light",
+      "medium",
+      "dense"
+     ],
+     "default": "medium"
+    },
+    {
+     "field": "cycles",
+     "label": "Particle loops",
+     "kind": "number",
+     "min": 1,
+     "max": 4,
+     "default": "1"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    }
+   ]
+  },
   "aupload": {
    "title": "Audio input",
    "runs": "local",
@@ -2053,6 +2210,62 @@
     }
    ]
   },
+  "motiondirector": {
+   "title": "Motion director",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "plan",
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "How should it move?",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "target",
+     "label": "Animation",
+     "kind": "select",
+     "options": [
+      "animate2d",
+      "particlemorph",
+      "inktransition"
+     ],
+     "default": "animate2d"
+    },
+    {
+     "field": "plan",
+     "label": "Starting plan",
+     "kind": "textarea"
+    }
+   ]
+  },
   "mupload": {
    "title": "3D input",
    "runs": "local",
@@ -2292,6 +2505,105 @@
       "both"
      ],
      "default": "below"
+    }
+   ]
+  },
+  "particles": {
+   "title": "Particle backdrop",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "cycles",
+    "density",
+    "duration",
+    "effect",
+    "seed",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "effect",
+     "label": "Particles",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "fireflies",
+      "current",
+      "stars",
+      "aurora",
+      "petals",
+      "galaxy",
+      "rain"
+     ],
+     "default": "fireflies"
+    },
+    {
+     "field": "density",
+     "label": "Density",
+     "kind": "select",
+     "options": [
+      "light",
+      "medium",
+      "dense"
+     ],
+     "default": "medium"
+    },
+    {
+     "field": "cycles",
+     "label": "Particle loops",
+     "kind": "number",
+     "min": 1,
+     "max": 4,
+     "default": "1"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "5"
     }
    ]
   },
@@ -3308,6 +3620,314 @@
      "field": "url",
      "label": "Public link (when nothing is wired)",
      "kind": "text"
+    }
+   ]
+  },
+  "transitionimage": {
+   "title": "Transition image",
+   "runs": "local",
+   "aliases": [
+    {
+     "type": "particlemorph",
+     "sets": {
+      "effect": "particlemorph"
+     }
+    },
+    {
+     "type": "inktransition",
+     "sets": {
+      "effect": "inktransition"
+     }
+    }
+   ],
+   "portAliases": {},
+   "inputPorts": [
+    "image",
+    "image2"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "backdrop",
+    "color",
+    "detail",
+    "direction",
+    "duration",
+    "effect",
+    "fit",
+    "hold",
+    "mode",
+    "morphFit",
+    "plan",
+    "playback",
+    "scatter",
+    "seed",
+    "timeoutMs",
+    "word"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "effect",
+     "label": "Effect",
+     "kind": "select",
+     "options": [
+      "particlemorph",
+      "inktransition"
+     ],
+     "default": "particlemorph"
+    },
+    {
+     "field": "mode",
+     "label": "Action",
+     "kind": "select",
+     "options": [
+      "morph",
+      "scatter",
+      "gather"
+     ],
+     "when": [
+      "effect",
+      "particlemorph"
+     ],
+     "default": "morph"
+    },
+    {
+     "field": "morphFit",
+     "label": "Picture fit (Morph with an end image)",
+     "kind": "select",
+     "options": [
+      "auto",
+      "original"
+     ],
+     "needs": "image2",
+     "when": [
+      "effect",
+      "particlemorph"
+     ],
+     "default": "original"
+    },
+    {
+     "field": "word",
+     "label": "End word (Morph without an end image)",
+     "kind": "text",
+     "when": [
+      "effect",
+      "particlemorph"
+     ],
+     "default": "BLOOM"
+    },
+    {
+     "field": "scatter",
+     "label": "Scatter (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 150,
+     "when": [
+      "effect",
+      "particlemorph"
+     ],
+     "default": "83"
+    },
+    {
+     "field": "backdrop",
+     "label": "Background",
+     "kind": "select",
+     "options": [
+      "night",
+      "solid"
+     ],
+     "when": [
+      "effect",
+      "particlemorph"
+     ],
+     "default": "night"
+    },
+    {
+     "field": "direction",
+     "label": "Ink direction",
+     "kind": "select",
+     "options": [
+      "right",
+      "left",
+      "up",
+      "down",
+      "center"
+     ],
+     "when": [
+      "effect",
+      "inktransition"
+     ],
+     "default": "right"
+    },
+    {
+     "field": "detail",
+     "label": "Edge detail (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 150,
+     "when": [
+      "effect",
+      "inktransition"
+     ],
+     "default": "74"
+    },
+    {
+     "field": "fit",
+     "label": "Picture fit",
+     "kind": "select",
+     "options": [
+      "cover",
+      "contain"
+     ],
+     "when": [
+      "effect",
+      "inktransition"
+     ],
+     "default": "cover"
+    },
+    {
+     "field": "color",
+     "label": "Background color",
+     "kind": "color",
+     "default": "#101522"
+    },
+    {
+     "field": "playback",
+     "label": "Playback",
+     "kind": "select",
+     "options": [
+      "loop",
+      "once"
+     ],
+     "default": "loop"
+    },
+    {
+     "field": "hold",
+     "label": "Hold each end (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 40,
+     "default": "10"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "8"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "plan",
+     "label": "Motion plan",
+     "kind": "textarea"
+    }
+   ],
+   "presetDefaults": {
+    "inktransition": {
+     "hold": "6",
+     "seed": "42",
+     "color": "#0a1320"
+    }
+   }
+  },
+  "transitionvideo": {
+   "title": "Transition video",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "video",
+    "video2"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "duration",
+    "effect",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "video"
+     ]
+    },
+    {
+     "ports": [
+      "video2"
+     ]
+    }
+   ],
+   "needs": [
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "effect",
+     "label": "Effect",
+     "kind": "select",
+     "options": [
+      "crossfade",
+      "wipeleft",
+      "wiperight",
+      "wipeup",
+      "wipedown"
+     ],
+     "default": "crossfade"
+    },
+    {
+     "field": "duration",
+     "label": "Overlap (s)",
+     "kind": "number",
+     "min": 0.1,
+     "max": 10,
+     "default": "1"
     }
    ]
   },

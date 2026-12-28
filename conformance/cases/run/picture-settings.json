@@ -295,7 +295,7 @@
         {"id": "4", "from": {"node": "t4", "port": "text"}, "to": {"node": "l", "port": "model"}}
       ]
     },
-    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
+    "routes": [{"path": "^/api/v1/image-models", "json": {"data": []}, "record": false}, {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.02}}],
     "expect": {
       "warnings": [],
       "requests": [{"path": "/v1/images/generations", "bodyExact": {"model": "stable-diffusion-xl-turbo", "prompt": "p-i", "size": "1024x1024", "n": 1, "response_format": "b64_json", "steps": 3, "CFGScale": 2.5}}, {"path": "/v1/images/generations", "bodyExact": {"model": "persona:376130@2456367", "prompt": "p-j", "size": "1024x1024", "n": 1, "response_format": "b64_json"}}, {"path": "/v1/images/generations", "bodyExact": {"model": "luma/agent/uni-1/v1", "prompt": "p-k", "size": "1024x1024", "n": 1, "response_format": "b64_json", "style": "manga", "enable_web_search": true}}, {"path": "/v1/images/generations", "bodyExact": {"model": "nobody/knows", "prompt": "p-l", "size": "1024x1024", "n": 1, "response_format": "b64_json", "steps": 2.5, "style": "vivid"}}]

@@ -13,18 +13,19 @@ pub(crate) fn texture_recipe(recipe: &Value) -> Option<Value> {
     let number = |key: &str| recipe.get(key).filter(|value| value.is_number()).and_then(Value::as_f64);
     let whole = |key: &str, max: f64| number(key).filter(|x| x.fract() == 0.0 && (0.0..=max).contains(x)).map(json_number);
     let part = |key: &str, max: f64| number(key).filter(|x| (0.0..=max).contains(x)).map(json_number);
-    let second = match number("v")? {
+    let version = number("v")?;
+    let has_surface = match version {
         1.0 => false,
-        2.0 => true,
+        2.0 | 3.0 => true,
         _ => return None,
     };
-    let material = |key: &str| whole(key, 1023.0).or_else(|| recipe.get(key).filter(|code| second && is_code(code)).cloned());
+    let material = |key: &str| whole(key, 1023.0).or_else(|| recipe.get(key).filter(|code| has_surface && is_code(code)).cloned());
     let a = material("a")?;
     let none = Value::from(-1);
     let b = if number("b") == Some(-1.0) { none } else { material("b").map(|b| if b == a { none } else { b })? };
 
-    let mut plain = Map::from_iter([("v".to_owned(), Value::from(1 + i32::from(second))), ("a".into(), a), ("b".into(), b)]);
-    let amounts: &[(&str, f64)] = if second { &[("pattern", 1.0), ("surface", 1.0), ("wear", 3.0)] } else { &[("mix", 1.0)] };
+    let mut plain = Map::from_iter([("v".to_owned(), json_number(version)), ("a".into(), a), ("b".into(), b)]);
+    let amounts: &[(&str, f64)] = if has_surface { &[("pattern", 1.0), ("surface", 1.0), ("wear", 3.0)] } else { &[("mix", 1.0)] };
     for (key, max) in amounts {
         plain.insert((*key).to_owned(), part(key, *max)?);
     }

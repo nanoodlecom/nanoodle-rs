@@ -1,0 +1,166 @@
+[
+  {
+    "name": "end-only",
+    "note": "An end picture alone activates the fit setting. Invalid fit must stop the earlier model.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"image": "{{data:end}}"}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Auto-fit both"}}, "refused": "film"}
+  },
+  {
+    "name": "word",
+    "note": "With only a word the picture fit is unused.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch", "word": "RUN"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "optional-missing",
+    "note": "A blank optional upload leaves the word active and the fit unused.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"optional": true}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch", "word": "RUN"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "optional-word",
+    "note": "Validate the fallback word when no picture was provided.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"optional": true}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "auto", "word": "A\nB"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "one line"}}, "refused": "film"}
+  },
+  {
+    "name": "optional-provided",
+    "note": "A supplied end image replaces the word and activates the fit setting.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"optional": true}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch", "word": "A\nB"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "inputs": {"End": "{{data:end}}"},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Auto-fit both"}}, "refused": "film"}
+  },
+  {
+    "name": "set-auto",
+    "note": "A fit override applies when the optional picture is supplied. The invalid word is ignored.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"optional": true}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch", "word": "A\nB"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "inputs": {"End": "{{data:end}}"},
+    "settings": {"film.fit": "auto"},
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "wired-original",
+    "note": "The effective fit comes from the text wire. A saved invalid fit does not apply.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"image": "{{data:end}}"}},
+        {"id": "s", "type": "text", "fields": {"text": "original"}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch"}}
+      ],
+      "links": [
+        {"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}},
+        {"id": "s-film-fit", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "fit"}}
+      ]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "wired-invalid",
+    "note": "A bad fit on a text wire is known before payment.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"image": "{{data:end}}"}},
+        {"id": "s", "type": "text", "fields": {"text": "cover"}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "original"}}
+      ],
+      "links": [
+        {"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}},
+        {"id": "s-film-fit", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "fit"}}
+      ]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Auto-fit both"}}, "refused": "film"}
+  },
+  {
+    "name": "switched-fit",
+    "note": "Switching effects on a saved morph keeps its old fit key independent of the Ink crop.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"optional": true}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch", "word": "A\nB"}}
+      ],
+      "links": [{"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}}]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "inputs": {"End": "{{data:end}}"},
+    "settings": {"film.effect": "inktransition", "film.fit": "auto"},
+    "expect": {"exit": 1, "runError": "missing-tool", "refused": "film"}
+  },
+  {
+    "name": "wired-override",
+    "note": "The migrated wire still prevents an override through the old key.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "u", "type": "upload", "name": "End", "fields": {"image": "{{data:end}}"}},
+        {"id": "s", "type": "text", "fields": {"text": "original"}},
+        {"id": "film", "type": "particlemorph", "fields": {"fit": "stretch"}}
+      ],
+      "links": [
+        {"id": "u-film-image2", "from": {"node": "u", "port": "image"}, "to": {"node": "film", "port": "image2"}},
+        {"id": "s-film-fit", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "fit"}}
+      ]
+    },
+    "assets": {"end": {"png": [16, 16, "#e02020"]}},
+    "settings": {"film.fit": "auto"},
+    "expect": {"exit": 1, "runError": "wired", "refused": "film"}
+  }
+]

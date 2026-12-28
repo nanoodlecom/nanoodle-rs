@@ -538,7 +538,7 @@
   },
   {
     "name": "bad-values-by-wire",
-    "note": "words and colors that arrive by wire are checked when the step runs. What was paid before counts",
+    "note": "words and colors that another step writes are checked when they arrive. What was paid before counts",
     "requires": ["chrome"],
     "killAfterMs": 120000,
     "apiKey": "test-key",
@@ -548,6 +548,7 @@
         {"id": "b", "type": "llm", "fields": {"model": "tall", "prompt": "hi"}},
         {"id": "e", "type": "text", "fields": {"text": " \u0007 ", "optional": true}},
         {"id": "r", "type": "text", "fields": {"text": "red"}},
+        {"id": "j", "type": "join", "fields": {}},
         {"id": "many", "type": "lettering", "fields": {"text": "I"}},
         {"id": "lines", "type": "lettering", "fields": {"text": "I"}},
         {"id": "none", "type": "lettering", "fields": {"text": "I"}},
@@ -557,7 +558,8 @@
         {"id": "1", "from": {"node": "a", "port": "text"}, "to": {"node": "many", "port": "text"}},
         {"id": "2", "from": {"node": "b", "port": "text"}, "to": {"node": "lines", "port": "text"}},
         {"id": "3", "from": {"node": "e", "port": "text"}, "to": {"node": "none", "port": "text"}},
-        {"id": "4", "from": {"node": "r", "port": "text"}, "to": {"node": "color", "port": "color"}}
+        {"id": "4", "from": {"node": "r", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"id": "5", "from": {"node": "j", "port": "text"}, "to": {"node": "color", "port": "color"}}
       ]
     },
     "routes": [

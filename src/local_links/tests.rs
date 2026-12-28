@@ -260,8 +260,10 @@ fn every_port_that_takes_a_file_checks_who_wrote_the_link() {
                 }
                 let mut wires = vec![format!("a.{} > s.{port}", kind(&port))];
                 for (number, other) in others.iter().enumerate() {
-                    nodes.push(node(&format!("t{number}"), "text", json!({ "text": file(other) })));
-                    wires.push(format!("t{number}.text > s.{other}"));
+                    // Transition video checks the wire type of the other clip.
+                    let (source, out) = if ty == "transitionvideo" { ("vupload", "video") } else { ("text", "text") };
+                    nodes.push(node(&format!("t{number}"), source, json!({ (out): file(other) })));
+                    wires.push(format!("t{number}.{out} > s.{other}"));
                 }
                 let wires: Vec<_> = wires.iter().map(String::as_str).collect();
                 let (opened, _, code) = pass_with(&nodes, &wires, LAN, false, &[], Some(catalog.clone()));

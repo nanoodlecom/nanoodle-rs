@@ -1,0 +1,130 @@
+[
+  {
+    "name": "choices",
+    "note": "When every choice names a path, the choice owns path alone. A choice that can supply partial JSON leaves all three controls available.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "choice", "fields": {"options": " ORBIT \n\nbounce\nstill", "selected": "bounce"}},
+        {"id": "b", "type": "choice", "fields": {"options": "orbit\n{\"size\":65}", "selected": "orbit"}},
+        {"id": "p", "type": "animate2d", "fields": {}},
+        {"id": "q", "type": "animate2d", "fields": {}}
+      ],
+      "links": [
+        {"id": "a-p-plan", "from": {"node": "a", "port": "text"}, "to": {"node": "p", "port": "plan"}},
+        {"id": "b-q-plan", "from": {"node": "b", "port": "text"}, "to": {"node": "q", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": [
+          {"key": "p.size"},
+          {"key": "p.travel"},
+          {"key": "p.duration"},
+          {"key": "p.aspect"},
+          {"key": "p.backdrop"},
+          {"key": "p.color"},
+          {"key": "p.effect"},
+          {"key": "p.density"},
+          {"key": "p.cycles"},
+          {"key": "p.seed"},
+          {"key": "q.path"},
+          {"key": "q.size"},
+          {"key": "q.travel"},
+          {"key": "q.duration"},
+          {"key": "q.aspect"},
+          {"key": "q.backdrop"},
+          {"key": "q.color"},
+          {"key": "q.effect"},
+          {"key": "q.density"},
+          {"key": "q.cycles"},
+          {"key": "q.seed"}
+        ]
+      }
+    }
+  },
+  {
+    "name": "director",
+    "note": "The director supplies a complete plan. The receiving film exposes none of the three fallback controls.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the path."}},
+        {"id": "film", "type": "animate2d", "fields": {}}
+      ],
+      "links": [{"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": [
+          {"key": "writer.model"},
+          {"key": "writer.target"},
+          {"key": "writer.plan"},
+          {"key": "film.duration"},
+          {"key": "film.aspect"},
+          {"key": "film.backdrop"},
+          {"key": "film.color"},
+          {"key": "film.effect"},
+          {"key": "film.density"},
+          {"key": "film.cycles"},
+          {"key": "film.seed"}
+        ]
+      }
+    }
+  },
+  {
+    "name": "generated",
+    "note": "An ordinary model can return a partial plan. Show all three controls with the values saved on the film.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe the motion."}},
+        {"id": "film", "type": "animate2d", "fields": {"path": "orbit", "size": "39", "travel": "12.5"}}
+      ],
+      "links": [{"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": {
+          "$contains": [{"key": "film.path", "def": "orbit"}, {"key": "film.size", "def": "39"}, {"key": "film.travel", "def": "12.5"}]
+        }
+      }
+    }
+  },
+  {
+    "name": "wired",
+    "note": "Wiring a control hides only that control. The text plan can be changed by the caller.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "text", "fields": {"text": "orbit"}},
+        {"id": "s", "type": "text", "fields": {"text": "42"}},
+        {"id": "film", "type": "animate2d", "fields": {}}
+      ],
+      "links": [
+        {"id": "p-film-plan", "from": {"node": "p", "port": "text"}, "to": {"node": "film", "port": "plan"}},
+        {"id": "s-film-size", "from": {"node": "s", "port": "text"}, "to": {"node": "film", "port": "size"}}
+      ]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": [
+          {"key": "film.path"},
+          {"key": "film.travel"},
+          {"key": "film.duration"},
+          {"key": "film.aspect"},
+          {"key": "film.backdrop"},
+          {"key": "film.color"},
+          {"key": "film.effect"},
+          {"key": "film.density"},
+          {"key": "film.cycles"},
+          {"key": "film.seed"}
+        ]
+      }
+    }
+  }
+]

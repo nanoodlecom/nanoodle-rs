@@ -919,5 +919,68 @@
         }
       ]
     }
+  },
+  {
+    "name": "moss-image-lora",
+    "note": "three numbered places, also for a single LoRA, which gets no key without a number. A fourth is left out",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "image",
+          "fields": {"model": "moss-image/text-to-image-lora", "prompt": "a", "loras": [{"url": "https://huggingface.co/a/b/resolve/main/x.safetensors", "strength": "0.8"}]}
+        },
+        {
+          "id": "b",
+          "type": "image",
+          "fields": {
+            "model": "wavespeed-ai/moss-image/text-to-image-lora",
+            "prompt": "b",
+            "loras": [
+              {"url": "https://h.example/1.safetensors"},
+              {"url": "https://h.example/2.safetensors"},
+              {"url": "https://h.example/3.safetensors"},
+              {"url": "https://h.example/4.safetensors"}
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "assets": {"dot": {"png": [8, 6, "#ff0000"]}},
+    "routes": [{"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}}],
+    "expect": {
+      "statuses": {"a": "done", "b": "done"},
+      "requests": [
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "moss-image/text-to-image-lora",
+            "prompt": "a",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://huggingface.co/a/b/resolve/main/x.safetensors",
+            "lora_scale_1": 0.8
+          }
+        },
+        {
+          "path": "/v1/images/generations",
+          "bodyExact": {
+            "model": "wavespeed-ai/moss-image/text-to-image-lora",
+            "prompt": "b",
+            "size": "1024x1024",
+            "n": 1,
+            "response_format": "b64_json",
+            "lora_url_1": "https://h.example/1.safetensors",
+            "lora_scale_1": 1,
+            "lora_url_2": "https://h.example/2.safetensors",
+            "lora_scale_2": 1,
+            "lora_url_3": "https://h.example/3.safetensors",
+            "lora_scale_3": 1
+          }
+        }
+      ]
+    }
   }
 ]

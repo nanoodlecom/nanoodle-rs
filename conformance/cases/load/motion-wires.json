@@ -1,0 +1,624 @@
+[
+  {
+    "name": "a-picture-into-plan",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:pic}}"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-plan",
+          "from": {
+            "node": "s",
+            "port": "image"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "all-pictures-into-prompt",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat",
+            "variations": "2"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-prompt",
+          "from": {
+            "node": "s",
+            "port": "images"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "one-of-the-pictures-into-model",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat",
+            "variations": "2"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-model",
+          "from": {
+            "node": "s",
+            "port": "picture2"
+          },
+          "to": {
+            "node": "a",
+            "port": "model"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "a-sound-into-plan",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "aupload",
+          "fields": {
+            "audio": "data:audio/wav;base64,UklGRg=="
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-plan",
+          "from": {
+            "node": "s",
+            "port": "audio"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "a-document-into-prompt",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "dupload",
+          "fields": {
+            "document": "data:text/plain;base64,SGk="
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-prompt",
+          "from": {
+            "node": "s",
+            "port": "document"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "a-3d-model-into-model",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "mupload",
+          "fields": {
+            "url": "https://files.example/a.glb"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-model",
+          "from": {
+            "node": "s",
+            "port": "model"
+          },
+          "to": {
+            "node": "a",
+            "port": "model"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "a-frame-into-plan",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "vframes",
+          "fields": {}
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-plan",
+          "from": {
+            "node": "s",
+            "port": "frame2"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "a-picture-of-an-endpoint-into-prompt",
+    "note": "only a text goes into a setting of Motion director. The step before is not paid either",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "endpoint",
+          "fields": {
+            "url": "https://files.example/",
+            "mode": "image",
+            "prompt": "p"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-prompt",
+          "from": {
+            "node": "s",
+            "port": "image"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-target-port",
+        "message": {
+          "$contains": "Connect a text output to this motion setting."
+        }
+      },
+      "refused": true
+    }
+  },
+  {
+    "name": "inspect",
+    "note": "a wrong wire is a warning on load",
+    "command": "inspect",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:pic}}"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-plan",
+          "from": {
+            "node": "s",
+            "port": "image"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "report": {
+        "warnings": [
+          {
+            "code": "invalid-target-port",
+            "message": {
+              "$contains": "Connect a text output to this motion setting."
+            }
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "no-input-of-its-own",
+    "note": "the step takes no picture",
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:pic}}"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-a-image",
+          "from": {
+            "node": "s",
+            "port": "image"
+          },
+          "to": {
+            "node": "a",
+            "port": "image"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
+  },
+  {
+    "name": "answers-count-as-text",
+    "note": "yes, no and decision bring a text",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "{\"path\": \"orbit\"}"
+          }
+        },
+        {
+          "id": "c",
+          "type": "compare",
+          "fields": {
+            "op": "contains",
+            "value": "orbit"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "t-c-text",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "c",
+            "port": "text"
+          }
+        },
+        {
+          "id": "c-a-plan",
+          "from": {
+            "node": "c",
+            "port": "yes"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      }
+    }
+  }
+]

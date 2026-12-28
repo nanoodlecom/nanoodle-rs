@@ -13,7 +13,7 @@ use crate::source_shape::is_automatic;
 use crate::unset::is_unset;
 use crate::values::value_text;
 use crate::video::{model_opts, parameters};
-use crate::video_jobs::{default_of, is_other_talk, is_set, is_shown};
+use crate::video_jobs::{default_of, is_other_talk, is_set, is_shown, name_sound_switch};
 use crate::video_reference::VideoModel;
 use crate::{cat_item, Node};
 use serde_json::{Map, Value};
@@ -42,7 +42,11 @@ pub(crate) fn fit(catalog: Option<&Value>, saved: &Node, node: &Node, wired: &[&
     }
     if matches!(kind, Some("video" | "model3d")) && !wired.contains(&"modelOpts") {
         let model = (kind == Some("video")).then(|| VideoModel::new(&node.ty, catalog, row["id"].as_str().unwrap_or_default()));
-        changes.insert("modelOpts".into(), Some(for_row(&model_opts(node), row, model.as_ref()).into()));
+        let mut options = model_opts(node);
+        if model.is_some() {
+            name_sound_switch(row, &mut options);
+        }
+        changes.insert("modelOpts".into(), Some(for_row(&options, row, model.as_ref()).into()));
     }
     if kind != Some("image") {
         return (changes, None);

@@ -1,8 +1,8 @@
 //! What `page-assets/page.html` makes in Chromium. With the website's own
 //! drawing modules: the words of a Lettering step cut from cloth, a QR code
 //! grown from two materials, and the picture of a Texture maker recipe. By
-//! itself: an SVG as pixels. The films of Video lettering are in
-//! [`crate::local_media::vlettering`].
+//! itself: an SVG as pixels. Video lettering and local motion steps share
+//! the renderer in [`crate::local_media::film`].
 
 use crate::chromium::{assets, with_chromium, Answer, File, Page, Session, Site};
 use crate::inputs::Inputs;
@@ -18,8 +18,11 @@ use serde_json::{json, Map, Value};
 
 static PAGE: Site = Site {
     assets: assets!("page-assets":
-        "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs",
-        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "qr/qr.mjs",
+        "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs", "lettering/picker.mjs",
+        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "texture/texture-net-2.json", "qr/qr.mjs",
+        "film-out.mjs", "motion.mjs", "motion/card.mjs", "motion/plan.mjs", "motion/director.mjs", "motion/particles.mjs", "motion/sea.mjs",
+        "motion/butterfly.mjs", "motion/ink.mjs", "motion/morph.mjs",
+        "motion/aurora.mjs", "motion/current.mjs", "motion/galaxy.mjs", "motion/meadow.mjs", "motion/petals.mjs", "motion/rain.mjs", "motion/stars.mjs",
         "lettering/film/aurora.json", "lettering/film/candycane.json", "lettering/film/chrome.json", "lettering/film/cloud.json",
         "lettering/film/fire.json", "lettering/film/fireflies.json", "lettering/film/fireworks.json", "lettering/film/glitch.json",
         "lettering/film/gold.json", "lettering/film/koi.json", "lettering/film/lightpen.json", "lettering/film/marquee.json",
@@ -270,6 +273,87 @@ mod tests {
         }
         let good = read.iter().filter(|recipe| **recipe != "null").count();
         assert!(good > 50 && good < read.len() / 2, "{good} of {} recipes are good", read.len());
+    }
+
+    /// No browser is needed for the checks before a run. Compare them
+    /// here with the motion cards that will actually draw the film.
+    #[test]
+    fn motion_settings_are_read_as_the_cards_read_them() {
+        if chromium::missing().is_some() { return; }
+        let mut given = crate::requirements::Given {
+            sources: &[], ports: &[("image", true)], lists: &[], media: &[], link: &|_| None,
+            meshes: &|_| Vec::new(), picture: &crate::known_picture::KnownPicture::default,
+            pending: &[], catalog: None, text_wired: false, spoken: None,
+        };
+        let values = json!([
+            null, false, true, "", " ", [], [1], {}, -1, 0, 1, 1.5, 4, 5, 30, 31, 9999, 10000, "0x3", "2.0", "2x",
+            "9:16", "sea", "#1234ab", ["#1234ab"], "none", "plan", "dense", "Spiral galaxy", " rain ", "toString", "orbit",
+            {"effect":"rain"}, {"cell":[1, 1], "clips":{"fly":{"frames":1,"row":0,"seconds":1}}}
+        ]);
+        let mut cases = Vec::new();
+        for ty in ["particles", "animate2d", "particlemorph", "inktransition"] {
+            let fields: &[&str] = if matches!(ty, "particlemorph" | "inktransition") {
+                &["aspect", "duration", "backdrop", "color", "seed", "plan", "mode", "word", "fit", "direction", "detail", "scatter", "playback", "hold"]
+            } else {
+                &["aspect", "duration", "backdrop", "color", "effect", "density", "seed", "cycles", "path", "size", "travel", "plan", "clip", "layout"]
+            };
+            for &field in fields {
+                for value in values.as_array().unwrap() {
+                    let mut case = json!({ "id": "n", "type": ty, "fields": { (field): value } });
+                    if matches!(ty, "particlemorph" | "inktransition") {
+                        case["type"] = "transitionimage".into();
+                        case["fields"]["effect"] = ty.into();
+                    }
+                    cases.push(case);
+                }
+            }
+        }
+        for value in values.as_array().unwrap().iter().chain(&[json!("original"), json!("auto")]) {
+            cases.push(json!({"id":"n", "type":"particlemorph", "end":true, "fields":{"fit":value}}));
+            cases.push(json!({"id":"n", "type":"transitionimage", "end":true, "fields":{"effect":"particlemorph", "morphFit":value}}));
+        }
+        for fields in [
+            json!({"path":"bad", "size":"", "travel":"0", "plan":" OrBiT "}),
+            json!({"path":"still", "size":0, "travel":46, "plan":{"size":40}}),
+            json!({"path":"custom", "size":"bad", "plan":{"points":[[0,0,0],[20,80,50]], "size":65}}),
+        ] {
+            cases.push(json!({"id":"n", "type":"animate2d", "fields":fields}));
+        }
+        for fields in [
+            json!({"word": "🌸".repeat(64)}), json!({"word": "🌸".repeat(65)}), json!({"word": " A\nB "}),
+            json!({"word": " ".repeat(256)}), json!({"word": " ".repeat(257)}), json!({"mode":"gather", "word": false}),
+            json!({"plan": {"scatter": 0, "playback": "once"}, "scatter": "bad", "backdrop": "night"}),
+        ] {
+            cases.push(json!({"id":"n", "type":"transitionimage", "fields":fields}));
+        }
+        for effect in values.as_array().unwrap() {
+            cases.push(json!({"id":"n", "type":"transitionimage", "fields":{"effect":effect}}));
+        }
+        cases.push(json!({"id":"n", "type":"transitionimage", "fields":{"effect":"inktransition", "plan":{"direction":"center"}, "direction":"bad", "fit":"contain"}}));
+        let read = with_chromium("test", |session| {
+            let folder = TempDir::new()?;
+            session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
+                "import('./motion/card.mjs').then(({{ blocked }}) => {{
+                    const loadMedia = async () => ({{ media: {{ animationReady() {{}} }} }});
+                    return Promise.all({}.map(async n => {{
+                        const ports = n.end ? ['image', 'image2'] : ['image'];
+                        const links = ports.map(port => ({{from: {{node:'u', port:'image'}}, to: {{node:'n', port}}}}));
+                        const nodes = [{{id:'u', type:'upload'}}, n];
+                        return (await blocked({{nodes, links}}, new Set(['n']), {{loadMedia}}))?.message ?? null;
+                    }}));
+                }})", Value::from(cases.clone())
+            ))
+        }).unwrap();
+        let read = read.as_array().unwrap();
+        assert_eq!(read.len(), cases.len());
+        for (case, expected) in cases.iter().zip(read) {
+            // Exercise the same legacy step and fit migration as a saved graph.
+            let graph = crate::graph::from_value(json!({"nodes":[case]})).unwrap();
+            let node = &graph.nodes[0];
+            given.ports = if case["end"] == true { &[("image", true), ("image2", true)] } else { &[("image", true)] };
+            let text = crate::motion::check(node, &given).err().map(|error| error.message);
+            assert_eq!(text.as_deref(), expected.as_str(), "{case}");
+        }
     }
 
     #[test]

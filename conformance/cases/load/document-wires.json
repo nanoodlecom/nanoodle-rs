@@ -30,7 +30,7 @@
         {"id": "2", "from": {"node": "d", "port": "document"}, "to": {"node": "n", "port": "prompt"}}
       ]
     },
-    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "d.document"}}]}}
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "gives a document"}}]}}
   },
   {
     "name": "document-into-a-join",
@@ -49,7 +49,7 @@
       "nodes": [{"id": "d", "type": "dupload", "fields": {"document": "data:text/plain;name=a.txt;base64,SGk="}}, {"id": "j", "type": "join", "fields": {}}],
       "links": [{"id": "1", "from": {"node": "d", "port": "document"}, "to": {"node": "j", "port": "a"}}]
     },
-    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "d.document"}}]}}
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "gives a document, and \"a\" of node \"j\" takes none. Use its text output, or a \"document\" port."}}]}}
   },
   {
     "name": "text-into-the-document-port",
@@ -115,7 +115,7 @@
         {"id": "2", "from": {"node": "s", "port": "titel"}, "to": {"node": "n", "port": "prompt"}}
       ]
     },
-    "expect": {"report": {"warnings": [{"code": "invalid-source-port", "message": {"$contains": "s.titel"}}]}}
+    "expect": {"report": {"warnings": [{"code": "invalid-source-port", "message": {"$contains": "no output port \"titel\""}}]}}
   },
   {
     "name": "split-names-take-no-wire",
@@ -148,7 +148,7 @@
         {"id": "2", "from": {"node": "s", "port": "a"}, "to": {"node": "n", "port": "prompt"}}
       ]
     },
-    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "s.names"}}]}}
+    "expect": {"report": {"warnings": [{"code": "invalid-target-port", "message": {"$contains": "no input port \"names\""}}]}}
   },
   {
     "name": "two-names-into-one-input",

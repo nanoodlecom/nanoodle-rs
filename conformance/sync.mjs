@@ -85,8 +85,10 @@ function main(argv) {
   let bad = 0;
   const say = (where, list) => { if (list.length) { bad++; console.error(`${where}:\n  ${list.join("\n  ")}`); } else console.log(`${where}: ok`); };
   if (!check) {
-    writeFileSync(join(ROOT, MANIFEST), listing(ROOT));
-    console.log(`wrote ${MANIFEST}: ${readManifest(ROOT).size} files`);
+    // Not when nothing changed: a copy that nobody may write to can be copied on.
+    const now = listing(ROOT), isNew = !existsSync(join(ROOT, MANIFEST)) || read(ROOT, MANIFEST).toString() !== now;
+    if (isNew) writeFileSync(join(ROOT, MANIFEST), now);
+    console.log(`${isNew ? "wrote" : "kept"} ${MANIFEST}: ${readManifest(ROOT).size} files`);
     for (const t of targets) say(`copied to ${t}`, copyTo(t));
   } else {
     say(ROOT, problems(ROOT, readManifest(ROOT)));

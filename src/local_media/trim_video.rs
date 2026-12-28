@@ -81,7 +81,7 @@ impl Plan {
     }
 
     /// No side longer than `side`, whatever the result weighs.
-    fn sized(shown: (u32, u32), fps: f64, side: f64) -> Plan {
+    pub(super) fn sized(shown: (u32, u32), fps: f64, side: f64) -> Plan {
         let (size, most) = (fit(shown, side), 60.0);
         Plan { size, most, bits: js_round(good_bits(size, fps.min(most), 0.2)) }
     }

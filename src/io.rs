@@ -4,7 +4,7 @@ use crate::branches::{is_answer, is_run_if};
 use crate::client::takes_no_prompt;
 use crate::endpoint;
 use crate::graph::{Node, Wiring};
-use crate::spec::{port_number, Kind, MAX_FRAMES};
+use crate::spec::{port_number, FieldSpec, Kind, MAX_FRAMES};
 use crate::split_text::split_names;
 use crate::texture_recipe::saved_file;
 use crate::unset::js_trim;
@@ -168,10 +168,14 @@ pub(crate) struct InputEntry<'g> {
     pub options: Vec<String>,
 }
 
-/// What a saved graph holds in a field. An empty text or list is nothing, and
-/// so is a list of nothing.
+/// A director's target must stay visible even when invalid. For other
+/// fields an empty text, an empty list or a list of nothing is absent.
 fn stored<'g>(node: &'g Node, field: &str) -> Option<&'g Value> {
-    node.fields.get(field).filter(|value| !value.is_null() && **value != "" && !(value.is_array() && js_string(value).is_empty()))
+    let value = node.fields.get(field)?;
+    if crate::motion_director::is_target(node, field) {
+        return Some(value);
+    }
+    (!value.is_null() && *value != "" && !(value.is_array() && js_string(value).is_empty())).then_some(value)
 }
 
 pub(crate) fn input_entries<'g>(graph: &'g Graph, catalog: Option<&Value>) -> Vec<InputEntry<'g>> {
@@ -392,6 +396,26 @@ fn in_order<'p>(ports: impl Iterator<Item = &'p str>, family: &str) -> impl Iter
     found.into_iter().map(|(_, _, port)| port)
 }
 
+/// Only hide a control if every writer supplies it. A Motion director
+/// fills the whole plan. A Choice of path names replaces just the path.
+fn plan_sets(graph: &Graph, wiring: &Wiring, index: usize, control: &FieldSpec) -> bool {
+    if graph.nodes[index].ty != "animate2d" || !matches!(control.field, "path" | "size" | "travel") {
+        return false;
+    }
+    let mut plans = wiring.inbound[index].iter().map(|&i| &graph.links[i]).filter(|link| link.to_port == "plan").peekable();
+    plans.peek().is_some() && plans.all(|link| {
+        let source = &graph.nodes[wiring.source(link)];
+        match source.ty.as_str() {
+            "motiondirector" => true,
+            "choice" if control.field == "path" => {
+                let choices = choice_options(source.fields.get("options"));
+                !choices.is_empty() && choices.iter().all(|choice| control.options.iter().any(|path| path.eq_ignore_ascii_case(choice)))
+            }
+            _ => false,
+        }
+    })
+}
+
 pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
     let mut wired: HashMap<&str, HashSet<&str>> = HashMap::new();
     for link in &graph.links {
@@ -420,11 +444,18 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         // A wired setting is decided upstream.
         let ports = wired.get(node.id.as_str());
         let is_wired = |field: &str| ports.is_some_and(|ports| ports.contains(field));
-        let preset = node.field_str("preset");
+        let preset = node.field_str(if node.ty == "transitionimage" { "effect" } else { "preset" });
+        // A second picture replaces the end word, unless the upload can be left empty.
+        let fixed_end = node.ty == "transitionimage" && wiring.inbound[index].iter().any(|&i| {
+            let link = &graph.links[i];
+            let source = &graph.nodes[wiring.source(link)];
+            link.to_port == "image2" && !(source.ty == "upload" && source.optional())
+        });
         let is_set = |field: &str| stored(field).is_some();
         let is_replaced = |by: &[&str]| !by.is_empty() && by.iter().all(|field| is_set(field) || is_wired(field));
         for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
-            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) {
+            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) || item.needs.is_some_and(|port| !is_wired(port))
+                || fixed_end && item.field == "word" || plan_sets(graph, &wiring, index, item) {
                 continue;
             }
             // The number of stills may not drop below the highest wired one.
@@ -706,8 +737,13 @@ impl<'a> SettingNames<'a> {
 
 /// An override in the form the graph stores it, or why it cannot run. Only
 /// what is knowable offline is refused: model ids and lists that depend on
-/// the model are left to the provider. The stored value is always accepted.
-pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Value>) -> std::result::Result<Value, String> {
+/// the model are left to the provider. A stored value is accepted unless
+/// it is an invalid Motion director target.
+pub(crate) fn setting_value(setting: &Setting, value: &Value, node: &Node) -> std::result::Result<Value, String> {
+    if crate::motion_director::is_target(node, &setting.field) {
+        return crate::motion_director::read_target(value).map(Value::from).map_err(|error| error.message);
+    }
+    let stored = node.fields.get(&setting.field);
     let key = &setting.key;
     if let Some(shape) = crate::values::not_scalar(value) {
         return Err(format!("setting \"{key}\" expects a scalar — got {shape}"));
@@ -729,7 +765,7 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
             Some(number) if setting.max.is_some_and(|max| number > max) => refuse(format!("at most {}", setting.max.unwrap_or_default())),
             Some(_) => Ok(text.into()),
         },
-        Kind::Color if hex_color(value).is_none() => refuse("a color such as #efe6d2".into()),
+        Kind::Color => hex_color(value).map_or_else(|| refuse("a color such as #efe6d2".into()), |color| Ok(color.into())),
         Kind::Boolean => yes_no_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
         Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
             .find(|option| is_word(trimmed, option))

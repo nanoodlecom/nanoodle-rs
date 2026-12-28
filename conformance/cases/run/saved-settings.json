@@ -1,0 +1,1056 @@
+[
+  {
+    "name": "clips-of-a-listed-model",
+    "note": "nobody gave a list. A resolution of 480p must not become the 1080p that the model uses by itself, which costs more, so the provider's list is read once, before the first request that costs something. The model has the shape under another name",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p", "aspect": "9:16", "duration": "5", "fps": "24", "size": "small"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "clips", "prompt": "b", "resolution": "720p"}},
+        {"id": "src", "type": "text", "fields": {"text": "https://cdn.example/in.mp4"}},
+        {"id": "c", "type": "tvideo", "fields": {"model": "sized", "prompt": "c", "num_samples": "2"}}
+      ],
+      "links": [{"from": {"node": "src", "port": "text"}, "to": {"node": "b", "port": "video"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "clips",
+              "supported_parameters": {
+                "parameters": {
+                  "resolution": {
+                    "type": "select",
+                    "default": "1080p",
+                    "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]
+                  },
+                  "orientation": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+                  "duration": {"type": "select", "default": "10", "options": [{"value": "5", "label": "5"}, {"value": "10", "label": "10"}]},
+                  "fps": {"type": "select", "default": "30", "options": [{"value": "24", "label": "24"}, {"value": "30", "label": "30"}]},
+                  "size": {"type": "select", "default": "large", "options": [{"value": "small", "label": "small"}, {"value": "large", "label": "large"}]}
+                }
+              }
+            },
+            {
+              "id": "sized",
+              "supported_parameters": {
+                "parameters": {
+                  "aspect_ratio": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+                  "num_samples": {"type": "number", "min": 1, "max": 4, "default": 4}
+                }
+              },
+              "pricing": {"multiplier_parameter": "num_samples"}
+            }
+          ]
+        }
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "c": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "clips", "prompt": "a", "resolution": "480p", "orientation": "9:16", "duration": "5", "fps": "24", "size": "small"}
+        },
+        {"path": "/api/generate-video", "body": {"model": "clips", "prompt": "b", "videoUrl": "https://cdn.example/in.mp4", "resolution": "720p"}},
+        {"path": "/api/generate-video", "body": {"model": "sized", "prompt": "c", "num_samples": 2}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "clip-of-an-unlisted-model",
+    "note": "the list came and does not have the model, so it stays as it is without a list: nothing says that the model takes the resolution, and the run says so",
+    "graph": {"nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p", "aspect": "9:16", "duration": "5"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "sized",
+              "supported_parameters": {
+                "parameters": {
+                  "aspect_ratio": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+                  "num_samples": {"type": "number", "min": 1, "max": 4, "default": 4}
+                }
+              },
+              "pricing": {"multiplier_parameter": "num_samples"}
+            }
+          ]
+        }
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "clips", "prompt": "a", "aspect_ratio": "9:16", "duration": "5"}}
+      ],
+      "report": {"warnings": [{"code": "setting-dropped", "nodeId": "a", "message": {"$contains": "resolution was not sent"}}]}
+    }
+  },
+  {
+    "name": "no-list-comes",
+    "note": "the same when the list cannot be had. The run goes on",
+    "graph": {"nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p", "aspect": "9:16", "duration": "5"}}], "links": []},
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"path": "^/api/v1/video-models", "status": 404, "json": {"error": "no"}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "clips", "prompt": "a", "aspect_ratio": "9:16", "duration": "5"}}
+      ],
+      "report": {"warnings": [{"code": "setting-dropped", "nodeId": "a", "message": {"$contains": "resolution was not sent"}}]}
+    }
+  },
+  {
+    "name": "a-catalog-has-the-model",
+    "note": "a list that was given for the run says enough, so none is asked for",
+    "graph": {
+      "nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p", "aspect": "9:16", "duration": "5", "fps": "24", "size": "small"}}],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {
+          "id": "clips",
+          "supported_parameters": {
+            "parameters": {
+              "resolution": {
+                "type": "select",
+                "default": "1080p",
+                "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]
+              },
+              "orientation": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+              "duration": {"type": "select", "default": "10", "options": [{"value": "5", "label": "5"}, {"value": "10", "label": "10"}]},
+              "fps": {"type": "select", "default": "30", "options": [{"value": "24", "label": "24"}, {"value": "30", "label": "30"}]},
+              "size": {"type": "select", "default": "large", "options": [{"value": "small", "label": "small"}, {"value": "large", "label": "large"}]}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "clips", "prompt": "a", "resolution": "480p", "orientation": "9:16", "duration": "5", "fps": "24", "size": "small"}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "a-catalog-without-the-model",
+    "note": "a given list that lacks the model says nothing about it, so the provider's is read",
+    "graph": {
+      "nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p", "aspect": "9:16", "duration": "5", "fps": "24", "size": "small"}}],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "clips",
+              "supported_parameters": {
+                "parameters": {
+                  "resolution": {
+                    "type": "select",
+                    "default": "1080p",
+                    "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]
+                  },
+                  "orientation": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+                  "duration": {"type": "select", "default": "10", "options": [{"value": "5", "label": "5"}, {"value": "10", "label": "10"}]},
+                  "fps": {"type": "select", "default": "30", "options": [{"value": "24", "label": "24"}, {"value": "30", "label": "30"}]},
+                  "size": {"type": "select", "default": "large", "options": [{"value": "small", "label": "small"}, {"value": "large", "label": "large"}]}
+                }
+              }
+            }
+          ]
+        }
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {
+          "id": "sized",
+          "supported_parameters": {
+            "parameters": {
+              "aspect_ratio": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+              "num_samples": {"type": "number", "min": 1, "max": 4, "default": 4}
+            }
+          },
+          "pricing": {"multiplier_parameter": "num_samples"}
+        }
+      ]
+    },
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "clips", "prompt": "a", "resolution": "480p", "orientation": "9:16", "duration": "5", "fps": "24", "size": "small"}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "nothing-saved",
+    "note": "blank texts and zeros are no settings, and what goes out as it is needs no list",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "", "aspect": " ", "duration": 0, "fps": null, "num_samples": "0"}},
+        {"id": "b", "type": "tvideo", "fields": {"model": "clips", "prompt": "b", "modelOpts": {"seed": 7, "resolution": "480p"}}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "size": "1024x1536", "seed": "7", "aspect": "", "modelOpts": {"quality": "low"}}},
+        {"id": "t", "type": "tts", "fields": {"model": "speech", "prompt": "t", "voice": "Ann", "response_format": "mp3"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone"}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "b": "done", "i": "done", "t": "done"},
+      "requests": [
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "clips", "prompt": "a"}},
+        {"method": "POST", "path": "/api/generate-video", "bodyExact": {"model": "clips", "prompt": "b", "seed": 7, "resolution": "480p"}},
+        {"method": "POST", "path": "/v1/images/generations", "body": {"model": "shapes", "size": "1024x1536", "seed": 7, "quality": "low"}},
+        {"method": "POST", "path": "/api/v1/audio/speech", "body": {"voice": "Ann"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "inspect-asks-for-nothing",
+    "note": "only a run reads the list. Looking at a workflow sends nothing",
+    "command": "inspect",
+    "graph": {"nodes": [{"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p"}}], "links": []},
+    "expect": {"requests": []}
+  },
+  {
+    "name": "pictures-of-listed-models",
+    "note": "a shape, the match with the picture and the settings of a few models",
+    "graph": {
+      "nodes": [
+        {"id": "a", "type": "image", "fields": {"model": "shapes", "prompt": "a", "aspect": "9:16"}},
+        {"id": "k", "type": "image", "fields": {"model": "knobs", "prompt": "k", "steps": "20", "guidance": "3", "negativePrompt": "blur"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "e", "type": "edit", "fields": {"model": "shapes", "prompt": "e", "matchSource": true}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "e", "port": "image"}}]
+    },
+    "assets": {"dot": {"png": [8, 6, "#ff0000"]}, "tall": {"png": [90, 160, "#ff0000"]}},
+    "routes": [
+      {
+        "path": "^/api/v1/image-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {"id": "shapes", "supported_parameters": {"resolutions": ["1024x1024"], "aspect_ratio": ["1:1", "9:16", "16:9"]}},
+            {
+              "id": "knobs",
+              "supported_parameters": {
+                "resolutions": ["1024x1024"],
+                "num_inference_steps": {"min": 1, "max": 60, "default": 50},
+                "guidance_scale": {"min": 0, "max": 10, "default": 4},
+                "negative_prompt": true,
+                "enable_prompt_expansion": {"default": true}
+              }
+            }
+          ]
+        }
+      },
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"a": "done", "k": "done", "e": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "POST", "path": "/v1/images/generations", "body": {"prompt": "a", "aspect_ratio": "9:16"}},
+        {"method": "POST", "path": "/v1/images/generations", "body": {"prompt": "k", "num_inference_steps": 20, "guidance_scale": 3, "negative_prompt": "blur"}},
+        {"method": "POST", "path": "/v1/images/generations", "body": {"prompt": "e", "aspect_ratio": "9:16"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "match-without-a-list",
+    "note": "the picture has a shape that nothing can ask for, and the run says so",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:tall}}"}},
+        {"id": "a", "type": "edit", "fields": {"model": "shapes", "prompt": "e", "matchSource": true}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "image"}}]
+    },
+    "assets": {"dot": {"png": [8, 6, "#ff0000"]}, "tall": {"png": [90, 160, "#ff0000"]}},
+    "routes": [
+      {"path": "^/api/v1/image-models", "times": 1, "json": {"data": []}},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"a": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "POST", "path": "/v1/images/generations", "body": {"prompt": "e", "size": "1024x1024", "aspect_ratio": {"$absent": true}}}
+      ],
+      "report": {"warnings": [{"code": "setting-dropped", "nodeId": "a", "message": {"$contains": "matchSource"}}]}
+    }
+  },
+  {
+    "name": "a-job-that-has-to-be-named",
+    "note": "nothing is saved, but this model makes a new clip from a picture unless the list says how to ask for an edit",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "vupload", "fields": {"url": "https://cdn.example/a.mp4"}},
+        {"id": "v", "type": "vedit", "fields": {"model": "kling-4.0", "prompt": "at night"}, "name": "Out"}
+      ],
+      "links": [{"from": {"node": "u", "port": "video"}, "to": {"node": "v", "port": "video"}}]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "json": {
+          "data": [
+            {
+              "id": "kling-4.0",
+              "architecture": {"input_modalities": ["text", "image", "video"]},
+              "supported_parameters": {
+                "parameters": {
+                  "mode": {"type": "select", "default": "image-to-video", "options": [{"value": "text-to-video"}, {"value": "image-to-video"}, {"value": "video-edit"}]},
+                  "videoUrl": {"type": "text"}
+                }
+              }
+            }
+          ]
+        }
+      },
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "r1", "status": "pending", "cost": 0.5}},
+      {"path": "^/api/video/status", "record": false, "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/b.mp4"}}}}},
+      {"path": "^/b\\.mp4$", "origin": "other", "record": false, "base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "headers": {"content-type": "video/mp4"}}
+    ],
+    "expect": {
+      "statuses": {"v": "done"},
+      "ordered": true,
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"path": "/api/generate-video", "body": {"model": "kling-4.0", "mode": "video-edit", "videoUrl": "https://cdn.example/a.mp4"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "sounds-of-listed-models",
+    "note": "the times of a transcript, the strength of a cover, and the language and the file type of a voice",
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "t", "type": "transcribe", "fields": {"model": "timed", "output": "times"}, "name": "Words"},
+        {"id": "r", "type": "remix", "fields": {"model": "cover", "prompt": "r", "mode": "cover", "strength": "0.4"}},
+        {"id": "s", "type": "tts", "fields": {"model": "speech", "prompt": "s", "voice": "Ann", "language": "French", "response_format": "wav"}}
+      ],
+      "links": [{"from": {"node": "u", "port": "audio"}, "to": {"node": "t", "port": "audio"}}, {"from": {"node": "u", "port": "audio"}, "to": {"node": "r", "port": "audio"}}]
+    },
+    "assets": {"tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {
+        "path": "^/api/v1/audio-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "timed",
+              "category": "audio_stt",
+              "capabilities": {"speech_to_text": true},
+              "supported_parameters": {"response_formats": ["json", "verbose_json"], "timestamp_granularities": ["segment"], "supports_remote_url": true}
+            },
+            {
+              "id": "cover",
+              "supported_parameters": {
+                "music_mode": ["text", "cover"],
+                "audio_url": {"type": "string", "required_for": ["cover"]},
+                "strength": {"min": 0, "max": 1, "step": 0.01, "requires": "audio_url"},
+                "num_samples": {"min": 1, "max": 4, "default": 2}
+              }
+            },
+            {
+              "id": "speech",
+              "supported_parameters": {"voices": ["Ann"], "language": {"values": ["Auto", "French"], "default": "Auto"}, "output_format": {"values": ["mp3", "wav"], "default": "mp3"}}
+            }
+          ]
+        }
+      },
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "segments": [{"start": 0.5, "end": 1.2, "text": "Hi."}], "cost": 0.01}},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone"}
+    ],
+    "expect": {
+      "statuses": {"t": "done", "r": "done", "s": "done"},
+      "outputs": {"Words": {"$contains": "0:00"}},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false},
+        {"path": "/api/v1/audio/transcriptions"},
+        {"path": "/api/v1/audio/speech", "body": {"model": "cover", "strength": 0.4}},
+        {"path": "/api/v1/audio/speech", "body": {"model": "speech", "language": "French", "output_format": "wav"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "a-setting-from-an-earlier-step",
+    "note": "what a step still has to write goes into a setting that only some models have. The list is read before that step is paid",
+    "graph": {
+      "nodes": [{"id": "l", "type": "llm", "fields": {"model": "chat", "prompt": "p"}}, {"id": "k", "type": "image", "fields": {"model": "knobs", "prompt": "k"}}],
+      "links": [{"from": {"node": "l", "port": "text"}, "to": {"node": "k", "port": "negativePrompt"}}]
+    },
+    "assets": {"dot": {"png": [8, 6, "#ff0000"]}},
+    "routes": [
+      {
+        "path": "^/api/v1/image-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "knobs",
+              "supported_parameters": {
+                "resolutions": ["1024x1024"],
+                "num_inference_steps": {"min": 1, "max": 60, "default": 50},
+                "guidance_scale": {"min": 0, "max": 10, "default": 4},
+                "negative_prompt": true,
+                "enable_prompt_expansion": {"default": true}
+              }
+            }
+          ]
+        }
+      },
+      {"path": "^/api/v1/chat/completions$", "say": "blur, text"},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"l": "done", "k": "done"},
+      "ordered": true,
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"path": "/api/v1/chat/completions"},
+        {"method": "POST", "path": "/v1/images/generations", "body": {"negative_prompt": "blur, text"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "a-model-from-an-earlier-step",
+    "note": "nobody knows yet which model gets the resolution, so the list is read first, and the setting is fitted to the model that comes",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "chat", "prompt": "p"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "old", "prompt": "a", "resolution": "480p"}}
+      ],
+      "links": [{"from": {"node": "l", "port": "text"}, "to": {"node": "a", "port": "model"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "clips",
+              "supported_parameters": {
+                "parameters": {
+                  "resolution": {
+                    "type": "select",
+                    "default": "1080p",
+                    "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]
+                  },
+                  "orientation": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+                  "duration": {"type": "select", "default": "10", "options": [{"value": "5", "label": "5"}, {"value": "10", "label": "10"}]},
+                  "fps": {"type": "select", "default": "30", "options": [{"value": "24", "label": "24"}, {"value": "30", "label": "30"}]},
+                  "size": {"type": "select", "default": "large", "options": [{"value": "small", "label": "small"}, {"value": "large", "label": "large"}]}
+                }
+              }
+            }
+          ]
+        }
+      },
+      {"path": "^/api/v1/chat/completions$", "say": "clips"},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"l": "done", "a": "done"},
+      "ordered": true,
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"path": "/api/v1/chat/completions"},
+        {"path": "/api/generate-video", "body": {"model": "clips", "prompt": "a", "resolution": "480p"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "options-from-an-earlier-step",
+    "note": "the options of a video model can ask for a job that only its entry describes, so the list is read before the step that writes them is paid",
+    "graph": {
+      "nodes": [
+        {"id": "l", "type": "llm", "fields": {"model": "chat", "prompt": "p"}},
+        {"id": "clip", "type": "text", "fields": {"text": "https://cdn.example/clip.mp4"}},
+        {"id": "song", "type": "text", "fields": {"text": "https://cdn.example/song.mp3"}},
+        {"id": "b", "type": "vedit", "fields": {"model": "lips"}}
+      ],
+      "links": [
+        {"from": {"node": "l", "port": "text"}, "to": {"node": "b", "port": "modelOpts"}},
+        {"from": {"node": "clip", "port": "text"}, "to": {"node": "b", "port": "video"}},
+        {"from": {"node": "song", "port": "text"}, "to": {"node": "b", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "lips",
+              "architecture": {"input_modalities": ["text", "video", "audio"]},
+              "supported_parameters": {
+                "parameters": {
+                  "mode": {"type": "select", "default": "edit", "options": [{"value": "lipsync", "label": "lipsync"}, {"value": "edit", "label": "edit"}]},
+                  "video": {"type": "string"},
+                  "audio": {"type": "string"}
+                }
+              }
+            }
+          ]
+        }
+      },
+      {"path": "^/api/v1/chat/completions$", "say": "{\"mode\": \"lipsync\"}"},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "statuses": {"l": "done", "b": "done"},
+      "ordered": true,
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"path": "/api/v1/chat/completions"},
+        {"path": "/api/generate-video", "body": {"model": "lips", "mode": "lipsync", "audio": "https://cdn.example/song.mp3"}}
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "behind-a-gate",
+    "note": "a step that may run counts too, and one that may fail",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "a dog"}},
+        {"id": "d", "type": "decide", "fields": {"model": "chat", "question": "Is it a dog?", "branch": true}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "a", "resolution": "480p", "onError": "skip"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "d", "port": "text"}}, {"from": {"node": "d", "port": "yes"}, "to": {"node": "a", "port": "runIf"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
+    "routes": [
+      {
+        "path": "^/api/v1/video-models",
+        "times": 1,
+        "json": {
+          "data": [
+            {
+              "id": "clips",
+              "supported_parameters": {
+                "parameters": {
+                  "resolution": {
+                    "type": "select",
+                    "default": "1080p",
+                    "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}, {"value": "1080p", "label": "1080p"}]
+                  },
+                  "orientation": {"type": "select", "default": "16:9", "options": [{"value": "9:16", "label": "9:16"}, {"value": "16:9", "label": "16:9"}]},
+                  "duration": {"type": "select", "default": "10", "options": [{"value": "5", "label": "5"}, {"value": "10", "label": "10"}]},
+                  "fps": {"type": "select", "default": "30", "options": [{"value": "24", "label": "24"}, {"value": "30", "label": "30"}]},
+                  "size": {"type": "select", "default": "large", "options": [{"value": "small", "label": "small"}, {"value": "large", "label": "large"}]}
+                }
+              }
+            }
+          ]
+        }
+      },
+      {"path": "^/api/v1/decisions$", "json": {"answers": {"answer": {"type": "noul", "noul": 0.9}}, "usage": {"cost": 0.001}}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "expect": {
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"path": "/api/v1/decisions"},
+        {"path": "/api/generate-video", "body": {"model": "clips", "prompt": "a", "resolution": "480p"}}
+      ],
+      "ordered": true,
+      "warnings": 0
+    }
+  },
+  {
+    "name": "alone-resolution-shape-language",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "resolution": "480p"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "aspect": "9:16"}},
+        {"id": "s", "type": "tts", "fields": {"model": "sounds", "prompt": "s", "language": "French", "voice": "Ann"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-size-steps-file-type",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. A saved number of 0 steps is a number",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "size": "small"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "steps": 0}},
+        {"id": "s", "type": "tts", "fields": {"model": "sounds", "prompt": "s", "response_format": "wav", "voice": "Ann"}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-shape-guidance-versions",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "aspect": "9:16"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "guidance": "0"}},
+        {"id": "s", "type": "music", "fields": {"model": "sounds", "prompt": "s", "num_samples": 2}}
+      ],
+      "links": []
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-length-negative-prompt-subtitles",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "duration": "5"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "negativePrompt": "blur"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "s", "type": "transcribe", "fields": {"model": "sounds", "output": "srt"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-frame-rate-expansion-speakers",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. A switch that is off is a setting too",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "fps": 24}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "promptExpansion": false}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "s", "type": "transcribe", "fields": {"model": "sounds", "output": "speakers"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-clips-match-track",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. A remix asks without a setting: its track has two names",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "num_samples": 2}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:dot}}"}},
+        {"id": "i", "type": "edit", "fields": {"model": "shapes", "prompt": "i", "matchSource": true}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "s", "type": "remix", "fields": {"model": "sounds", "prompt": "s"}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}}, {"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-sound-switch-match-strength",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. Only an inpaint step sends the mask of ideogram/v4.6 in its own way, so its edit step can match the picture",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "modelOpts": {"generate_audio": false}}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:dot}}"}},
+        {"id": "i", "type": "edit", "fields": {"model": "ideogram/v4.6", "prompt": "i", "matchSource": true}},
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "s", "type": "remix", "fields": {"model": "minimax/music-cover", "prompt": "s", "strength": 0}}
+      ],
+      "links": [{"from": {"node": "u", "port": "image"}, "to": {"node": "i", "port": "image"}}, {"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-other-switch-fitted-size-start",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. What was saved for another model than the one that a wire names is fitted to that one",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "modelOpts": {"generateAudio": true}}},
+        {"id": "t", "type": "text", "fields": {"text": "another"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "size": "1024x1536"}},
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "s", "type": "remix", "fields": {"model": "minimax/music-cover", "prompt": "s", "repainting_start": 0}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "model"}}, {"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-kling-fitted-options-end",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. kling-4.0 has to be told which job it does",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "kling-4.0", "prompt": "v"}},
+        {"id": "t", "type": "text", "fields": {"text": "another"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "modelOpts": {"quality": "low"}}},
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "s", "type": "remix", "fields": {"model": "minimax/music-cover", "prompt": "s", "repainting_end": 0}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "i", "port": "model"}}, {"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "i": "done", "s": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}
+      ]
+    }
+  },
+  {
+    "name": "alone-vidu-mode",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does. So does vidu-q4",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "vidu-q4", "prompt": "v"}},
+        {"id": "a", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "s", "type": "remix", "fields": {"model": "minimax/music-cover", "prompt": "s", "music_mode": "cover"}}
+      ],
+      "links": [{"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"v": "done", "s": "done"},
+      "requests": [{"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false}, {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}]
+    }
+  },
+  {
+    "name": "alone-fitted-clip",
+    "note": "each of these settings asks for the list of its kind by itself, although nothing else in the step does",
+    "graph": {
+      "nodes": [{"id": "t", "type": "text", "fields": {"text": "another"}}, {"id": "v", "type": "tvideo", "fields": {"model": "clips", "prompt": "v", "modelOpts": {"seed": 7}}}],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "v", "port": "model"}}]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {"statuses": {"v": "done"}, "requests": [{"method": "GET", "path": {"$contains": "/api/v1/video-models"}, "auth": false}]}
+  },
+  {
+    "name": "known-without-the-list",
+    "note": "what these models do is known without a row, so nothing asks for a list",
+    "graph": {
+      "nodes": [
+        {"id": "v", "type": "tvideo", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "v", "num_samples": 2}},
+        {"id": "i", "type": "image", "fields": {"model": "civitai:1@2", "prompt": "i", "negativePrompt": "blur"}},
+        {"id": "j", "type": "image", "fields": {"model": "bria/fibo-generate-1.5/text-to-image", "prompt": "j", "aspect": "1:1"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:dot}}"}},
+        {"id": "k", "type": "inpaint", "fields": {"model": "bria/fibo-2", "prompt": "k", "aspect": "1:1", "matchSource": true}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "s", "type": "music", "fields": {"model": "mirelo-ai/sfx2.0", "prompt": "s", "num_samples": 2, "response_format": "wav"}},
+        {"id": "q", "type": "tts", "fields": {"model": "async/tts-pro", "prompt": "q", "voice": "Ann", "language": "French"}},
+        {"id": "h", "type": "tts", "fields": {"model": "heygen/heygen-voice", "prompt": "h", "voice": "Ann", "language": "ar"}},
+        {"id": "o", "type": "tts", "fields": {"model": "sounds", "prompt": "o", "voice": "Ann", "language": "Auto", "extraJson": "{\"response_format\":\"wav\"}"}},
+        {"id": "l", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "r", "type": "remix", "fields": {"model": "minimax/music-cover", "prompt": "r"}},
+        {"id": "w", "type": "transcribe", "fields": {"model": "sounds", "output": "text", "language": "en"}}
+      ],
+      "links": [
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "k", "port": "image"}},
+        {"from": {"node": "u", "port": "image"}, "to": {"node": "k", "port": "mask"}},
+        {"from": {"node": "l", "port": "audio"}, "to": {"node": "r", "port": "audio"}},
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "w", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {"statuses": {"v": "done", "i": "done", "j": "done", "k": "done", "s": "done", "q": "done", "h": "done", "o": "done", "r": "done", "w": "done"}, "requests": []}
+  },
+  {
+    "name": "shape-beside-a-copy",
+    "note": "the shape of the step wins over the one that modelOpts kept from another model, but only the list says that the model takes shapes",
+    "graph": {"nodes": [{"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i", "aspect": "9:16", "modelOpts": {"aspect_ratio": "1:1"}}}], "links": []},
+    "assets": {"dot": {"png": [8, 6, "#ff0000"]}},
+    "routes": [
+      {
+        "path": "^/api/v1/image-models",
+        "times": 1,
+        "json": {"data": [{"id": "shapes", "supported_parameters": {"resolutions": ["1024x1024"], "aspect_ratio": ["1:1", "9:16", "16:9"]}}]}
+      },
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"i": "done"},
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"path": "/v1/images/generations", "body": {"model": "shapes", "aspect_ratio": "9:16"}}
+      ],
+      "warnings": ["setting-dropped"]
+    }
+  },
+  {
+    "name": "text-of-a-setting",
+    "note": "a text that is known before the run brings such a setting too",
+    "graph": {
+      "nodes": [
+        {"id": "n", "type": "text", "fields": {"text": "blur"}},
+        {"id": "i", "type": "image", "fields": {"model": "shapes", "prompt": "i"}},
+        {"id": "o", "type": "text", "fields": {"text": "speakers"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "s", "type": "transcribe", "fields": {"model": "sounds"}}
+      ],
+      "links": [
+        {"from": {"node": "n", "port": "text"}, "to": {"node": "i", "port": "negativePrompt"}},
+        {"from": {"node": "o", "port": "text"}, "to": {"node": "s", "port": "output"}},
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "s", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "dot": {"png": [8, 6, "#ff0000"]}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/(?:video|image|audio)-models", "json": {"data": []}},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}, "record": false},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false},
+      {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:dot}}"}], "cost": 0.02}, "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/speech$", "asset": "tone", "record": false},
+      {"method": "POST", "path": "^/api/v1/audio/transcriptions$", "json": {"text": "Hi.", "cost": 0.01}, "record": false}
+    ],
+    "expect": {
+      "statuses": {"i": "done", "s": "done"},
+      "requests": [{"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false}, {"method": "GET", "path": {"$contains": "/api/v1/audio-models"}, "auth": false}]
+    }
+  }
+]

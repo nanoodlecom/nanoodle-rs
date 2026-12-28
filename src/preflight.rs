@@ -15,6 +15,7 @@ use crate::long_recording::limits_matter;
 use crate::media::{is_svg_url, Sizes, MEDIA_INLINE_MAX};
 use crate::mesh_file::held_mesh;
 use crate::missing_outputs::{check_still_render, makes_still};
+use crate::model_lists::list_of;
 use crate::model_rules::SVG_MODELS;
 use crate::model3d_request::{is_mesh_link, needs_model3d_row, view_mover};
 use crate::nodes::model_of;
@@ -22,17 +23,17 @@ use crate::nodes::pictures::inline_length;
 use crate::picture_lists::takes_list;
 use crate::picture_sets::{check_pictures_planned, counts_pictures, list_asked_for, picture_number, planned_list};
 use crate::planned_settings::{
-    brought_fields, brought_to, missing_list, planned_model, planned_settings, refuse_answers, refuse_unread, sure_text, Brought, Settled,
+    brought_fields, brought_to, missing_list, needs_entry, planned_model, planned_settings, refuse_answers, refuse_unread, sure_text, Brought, Settled,
 };
 use crate::prompt_caps::{is_long_speech, listed_cap};
 use crate::qr_code::{has_own_sides, or_plain};
-use crate::requirements::{check_requirements, held_media, mesh_source, normal_field, sound_too_long, Given, Portrait};
+use crate::requirements::{check_requirements, held_media, may_misread, mesh_source, normal_field, sound_too_long, Given, Portrait};
 use crate::shared_inputs::static_competing_wires;
 use crate::spec::{port_number, Kind, Runs};
 use crate::speech_parts::texts_to_speak;
 use crate::texture_recipe::{saved_file, texture_recipe};
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_blank, number};
+use crate::values::{has_prefix, is_blank, json_number, number, whole_number};
 use crate::video::model_opts;
 use crate::video_jobs::needs_video_list;
 use crate::video_reference::JSON_PORTS;
@@ -168,6 +169,12 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
                 continue;
             }
             let normal = match field_of(graph, &changes, index, field) {
+                // A director's target cannot be wired. Check it even when a
+                // gate or onError could defer the rest of the step's checks.
+                Some(value) if crate::motion_director::is_target(node, field) => {
+                    let target = crate::motion_director::read_target(value).map_err(|error| error.at_node(&node.id))?;
+                    (value != target).then(|| Some(target.into()))
+                }
                 Some(value) => normal_field(&node.id, field, reading, value)?,
                 None => None,
             };
@@ -229,7 +236,7 @@ pub(crate) fn plan<'g>(graph: &'g Graph, ctx: &Ctx, supplied: Supplied) -> Resul
     plan.check_avatar_sounds(&supplied_nodes)?;
     check_tools(tools)?;
     for Film { node, fields, wired } in films {
-        local_media::vlettering::check(fields, wired).map_err(|e| e.at_node(node))?;
+        local_media::film::check_lettering(fields, wired).map_err(|e| e.at_node(node))?;
     }
     if has_network {
         ctx.check()?;
@@ -317,8 +324,17 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
     let names = SettingNames::new(graph, wiring, &settings);
     let (mut resolved, mut problems) = (Vec::new(), Vec::new());
     for (name, value) in supplied {
-        let setting = &settings[names.find(&name)?];
+        let mut setting = &settings[names.find(&name)?];
         let node = wiring.by_id[setting.node_id.as_str()];
+        // Keep the old Particle morph override, including the check for a wire.
+        let target = &graph.nodes[node];
+        if setting.field == "fit"
+            && target.ty == "transitionimage"
+            && target.field_str("effect").as_deref() == Some("particlemorph")
+            && matches!(value.as_str(), Some("auto" | "original"))
+        {
+            setting = &settings[names.find(&format!("{}.morphFit", target.id))?];
+        }
         if setting.locked {
             let message = format!(
                 "setting \"{name}\" targets locked node {} ({}) — a locked node always runs with its stored fields, so settings can't override {}",
@@ -326,7 +342,7 @@ fn resolve_settings(graph: &Graph, wiring: &Wiring, supplied: Vec<(String, Value
             );
             return Err(NanoodleError::with_code(ErrorCode::Locked, message).blaming(&setting.node_id));
         }
-        match setting_value(setting, &value, graph.nodes[node].fields.get(&setting.field)) {
+        match setting_value(setting, &value, &graph.nodes[node]) {
             Ok(value) => resolved.push((node, setting.field.clone(), Some(value).filter(|value| !value.is_null()))),
             Err(problem) => problems.push(NanoodleError::with_code(ErrorCode::InvalidSetting, problem).at_node(&setting.node_id)),
         }
@@ -386,7 +402,7 @@ fn is_checked_later(graph: &Graph, wiring: &Wiring, entry: &InputEntry) -> bool 
             ("audio", &["trim", "mixaudio", "tts", "vlettering", "lipsync", "game", "transcribe", "remix", "vedit"]),
             ("refaudio", &["tvideo", "ivideo", "vedit"]), ("presenter_audio", &["tvideo", "vedit"]), ("guest_audio", &["tvideo", "vedit"]),
         ],
-        "vupload" => &[("video", &["trimvideo", "overlayvideo", "extractaudio", "vframes", "vlettering"]), ("top", &["overlayvideo"]), ("vid", &["game"])],
+        "vupload" => &[("video", &["trimvideo", "transitionvideo", "overlayvideo", "extractaudio", "vframes", "vlettering"]), ("top", &["overlayvideo"]), ("vid", &["game"])],
         _ => &[],
     };
     let uses = &wiring.outbound[entry.node];
@@ -533,20 +549,30 @@ impl Plan<'_> {
     }
 
     /// The list that a step waits for because its model is not in it.
-    fn missing_list(&self, node: usize, catalog: Option<&Value>) -> Option<&'static str> {
-        let wires: Vec<&Link> = self.bringing(node).collect();
-        let counts = counts_pictures(&self.nodes[node], self.wiring.outbound[node].iter().map(|&link| &self.graph.links[link])) || self.is_long(node)
-            || self.is_listed_job(node, &wires);
-        missing_list(&self.nodes[node].ty, self.model(node).as_deref(), &wires, catalog, counts)
+    fn missing_list(&self, index: usize, catalog: Option<&Value>) -> Option<&'static str> {
+        let node = &*self.nodes[index];
+        list_of(&node.ty)?;
+        let fields = self.wires_into(index, true);
+        // settle reports any error that prevented reading a known wire.
+        let stored = with_changes(node, self.brings_early(index, &fields).unwrap_or_default());
+        self.list_for(index, &stored, &fields, catalog)
     }
 
     /// Only the row of a model says how to ask for some jobs of a video, what
     /// becomes of the prompt beside a list of shots, and how a 3D model takes
     /// more than one picture.
-    fn is_listed_job(&self, index: usize, wires: &[&Link]) -> bool {
-        let node = &self.nodes[index];
-        wires.iter().any(|link| link.to_port == "multi_prompt" || node.ty == "model3d" && needs_model3d_row(link))
-            || needs_video_list(&node.ty, self.model(index).as_deref(), &model_opts(node))
+    fn list_for(&self, index: usize, stored: &Node, fields: &[&Link], catalog: Option<&Value>) -> Option<&'static str> {
+        let kind = list_of(&stored.ty)?;
+        let wires: Vec<&Link> = self.bringing(index).collect();
+        let text_of = |link: &Link| self.sure_text(link);
+        let model = planned_model(&self.nodes[index], fields, &text_of);
+        let counts = counts_pictures(&self.nodes[index], self.wiring.outbound[index].iter().map(|&link| &self.graph.links[link]))
+            || self.is_long(index)
+            || wires.iter().any(|link| link.to_port == "multi_prompt" || stored.ty == "model3d" && needs_model3d_row(link))
+            || (kind == "video" && (needs_video_list(&stored.ty, model.as_deref(), &model_opts(stored))
+                || brought_to("modelOpts", fields, &text_of) == Brought::Later))
+            || needs_entry(stored, model.as_deref(), fields, &text_of);
+        missing_list(&stored.ty, model.as_deref(), &wires, catalog, counts)
     }
 
     /// What the wires bring to a Speech step as its text.
@@ -672,35 +698,106 @@ impl Plan<'_> {
         }
     }
 
+    /// A wire from frame5 always requires at least five frames, even when a
+    /// wire into the count asks for fewer.
+    pub fn with_wired_frames(&self, index: usize, changes: &mut Changes) {
+        let node = &self.nodes[index];
+        if node.ty == "vframes" {
+            let floor = self.wiring.frame_floor(self.graph, index);
+            let frames = changes.get("frames").map_or(node.fields.get("frames"), Option::as_ref);
+            if floor > whole_number(frames, 1).max(1) {
+                changes.insert("frames".into(), Some(json_number(floor as f64)));
+            }
+        }
+    }
+
+    /// Check known numbers, colors and JSON before a paid step runs. For a
+    /// film and certain local steps we can also check the other inputs.
+    fn brings_early(&self, index: usize, fields: &[&Link]) -> Result<Changes> {
+        let node = &*self.nodes[index];
+        let text_of = |link: &Link| self.sure_text(link);
+        let looks_ahead = crate::spec::is_motion_step(&node.ty)
+            || matches!(node.ty.as_str(), "vlettering" | "transitionvideo" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
+        let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
+        let early: Vec<&Link> = fields.iter().copied().filter(|link| {
+            looks_ahead || may_misread(node, &link.to_port) || is_blank_text(&link.to_port)
+        }).collect();
+        let mut brought = brought_fields(node, &early, &text_of, self.defaults)?;
+        if brought.contains_key("frames") {
+            self.with_wired_frames(index, &mut brought);
+        }
+        Ok(brought)
+    }
+
     /// The step with the fields that are known by now. Fails for a wire that is
     /// sure to stop it. `is_last`: the lists that were missing have been asked
     /// for.
     fn settle(&self, index: usize, catalog: Option<&Value>, is_last: bool) -> Result<Settled<'_>> {
         let node = &*self.nodes[index];
         let (fields, text_of) = (self.wires_into(index, true), |link: &Link| self.sure_text(link));
-        // The editor looks this far ahead for a film, which may stand behind
-        // steps that cost money. The others are free, and what they cannot do
-        // is certain. A blank text is certain for every step.
-        let looks_ahead = matches!(node.ty.as_str(), "vlettering" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
-        let is_blank_text = |port: &str| matches!(brought_to(port, &fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
-        let early: Vec<&Link> = fields.iter().copied().filter(|link| looks_ahead || is_blank_text(&link.to_port)).collect();
-        let brought = brought_fields(node, &early, &text_of, self.defaults)?;
-        let is_unlisted = self.missing_list(index, catalog).is_some();
+        let brought = self.brings_early(index, &fields)?;
+        let stored = with_changes(node, brought.clone());
+        let is_unlisted = self.list_for(index, &stored, &fields, catalog).is_some();
         if is_unlisted && is_last {
             refuse_unread(&node.ty, &fields, |link| self.brings_text(link))?;
         }
         // Its list is asked for next, and then all this is checked again.
         let is_waiting = is_unlisted && !is_last;
         let (planned, known) = match self.model(index).filter(|_| !is_waiting) {
-            Some(model) => planned_settings(node, &model, &fields, &|link| self.setting_text(link), catalog)?,
-            None => (Cow::Borrowed(node), Vec::new()),
+            Some(model) => planned_settings(&stored, &model, &fields, &|link| self.setting_text(link), catalog)?,
+            None => (Cow::Borrowed(stored.as_ref()), Vec::new()),
         };
         let is_open = |field: &&str| {
             !brought.contains_key(*field) && !known.contains(field) && brought_to(field, &fields, &text_of) != Brought::Nothing
         };
         let later = self.pending[index].iter().copied().filter(is_open).chain(is_waiting.then_some("model")).collect();
-        let node = if brought.is_empty() { planned } else { Cow::Owned(with_changes(&planned, brought).into_owned()) };
+        // A wire into the whole modelOpts object wins over saved settings.
+        let node = match planned {
+            Cow::Borrowed(_) => stored,
+            Cow::Owned(planned) if brought.is_empty() => Cow::Owned(planned),
+            Cow::Owned(planned) => Cow::Owned(with_changes(&planned, brought).into_owned()),
+        };
         Ok(Settled { node, later })
+    }
+
+    /// The director always returns JSON object text. For the film's
+    /// scalar checks, "{}" fails exactly as a real plan does. Keep it in
+    /// a temporary copy so it never reaches execution or another step.
+    fn director_controls<'a>(&self, index: usize, settled: &'a [Settled]) -> Option<Settled<'a>> {
+        let Settled { node, later } = &settled[index];
+        if later.is_empty() || !crate::spec::is_motion_film(&node.ty) {
+            return None;
+        }
+        let from_directors = |field: &str| {
+            let mut wires = self.wires(index).filter(|link| link.to_port == field).peekable();
+            wires.peek().is_some() && wires.all(|link| link.from_port == "text" && self.is_sure(link) && self.source(link).ty == "motiondirector")
+        };
+        let end_picture = || self.wires(index).filter(|link| link.to_port == "image2").any(|link| {
+            if !self.is_sure(link) || !self.brings(link) {
+                return false;
+            }
+            let Settled { node, later } = &settled[self.wiring.source(link)];
+            if node.ty != "upload" {
+                return true;
+            }
+            if later.contains(&"image") {
+                return !node.optional() && !later.contains(&"optional");
+            }
+            !is_blank(node.fields.get("image"))
+        });
+
+        let mut changes = Changes::new();
+        for &field in later {
+            if crate::motion::checks_scalar(node, later, field) && from_directors(field)
+                && (field != "morphFit" || end_picture()) {
+                changes.insert(field.to_owned(), Some("{}".into()));
+            }
+        }
+        if changes.is_empty() {
+            return None;
+        }
+        let later = later.iter().copied().filter(|field| !changes.contains_key(*field)).collect();
+        Some(Settled { node: with_changes(node, changes), later })
     }
 
     /// Fails when the text of a wire is sure to bring this step at the provider
@@ -749,7 +846,8 @@ impl Plan<'_> {
         let users = LocalFiles::new(self.nodes.iter().map(Cow::as_ref));
         for (index, node) in self.nodes.iter().map(Cow::as_ref).enumerate().filter(|(index, _)| self.certain[*index]) {
             let at_node = |e: NanoodleError| e.at_node(&node.id);
-            let Settled { node: own, later } = &settled[index];
+            let film = self.director_controls(index, &settled);
+            let Settled { node: own, later } = film.as_ref().unwrap_or(&settled[index]);
             // Data ports count as filled: only the run can tell what they
             // carry. One port with several suppliers counts once.
             let wires = self.wires_into(index, false);
@@ -793,7 +891,15 @@ impl Plan<'_> {
                 self.check_written_links(index, &filled, &users).map_err(at_node)?;
             }
             let spoken = Some(self.spoken(index)).filter(|_| node.ty == "tts").and_then(Brought::text);
+            let origins: Vec<_> = if crate::spec::is_motion_step(&node.ty) {
+                let sure = self.wires(index).filter(|link| self.certain[self.wiring.source(link)]);
+                crate::motion_director::check_sources(own, sure.map(|link| (link, self.source(link))), !later.contains(&"effect")).map_err(at_node)?;
+                self.wires(index).map(|link| crate::requirements::origin(link, self.source(link))).collect()
+            } else {
+                Vec::new()
+            };
             let given = Given {
+                sources: &origins,
                 ports: &filled, lists: &lists, media: &media, link: &|port| links.at(index, port),
                 meshes: &|port| held_meshes(self, index).into_iter().filter(|(wired, _)| *wired == port).map(|(_, kind)| kind).collect(),
                 picture: &|| self.picture(index, &settled, catalog), pending: later,
@@ -822,7 +928,7 @@ impl Plan<'_> {
             let by_look = node.ty == "qr" && !has_own_sides(own, has);
             let mut needs = |tool| tools.push(NeededTool { tool, node, by_look });
             local_media::needed_tools(own, |field| !later.contains(&field), has, sound, catalog).iter().copied().for_each(&mut needs);
-            let held = if later.contains(&"model") || later.contains(&"extraJson") { None } else { held_too_large(own, &media, catalog).map_err(at_node)? };
+            let held = if later.contains(&"model") || later.contains(&"modelOpts") || later.contains(&"extraJson") { None } else { held_too_large(own, &media, catalog).map_err(at_node)? };
             let takes_sound = || self.wiring.outbound[index].iter().any(|&link| self.graph.links[link].from_port == "audio");
             if held.is_some() || node.ty == "videosound" && takes_sound() {
                 needs(Tool::Ffmpeg);

@@ -1,0 +1,1230 @@
+[
+  {
+    "name": "target",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "n",
+          "type": "motiondirector",
+          "name": "n",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particles"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "foreign-plan",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "n",
+          "type": "motiondirector",
+          "name": "n",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph",
+            "plan": {
+              "path": "orbit"
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "numeric-string-in-json",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "n",
+          "type": "motiondirector",
+          "name": "n",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "inktransition",
+            "plan": "{\"detail\":\"20\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "wrong-transition",
+    "note": "The incompatible wire is detected before sending the director's request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "n",
+          "type": "inktransition",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "two-directors",
+    "note": "The incompatible wire is detected before sending the director's request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "inktransition"
+          }
+        },
+        {
+          "id": "n",
+          "type": "motiondirector",
+          "name": "n",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "wrong-animation",
+    "note": "The incompatible wire is detected before sending the director's request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "inktransition"
+          }
+        },
+        {
+          "id": "n",
+          "type": "animate2d",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-as-word",
+    "note": "The incompatible wire is detected before sending the director's request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "n",
+          "type": "particlemorph",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-word",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "word"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-as-scene",
+    "note": "The incompatible wire is detected before sending the director's request.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "animate2d"
+          }
+        },
+        {
+          "id": "n",
+          "type": "particles",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-effect",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "effect"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "wrong-after-setting",
+    "note": "A target changed at run time must still match the receiving film.",
+    "settings": {
+      "d.target": "inktransition"
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "n",
+          "type": "particlemorph",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "partial-source",
+    "note": "A generated plan may be partial. An invalid fallback cannot be hidden by a wire from an ordinary model.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "n",
+          "type": "inktransition",
+          "fields": {
+            "hold": -1
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-n-plan",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "bad-wired-plan",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "{\"seed\":1.5}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "inktransition",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "s-n-plan",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "bad-wired-word",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "A\nB"
+          }
+        },
+        {
+          "id": "n",
+          "type": "particlemorph",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "s-n-word",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "word"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "end-image-needs-morph",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "particlemorph",
+          "fields": {
+            "mode": "gather"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-image2",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "image2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "complete-plan",
+    "note": "A director supplies the full plan. Invalid hidden settings cannot prevent the tool check, which must precede the chat.",
+    "hide": [
+      "chrome"
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "inktransition"
+          }
+        },
+        {
+          "id": "n",
+          "type": "inktransition",
+          "fields": {
+            "direction": "wrong",
+            "playback": "wrong",
+            "hold": -1,
+            "detail": -1,
+            "duration": -1,
+            "seed": -1,
+            "plan": "{"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "missing-tool",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "valid-limits",
+    "note": "Numeric controls on a card may contain strings. The JSON plan overrides only the named controls and zero is a valid value.",
+    "hide": [
+      "chrome"
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write a plan."
+          }
+        },
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "{\"duration\":1,\"scatter\":0,\"hold\":0}"
+          }
+        },
+        {
+          "id": "n",
+          "type": "particlemorph",
+          "fields": {
+            "word": "✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨✨",
+            "seed": "9999",
+            "scatter": 151,
+            "hold": 41,
+            "duration": 31
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-n-plan",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "missing-tool",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "skipped",
+    "note": "A branch that is not taken needs neither valid fields nor a browser.",
+    "hide": [
+      "chrome"
+    ],
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "cat"
+          }
+        },
+        {
+          "id": "c",
+          "type": "compare",
+          "fields": {
+            "op": "contains",
+            "value": "fox"
+          }
+        },
+        {
+          "id": "i",
+          "type": "inktransition",
+          "fields": {
+            "detail": -1
+          }
+        },
+        {
+          "id": "p",
+          "type": "particlemorph",
+          "fields": {
+            "mode": "wrong"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-c-text",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "c",
+            "port": "text"
+          }
+        },
+        {
+          "id": "c-i-runIf",
+          "from": {
+            "node": "c",
+            "port": "yes"
+          },
+          "to": {
+            "node": "i",
+            "port": "runIf"
+          }
+        },
+        {
+          "id": "c-p-runIf",
+          "from": {
+            "node": "c",
+            "port": "yes"
+          },
+          "to": {
+            "node": "p",
+            "port": "runIf"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "statuses": {
+        "i": "skipped",
+        "p": "skipped"
+      },
+      "requests": [],
+      "errors": []
+    }
+  },
+  {
+    "name": "invalid-controls",
+    "note": "Every field is checked at the step when errors can be skipped. No film is started.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "n0",
+          "type": "particlemorph",
+          "fields": {
+            "mode": "spray",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n1",
+          "type": "particlemorph",
+          "fields": {
+            "scatter": 151,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n2",
+          "type": "particlemorph",
+          "fields": {
+            "word": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n3",
+          "type": "particlemorph",
+          "fields": {
+            "backdrop": "sea",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n4",
+          "type": "particlemorph",
+          "fields": {
+            "seed": 10000,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n5",
+          "type": "particlemorph",
+          "fields": {
+            "duration": 0.99,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n6",
+          "type": "particlemorph",
+          "fields": {
+            "hold": -1,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n7",
+          "type": "particlemorph",
+          "fields": {
+            "plan": "{\"scatter\":\"45\"}",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n8",
+          "type": "inktransition",
+          "fields": {
+            "direction": "diagonal",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n9",
+          "type": "inktransition",
+          "fields": {
+            "detail": -1,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n10",
+          "type": "inktransition",
+          "fields": {
+            "fit": "stretch",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n11",
+          "type": "inktransition",
+          "fields": {
+            "seed": 1.1,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n12",
+          "type": "inktransition",
+          "fields": {
+            "duration": 31,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n13",
+          "type": "inktransition",
+          "fields": {
+            "hold": 41,
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n14",
+          "type": "inktransition",
+          "fields": {
+            "playback": "repeat",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n15",
+          "type": "inktransition",
+          "fields": {
+            "aspect": "4:3",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n16",
+          "type": "inktransition",
+          "fields": {
+            "color": "#ccc",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "n17",
+          "type": "inktransition",
+          "fields": {
+            "plan": {
+              "scatter": 2
+            },
+            "onError": "skip"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "requests": [],
+      "costExact": true,
+      "costUsd": 0,
+      "errors": [
+        {
+          "nodeId": "n0",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n1",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n2",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n3",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n4",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n5",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n6",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n7",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n8",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n9",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n10",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n11",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n12",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n13",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n14",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n15",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n16",
+          "code": "invalid-setting"
+        },
+        {
+          "nodeId": "n17",
+          "code": "invalid-setting"
+        }
+      ]
+    }
+  },
+  {
+    "name": "wrong-via-wire",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "text",
+          "fields": {
+            "text": "inktransition"
+          }
+        },
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "d-n-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        },
+        {
+          "id": "wire-effect",
+          "from": {
+            "node": "e",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "effect"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "invalid-effect",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "crossfade"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "unknown-image-effect",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": [
+              "inktransition"
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "ink-control",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "inktransition",
+            "detail": 200
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "default-action",
+    "note": "Refuse a bad selection or mismatched plan before any paid step runs.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "llm",
+          "fields": {
+            "model": "m",
+            "prompt": "Write."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "mode": "wrong"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n"
+    }
+  },
+  {
+    "name": "framing",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "particlemorph",
+            "morphFit": "fill"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-image2",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "image2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "wired-framing",
+    "graph": {
+      "nodes": [
+        {
+          "id": "f",
+          "type": "text",
+          "fields": {
+            "text": "fill"
+          }
+        },
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "transitionimage",
+          "fields": {
+            "effect": "particlemorph",
+            "morphFit": "original"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-image2",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "image2"
+          }
+        },
+        {
+          "id": "f-n-morphFit",
+          "from": {
+            "node": "f",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "morphFit"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "n",
+      "requestCount": 0
+    }
+  }
+]

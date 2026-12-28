@@ -468,21 +468,26 @@
     "expect": {"statuses": {"f": "done", "r": "done"}, "outputs": {"Resize / crop": {"$media": "image/*", "width": 8, "height": 8}}}
   },
   {
+    "name": "bad-link-to-a-sound",
+    "note": "a known text that is no public link is no use to transcribe, so nothing is paid for",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "hi"}},
+        {"id": "t", "type": "text", "fields": {"text": "my song"}},
+        {"id": "a", "type": "transcribe", "fields": {"model": "w"}}
+      ],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "a", "port": "url"}}]
+    },
+    "expect": {"exit": 1, "runError": "invalid-input", "refused": "a"}
+  },
+  {
     "name": "bad-max-tokens",
-    "note": "a wired \"50px\" is no number, so the step fails before it sends anything",
+    "note": "a wired \"50px\" is no number, so the run is refused",
     "graph": {
       "nodes": [{"id": "w", "type": "text", "fields": {"text": "50px"}}, {"id": "a", "type": "llm", "fields": {"model": "m1", "prompt": "x"}}],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "maxTokens"}}]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "maxTokens"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "costUsd": 0,
-      "costExact": true,
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "maxTokens"}}, "refused": "a"}
   },
   {
     "name": "bad-image-count",
@@ -562,7 +567,7 @@
   },
   {
     "name": "bad-pitch",
-    "note": "a wired \"30deg\" is no number for a local step either",
+    "note": "a wired \"30deg\" is no number for a local step either, so the run is refused",
     "apiKey": null,
     "assets": {"in": {"png": [128, 16, "#ff0000"]}},
     "graph": {
@@ -576,17 +581,11 @@
         {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "sheet"}}
       ]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "pitch"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "pitch"}}, "refused": "a"}
   },
   {
     "name": "pitch-out-of-range",
-    "note": "a wired number outside the limits fails the step too",
+    "note": "the same for a wired number outside the limits",
     "apiKey": null,
     "assets": {"in": {"png": [128, 16, "#ff0000"]}},
     "graph": {
@@ -600,13 +599,7 @@
         {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "a", "port": "sheet"}}
       ]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "nodes": {"a": {"error": {"$contains": "pitch"}}},
-      "errors": [{"nodeId": "a", "code": "invalid-setting"}],
-      "requests": []
-    }
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "pitch"}}, "refused": "a"}
   },
   {
     "name": "nothing-arrives-number",
@@ -746,5 +739,210 @@
         }
       ]
     }
+  },
+  {
+    "name": "options-that-are-no-object",
+    "note": "a known text that is no JSON object is sure to fail, so no other step is paid first",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "[1]"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "modelOpts"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "modelOpts expects a JSON object — got \"[1]\""}}, "refused": "a"}
+  },
+  {
+    "name": "options-of-a-picture-that-are-broken",
+    "note": "the same for JSON that is cut off",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "{\"quality\": \"low\""}},
+        {"id": "a", "type": "image", "fields": {"model": "im", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "modelOpts"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "modelOpts expects a JSON object"}}, "refused": "a"}
+  },
+  {
+    "name": "extra-json-that-is-no-object",
+    "note": "the same for extraJson",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "5"}},
+        {"id": "a", "type": "music", "fields": {"model": "am", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "extraJson"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "extraJson must be a JSON object"}}, "refused": "a"}
+  },
+  {
+    "name": "extra-json-that-is-broken",
+    "note": "the same for extraJson that is no JSON",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "speed: 2"}},
+        {"id": "a", "type": "tts", "fields": {"model": "am", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "extraJson"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "invalid JSON in extraJson"}}, "refused": "a"}
+  },
+  {
+    "name": "extra-json-that-is-too-deep",
+    "note": "100,000 lists inside each other are no use to any step, so nothing is paid for",
+    "assets": {"open": {"text": "[", "repeat": 100000}, "close": {"text": "]", "repeat": 100000}},
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "{\"a\":{{text:open}}{{text:close}}}"}},
+        {"id": "a", "type": "tts", "fields": {"model": "am", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "extraJson"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "invalid JSON in extraJson"}}, "refused": "a"}
+  },
+  {
+    "name": "loras-that-are-no-list",
+    "note": "the same for a list of LoRAs",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "{}"}},
+        {"id": "a", "type": "image", "fields": {"model": "flux-lora", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "loras"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "loras expects a JSON list"}}, "refused": "a"}
+  },
+  {
+    "name": "known-options-count-before-the-run",
+    "note": "a known text for modelOpts counts like saved options: this mode is a job of another step",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "w", "type": "text", "fields": {"text": "{\"mode\": \"extend\"}"}},
+        {"id": "a", "type": "tvideo", "fields": {"model": "clips", "prompt": "x"}}
+      ],
+      "links": [{"from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "modelOpts"}}]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "clips",
+          "name": "Clips",
+          "supported_parameters": {
+            "parameters": {"mode": {"type": "select", "default": "extend", "options": [{"value": "text-to-video", "label": "text-to-video"}, {"value": "extend", "label": "extend"}]}}
+          }
+        }
+      ]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "This step can’t do “extend”."}}, "refused": "a"}
+  },
+  {
+    "name": "late-options-and-an-input-that-no-model-option-allows",
+    "note": "nobody knows the options yet, but none of them makes this model take a guest’s voice, so nothing is paid",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "u", "type": "aupload", "fields": {"url": "https://cdn.example/a.mp3"}},
+        {"id": "v", "type": "vupload", "fields": {"url": "https://cdn.example/v.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "clips", "prompt": "x"}}
+      ],
+      "links": [
+        {"from": {"node": "p", "port": "text"}, "to": {"node": "a", "port": "modelOpts"}},
+        {"from": {"node": "v", "port": "video"}, "to": {"node": "a", "port": "video"}},
+        {"from": {"node": "u", "port": "audio"}, "to": {"node": "a", "port": "guest_audio"}}
+      ]
+    },
+    "catalog": {
+      "video": [
+        {
+          "id": "clips",
+          "name": "Clips",
+          "supported_parameters": {"parameters": {"resolution": {"type": "select", "default": "720p", "options": [{"value": "480p", "label": "480p"}, {"value": "720p", "label": "720p"}]}}}
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "unsupported-model-input", "message": {"$contains": "nanoodle can’t send “guest’s voice” to Clips. Remove that wire or pick another model."}},
+      "refused": "a"
+    }
+  },
+  {
+    "name": "late-options-that-allow-an-input",
+    "note": "one mode of this model takes a sound, so the run goes on, and the step above is paid.",
+    "graph": {
+      "nodes": [
+        {"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}},
+        {"id": "u", "type": "aupload", "fields": {"audio": "{{data:tone}}"}},
+        {"id": "v", "type": "vupload", "fields": {"url": "https://cdn.example/v.mp4"}},
+        {"id": "a", "type": "vedit", "fields": {"model": "clips", "prompt": "x"}}
+      ],
+      "links": [
+        {"from": {"node": "p", "port": "text"}, "to": {"node": "a", "port": "modelOpts"}},
+        {"from": {"node": "v", "port": "video"}, "to": {"node": "a", "port": "video"}},
+        {"from": {"node": "u", "port": "audio"}, "to": {"node": "a", "port": "audio"}}
+      ]
+    },
+    "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}, "tone": {"wav": {"seconds": 0.1}}},
+    "routes": [
+      {"path": "^/api/v1/chat/completions$", "say": "{\"mode\": \"dub\"}"},
+      {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
+      {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}, "record": false},
+      {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}
+    ],
+    "catalog": {
+      "video": [
+        {
+          "id": "clips",
+          "name": "Clips",
+          "supported_parameters": {
+            "parameters": {
+              "mode": {"type": "select", "default": "edit", "options": [{"value": "edit", "label": "edit"}, {"value": "dub", "label": "dub"}]},
+              "audio": {"type": "string", "showWhen": {"mode": "dub"}}
+            }
+          }
+        }
+      ]
+    },
+    "expect": {
+      "statuses": {"p": "done", "a": "done"},
+      "requests": [
+        {"path": "/api/v1/chat/completions"},
+        {
+          "method": "POST",
+          "path": "/api/generate-video",
+          "bodyExact": {"model": "clips", "prompt": "x", "mode": "dub", "videoUrl": "https://cdn.example/v.mp4", "audio": "{{data:tone}}"}
+        }
+      ],
+      "warnings": 0
+    }
+  },
+  {
+    "name": "late-options-and-sounds-that-are-too-large",
+    "note": "how large a request gets is not known as long as the options are on their way, so it is checked when they have come",
+    "requires": ["ffmpeg"],
+    "assets": {"a": {"ffmpeg": ["-f", "lavfi", "-i", "anoisesrc=r=48000:a=0.3", "-t", "60", "-ac", "2", "-c:a", "libopus", "-b:a", "320k"], "ext": "webm"}},
+    "graph": {
+      "nodes": [
+        {"id": "b", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "a", "type": "aupload", "fields": {"audio": "{{data:a}}"}},
+        {"id": "n", "type": "tvideo", "name": "Out", "fields": {"model": "m", "prompt": "p"}},
+        {"id": "x", "type": "llm", "fields": {"model": "c1", "prompt": "hi"}}
+      ],
+      "links": [
+        {"from": {"node": "a", "port": "audio"}, "to": {"node": "n", "port": "refaudio"}},
+        {"from": {"node": "b", "port": "audio"}, "to": {"node": "n", "port": "refaudio2"}},
+        {"from": {"node": "x", "port": "text"}, "to": {"node": "n", "port": "modelOpts"}}
+      ]
+    },
+    "routes": [{"path": "^/api/v1/chat/completions$", "say": "{\"seed\": 7}"}, {"path": "video-models$", "status": 404, "json": {}, "record": false}],
+    "expect": {"exit": 1, "statuses": {"x": "done", "n": "error"}, "runError": "body-too-large", "requests": [{"path": "/api/v1/chat/completions"}]}
   }
 ]

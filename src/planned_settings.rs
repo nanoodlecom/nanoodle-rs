@@ -3,23 +3,29 @@
 //! no other step fills. So a wire that is sure to fail stops the run before
 //! anything is paid.
 
+use crate::audio_params::needs_audio_row;
 use crate::documents::document_text;
 use crate::model3d_request::MODEL3D_DEFAULT;
 use crate::model_lists::list_of;
+use crate::model_settings::{image_settings, video_settings};
 use crate::music_files::brings_music_file;
 use crate::nodes::basic::chosen_option;
+use crate::nodes::image::image_option;
 use crate::nodes::{model_of, trimmed};
 use crate::preflight::{time_limit, with_changes, Changes};
 use crate::quiet_wires::is_quiet_text;
 use crate::requirements::{stored_field, wired_field};
 use crate::setting_kit::SettingKit;
 use crate::setting_ports::{is_setting_port, option_key};
-use crate::unset::js_trim;
+use crate::transcript::Output;
+use crate::unset::{is_unset, js_trim};
+use crate::video::model_opts;
+use crate::video_jobs::SOUND_SWITCHES;
 use crate::voice_sample::is_unknown_sampler;
 use crate::wired_model;
 use crate::wired_settings::{check_option_wire, check_switch_wire, fill_wired_settings, unread};
 use crate::{cat_item, Link, Node, Result};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::borrow::Cow;
 
 /// What a wire brings.
@@ -101,13 +107,63 @@ pub(crate) fn stored_settings<'l>(node: &Node, wires: impl Iterator<Item = &'l L
     plain.filter_map(|port| Some((port.clone(), stored_field(node, port, defaults)?))).collect()
 }
 
+/// Whether a saved setting would be left out, or go under a name the model
+/// may not read, without its catalog entry. Use the same settings readers
+/// as the requests so defaults and explicit overrides agree.
+pub(crate) fn needs_entry(node: &Node, model: Option<&str>, wires: &[&Link], text_of: &dyn Fn(&Link) -> Brought) -> bool {
+    let Some(kind @ ("image" | "video" | "audio" | "model3d")) = list_of(&node.ty) else { return false };
+    let mut changes = Changes::new();
+    let options = node.fields.get("modelOpts").and_then(Value::as_object);
+    if model != Some(model_of(node).as_str()) {
+        // A wire can name another model. The settings saved for the first
+        // one must then be fitted to the new one.
+        if (kind == "image" && !is_unset(node.fields.get("size")))
+            || (kind != "audio" && options.is_some_and(|options| options.values().any(|value| !is_unset(Some(value)))))
+        {
+            return true;
+        }
+        changes.insert("model".into(), Some(model.unwrap_or_default().into()));
+    }
+    // Stand-ins for values another step still has to write. The ports read
+    // as model settings already ask for a list.
+    for (port, any) in [("steps", "1"), ("guidance", "1"), ("negativePrompt", "any"), ("promptExpansion", "true"), ("output", "times")] {
+        if !wires.iter().any(|wire| wire.to_port == port) || is_setting_port(&node.ty, port) {
+            continue;
+        }
+        let value = match brought_to(port, wires, text_of) {
+            Brought::Nothing => continue,
+            Brought::Later => any.into(),
+            Brought::Text(text) => text,
+        };
+        changes.insert(port.to_owned(), Some(value.into()));
+    }
+    let own = with_changes(node, changes);
+    match kind {
+        "image" => {
+            let mut taken = model_opts(&own);
+            // An explicit aspect on the step may override a copied one.
+            taken.retain(|key, _| key != "aspect_ratio" && image_option(key));
+            image_settings(&own, None, &taken, || None).needs_row()
+        }
+        "video" => {
+            matches!(model, Some("kling-4.0" | "vidu-q4"))
+                || ["aspect", "duration"].iter().any(|key| !is_unset(own.fields.get(*key)))
+                || video_settings(&own, None, &Map::new()).needs_row()
+                || SOUND_SWITCHES.iter().any(|key| options.and_then(|opts| opts.get(*key)).is_some_and(|value| !value.is_null()))
+        }
+        "audio" if own.ty == "transcribe" => matches!(Output::of(own.fields.get("output")), Ok(Output::Times | Output::Srt | Output::Speakers)),
+        "audio" => needs_audio_row(&own),
+        _ => false,
+    }
+}
+
 /// The list that this step waits for because its model is not in it. Without
 /// it nothing says how to read a text for a setting, or whether the model
 /// takes a voice sample, a picture or a video. The settings of a chat model
 /// are always the same. `counts`: something else of the list matters, such as
 /// how many pictures the model makes, or how to ask for a job.
 pub(crate) fn missing_list(ty: &str, model: Option<&str>, wires: &[&Link], catalog: Option<&Value>, counts: bool) -> Option<&'static str> {
-    let kind = list_of(ty).filter(|_| ty != "llm")?;
+    let kind = list_of(ty).filter(|kind| !matches!(*kind, "chat" | "decision"))?;
     let has_sample = ty == "tts" && wires.iter().any(|link| link.to_port == "audio");
     let asks_for_sampler = has_sample && model.is_none_or(|model| is_unknown_sampler(model, catalog));
     if !counts && setting_wires(ty, wires).is_empty() && !asks_for_sampler && !brings_music_file(ty, wires) {
@@ -182,10 +238,8 @@ pub(crate) fn brought_fields(node: &Node, wires: &[&Link], text_of: &dyn Fn(&Lin
             Brought::Nothing => stored_field(node, port, defaults).unwrap_or_else(|| node.fields.get(port).cloned()),
             Brought::Text(text) => wired_field(node, port, &text.into())?,
         };
-        if port == "timeoutMs" {
-            time_limit(value.as_ref())?;
-        }
         changes.insert(port.clone(), value);
     }
+    time_limit(changes.get("timeoutMs").and_then(Option::as_ref))?;
     Ok(changes)
 }

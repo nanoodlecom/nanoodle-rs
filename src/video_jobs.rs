@@ -15,6 +15,27 @@ pub(crate) const JOB_KEYS: [&str; 2] = ["generation_mode", "mode"];
 
 type Options = Map<String, Value>;
 
+/// Two names used for the sound switch by different video models.
+pub(crate) const SOUND_SWITCHES: [&str; 2] = ["generate_audio", "generateAudio"];
+
+/// When a model lists just one name, use it. An explicit value under that
+/// name wins, including false.
+pub(crate) fn name_sound_switch(row: &Value, options: &mut Options) {
+    let params = parameters(row);
+    let [snake, camel] = SOUND_SWITCHES;
+    for (key, other) in [(snake, camel), (camel, snake)] {
+        if matches!(params[key]["type"].as_str(), Some("switch" | "boolean")) && truthy(params.get(other)).is_none()
+            && options.get(other).is_some_and(|value| !value.is_null())
+        {
+            let saved = options.shift_remove(other).unwrap();
+            if options.get(key).is_none_or(Value::is_null) {
+                options.insert(key.into(), saved);
+            }
+            break;
+        }
+    }
+}
+
 /// Neither null nor an empty text.
 pub(crate) fn is_set(value: &Value) -> bool {
     !value.is_null() && *value != ""
@@ -227,6 +248,24 @@ mod tests {
             "voice": { "showWhen": { "mode": ["talking-avatar"] } }, "camera": { "showWhen": { "mode": "text-to-video" } },
             "resolution": { "options": [{ "value": "720p" }, { "value": 1080 }] },
         } }, "pricing": { "per_second": 1, "talking_avatar": { "per_second_by_resolution": { "1080": 2 }, "max_duration": 45 } } })
+    }
+
+    #[test]
+    fn only_a_switch_with_one_listed_name_is_renamed() {
+        let saved = json!({"generate_audio": false});
+        let rename = |row: &Value, saved: &Value| {
+            let mut options = saved.as_object().unwrap().clone();
+            name_sound_switch(row, &mut options);
+            Value::from(options)
+        };
+        let mut row = talker();
+        assert_eq!(rename(&row, &saved), json!({"generateAudio": false}));
+        assert_eq!(rename(&row, &json!({"generate_audio": false, "generateAudio": true})), json!({"generateAudio": true}));
+        assert_eq!(rename(&row, &json!({"generate_audio": false, "generateAudio": null})), json!({"generateAudio": false}));
+        row["supported_parameters"]["parameters"]["generate_audio"] = json!({"type":"switch"});
+        assert_eq!(rename(&row, &saved), saved);
+        let words = json!({"supported_parameters":{"generateAudio":{"type":"select"}}});
+        assert_eq!(rename(&words, &saved), saved);
     }
 
     #[test]

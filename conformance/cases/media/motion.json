@@ -1,0 +1,386 @@
+[
+  {
+    "name": "scenes",
+    "note": "the seven scenes, in all shapes, with other densities, loops and seeds. A clip belongs to another step and does not count. Each point has another color when one of the settings is not read. Costs nothing and leaves nothing behind",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 240000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "Neon rain"}},
+        {"id": "fireflies", "type": "particles", "name": "Fireflies", "fields": {"duration": "1", "clip": "walk"}},
+        {"id": "current", "type": "particles", "name": "Current", "fields": {"duration": "1", "effect": "Silk current", "density": "light", "aspect": "9:16"}},
+        {"id": "stars", "type": "particles", "name": "Stars", "fields": {"duration": "1", "effect": "stars", "density": "dense", "aspect": "1:1", "cycles": 2}},
+        {"id": "aurora", "type": "particles", "name": "Aurora", "fields": {"duration": "1", "effect": "aurora", "seed": "7", "aspect": "1:1"}},
+        {"id": "petals", "type": "particles", "name": "Petals", "fields": {"duration": "1", "effect": " PETALS ", "cycles": "3", "aspect": "1:1"}},
+        {"id": "galaxy", "type": "particles", "name": "Galaxy", "fields": {"duration": "1", "effect": "galaxy", "density": "dense", "aspect": "9:16"}},
+        {"id": "rain", "type": "particles", "name": "Rain", "fields": {"duration": "1", "effect": "aurora", "aspect": "1:1"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "rain", "port": "effect"}}]
+    },
+    "expect": {
+      "outputs": {
+        "Fireflies": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 1280,
+          "height": 720,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[155, 446, "#e9aa81ff", 50, 12], [79, 419, "#d39678ff", 50, 18], [755, 471, "#ae6b7cff", 50, 0], [30, 30, "#0e1840ff", 16, 12]]
+        },
+        "Current": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 720,
+          "height": 1280,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[288, 974, "#477bacff", 50, 18], [505, 628, "#6e58b1ff", 40, 12], [296, 977, "#4a7baeff", 50, 18], [30, 30, "#031e2fff", 16, 0]]
+        },
+        "Stars": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[907, 656, "#9256bbff", 30, 23], [675, 76, "#3959c1ff", 50, 23], [640, 30, "#345bc5ff", 50, 12], [30, 30, "#080b25ff", 16, 0]]
+        },
+        "Aurora": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[878, 385, "#49f8beff", 24, 12], [213, 237, "#4df0c1ff", 50, 23], [572, 340, "#8275ffff", 50, 6]]
+        },
+        "Petals": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[39, 916, "#f8ecddff", 50, 12], [917, 368, "#f7eac0ff", 50, 0], [31, 558, "#faefe1ff", 50, 3]]
+        },
+        "Galaxy": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 720,
+          "height": 1280,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[509, 507, "#ffffffff", 50, 0], [531, 496, "#ffffffff", 50, 18], [24, 955, "#5299ffff", 50, 18], [30, 30, "#050717ff", 16, 0]]
+        },
+        "Rain": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[552, 128, "#ff4666ff", 60, 23], [227, 553, "#ffffceff", 60, 6], [30, 30, "#0f2343ff", 24, 0]]
+        }
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "pictures-that-move",
+    "note": "without a picture a jellyfish in the sea. A picture on a color, one on the points of a plan before moving stars, a clip of a sheet that stands still, and a jellyfish over a wired picture with petals. A blank optional text leaves a setting alone",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 240000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "r", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "s", "type": "upload", "fields": {"image": "{{data:sheet}}"}},
+        {"id": "h", "type": "upload", "fields": {"image": "{{data:half}}"}},
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {"text": "```json\n{\"path\":\"custom\",\"points\":[[0,20,20],[50,80,80]],\"size\":30,\"trail\":3,\"effect\":\"stars\"}\n```"}
+        },
+        {"id": "e", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "c", "type": "text", "fields": {"text": " hop "}},
+        {"id": "jelly", "type": "animate2d", "name": "Jelly", "fields": {"duration": "1"}},
+        {"id": "solid", "type": "animate2d", "name": "Solid", "fields": {"duration": "1", "path": "bounce", "color": "#e0a030", "aspect": "1:1"}},
+        {"id": "plan", "type": "animate2d", "name": "Plan", "fields": {"duration": "1", "seed": "5", "aspect": "1:1", "path": "orbit"}},
+        {
+          "id": "sheet",
+          "type": "animate2d",
+          "name": "Sheet",
+          "fields": {
+            "duration": "1",
+            "layout": {"cell": [32, 32], "clips": {"walk": {"row": 0, "frames": 2, "seconds": 0.5}, "hop": {"row": 1, "frames": 2, "seconds": 0.5}}},
+            "path": "still",
+            "color": "#ffffff",
+            "aspect": "9:16"
+          }
+        },
+        {
+          "id": "photo",
+          "type": "animate2d",
+          "name": "Photo",
+          "fields": {"duration": "1", "effect": "petals", "density": "dense", "path": "figure8", "color": "#305020", "aspect": "1:1"}
+        }
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "e", "port": "text"}, "to": {"node": "jelly", "port": "effect"}},
+        {"id": "2", "from": {"node": "e", "port": "text"}, "to": {"node": "jelly", "port": "plan"}},
+        {"id": "3", "from": {"node": "r", "port": "image"}, "to": {"node": "solid", "port": "image"}},
+        {"id": "4", "from": {"node": "r", "port": "image"}, "to": {"node": "plan", "port": "image"}},
+        {"id": "5", "from": {"node": "t", "port": "text"}, "to": {"node": "plan", "port": "plan"}},
+        {"id": "6", "from": {"node": "s", "port": "image"}, "to": {"node": "sheet", "port": "image"}},
+        {"id": "7", "from": {"node": "c", "port": "text"}, "to": {"node": "sheet", "port": "clip"}},
+        {"id": "8", "from": {"node": "h", "port": "image"}, "to": {"node": "photo", "port": "background"}}
+      ]
+    },
+    "assets": {
+      "red": {"text": "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><path fill='#e02020' d='M0 0h40v20H0z'/></svg>", "mime": "image/svg+xml", "ext": "svg"},
+      "sheet": {
+        "text": "<svg xmlns='http://www.w3.org/2000/svg' width='64' height='64'><path fill='#e02020' d='M0 0h32v32H0z'/><path fill='#20c040' d='M32 0h32v32H32z'/><path fill='#2040e0' d='M0 32h32v32H0z'/><path fill='#f0d020' d='M32 32h32v32H32z'/></svg>",
+        "mime": "image/svg+xml",
+        "ext": "svg"
+      },
+      "half": {"text": "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><path fill='#c0b090' d='M0 0h20v20H0z'/></svg>", "mime": "image/svg+xml", "ext": "svg"}
+    },
+    "expect": {
+      "outputs": {
+        "Jelly": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 1280,
+          "height": 720,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[667, 331, "#f8e6eaff", 50, 0], [409, 12, "#4bc0bdff", 24, 3], [30, 30, "#0f6e83ff", 16, 12]]
+        },
+        "Solid": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[295, 408, "#e0a030ff", 16, 0], [480, 653, "#e02020ff", 24, 0], [480, 307, "#e02020ff", 24, 12], [30, 30, "#e0a030ff", 12, 12]]
+        },
+        "Plan": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[278, 297, "#e02020ff", 40, 3], [836, 779, "#e370d4ff", 60, 0], [880, 451, "#5c4faeff", 50, 23], [30, 30, "#0a102eff", 16, 12]]
+        },
+        "Sheet": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 720,
+          "height": 1280,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[360, 640, "#2040e0ff", 24, 0], [360, 640, "#f0d020ff", 24, 6], [360, 640, "#f0d020ff", 24, 23], [30, 30, "#ffffffff", 8, 12]]
+        },
+        "Photo": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[679, 807, "#fed6d6ff", 50, 12], [945, 309, "#f9ebdcff", 50, 23], [484, 415, "#638eabff", 50, 23], [30, 30, "#c0b090ff", 12, 12]]
+        }
+      },
+      "costUsd": 0,
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "sheet-of-draw2d",
+    "note": "a model draws a character as code, another one changes the plan that says where it goes, and it plays its clip there",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 240000,
+    "serial": true,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "draw2d", "fields": {"model": "m", "prompt": "a lamp", "rounds": "0"}},
+        {"id": "n", "type": "animate2d", "fields": {"duration": "1", "color": "#ffffff", "aspect": "1:1"}},
+        {"id": "p", "type": "motiondirector", "fields": {"model": "m", "prompt": "larger, on the left", "plan": "still"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "sheet"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "d", "port": "layout"}, "to": {"node": "n", "port": "layout"}},
+        {"id": "3", "from": {"node": "p", "port": "text"}, "to": {"node": "n", "port": "plan"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "match": "a lamp",
+        "times": 1,
+        "say": "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { blink: { frames: 2, seconds: 0.5 } },\n  draw(ctx, clip, t) { ctx.fillStyle = t < 0.4 ? \"#e02020\" : \"#2040e0\"; ctx.fillRect(12, 12, 40, 40); }\n};\n```"
+      },
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "match": "on the left",
+        "times": 1,
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@ -3,3 +3,3 @@\n-  \"x\": 50,\n+  \"x\": 30,\n   \"y\": 50,\n-  \"size\": 42,\n+  \"size\": 60,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {"d": "done", "p": "done", "n": "done"},
+      "outputs": {
+        "Animate 2D": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [[288, 480, "#e02020ff", 24, 0], [140, 480, "#2040e0ff", 24, 7], [440, 480, "#e02020ff", 24, 13], [500, 480, "#ffffffff", 8, 0]]
+        }
+      },
+      "costUsd": 0.02,
+      "clean": true
+    }
+  },
+  {
+    "name": "not-possible",
+    "note": "a layout that does not fit the picture, and a picture that cannot be read. The message of the first is the editor's",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 240000,
+    "serial": true,
+    "apiKey": null,
+    "assets": {
+      "red": {"text": "<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><path fill='#e02020' d='M0 0h40v20H0z'/></svg>", "mime": "image/svg+xml", "ext": "svg"},
+      "bad": {"text": "not media", "mime": "image/png"}
+    },
+    "graph": {
+      "nodes": [
+        {"id": "r", "type": "upload", "fields": {"image": "{{data:red}}"}},
+        {"id": "b", "type": "upload", "fields": {"image": "{{data:bad}}"}},
+        {
+          "id": "wide",
+          "type": "animate2d",
+          "fields": {"layout": "{\"cell\": [32, 32], \"clips\": {\"walk\": {\"row\": 0, \"frames\": 2, \"seconds\": 0.5}, \"hop\": {\"row\": 1, \"frames\": 2, \"seconds\": 0.5}}}"}
+        },
+        {"id": "broken", "type": "particles", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "r", "port": "image"}, "to": {"node": "wide", "port": "image"}},
+        {"id": "2", "from": {"node": "b", "port": "image"}, "to": {"node": "broken", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [
+        {
+          "nodeId": "wide",
+          "code": "invalid-setting",
+          "message": {"$contains": "The layout doesn’t fit the picture. Connect the sprite sheet and layout from the same Draw 2D step."}
+        },
+        {"nodeId": "broken", "code": "media-failed"}
+      ],
+      "requests": [],
+      "clean": true
+    }
+  },
+  {
+    "name": "step-timeout",
+    "note": "a step's time limit stops the browser and leaves nothing behind",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 120000,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {"id": "n", "type": "animate2d", "fields": {"duration": "30", "timeoutMs": 2500}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "errors": [{"nodeId": "n", "code": "timeout"}],
+      "clean": true
+    }
+  },
+  {
+    "name": "sheet-on-a-route",
+    "note": "the picture comes from Draw 2D or from another step. Here Draw 2D sends its sheet, whose layout is missing",
+    "requires": ["chrome", "ffmpeg", "h264"],
+    "killAfterMs": 240000,
+    "serial": true,
+    "env": {"NANOODLE_CHROME_NO_SANDBOX": "1"},
+    "assets": {"dot": {"png": [8, 6, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "1"}},
+        {"id": "c", "type": "compare", "fields": {"op": "equals", "value": "1"}},
+        {"id": "d", "type": "draw2d", "fields": {"model": "m", "prompt": "a lamp", "rounds": "0"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:dot}}"}},
+        {"id": "r", "type": "resize", "fields": {"width": 8, "height": 8}},
+        {"id": "n", "type": "animate2d", "fields": {"duration": "1"}}
+      ],
+      "links": [
+        {"id": "0", "from": {"node": "t", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"id": "1", "from": {"node": "c", "port": "yes"}, "to": {"node": "d", "port": "runIf"}},
+        {"id": "2", "from": {"node": "c", "port": "no"}, "to": {"node": "r", "port": "runIf"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "r", "port": "image"}},
+        {"id": "4", "from": {"node": "r", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "5", "from": {"node": "d", "port": "sheet"}, "to": {"node": "n", "port": "image"}}
+      ]
+    },
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/chat/completions$",
+        "match": "a lamp",
+        "times": 1,
+        "say": "```js\nwindow.drawing = {\n  width: 64, height: 64,\n  clips: { blink: { frames: 2, seconds: 0.5 } },\n  draw(ctx, clip, t) { ctx.fillStyle = t < 0.4 ? \"#e02020\" : \"#2040e0\"; ctx.fillRect(12, 12, 40, 40); }\n};\n```"
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "statuses": {"d": "done", "r": "skipped", "n": "error"},
+      "report": {"errors": [{"nodeId": "n", "code": "missing-input", "message": {"$contains": "Connect the layout output from Draw 2D as well as the sprite sheet."}}]},
+      "clean": true
+    }
+  }
+]

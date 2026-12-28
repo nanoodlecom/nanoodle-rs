@@ -1,0 +1,469 @@
+[
+  {
+    "name": "path",
+    "note": "A complete motion plan is never a path name.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-path", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "path"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose drift, orbit, figure8, bounce, still or custom."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "size",
+    "note": "A complete plan cannot supply the active size control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-size", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "size"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set size to a number from 1 to 100."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "travel",
+    "note": "A complete plan cannot supply the active travel control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-travel", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "travel"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set travel to a number from 0 to 45."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "fit",
+    "note": "A fixed end picture activates Particle morph fit, even without a start picture.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "assets": {"blue": {"png": [8, 8, "#0044ff"]}},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Auto-fit both or Original."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "morph-framing",
+    "note": "A complete JSON plan cannot select the framing for Transition image.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "film", "type": "transitionimage", "fields": {"effect": "particlemorph"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "morphFit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "assets": {"blue": {"png": [8, 8, "#0044ff"]}},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Auto-fit both or Original."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "ink-crop",
+    "note": "With Ink selected the same card checks the separate crop control.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "end", "type": "upload", "fields": {"image": "{{data:blue}}"}},
+        {"id": "film", "type": "transitionimage", "fields": {"effect": "inktransition"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "assets": {"blue": {"png": [8, 8, "#0044ff"]}},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Fill frame or Fit picture."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "supplied-fit",
+    "note": "A caller supplied the optional end picture. The fitting mode is required.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "end", "type": "upload", "fields": {"optional": true}, "name": "End"},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}},
+        {"id": "end-film-image2", "from": {"node": "end", "port": "image"}, "to": {"node": "film", "port": "image2"}}
+      ]
+    },
+    "assets": {"blue": {"png": [8, 8, "#0044ff"]}},
+    "inputs": {"End": "{{data:blue}}"},
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Auto-fit both or Original."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "partial-plan",
+    "note": "The known plan sets only size. The travel wire still needs a number.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"size": 60}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-travel", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "travel"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set travel to a number from 0 to 45."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "shape",
+    "note": "The shape is independent of a generated motion plan.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-aspect", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "aspect"}},
+        {"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a landscape, portrait or square frame."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "plan-particles",
+    "note": "The saved plan enables a scene, so the seed is used.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"plan": {"effect": "stars"}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-seed", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "seed"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set the pattern seed to a whole number from 0 to 9999."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "fixed-scene",
+    "note": "The selected scene requires a density even when the plan is pending.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {"effect": "rain"}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [
+        {"id": "d-film-density", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "density"}},
+        {"id": "writer-film-plan", "from": {"node": "writer", "port": "text"}, "to": {"node": "film", "port": "plan"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose light, medium or dense for the particles."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "particle-loops",
+    "note": "A particle backdrop always uses its loop count.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "particles", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-cycles", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "cycles"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "particle-duration",
+    "note": "Animation duration needs a scalar number.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "particles", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-duration", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "duration"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set the animation length from 1 to 30 seconds."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "morph-mode",
+    "note": "The action on a morph is independent of the plan.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-mode", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "mode"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Morph, Scatter or Gather."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "morph-scatter",
+    "note": "A partial transition plan leaves scatter to the card.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "film", "type": "particlemorph", "fields": {"plan": {"hold": 0}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-scatter", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "scatter"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set scatter from 0 to 150 percent."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "ink-direction",
+    "note": "An ink direction must be a direction name.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "film", "type": "inktransition", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-direction", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "direction"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose an ink direction or spread from the center."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "ink-fit",
+    "note": "The ink fitting mode is active with the sample pictures too.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "film", "type": "inktransition", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-fit", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "fit"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Fill frame or Fit picture."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "ink-hold",
+    "note": "A partial plan that sets only detail leaves hold to the card.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "inktransition"}},
+        {"id": "film", "type": "inktransition", "fields": {"plan": {"detail": 0}}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-hold", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "hold"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set the hold at each end from 0 to 40 percent."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "word",
+    "note": "A director wired to the word retains the specific plan-port error.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "particlemorph"}},
+        {"id": "film", "type": "particlemorph", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-word", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "word"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Connect Motion director to Motion plan."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "effect",
+    "note": "A director wired to the scene retains the specific plan-port error.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-effect", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "effect"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Connect Motion director to Motion plan."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "layout",
+    "note": "A director wired to the layout retains the specific plan-port error.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-layout", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "layout"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Connect Motion director to Motion plan."}},
+      "refused": "film",
+      "requests": []
+    }
+  },
+  {
+    "name": "clip",
+    "note": "A director wired to the clip retains the specific plan-port error.",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "writer", "type": "llm", "fields": {"model": "m", "prompt": "Describe a motion."}},
+        {"id": "d", "type": "motiondirector", "fields": {"model": "m", "prompt": "Change the motion.", "target": "animate2d"}},
+        {"id": "film", "type": "animate2d", "fields": {}},
+        {"id": "guard", "type": "particles", "fields": {"effect": "invalid-sentinel"}}
+      ],
+      "links": [{"id": "d-film-clip", "from": {"node": "d", "port": "text"}, "to": {"node": "film", "port": "clip"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Connect Motion director to Motion plan."}},
+      "refused": "film",
+      "requests": []
+    }
+  }
+]

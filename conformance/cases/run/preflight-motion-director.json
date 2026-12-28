@@ -1,0 +1,1866 @@
+[
+  {
+    "name": "ink-transition-target",
+    "note": "a misspelled Ink transition target must stop the earlier picture request even with an empty starting plan",
+    "graph": {
+      "nodes": [
+        { "id": "e", "type": "image", "fields": { "model": "m1", "prompt": "cat" } },
+        { "id": "a", "type": "motiondirector", "fields": { "model": "m", "prompt": "Spread from the center", "target": "ink-transition" } }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "particle-morph-target",
+    "note": "a blank override cannot replace Particle morph with a paid Animate 2D edit",
+    "settings": { "a.target": "   " },
+    "graph": {
+      "nodes": [
+        { "id": "a", "type": "motiondirector", "fields": { "model": "m", "prompt": "Hold the word longer", "target": "particlemorph" } }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "plan-is-no-json",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "spin around"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "The motion plan needs valid JSON."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-in-half-a-fence",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "```json\n{\"size\": 30}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "The motion plan needs valid JSON."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-is-a-list",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "[]"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-is-null-as-text",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "null"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-is-a-name-in-quotes",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "\"orbit\""
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-an-unknown-key",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"speed\": 2}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-a-dangerous-key",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"__proto__\": {\"x\": 1}}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-an-unknown-path",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"path\": \"Orbit\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Choose drift, orbit, figure8, bounce, still or custom."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-unknown-particles",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"effect\": \"snow\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Set the motion plan effect to none,"
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-size-0",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"size\": 0}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Set size to a number from 1 to 100."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-a-number-as-text",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"x\": \"50\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Set x to a number from 0 to 100."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-half-a-turn",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"cycles\": 1.5}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Set cycles to a whole number from 1 to 6."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-with-a-huge-number",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"tilt\": 1e999}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Set tilt to a number from -360 to 360."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "custom-plan-without-points",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"path\": \"custom\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use 2 to 16 [time %, x %, y %] points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "points-beside-another-path",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"points\": [[0, 1, 2], [50, 3, 4]]}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Only a custom path takes a list of points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "points-out-of-order",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"path\": \"custom\", \"points\": [[0, 1, 2], [60, 3, 4], [50, 5, 6]]}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use 2 to 16 [time %, x %, y %] points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-is-too-long",
+    "note": "a saved plan is read before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{\"size\": 30{{text:gap}}}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "The motion plan is too long. Keep it under 16 KB."
+        }
+      },
+      "refused": "a"
+    },
+    "assets": {
+      "gap": {
+        "text": " ",
+        "repeat": 16384
+      }
+    }
+  },
+  {
+    "name": "plan-object-in-the-graph",
+    "note": "a plan that is saved as an object is read as one saved as text",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": {
+              "size": "42"
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Set size to a number from 1 to 100."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "plan-list-in-the-graph",
+    "note": "a list is no text and no plan",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": [
+              1
+            ]
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "a"
+    }
+  },
+  {
+    "name": "no-prompt",
+    "note": "the prompt is required",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": " "
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {
+          "$contains": ""
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "no-model",
+    "note": "there is no default model",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": " ",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "no-model",
+        "message": {
+          "$contains": ""
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "picture-in-the-prompt",
+    "note": "a picture would be paid for as thousands of words. It can stand behind other words",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "turndata:image/png;base64,iVBORw0KGgo="
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "blob-in-the-prompt",
+    "note": "the address of a file in a page is no prompt either, in any case",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "turn BLOB:https://nanoodle.com/1"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "picture-as-the-model",
+    "note": "nor is a file a model",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "data:,x",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "known-plan-by-wire",
+    "note": "a text that is known is checked like a saved one",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "{\"speed\": 2}"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "t-a-plan",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "known-prompt-by-wire",
+    "note": "a blank text leaves the prompt empty, whatever is saved in the step",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": " "
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "t-a-prompt",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "missing-input",
+        "message": {
+          "$contains": "Describe how the subject should move."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "known-file-by-wire",
+    "note": "words that hold a file do not go out",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "turn data:image/png;base64,iVBORw0KGgo="
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "t-a-prompt",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-input",
+        "message": {
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "known-model-by-wire",
+    "note": "a blank text names no model",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": " "
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "t-a-model",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "model"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "no-model",
+        "message": {
+          "$contains": "Choose a chat model for Motion director."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "chosen-plan",
+    "note": "a choice is known too",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "c",
+          "type": "choice",
+          "fields": {
+            "options": "orbit\nspiral",
+            "selected": "spiral"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "c-a-plan",
+          "from": {
+            "node": "c",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "The motion plan needs valid JSON."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "behind-a-paid-step",
+    "note": "a plan that is known is checked although the prompt has to be written first",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "[]"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-a-prompt",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {
+        "code": "invalid-setting",
+        "message": {
+          "$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."
+        }
+      },
+      "refused": "a"
+    }
+  },
+  {
+    "name": "texts-that-only-look-alike",
+    "note": "data and a colon are words when no comma follows, and a colon or a space in between ends it",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: data: up and down"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "b: see data:a b, c"
+          }
+        },
+        {
+          "id": "c",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "c: data:x:y,z and the blobs"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done",
+        "b": "done",
+        "c": "done"
+      },
+      "requestCount": 3
+    }
+  },
+  {
+    "name": "path-from-a-choice",
+    "note": "a choice can bring a path alone",
+    "graph": {
+      "nodes": [
+        {
+          "id": "c",
+          "type": "choice",
+          "fields": {
+            "options": "orbit\nstill",
+            "selected": "still"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "{"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "c-a-plan",
+          "from": {
+            "node": "c",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"path\": \"still\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      }
+    }
+  },
+  {
+    "name": "empty-optional-text",
+    "note": "an optional text that was left empty leaves the saved plan alone, and one that is not optional empties it",
+    "graph": {
+      "nodes": [
+        {
+          "id": "o",
+          "type": "text",
+          "fields": {
+            "text": " ",
+            "optional": true
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": " "
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Saved",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "orbit"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "name": "Emptied",
+          "fields": {
+            "model": "m",
+            "prompt": "b: three turns",
+            "plan": "orbit"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "o-a-plan",
+          "from": {
+            "node": "o",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        },
+        {
+          "id": "t-b-plan",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "b",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Saved": "{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}",
+        "Emptied": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      }
+    }
+  },
+  {
+    "name": "written-plan-that-is-none",
+    "note": "a plan that a model writes is checked when it is there. Only the text is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-a-plan",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "Let it orbit.",
+        "match": "\"model\":\"w\""
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "invalid-setting",
+          "message": {
+            "$contains": "The motion plan needs valid JSON."
+          }
+        }
+      ],
+      "costUsd": 0.01,
+      "costExact": true,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "written-prompt-that-is-a-file",
+    "note": "nor does a file go out that a model hands on",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-a-prompt",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "See data:image/png;base64,iVBORw0KGgo=",
+        "match": "\"model\":\"w\""
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "invalid-input",
+          "message": {
+            "$contains": "Motion director takes text. Connect the picture to the animation step."
+          }
+        }
+      ],
+      "costUsd": 0.01,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "written-prompt-that-is-blank",
+    "note": "a blank prompt is found at its turn",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-a-prompt",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": " \n",
+        "match": "\"model\":\"w\""
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "missing-input"
+        }
+      ],
+      "costUsd": 0.01,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "joined-text",
+    "note": "two harmless texts can make a file",
+    "graph": {
+      "nodes": [
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "turn data:image/png"
+          }
+        },
+        {
+          "id": "u",
+          "type": "text",
+          "fields": {
+            "text": ";base64,iVBORw0KGgo="
+          }
+        },
+        {
+          "id": "j",
+          "type": "join",
+          "fields": {
+            "sep": ""
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "t-j-a",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "j",
+            "port": "a"
+          }
+        },
+        {
+          "id": "u-j-b",
+          "from": {
+            "node": "u",
+            "port": "text"
+          },
+          "to": {
+            "node": "j",
+            "port": "b"
+          }
+        },
+        {
+          "id": "j-a-prompt",
+          "from": {
+            "node": "j",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "routes": [],
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "invalid-input"
+        }
+      ],
+      "costUsd": 0,
+      "costExact": true,
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "may-not-run",
+    "note": "a step that may not run is checked at its turn only",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": "yes or no"
+          }
+        },
+        {
+          "id": "c",
+          "type": "compare",
+          "fields": {
+            "op": "contains",
+            "value": "yes"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "[]"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-c-text",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "c",
+            "port": "text"
+          }
+        },
+        {
+          "id": "c-a-runIf",
+          "from": {
+            "node": "c",
+            "port": "yes"
+          },
+          "to": {
+            "node": "a",
+            "port": "runIf"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "no",
+        "match": "\"model\":\"w\""
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "skipped"
+      },
+      "errors": [],
+      "costUsd": 0.01,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "run-only-if",
+    "note": "a picture opens the step at runIf and does not go out",
+    "graph": {
+      "nodes": [
+        {
+          "id": "u",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:pic}}"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "u-a-runIf",
+          "from": {
+            "node": "u",
+            "port": "image"
+          },
+          "to": {
+            "node": "a",
+            "port": "runIf"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Plan": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "a: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    },
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          6,
+          "#ff0000"
+        ]
+      }
+    }
+  },
+  {
+    "name": "on-error-skip",
+    "note": "a step that may fail is checked at its turn, and a bad plan then costs nothing",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "[]",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "b: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "skipped",
+        "b": "done"
+      },
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "invalid-setting"
+        }
+      ],
+      "costUsd": 0.01,
+      "requestCount": 1
+    }
+  }
+]

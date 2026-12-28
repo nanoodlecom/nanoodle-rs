@@ -4,9 +4,9 @@ use crate::branches::{is_run_if, BranchPlan};
 use crate::nodes::successor;
 use crate::shared_inputs::static_competing_wires;
 use crate::split_text::split_names;
-use crate::spec::{current_type, frame_index, is_never_wired, node_spec, NodeSpec, MAX_FRAMES};
+use crate::spec::{current_type, frame_index, is_never_wired, node_spec, Kind, NodeSpec, MAX_FRAMES};
 use crate::unset::js_trim;
-use crate::values::{has_prefix, is_true, number_text, value_text};
+use crate::values::{compact_json, has_prefix, is_true, number_text, value_text};
 use crate::wires::{conditional_nodes, Known};
 use crate::{json_text, ErrorCode, NanoodleError, Result};
 use serde_json::{Map, Value};
@@ -88,9 +88,12 @@ pub struct Link {
     pub to_port: String,
 }
 
+fn end(id: &str) -> &str {
+    if id.is_empty() { "(missing)" } else { id }
+}
+
 impl fmt::Display for Link {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let end = |id: &str| if id.is_empty() { "(missing)".to_owned() } else { id.to_owned() };
         write!(f, "wire {}.{} → {}.{}", end(&self.from_node), self.from_port, end(&self.to_node), self.to_port)
     }
 }
@@ -161,39 +164,79 @@ pub(crate) fn is_field_wire(target: &Node, link: &Link, source: &Node) -> bool {
         || (target.ty == "model3d" && link.to_port == "model" && (link.from_port == "text" || matches!(source.ty.as_str(), "split" | "decide" | "compare")))
 }
 
+/// A text setting on a motion step must never turn a file into a prompt.
+/// The source port has already been checked, including named Split outputs
+/// and the numbered picture and frame families.
+fn motion_output(source: &Node, spec: &NodeSpec, port: &str) -> Option<Kind> {
+    if source.ty == "split" {
+        return Some(Kind::Text);
+    }
+    if let Some(output) = spec.outputs.iter().find(|output| output.name == port) {
+        return Some(output.kind);
+    }
+    match port {
+        "video" if source.ty == "endpoint" => Some(Kind::Video),
+        "decision" | "yes" | "no" => Some(Kind::Text),
+        "image" | "images" | "layers" => Some(Kind::Image),
+        _ if port.starts_with("picture") || port.starts_with("frame") => Some(Kind::Image),
+        _ => None,
+    }
+}
+
 /// The first thing wrong with a wire. Loading reports it, running refuses it.
 pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<NanoodleError> {
     let node = |id: &str| wiring.by_id.get(id).map(|&index| &graph.nodes[index]);
     let issue = |code, message| Some(NanoodleError::with_code(code, message));
+    let (src, dst) = (end(&link.from_node), end(&link.to_node));
     let Some(source) = node(&link.from_node) else {
-        return issue(ErrorCode::MissingWireNode, format!("{link} references missing source node \"{}\"", link.from_node));
+        return issue(ErrorCode::MissingWireNode, format!(
+            "Wire to node \"{dst}\" references missing source node \"{src}\". Reconnect or remove the wire."
+        ));
     };
     let Some(target) = node(&link.to_node) else {
-        return issue(ErrorCode::MissingWireNode, format!("{link} references missing target node \"{}\"", link.to_node));
+        return issue(ErrorCode::MissingWireNode, format!(
+            "Wire from node \"{src}\" references missing target node \"{dst}\". Reconnect or remove the wire."
+        ));
     };
     if source.spec().is_some() && !source.emits(&link.from_port) {
         return issue(ErrorCode::InvalidSourcePort, format!(
-            "{link} uses undeclared source port \"{}\" on {}", link.from_port, source.display_name()
+            "Node \"{src}\" has no output port \"{}\". Reconnect its wire to node \"{dst}\".", end(&link.from_port)
         ));
     }
     let spec = target.spec()?;
-    if is_never_wired(&link.to_port) && (link.to_port != "branch" || target.ty == "decide") {
+    let controls_planning = match link.to_port.as_str() {
+        "branch" => target.ty == "decide",
+        "target" => target.ty == "motiondirector",
+        field => is_never_wired(field),
+    };
+    if controls_planning {
         return issue(ErrorCode::UnsupportedTargetPort, format!(
-            "{link} sets \"{}\" on {}, which takes no wire", link.to_port, target.display_name()
+            "{link} uses unsupported target port \"{}\" — it has to be fixed in the graph and cannot come from a wire", link.to_port
         ));
     }
     if !spec.accepts_wire(&link.to_port) {
         return issue(ErrorCode::InvalidTargetPort, format!(
-            "{link} uses undeclared target port \"{}\" on {}", link.to_port, target.display_name()
+            "Node \"{dst}\" has no input port \"{}\". Reconnect its wire from node \"{src}\".", end(&link.to_port)
         ));
     }
-    source.spec()?;
+    let output = source.spec()?;
+    if (crate::spec::is_motion_step(&target.ty) || target.ty == "transitionvideo") && !is_run_if(link) {
+        let (kind, message) = match link.to_port.as_str() {
+            "video" | "video2" => (Kind::Video, "Connect a video to this clip input."),
+            _ if target.ty == "transitionvideo" => (Kind::Text, "Connect text to this transition setting."),
+            "image" | "image2" | "background" => (Kind::Image, "Connect a picture to this animation input."),
+            _ => (Kind::Text, "Connect a text output to this motion setting."),
+        };
+        if motion_output(source, output, &link.from_port) != Some(kind) {
+            return issue(ErrorCode::InvalidTargetPort, format!("{link}: {message}"));
+        }
+    }
     // Anywhere else the file would go out as megabytes of base64 in a paid prompt.
     let brings = source.ty == "dupload" && link.from_port == "document";
     let takes = target.ty == "llm" && link.to_port == "document";
     if brings && link.to_port != "document" {
         return issue(ErrorCode::InvalidTargetPort, format!(
-            "{link}: a document goes only into the “document” port of an LLM step — wire “text” to {}", target.display_name()
+            "Node \"{src}\" gives a document, and \"{}\" of node \"{dst}\" takes none. Use its text output, or a \"document\" port.", link.to_port
         ));
     }
     if takes && !brings {
@@ -310,10 +353,14 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
     let mut warnings = Vec::new();
     let mut nodes = Vec::with_capacity(raw_nodes.len());
     let mut seen = HashSet::with_capacity(raw_nodes.len());
+    let mut legacy_morphs = HashSet::new();
     for (index, raw) in raw_nodes.into_iter().enumerate() {
         let (mut node, saved_type) = read_node(raw).map_err(|issue| NanoodleError::with_code(
             ErrorCode::InvalidNodeRecord, format!("node at position {} {issue}", index + 1),
         ))?;
+        if saved_type == "particlemorph" {
+            legacy_morphs.insert(node.id.clone());
+        }
         if !seen.insert(node.id.clone()) {
             return Err(NanoodleError::with_code(ErrorCode::InvalidGraph, format!(
                 "duplicate node id \"{}\" — every node must have a unique id", node.id
@@ -335,7 +382,7 @@ pub(crate) fn from_value(mut data: Value) -> Result<Graph> {
         Link { from_node: end("from", "node"), from_port: end("from", "port"), to_node: end("to", "node"), to_port: end("to", "port") }
     }).collect();
     let mut graph = Graph { nodes, links, warnings };
-    rename_old_ports(&mut graph);
+    rename_old_ports(&mut graph, &legacy_morphs);
     let found = check_wires(&graph);
     graph.warnings.extend(found);
     Ok(graph)
@@ -361,9 +408,25 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     if let Some(Value::Object(implied)) = implied {
         fields.extend(implied.clone());
     }
+    if saved_type == "particlemorph" {
+        if let Some(fit) = fields.remove("fit").filter(|v| !v.is_null()) {
+            if fields.get("morphFit").is_none_or(Value::is_null) {
+                fields.insert("morphFit".to_owned(), fit);
+            }
+        }
+    }
+    if matches!(ty, "motiondirector" | "transitionimage") {
+        if let Some(plan) = fields.get_mut("plan").filter(|value| value.is_object()) {
+            *plan = compact_json(plan).into();
+        }
+    }
     // A numeric name is a name someone typed. Nothing else but text is one.
     let name = raw.get("name").filter(|name| name.is_string() || name.is_number()).map(value_text)
         .map(|name| json_text::readable(&name).into_owned());
+    // Keep the original implicit output key when an old transition is loaded.
+    let name = if ty == "transitionimage" && ty != saved_type && name.as_deref().is_none_or(|s| js_trim(s).is_empty()) {
+        Some(if saved_type == "inktransition" { "Ink transition" } else { "Particle morph" }.to_owned())
+    } else { name };
     let mut node = Node { id, ty: ty.to_owned(), name, fields, unknown: node_spec(ty).is_none() };
     if let Some(successor) = successor(&node) {
         node.fields.insert("model".into(), successor.into());
@@ -371,9 +434,12 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     Ok((node, saved_type))
 }
 
-fn rename_old_ports(graph: &mut Graph) {
+fn rename_old_ports(graph: &mut Graph, legacy_morphs: &HashSet<String>) {
     let specs: HashMap<_, _> = graph.nodes.iter().filter_map(|node| Some((node.id.as_str(), node.spec()?))).collect();
     for link in &mut graph.links {
+        if link.to_port == "fit" && legacy_morphs.contains(&link.to_node) {
+            link.to_port = "morphFit".into();
+        }
         if let Some(spec) = specs.get(link.to_node.as_str()) {
             let port = spec.current_port(&link.to_port);
             if port != link.to_port {

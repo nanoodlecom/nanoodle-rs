@@ -30,8 +30,8 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | A name that fits no input or setting, or several | `unknown-input`, `unknown-setting`, `ambiguous-name` |
 | An input or setting that a wire supplies, or that belongs to a locked step | `wired`, `locked` |
 | A list or object where text belongs, or something that is not a file, also when a [known text](#media-on-a-wire) brings it by wire | `invalid-input` |
-| A setting that cannot be read or is out of range, `extraJson` that is not a JSON object, a LoRA link or CivitAI id that cannot work | `invalid-setting` |
-| A time limit that is not a number of milliseconds from 0 to 2147483647 | `invalid-timeout` |
+| A setting that cannot be read or is out of range, `modelOpts` or `extraJson` that is not a JSON object, a LoRA link or CivitAI id that cannot work, saved or brought by a [known text](#checks-before-a-run) | `invalid-setting` |
+| A time limit that is not a number of milliseconds from 0 to 2147483647, saved or brought by a [known text](#checks-before-a-run) | `invalid-timeout` |
 | A model step without a model | `no-model` |
 | Required text or media that is neither wired, saved nor supplied | `missing-input` |
 | A song model that needs [lyrics](#sound), and there are none | `missing-input` |
@@ -44,7 +44,10 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | A wire from a [picture](#picture-sets) that a step is not set to make | `missing-input` |
 | Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes), or a text that is too long for a [`qr`](#qr-codes) | `invalid-input` |
 | Words for `vlettering` that all [start after the film ends](#video-lettering) | `invalid-input` |
+| A setting, plan or sprite layout of `particles` or `animate2d` that [the editor refuses](#particle-backdrops-and-animate-2d) | `invalid-setting`, `missing-input` |
+| A [transition](#particle-morph-and-ink-transition) with an invalid control, plan or end word, an end image that the action cannot use, or a Motion director connected to the wrong step or field | `invalid-setting`, `invalid-input` |
 | A `finish` of `vlettering` that does not exist, or a texture for a [`qr`](#qr-codes) that is no whole recipe | `invalid-setting` |
+| A target, plan, prompt or model that [Motion director](SPEC-motion-diff.md#before-the-request) cannot take | `invalid-setting`, `invalid-input`, `missing-input`, `no-model` |
 | A Choice without options, a pick with fewer than two pictures, fewer than two labels or levels | `missing-input` |
 | A picture, sound, clip or document wired to a model that the [catalog](#catalogs) says cannot take it, or [more of them](#how-many-pictures-an-edit-takes) than it takes | `unsupported-model-input` |
 | A picture or video model that [needs an input](#what-a-model-needs) which the step has no port for | `unsupported-model-input` |
@@ -66,13 +69,13 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 
 A wire decides, also when it brings a blank. Blank is a text of nothing but white space, and white space is everywhere what JavaScript's `\s` matches, U+00A0 and U+FEFF included. So an `upload` without a file that is marked `optional` leaves the port it is wired to empty: `image` and `mask` of `inpaint` and `image` of `model3d` are then missing, although the step holds a picture of its own. That is known before the run, and the run is refused before an earlier step is paid. The same goes for a blank `text` that is marked `optional`. A wire that brings nothing is over no limit, fills no place that a model needs, and brings no lyrics.
 
-**What a wire brings** is known when it comes from a `text`, a `choice` or the `text` of a `dupload` without a wire of its own, and no other wire into its port brings something else. The `document` of such a `dupload` is known too. That counts for the `model` of every step, which is then checked as if it was saved there, [fitted](#settings-when-a-wire-names-the-model), for the [settings of a model](#text-wires-into-settings), and for [`vlettering`](#video-lettering), [`dupload`](#documents), [`split`](#split-text) and [`compare`](#compare). A text that leaves the field [alone](#wires-that-leave-a-field-alone) does not count as a wire. A blank one leaves any other field that takes text empty, so a step that needs a prompt is refused.
+**What a wire brings** is known when it comes from a `text`, a `choice` or the `text` of a `dupload` without a wire of its own, and no other wire into its port brings something else. The `document` of such a `dupload` is known too. That counts for the `model` of every step, which is then checked as if it was saved there, [fitted](#settings-when-a-wire-names-the-model), for the [settings of a model](#text-wires-into-settings), and for [`vlettering`](#video-lettering), [`particles`, `animate2d`](#particle-backdrops-and-animate-2d), [`transitionimage`](#particle-morph-and-ink-transition), [`transitionvideo`](#video-transitions), [`motiondirector`](#motion-director), [`dupload`](#documents), [`split`](#split-text) and [`compare`](#compare). It also counts for every field of a step that holds a number, a color or JSON, such as `width`, `maxTokens`, `modelOpts`, `extraJson` and `timeoutMs`, and for the `url` of `transcribe` and `cleanvoice`. A text that leaves the field [alone](#wires-that-leave-a-field-alone) does not count as a wire. A blank one leaves any other field that takes text empty, so a step that needs a prompt is refused.
 
 Not checked in advance, because the step may never run or the value is not known yet:
 
 - a step with `onError: "skip"`
 - a step behind a gate or on a route, or with [`runIf`](#run-only-if) unless one of these wires is sure to open it: one from an input step without a wire of its own that holds a text or a file, or from the first output of another step when that is a file. The first output of `endpoint`, `render3d`, `vframes`, `model3d`, `splitsong` and `videosound` is not sure to come, and neither is any of a step with `onError: "skip"`
-- a field that any other wire supplies
+- a field that any other wire supplies. An unknown text at `modelOpts` of a video step still leaves one thing to check: a wire that [no option of the model](#what-a-video-step-refuses) lets in is refused. Whether its sounds fit into the request is seen when the text has come. The same goes for `model` and `extraJson`
 
 Such a step is checked when its turn comes. Four things are looked for in it all the same: a missing key, a `yes` or `no` wired into a switch, a wire into `runIf` from a [picture](#picture-sets) that will not be made, and two wires that compete for one input whatever is answered.
 
@@ -233,7 +236,7 @@ All paths are relative to the base URL, `https://nano-gpt.com` by default.
 
 | Steps | Request |
 | --- | --- |
-| `llm`, `vision`, `game`, `draw2d`, `build3d` | `POST /api/v1/chat/completions` |
+| `llm`, `vision`, `game`, `draw2d`, `build3d`, `motiondirector` | `POST /api/v1/chat/completions` |
 | `decide` | `POST /api/v1/decisions` |
 | `image`, `edit`, `inpaint` | `POST /v1/images/generations` |
 | `tvideo`, `ivideo`, `vedit`, `lipsync`, `model3d` | `POST /api/generate-video`, then `GET /api/video/status` |
@@ -607,7 +610,7 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 - A range of more than 120 steps, `(max − min) ÷ step`, is no list. The value then goes out as a number: the one that the text starts with, held to the range, moved to the nearest step from `min`, with as many decimals as `step` has. Text that starts with no number is the default, or `min` without one. The default goes out as a number too.
 - A parameter with neither a list nor a range takes any value as it was saved, and its default as it is in the catalog.
 
-**Pictures and video without a row**, because there is no catalog or the model is not in it. Only this goes out:
+**Pictures and video without a row**, because the model is not in the catalog and not in the [public list](#when-a-run-asks-for-a-list), or the list did not come. Only this goes out:
 
 - the aspect and length of `tvideo` and `ivideo`, as they were saved
 - the aspect of `bria/fibo-generate-1.5/text-to-image`, `1:1` when blank
@@ -618,7 +621,7 @@ A blank `aspect` goes out as the first one in the list, unless `modelOpts` has a
 
 | Case | Warning |
 | --- | --- |
-| No row and no rule above says that the model takes the setting, and it is not blank | Yes |
+| No row and no rule above says that the model takes the setting, and it is not blank. The run has [asked for the list](#when-a-run-asks-for-a-list) by then. `matchSource` counts too. | Yes |
 | The value is not offered, so another one goes out or the model uses its default. A number that was rounded or moved into its range counts too. | Yes. It has both values, when the default is known. |
 | A value in `modelOpts` gives way to another one that the step sends under the same key | Yes. It has both values. |
 | The language of speech is one that nobody picked | [See below](#the-language-of-speech) |
@@ -734,6 +737,10 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 - When Chromium itself ends while the step runs, no repair is asked for any more, because none could be checked. What is there so far is the result. A change that is not made yet fails.
 - What a failed repair said, or that Chromium ended, is in `report`, on the last line, after `stopped early: `. A change that fails has no finished file of its own, so the step fails with the error of that request.
 
+### Motion director
+
+`motiondirector` sends one chat request, with `temperature` 0, for a change to a motion plan. The director's `target` selects the plan for `animate2d`, `particlemorph` or `inktransition`. Only a missing target defaults to `animate2d`. An explicit blank, `null` or any other [invalid target](SPEC-motion-diff.md#before-the-request) stops the whole run before any paid request. Patchling applies the returned diff locally. The `text` output is the complete new plan for the selected step. An unusable answer fails the step with `empty-result` and its price. There is no paid repair. See [plan formats and diff rules](SPEC-motion-diff.md) and [matching a director with its destination](#particle-morph-and-ink-transition).
+
 ### Decide
 
 | `mode` | Needs | Result on `text` |
@@ -833,7 +840,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `overlayvideo`, `vlettering`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `transitionvideo`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `transitionimage`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -863,7 +870,7 @@ A step that is sure to run and has a wire from a higher number is then refused w
 
 **After the run** a step that waits for a picture that was not made fails with `missing-input` and sends nothing: `There is no picture 3: Cats made 2. Wire another picture or remove the wire.` That holds also when another wire fills the same input, but not for `runIf`, which [stays closed](#run-only-if) then. For a picture that was made and lost the code is `download`.
 
-**Without a row** a run asks NanoGPT for the list of image models before its first other request, as for [a wire into a setting](#text-wires-into-settings), when `variations` is above 1 or `picture2` or a later one is wired. When the list does not come or does not have the model, the run goes on by rule 1.
+**Without a row** a run asks NanoGPT for the list of image models before its first other request, [as it does for a setting](#when-a-run-asks-for-a-list), when `variations` is above 1 or `picture2` or a later one is wired. When the list does not come or does not have the model, the run goes on by rule 1.
 
 ### Settings that the catalog leaves out
 
@@ -964,6 +971,8 @@ More wires than that are [refused](#what-a-video-step-refuses). The wires count,
 
 **A switch that belongs to a sound.** When the text of a key for a sound has `Enable` in front of the name of another key that the entry lists, that one goes out as `true` with the wired sound, whatever is saved: `Enable generate_audio` sets `generate_audio`. This search does not ignore letter case.
 
+**A switch with two names.** Models call the switch for their own sound `generate_audio` or `generateAudio`. When the entry lists one of the two, as a `switch` or a `boolean`, and `modelOpts` has the other, the value goes out under the listed name, and the estimate counts it the same way. A value that is saved under the listed name wins. When the entry lists both, they are two settings.
+
 **A saved task.** `task` set to `edit` or `extend` belongs to `vedit`. The other steps leave it out and make a new clip.
 
 **A mode of another step.** `generation_mode` or `mode` in `modelOpts` can be `talking-avatar`, `lipsync`, `edit`, `extend`, `video-edit`, `video-extend`, `motion-control`, `hdr` or `layout-to-render`. When the options of the key have that value and it is not possible on this step, the run is refused with `invalid-setting`: `This step can’t do “{label}”. Use the {title} step, or pick another mode or model.` `{label}` is the label of the option. `{title}` is Avatar / lipsync for `talking-avatar`, and Video edit for a model with `video` among its inputs when `vedit` can do it. Without such a step the message is `This step can’t do “{label}”. Pick another mode or model.` The model would make a plain clip instead. The table below says what is possible. Any other mode gives way, as follows.
@@ -1051,7 +1060,7 @@ In these messages `endframe` is called end frame, `ref1` ref 1, `refvideo1` ref 
 
 #### Models without an entry
 
-A few steps cannot do without the entry: a `lipsync` with one of the models in the list below, or whose model a wire still has to name; any of the four with `talking-avatar` or `lipsync` saved as `generation_mode` or `mode`, or with the `mode` `layout-to-render`. They [ask for the list](#text-wires-into-settings). When it does not come, the run is refused with `unsupported-model-input`: `The video model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The video model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` A step with a wired list of shots asks for the list too, but then runs as below.
+A few steps cannot do without the entry: a `lipsync` with one of the models in the list below, or whose model a wire still has to name; any of the four with `talking-avatar` or `lipsync` saved as `generation_mode` or `mode`, or with the `mode` `layout-to-render`. They [ask for the list](#when-a-run-asks-for-a-list). When it does not come, the run is refused with `unsupported-model-input`: `The video model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The video model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` A step with a wired list of shots asks for the list too, but then runs as below.
 
 The models are `bytedance/seedance-2.6`, `bytedance/seedance-2.6-flash`, `alibaba/happy-wan`, `alibaba/happy-wan/prime`, `pruna-ai/p-video-2-pro` and `pruna-ai/p-video-2-pro/text-to-video`.
 
@@ -1128,7 +1137,7 @@ An entry that fits nothing gets a guess from its numbers. Limits and counts, suc
 
 `music` has the ports `image` and `video`. The file goes out as `image_url` or `video_url`, and only a model whose row lists that key as an object takes one. What the description of the model says does not count.
 
-- Without a row the run [asks for the list](#text-wires-into-settings) first, when a wire brings a file. When the model is not in it, the wire is refused with the message for unknown settings there.
+- Without a row the run [asks for the list](#when-a-run-asks-for-a-list) first, when a wire brings a file. When the model is not in it, the wire is refused with the message for unknown settings there.
 - A file for a model that lists no such key is refused with `unsupported-model-input`: `nanoodle can’t send “image” to {model}. Remove that wire or pick another model.` `{model}` is the `name` of the row, else its `id`. When both ports have such a file, the picture is named.
 - NanoGPT opens the file itself, so only an `https` link will do. It goes out as it came, and nothing here opens it. Anything else is refused with `invalid-input`. For a picture: `This model takes a picture by public link only. Paste a link into an Image input. A file from your device or a picture made here has none.` For a video: `This model takes a video by public link only. Paste a link into a Video input, or connect a step that makes a video. A file from your device has none.`
 - [What is known before the run](#inputs-that-take-only-a-link) is refused there: a file, a link without `https`, the picture of an [`image`, `edit` or `inpaint` step](#inputs-that-take-only-a-link), and a text that is known and, without the blanks around it, no `https` link. The rest is looked at when it arrives, before the request.
@@ -1149,7 +1158,7 @@ A recording at the port `audio` of `tts` is the voice to copy. The first line th
 | `f5-tts` | `ref_audio_url` | a link. It has no other voice. |
 | Any other with a row | — | refused with `unsupported-model-input`: `{model} can’t use a voice sample. Pick another model.` |
 
-- `{model}` is the `name` in the row, else the id. Without a row the run [asks for the list](#text-wires-into-settings) first. When the model is not in it, a wired sample is refused with the message for unknown settings there.
+- `{model}` is the `name` in the row, else the id. Without a row the run [asks for the list](#when-a-run-asks-for-a-list) first. When the model is not in it, a wired sample is refused with the message for unknown settings there.
 - *A link* is the `https` link as it is. Anything else is refused with `unsupported-model-input`: `{model} only takes a voice sample by public link. Give the Audio input a link instead of a file, or pick another model.` A link to [your own computer or network](#links-to-this-computer-or-its-network) is one that NanoGPT cannot open.
 - *The file* is its base64 alone, without `data:` in front. A link is downloaded for it, without the key. An MP3 or a WAV of at most 30.5 seconds goes out as it is when its data URL has at most 4,482,662 characters. Everything else becomes a WAV: the first 30 seconds, mono, 16 bits, 24,000 a second. When that leaves something out, the step has the warning `audio-trimmed`. AAC in a bare stream is no MP3, although it starts with the same bits: its layer bits are 0.
 - A sample takes the place of the `voice`, which then does not go out. So does one that `extraJson` has under the key of the table, for these models. The wire wins over `extraJson`.
@@ -1168,7 +1177,7 @@ Characters are UTF-16 units, as JavaScript counts them. While the rest is longer
 | 2 | after `,`, `;` or `:` when a space follows; after a `—` or `–` between spaces; after `、`, `，`, `；` or `：` |
 | 3 | after a space |
 
-Of each kind the last place within the limit counts, and of the kinds the first whose place leaves a part of at least 40% of the limit. The character behind the limit may be the space that has to follow. Without a place the part is as long as the limit, or one shorter when that would split a surrogate pair. Spaces at both ends of a part are left out.
+Of each kind the last place within the limit counts, and of the kinds the first whose place leaves a part of at least 40% of the limit. The character behind the limit may be the space that has to follow. Without a place the part is as long as the limit, or one shorter when that would split a surrogate pair. With a limit of 1 such a pair is a part of its own. Spaces at both ends of a part are left out.
 
 The sounds of the parts become one:
 
@@ -1300,7 +1309,7 @@ These are refused before anything is paid, because the result would lack a pictu
 | Any picture at `image2` or later, for a model that takes only a 3D file. One at `image` alone is left out with the warning `input-dropped`, because it is often left from another model. | `unsupported-model-input` |
 | A 3D file and several pictures, unless the key is `multiview_image_urls` | `unsupported-model-input` |
 
-**Without a catalog entry** the key is not known, and it is not guessed. So the run [asks for the list](#text-wires-into-settings) at `/api/v1/3d-models` when a wire that brings something goes to `image2` or later or to `reference`, or comes from the port `images`. When it does not come, the run is refused with `unsupported-model-input`: `The 3D model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The 3D model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` One picture at `image` goes out without a list.
+**Without a catalog entry** the key is not known, and it is not guessed. So the run [asks for the list](#when-a-run-asks-for-a-list) at `/api/v1/3d-models` when a wire that brings something goes to `image2` or later or to `reference`, or comes from the port `images`. When it does not come, the run is refused with `unsupported-model-input`: `The 3D model list is unavailable. Check your connection and try again once it loads.` When it comes without the model, the message is `The 3D model list has no “{model}”, so nothing says how to ask it for this. Pick another model.` One picture at `image` goes out without a list.
 
 **A model from a wire.** The ports still show the sides of the model that is chosen in the step. When both that model and the one that runs name their sides, each picture goes to the port with its side on the one that runs. A side that this one lacks stops the step with `unsupported-model-input`.
 
@@ -1422,13 +1431,13 @@ A switch is on for `yes`, `on`, `true` and `1`, and off for `no`, `off`, `false`
 
 **What fits nothing** stops the step with `invalid-setting`: `{Setting} got “{value}” from its wire. Use one of these: {choices}.` The value is the text, cut after 60 UTF-16 units, but not inside a character, with `…` behind it. Up to 24 choices are named, with ` …` when there are more. For a list of more than 8 numbers with the same distance, and for limits, the end is `Use one number from {min} to {max}.`, without limits `Use one number.`, for a switch `Use yes or no.`
 
-**Without the model in the catalog** nobody can say what a text means, except for `llm`. So the run asks NanoGPT for the list before its first other request: `/api/v1/image-models`, `/api/v1/video-models`, `/api/v1/audio-models` or `/api/v1/3d-models`, without the key, once for each run and only for the kinds that are missing. It is a list that costs nothing. The rows that were given come first. When it has no such model either, or does not come within 30 seconds (an answer that is no JSON is not asked for again), the wire is refused with `invalid-setting`: `This model’s settings are not known, so the value from the wire can’t be used. Check your connection or pick another model.` A graph without such a wire asks for no list, except for a [set of pictures](#picture-sets), for a video step that [cannot do without its entry](#models-without-an-entry) or has a list of shots, and for a 3D model with [more than one picture](#what-a-3d-model-is-given).
+**Without the model in the catalog** nobody can say what a text means, except for `llm`. So the run [asks for the list](#when-a-run-asks-for-a-list). When it has no such model either, or does not come, the wire is refused with `invalid-setting`: `This model’s settings are not known, so the value from the wire can’t be used. Check your connection or pick another model.`
 
 **Before the run** every wire into an option is checked, and every text that is [known](#checks-before-a-run) by then. The file or link that an input step holds is known too, and is read like a text. A model that no list has is refused then too, unless all these wires may bring nothing. When its list is asked for, the other checks of the step wait for it, and still come before the first request that costs money.
 
 ### Settings when a wire names the model
 
-A wire into `model` can name another model than the one whose settings are saved in the step. The step is then fitted to the row of this model in the catalog, before its [settings](#settings-that-only-some-models-take) are worked out. Without a row, or when the wire names the saved model, nothing is changed here.
+A wire into `model` can name another model than the one whose settings are saved in the step. The step is then fitted to the row of this model in the catalog, before its [settings](#settings-that-only-some-models-take) are worked out. When the model is in no list, not even in [the one that the run asks for](#when-a-run-asks-for-a-list), or when the wire names the saved model, nothing is changed here.
 
 Left out without a warning:
 
@@ -1463,7 +1472,7 @@ Some picture, video and sound models limit the length of a prompt. The executors
 
 ## Catalogs
 
-A catalog is a saved list of what the models support. You supply it with `--catalog FILE`. The executors fetch one only for a [text wire into a setting](#text-wires-into-settings), a [voice sample](#a-voice-sample), a [set of pictures](#picture-sets), a [long text to speak](#a-long-text-to-speak), a [large recording](#a-recording-in-parts) or a [job of a video model](#models-without-an-entry) that only its entry explains, when the model is not in it. Without it nothing that depends on a model is checked, and [some settings](#settings-that-only-some-models-take) are left out with a warning. A model that is not in it is treated as unknown.
+A catalog is a saved list of what the models support. You supply it with `--catalog FILE`. A run also [asks for one](#when-a-run-asks-for-a-list) where it cannot do without. Without a list nothing that depends on a model is checked, and [some settings](#settings-that-only-some-models-take) are left out with a warning. A model that is not in it is treated as unknown.
 
 The file is one of these:
 
@@ -1471,6 +1480,35 @@ The file is one of these:
 - a saved answer of `/api/v1/video-models`, or its `data` list.
 
 A file that is not JSON has the code `invalid-json`, one with another shape `invalid-input`.
+
+### When a run asks for a list
+
+Some things only the row of a model can tell. So a run asks NanoGPT for its public list before its first other request, when no given list has the model of a step that has one of these:
+
+- a [text wire into a setting](#text-wires-into-settings), a [voice sample](#a-voice-sample), or a [picture or a video for `music`](#a-picture-or-a-video-for-music)
+- a [set of pictures](#picture-sets)
+- a [long text to speak](#a-long-text-to-speak) or a [large recording](#a-recording-in-parts)
+- a [job of a video model](#models-without-an-entry) that only its entry explains, or a wire into `modelOpts` of a video step whose text is not known yet
+- a list of shots, or [more than one picture for a 3D model](#what-a-3d-model-is-given)
+- a wire that names another model than the saved one, or whose text is not known yet, when `modelOpts` of a picture, video or 3D step holds a value, or a picture step has a `size`: they are [fitted](#settings-when-a-wire-names-the-model) to the row
+- one of the settings below. Without the row nothing says whether the model takes it, or under which key, and the model would use its own default instead, such as 1080p for a saved 480p. That can cost more.
+
+| Step | Settings that need the row |
+| --- | --- |
+| `tvideo`, `ivideo`, `vedit`, `lipsync` | `resolution`, `size`, `aspect`, `duration`, `fps`, `num_samples` (not for `mirelo-ai/sfx2…`), and `generate_audio` or `generateAudio` in `modelOpts` |
+| the same with `kling-4.0` or `vidu-q4` | none has to be saved: these models make a clip from a picture unless [another job](#the-extra-inputs-of-a-video-step) is named |
+| `image`, `edit`, `inpaint` | `aspect` (not for `bria/fibo-generate-1.5/text-to-image`), `steps`, `guidance`, `negativePrompt` (not for a model named by an [AIR](#settings-that-only-some-models-take)), `promptExpansion`, on or off, and for `edit` and `inpaint` `matchSource`. `aspect` and `matchSource` do not count for an `inpaint` with [a mask of its own](#a-mask-with-a-name-of-its-own) |
+| `music`, `tts`, `remix` | a `response_format` other than `mp3`, when `extraJson` has none (not for `mirelo-ai/sfx2…`) |
+| `music` | `num_samples` (not for `mirelo-ai/sfx2…`) |
+| `tts` | a `language` that the last line of [its table](#the-language-of-speech) leaves out |
+| `remix` | none has to be saved, because its track goes out as `audio` or as `audio_url`. `minimax/music-cover` takes `audio_url`, so there only `music_mode`, `strength`, `repainting_start` and `repainting_end` count |
+| `transcribe` | `output`: `times`, `srt` or `speakers` |
+
+A blank setting is none, and neither is 0, except for `steps`, `guidance`, `strength` and the repainting range. A setting that a [known text](#checks-before-a-run) brings counts with that text, and one that an earlier step still has to write counts as filled in. A step counts also when it may not run, or may fail without failing the run. `llm`, `vision` and `decide` never ask.
+
+The lists are `/api/v1/image-models`, `/api/v1/video-models`, `/api/v1/audio-models` and `/api/v1/3d-models`. They cost nothing, and the request has no key. Each is asked for at most once in a run, and only when a step of its kind needs it. The rows that were given come first. The checks of such a step that need its model wait for the list, and still come before the first request that costs money. A list that does not come within 30 seconds is done without, and so is one without the model. An answer that is no JSON is not asked for again. Then each part of this specification says what happens. A saved setting is left out with the warning [`setting-dropped`](#settings-that-only-some-models-take), as described there.
+
+`inspect` and an estimate ask for nothing.
 
 For chat models these `capabilities` are read: `vision` (pictures), `audio_input`, `video_input` and `structured_output`. A row without `capabilities` says nothing, and a row with them denies every one that is missing or false.
 
@@ -1518,11 +1556,12 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `tts` with a [voice sample](#a-voice-sample) that goes out as a file and is no WAV | `ffmpeg`. A short MP3 stays as it is. |
 | `videosound` with a wire from its `audio` | `ffmpeg` |
 | `transcribe`, `remix` and the video steps with a sound in the graph that is no WAV and [too large](#sounds-that-share-a-request) to go out as it is | `ffmpeg` |
-| `trimvideo`, `overlayvideo`, `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
+| `trimvideo`, `transitionvideo`, `overlayvideo`, `combine` with `dedup` on, which is the default | `ffmpeg`, `ffprobe`, an H.264 encoder |
 | `depthshift` | `ffmpeg`, an H.264 encoder |
 | `render3d` | Chromium or Chrome. For a video also `ffmpeg` and an H.264 encoder. |
 | `lettering`, and `qr` unless its `look` is `plain` and it has [no side of its own](#qr-codes) | Chromium or Chrome |
 | `vlettering` | Chromium or Chrome, `ffmpeg`, an H.264 encoder. With a clip also `ffprobe`. |
+| `particles`, `animate2d`, `transitionimage` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
 | `game`, `draw2d`, `build3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
@@ -1568,6 +1607,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `soundtrack` | Replaces the sound. The pictures, their times and their shape stay as they are, and the sound ends where the last one ends. `loop` repeats a short sound. `keepSound` [adds the new sound to the video's own](#adding-sounds-up). |
 | `mixaudio` | One WAV from several sounds, `together` or in `sequence`. See [adding sounds up](#adding-sounds-up). |
 | `trimvideo` | A part of a clip, made small enough for a request or fitted into a size, as an MP4. See [trimming a video](#trimming-a-video). |
+| `transitionvideo` | [Two clips with a crossfade or a directional wipe](#video-transitions), with a matching audio fade. |
 | `overlayvideo` | One video over another, as an MP4. See [one video over another](#one-video-over-another). |
 | `trim`, `extractaudio` | WAV from `start`, [in full quality](#the-quality-of-a-cut-sound). A `trim` without a length takes 30 seconds, an `extractaudio` everything. |
 | `composite` | Two or more pictures as a PNG: stacked (`over`), side by side (`row`), in a grid (`grid`) or [all on the first one](#pictures-on-the-first-one) (`layer`). At most 8192 pixels a side. |
@@ -1579,6 +1619,8 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `qr` | A [QR code](#qr-codes) in black and white or made of two materials, alone or on a picture. The other looks are a JPEG. Black and white is a PNG, but a JPEG on a picture that is neither a PNG nor an SVG. Alone it is 1024 × 1024 pixels. |
 | `lettering` | Words cut from one material and sewn on another. A JPEG of 1024 × 1024 pixels, unless it takes [the shape of its background](#lettering-and-texture-maker-recipes), or a PNG of the words alone. |
 | `vlettering` | [Words that move](#video-lettering), alone or over a clip or a picture. An MP4 of at most 3 minutes. |
+| `particles`, `animate2d` | A [loop of moving lights](#particle-backdrops-and-animate-2d), and a picture or a sprite sheet that moves along a path. An MP4 of 1 to 30 seconds without sound. |
+| `transitionimage` | A [transition](#particle-morph-and-ink-transition) made with sparks or spreading ink. A silent MP4 of 1 to 30 seconds, one way or there and back. |
 | `upload` | Hands on its picture. A Texture maker recipe is drawn first: a JPEG of 1024 × 1024 pixels for `size` 1024, otherwise of 512 × 512. |
 
 #### The quality of a cut sound
@@ -1596,9 +1638,9 @@ More than two channels become two. Without ffmpeg, a WAV file that has more beco
 
 The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`. So has a playlist (HLS, DASH or ffconcat) in place of a file, because ffmpeg would open the files and addresses that it lists.
 
-A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering` gets two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
+A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering`, `particles`, `animate2d` and `transitionimage` get two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
 
-Without a graphics chip Chromium draws on the processor, and a single picture can keep every core busy for a minute. Several at once would all run out of time. So these are drawn one at a time in a process, for all its runs together: `lettering`, the `qr` that needs Chromium, and the picture of a Texture maker recipe. The first that is ready comes first. The two minutes count from the turn of a step, and what it reads for the drawing counts too. A turn ends when its Chromium is gone. A stop and the time limit of the step or the run end the wait at once, without a start of Chromium, and leave the others in their order. Equal recipes in one run are still drawn once. `vlettering`, `render3d`, an SVG that becomes pixels and the pages of `game`, `draw2d` and `build3d` do not wait.
+Without a graphics chip Chromium draws on the processor, and a single picture can keep every core busy for a minute. Several at once would all run out of time. So these are drawn one at a time in a process, for all its runs together: `lettering`, the `qr` that needs Chromium, and the picture of a Texture maker recipe. The first that is ready comes first. The two minutes count from the turn of a step, and what it reads for the drawing counts too. A turn ends when its Chromium is gone. A stop and the time limit of the step or the run end the wait at once, without a start of Chromium, and leave the others in their order. Equal recipes in one run are still drawn once. `vlettering`, `particles`, `animate2d`, `transitionimage`, `render3d`, an SVG that becomes pixels and the pages of `game`, `draw2d` and `build3d` do not wait.
 
 ### Files from links
 
@@ -1697,7 +1739,7 @@ It is a cutout when it is clear, not white, and has hued > seen ÷ 100 or light 
 
 ### Reading a clip
 
-`vframes`, `combine`, `soundtrack`, `trimvideo` and `overlayvideo` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
+`vframes`, `combine`, `soundtrack`, `trimvideo`, `transitionvideo` and `overlayvideo` go by the pictures in a file, not by the rate and length that it states. Recordings are often uneven, and a file can leave its length out or state a wrong one.
 
 **Size.** With a pixel shape other than 1:1 the narrow side grows, rounded to the nearest pixel. So 720x480 at 32:27 is 853x480, and 720x480 at 8:9 is 720x540. No stated shape, or one with a 0, is 1:1. A stored quarter turn swaps the sides afterwards. In ffmpeg the filter is `scale=round(iw*max(sar\,1)):round(ih/min(sar\,1)),setsar=1`; without `round` it cuts the fraction off. In `combine` it comes before the scale that fits a clip into the frame.
 
@@ -1820,6 +1862,19 @@ Here `w` and `h` are the fitted sides, `rate = min(cap, fps)`, and `bits = (room
 
 **How exact.** Executors have to agree on the width and height, the number of pictures, the 3,000,000 bytes, the length of the video to within 0.02 seconds and that of the sound to within 0.05. AAC that is copied is right from the first sample on. A flat colour comes out to within 8 of 255 of what the source shows, and a clip full of noise takes the bytes of its bit rate, give or take a third. Bytes and pixels may differ from one executor, encoder or version of ffmpeg to the next. So may the width and height when the first try was too large: OpenH264 keeps to a bit rate less well than `libx264`.
 
+### Video transitions
+
+`transitionvideo` joins the first clip on `video` to the second on `video2`. A missing clip gives `missing-input` with `Connect the first clip.` or `Connect the second clip.`. The two settings can come from a text wire or a run override. A known invalid choice stops the run with `invalid-setting` before any paid step.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| `effect` | `crossfade` or a wipe moving in the named direction, `wipeleft`, `wiperight`, `wipeup` or `wipedown` | `crossfade` |
+| `duration` | Overlap in seconds, from 0.1 through 10. A numeric string is accepted. | `1` |
+
+Each clip can last up to 10 minutes and must yield at least two pictures at 30 fps. Round both lengths and the overlap to whole frames at that rate. Cap the overlap at one frame less than the shorter clip so both endpoints remain visible. For example, two 3-second clips with a 1-second overlap produce a 5-second video. Use `combine` for a straight cut.
+
+The first clip sets the frame shape, at most 1920 pixels on the long side. Scale the second to fit, with black bars as needed. The output is H.264 MP4 at 30 fps. The crossfade changes the mix linearly. A wipe reveals the second picture from the opposite edge to the direction of travel. Sound fades linearly over the same interval for all five effects. Hold the first or last frame while the clip’s audio plays outside its picture track. Missing audio contributes silence. Two silent inputs produce a silent file without an audio track.
+
 ### One video over another
 
 `overlayvideo` lays the video on `top` over the one on `video`. The result is an MP4, as long and as large as the lower one. Both inputs are required, and a run that is sure to lack one is refused before anything is paid: `Connect the video below.`, `Connect the video on top.`
@@ -1926,6 +1981,145 @@ The editor's own modules draw this film too, in the same Chromium. They need no 
 
 **Time.** Two minutes without a new picture end the step with `timeout`. The processor does all the drawing, also in a computer with a graphics chip. On 6 cores of a busy computer a second of film at 1280 × 720 takes 2 to 4 seconds with a cloth finish, and 8 to 25 with one that glows or moves.
 
+### Particle backdrops and Animate 2D
+
+`particles` makes a loop of moving lights, and `animate2d` moves a picture along a path. The editor's own modules draw both in the same Chromium as [Video lettering](#video-lettering), and ffmpeg writes the film in the same way. `motion.mjs` in `page-assets` connects the two, and is the same file in every executor. So the same graph gives the same pictures with the same Chromium, and equal settings give the same file to the byte on the same computer with the same number of cores. They are free and need no network. A browser with a graphics chip rounds the colors of a few points in another way.
+
+**Size.** 24 pictures a second, 1280 × 720 for `16:9`, 720 × 1280 for `9:16` and 960 × 960 for `1:1`. The film has `duration` × 24 pictures, rounded. It ends where it begins, so it can be repeated. It has no sound.
+
+**What is drawn**, from back to front:
+
+- The wired `background`, large enough to fill the film, with its middle in the middle. Its see-through parts show `color`.
+- Without one, an `animate2d` step has the sea when `backdrop` is `sea`, or when it is `auto` and there is neither a wired `image` nor a particle. Otherwise it has `color`, unless `backdrop` is `auto` and there are particles.
+- The particles. Over a `background`, `color` or the sea only the lights are drawn, and otherwise the whole scene of the effect with its own background.
+- For `animate2d` the wired `image`, or a jellyfish without one, on the path of the plan.
+
+**The settings are read by the editor's modules**, and not by the [rules for the other steps](SPEC-io.md#how-values-are-read): a saved or wired value stays as it is, and one that cannot be read is refused with `invalid-setting` and these words. Only the empty text and a missing value are not set. `--set` still takes a choice in any case and a color without its `#`.
+
+| Setting | What it takes | Otherwise |
+| --- | --- | --- |
+| `effect` | `fireflies`, `current`, `stars`, `aurora`, `petals`, `galaxy`, `rain`, or the names on the card: Fireflies, Silk current, Star trails, Aurora lake, Cherry blossoms, Spiral galaxy, Neon rain. In any case, and outer spaces are fine. A text of spaces is not set. `animate2d` also takes `none`, and `plan` for what the plan says, which is its default. | `Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles.` |
+| `density` | `light`, `medium`, `dense` | `Choose light, medium or dense for the particles.` |
+| `seed` | a whole number from 0 to 9999, also as a text | `Set the pattern seed to a whole number from 0 to 9999.` |
+| `cycles` | a whole number from 1 to 4, also as a text | `Choose 1 to 4 whole particle loops.` |
+| `aspect` | `16:9`, `9:16`, `1:1` | `Choose a landscape, portrait or square frame.` |
+| `duration` | 1 to 30, read as JavaScript's `Number()` does: a text of spaces is 0 and `true` is 1 | `Set the animation length from 1 to 30 seconds.` |
+| `backdrop` | `auto`, `sea`, `solid` | `Choose Auto, Sea or Solid for the background.` |
+| `color` | `#` and six hexadecimal digits | `Choose a six-digit background color.` |
+
+- They are checked in the order of this table, after the plan and before the layout.
+- `density`, `seed` and `cycles` count only when there are particles. With `none`, or with `plan` and a plan without an effect, nothing in them is refused.
+- `false`, `0` and `null` count as not set in `aspect`, `backdrop` and `color`, and `null` does in all of them.
+- `particles` has no `backdrop` and no `color`, but refuses them when the file holds broken ones.
+
+#### Motion plans
+
+An `animate2d` step reads the [motion plan](SPEC-motion-diff.md#animate-2d) first. For each of `path`, `size` and `travel`, a key in the plan takes precedence over the step's own control, even if the control holds an invalid value. A path name alone replaces only `path`. A blank plan leaves all three controls in effect.
+
+| Control | Default | How the step reads it |
+| --- | --- | --- |
+| `path` | `drift` | A path name in any case, ignoring outer spaces. Whitespace alone uses the default. A custom path needs points in the plan. |
+| `size` | 42 | 1 to 100, the picture's longer side as a percentage of the shorter side of the frame. |
+| `travel` | 18 | 0 to 45, the distance from the center of the path as a percentage of each frame dimension. |
+
+Missing controls, `null` and the empty string use the default. The two numbers can also be nonblank numeric strings. A boolean or a string containing only spaces is invalid. A number inside the JSON plan must be a number. The step's `cycles` counts particle loops, while the plan's `cycles` counts trips along the path.
+
+Check the resolved settings before any paid request, including [known text wires](#checks-before-a-run). A pending plan from Motion directors alone will replace all three controls. For any other pending plan, check the controls with an empty plan because the source may supply only some keys. A pending wire into a control defers that control's check. With a pending path, a valid list of points may still receive `custom`. Check again when the wires arrive.
+
+#### Sprite sheets
+
+With a `layout`, the wired `image` is a sheet: one row of pictures for each clip. It is what [Draw 2D](#a-drawing-or-a-3d-model-as-code) gives on its port `layout`, an object or its JSON text: `{ "cell": [width, height], "clips": { "walk": { "row": 0, "frames": 8, "seconds": 0.8, "loop": true } } }`. Other keys are ignored. `clip` is the name of the clip, without outer spaces, or blank for the one in the first row. A clip with `loop: false` stays at its last picture.
+
+| Problem, in this order | Message |
+| --- | --- |
+| A `clip` and no `layout` | `Connect the Draw 2D layout to choose a clip.` |
+| A text that is too long, or no JSON | as for a plan, with `The sprite layout` |
+| `cell` is not two whole numbers from 1 to 8192, or `clips` is not an object with 1 to 16 clips | `Use the layout output from Draw 2D with its sprite sheet.` |
+| `row` is no whole number from 0 to 15, `frames` none from 1 to 32, `seconds` is below 0.05, or `loop` is there and neither true nor false | `Check the row, frames, seconds and loop values in the sprite layout.` |
+| The row of a clip ends beyond 8192 pixels or beyond the picture, across or down | `The layout doesn’t fit the picture. Connect the sprite sheet and layout from the same Draw 2D step.` |
+| There is no clip with this name | `Clip not found. Use a clip name from the layout or leave it blank for the first row.` |
+| A layout, and no `image` | `Connect a sprite sheet with its layout.` |
+| No layout, and the `image` is the `sheet` of a `draw2d` | `Connect the layout output from Draw 2D as well as the sprite sheet.` |
+
+The first and the two last ones are `missing-input`, all others `invalid-setting`. The clips are looked at one after the other. Whether the layout fits the picture shows only when the film is drawn.
+
+#### Before the run
+
+The saved settings and the texts that are [known](#checks-before-a-run) are checked, and then nothing is paid. This needs no Chromium.
+
+- As long as the `plan` or the `effect` is not known, it can bring particles. Check known values for `density`, `seed` and `cycles`. A [director wired to a particle control](#director-output-on-a-film-control) is checked once the step is sure to use particles.
+- A `layout` that a step brings needs an `image` too.
+- When `image` and `layout` come from the ports `image` and `layout` of the same `draw2d`, the picture is not the sheet: `Connect the sprite sheet output of Draw 2D to the cutout or sheet input.`, with `missing-input`.
+- When the step runs, this and the rule for a sheet without its layout go by the wires that bring something.
+- [The rest](#checks-before-a-run) is checked when the step runs, before its Chromium starts.
+
+A wire of the wrong kind is refused with `invalid-target-port`, on whatever route it lies: `image` and `background` take only an output that gives a picture (`Connect a picture to this animation input.`), also when a text holds a link. All other ports but `runIf` take only an output that gives text (`Connect a text output to this motion setting.`). `yes`, `no` and `decision` of a `decide` or a `compare` give text.
+
+**Pictures.** An SVG is drawn by Chromium itself. One that cannot be read is `media-failed`.
+
+**Time.** As for [Video lettering](#video-lettering), two minutes without a new picture end the step. Chromium paints a canvas as if there was a graphics chip, and without one a picture can take seconds. So `motion.mjs` has the processor paint from the start, also in a computer with a graphics chip. On 4 cores of a very busy computer a second of film takes 4 to 7 seconds with any scene.
+
+### Particle morph and Ink transition
+
+`transitionimage` offers two effects. Set `effect` to `particlemorph` (the default) or `inktransition`. A different value fails with `invalid-setting` and `Choose Particle morph or Ink transition.`. The old step types [load with the corresponding effect](SPEC-format.md#node-types-and-ports).
+
+Both effects take optional pictures on `image` (start) and `image2` (end). Either may be given alone. Both return `video`, a silent H.264 MP4 drawn locally by the editor's own modules in Chromium and encoded by ffmpeg. The [frame sizes, picture loading and two-minute limit between frames](#particle-backdrops-and-animate-2d) are the same as for Animate 2D.
+
+With an end picture, `morphFit: "auto"` centers and fits each visible subject for Particle morph.
+The editor sets this on new cards. Omit `morphFit` or use `"original"` to keep each picture’s
+existing margins. Ink transition uses its own `fit` setting. Switching effects preserves both.
+
+#### Plans and wires
+
+Both effects take a [transition plan](SPEC-motion-diff.md#transition-plans) as JSON on `plan`. Each key replaces the corresponding setting, even when the setting underneath it is invalid. For example, `{"direction":"center","hold":15}` changes only the direction and pauses of an Ink transition. The other controls keep their values. In a control, a missing value, `null` or an empty string uses the default. Numeric controls also take nonblank numeric strings. Numeric values in a plan must be numbers.
+
+- `image` and `image2` accept picture outputs only. A text containing a URL is still a text. Other ports except `runIf` need text outputs. These are [structural wire checks](SPEC-format.md#what-the-loader-refuses) on every route.
+- A direct wire from a Motion director's `text` to `plan` must match its destination. The source's `target` must match `effect` for `transitionimage`, `animate2d` for Animate 2D, or the next director's `target` for a chain of directors. Apply setting overrides before comparing. A mismatch is `invalid-setting` with `Choose the matching animation in Motion director before running.`
+- Connecting a director to `word`, `effect`, `layout` or `clip` on a motion step is `invalid-input` with `Connect Motion director to Motion plan.`
+- Before a paid request, check the eligible wires between steps certain to run, plus saved settings and [known texts](#checks-before-a-run). When all sources of a pending plan are directors, a complete plan will replace all its controls. Skip their saved values. Another source may give a partial plan, so check the fallback controls. Defer an unknown word and a word whose mode is still unknown. Check again with the values and sources that actually arrived before drawing the film.
+
+#### Director output on a film control
+
+A Motion director always returns a JSON object as text. Connect its `text` output to `plan`. If an individual control on `particles`, `animate2d` or `transitionimage` is certain to read that object as a number, a color or a choice, refuse the run before any paid request. Use `invalid-setting` and the same message as for that value on the running step. The separate rules for `word`, `effect`, `layout` and `clip` above still apply.
+
+Only apply this check when the film is certain to run and every wire into the control comes directly from a director that is certain to supply a plan. Check the actual values again at the step. A control may be unused in these cases.
+
+- A plan can replace `path`, `size` or `travel` on Animate 2D, or any key of a [transition plan](SPEC-motion-diff.md#transition-plans) on its own transition. A known plan replaces only the keys it supplies. If the plan has yet to arrive, defer the check on those wires.
+- On Animate 2D, a director wired to `density`, `cycles` or `seed` matters only when particles are on. Defer when the effect is still unknown, including when it follows a pending plan. An explicit particle scene turns the check on even with a pending plan.
+- On Transition image, only check the controls used by the chosen effect. Particle morph reads `morphFit` only with an end picture. An optional upload with a picture supplied for this run counts. An empty upload, a conditional source or an output that might omit the picture cannot establish that the control will be used. Ink transition always reads `fit`.
+
+#### Picture and word settings
+
+**Particle morph.** The start picture is centered and scaled to fit, with a margin on each side. Without one the step draws a butterfly. The particles sample the visible parts of the artwork. `scatter` sets their spread and `seed` determines their paths.
+
+- In `morph` the sparks form the end picture. Without one they form the trimmed `word`, or `BLOOM` for a blank word. When an end picture arrives, the word is ignored.
+- With an end picture, `morphFit` applies to both pictures. `original` preserves their transparent margins and is the default for saved workflows without `morphFit`. `auto` measures each picture’s visible bounds separately, centers that region and scales it to fit. Enlarging a cutout isolates its edges from the surrounding transparent pixels. Without an end picture the step ignores `morphFit` and keeps the original framing.
+- In `scatter` the start picture disperses. In `gather` the sparks assemble into that picture. Both actions ignore `word` and refuse an end picture.
+- The `night` backdrop is a night sky. `solid` fills the frame with `color`, by default `#101522`.
+
+**Ink transition.** Spreading ink reveals the second picture through the first. Each missing picture has its own default, falling petals at the start and an aurora at the end. The pictures are centered. `fit` set to `cover` fills the frame, cropping the edges as needed. `contain` keeps the whole picture visible. Empty space and transparent areas show `color`, by default `#0a1320`. The direction is the direction of travel, or `center` for an outward spread. `detail` controls the roughness of the ink edge.
+
+After the plan, check the following in order. Each failure is `invalid-setting`.
+
+| Setting | Accepted | Message |
+| --- | --- | --- |
+| `aspect` | `16:9`, `9:16`, `1:1` | `Choose a landscape, portrait or square frame.` |
+| `color`, even behind a night sky | `#` and six hexadecimal digits | `Choose a six-digit background color.` |
+| Ink transition, `fit` | `cover`, `contain` | `Choose Fill frame or Fit picture.` |
+| Particle morph, `mode` | `morph`, `scatter`, `gather` | `Choose Morph, Scatter or Gather.` |
+| `image2` on Particle morph | Only in `morph` | `Only Morph uses an end image. Choose Morph or disconnect that picture.` |
+| Particle morph, `morphFit` with an end image | `auto`, `original` | `Choose Auto-fit both or Original.` |
+| `word` when used | Text up to 256 UTF-16 units before trimming and 64 Unicode code points after trimming, with no CR or LF left | `Use one line of up to 64 characters for the end word.` |
+| Particle morph, `backdrop` | `night`, `solid` | `Choose Night sky or Solid.` |
+
+The renderer also checks that Particle morph has visible pixels to sample. A fully transparent picture gives `The image is fully transparent.` A word that draws no visible letters gives `Use a word with visible letters.` Both failures have code `media-failed`.
+
+#### Playback
+
+The film has `N = round(duration × 24)` frames at 24 frames a second. Count frames from `i = 0` to `N − 1`. A half rounds up. For `once`, progress is `i / (N − 1)` so the last frame reaches the destination. For `loop`, let `T = round(N / 2)`. Use `i / T` through frame `T` and `(N − i) / (N − T)` on the return. With no hold, the first frame is not repeated at the join.
+
+`hold` pauses at **each** end of **each** pass. With `h = hold / 100`, clamp `(progress − h) / (1 − 2h)` to the range 0 to 1. Particle morph uses this value `p` directly. Ink transition uses `p² × (3 − 2p)`.
+
 ### QR codes
 
 **What it holds.** The text without white space at both ends. White space is what JavaScript's `\s` matches, U+FEFF included. A bare link gets `https://` in front, and everything else stays as it is. In a bare link only ASCII letters and digits count, and it has these parts in this order:
@@ -1956,7 +2150,7 @@ Both stop the run before it starts when the text is known by then.
 
 Four light squares are left free on every side. A code with this border has n squares a side: 4 × version + 25.
 
-**Looks.** `look` is `snow` unless it is set, also when an unknown one was saved or wired. `plain` is black and white, and every executor draws it by itself. The others are drawn by the editor's own module in a local headless Chromium, like [Lettering](#lettering-and-texture-maker-recipes). One takes half a minute or so on a computer without a graphics card. A `seed` in the fields, a whole number from 0, changes their details. It is 1 otherwise. The module reads its drawing back, and a code that would not scan is `media-failed`.
+**Looks.** `look` is `snow` unless it is set, also when an unknown one was saved or wired. `plain` is black and white, and every executor draws it by itself. The others are drawn by the editor's own module in a local headless Chromium, like [Lettering](#lettering-and-texture-maker-recipes). One takes half a minute or so on a computer without a graphics card. A `seed` in the fields, a whole number from 0, changes their details. An emptied one, which is blank or `null`, is 0. Without one it is 1, and so is anything else. The module reads its drawing back, and a code that would not scan is `media-failed`.
 
 **Sides of its own.** Either side of the look can be another material. The code itself takes the first of these that is there, and what is behind it the same from the names in brackets:
 
@@ -1964,7 +2158,7 @@ Four light squares are left free on every side. A code with this border has n sq
 2. The texture `codeTexture` (`backTexture`) in the color `codeColor` (`backColor`), or in its usual one. `plain` is that color without a texture. Without a color it is black for the code and white behind it.
 3. The side of the look, in the color `codeColor` (`backColor`) when there is one. The sides of `plain` are black and white without a texture.
 
-A color is six hexadecimal digits, read as [those of Lettering](SPEC-io.md#how-values-are-read). A texture is one of the names in the [table of settings](SPEC-io.md#defaults-and-limits), or a [recipe](SPEC-format.md#texture-maker-recipes) as an object in the file. Another name that is saved or wired counts as none: that side is the look's, for `plain` a plain color. An unknown look is `snow`. Only the names of the tables themselves count, not what a language adds to its objects, such as `constructor`. Of a recipe only `a`, `b`, the amounts and `wear` count, so `v`, `seed` and `size` may be missing. One where these are not whole is refused with `invalid-setting` before the run, unless a picture takes its place: `codeTexture does not hold a whole Texture maker recipe. Make the texture again, or choose one by its name.`
+A color is six hexadecimal digits, read as [those of Lettering](SPEC-io.md#how-values-are-read). A texture is one of the names in the [table of settings](SPEC-io.md#defaults-and-limits), or a [recipe](SPEC-format.md#texture-maker-recipes) as an object in the file. Another name that is saved or wired counts as none: that side is the look's, for `plain` a plain color. An unknown look is `snow`. Only the names of the tables themselves count, not what a language adds to its objects, such as `constructor`. Of a recipe only `a`, `b`, the amounts, `wear` and a `v` of 3 count, so `seed` and `size` may be missing. With `v: 3` the material comes from the second network, with any other `v` or none from the first. One where these are not whole is refused with `invalid-setting` before the run, unless a picture takes its place: `codeTexture does not hold a whole Texture maker recipe. Make the texture again, or choose one by its name.`
 
 With any of the six, also with the look `plain`, the browser draws the code: a JPEG. Two sides that a camera could not tell apart are moved apart in lightness. The module then says so, or that the code is light on dark. Either is a warning with the code `qr-colors`, and the step is done:
 

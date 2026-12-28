@@ -429,8 +429,8 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `cycle` | The wires form a loop. | Remove a wire. |
 | `missing-wire-node` | A wire names a step that does not exist. | Fix the wire. |
 | `invalid-source-port` | A wire leaves a port that the step does not have. | Fix the wire. |
-| `invalid-target-port` | A wire enters a port that the step does not have, or a [document](SPEC-format.md#what-the-loader-refuses) goes where none belongs. | Fix the wire. |
-| `unsupported-target-port` | A wire enters `onError` or `branch`, which decide how the run is planned. | Remove the wire. |
+| `invalid-target-port` | A wire enters a port that the step does not have, or a [document, a picture or a text](SPEC-format.md#what-the-loader-refuses) goes where none belongs. | Fix the wire. |
+| `unsupported-target-port` | A wire enters `onError`, `branch` of a Decide or `target` of a Motion director, which decide how the run is planned. | Remove the wire and set the field on the step. |
 | `competing-input-wires` | Two wires supply one input. | Remove one. |
 | `unknown-input` | No input has that name. | Use a name from the message. |
 | `unknown-setting` | No setting has that name. | Use a name from the message. |
@@ -535,7 +535,7 @@ This is the only list. Anything else that differs is a bug.
 | `--json` without `--out` | saves to `./noodle-out` | saves nothing and gives the file in `url` | saves to `./noodle-out` |
 | Stderr with `--json` | no progress | no progress | the id of each job once it is submitted, so that a paid job can be found when the program is killed |
 | A `data:` URL whose base64 text is cut off or has characters that do not belong in it | what can be read of it counts | cut off: refused, other characters: skipped | refused |
-| Lists and objects inside each other in a graph file | any number | at most 300 deep, else `invalid-json` | at most 512 deep, else `invalid-json` |
+| Lists and objects inside each other in a graph file | at most 512 deep, else `invalid-json` | at most 300 deep, else `invalid-json` | as in JavaScript |
 | The wording of a message | that of this specification, where it quotes one | the same where a quote stands here. Elsewhere the words can differ, never the code, the step or the exit code | as in Python |
 | Extra keys in the report | `nodeType` in the error about a step type that it does not know | `node_id` and `payment_id` beside `nodeId` and `paymentId` | — |
 | `outputs` of a refused run | empty | every key with `null` | empty |
@@ -547,14 +547,14 @@ This is the only list. Anything else that differs is a bug.
 | The estimate for a video model whose price in the catalog is only a minimum or a part of the real one | the price in the catalog, with a guess that says so when it is a minimum | for nine of them the price per second that was measured | — |
 | Pixels after a picture was decoded or resized, except by [the rule for PNG](SPEC-engine.md#how-pictures-are-drawn) | those of ffmpeg, libvips and libavif | Pillow's. A few levels apart, more at the edges between colors of a JPEG | its own. A few levels apart, more at the edges between colors of a JPEG |
 | A picture near the [limit of a request](SPEC-engine.md#size) that is encoded again | each encoder makes another size of the same picture. So one executor can send it as it is where another makes it smaller, or refuses it with `body-too-large` | the same | the same |
-| The sound of `soundtrack` with `keepSound` | — | a sample may differ by one step before it is encoded, and the encoder makes more of it | the same |
+| The sound of `soundtrack` with `keepSound`, and of `overlayvideo` with `sound` “both” | — | a sample may differ by one step before it is encoded, and the encoder makes more of it | the same |
 | The pictures of `depthshift` | — | a color value may differ by one before the film is encoded, and the encoder makes more of it | the same |
 | Slice 3D: the last digits of the sizes in the `layout`, and single points on the edge of a layer in the sheet, mostly for a model that moves | — | may differ | may differ |
 | `--input` with a value that is no picture, for the `image` of a `model3d` whose model takes no picture, which the list of inputs leaves out | `unknown-input` | `invalid-input` | `unknown-input` |
 | The `image` of a `model3d` that the list of inputs leaves out, named without its step, as in `--input image=@a.png` | `unknown-input` | taken, when no input in the list has that name | `unknown-input` |
 | A local step with a good link on one port, and on another a link that cannot be one, such as `http://` | it may download the first before it fails | it may fail at once | it may fail at once |
 | A picture without see-through pixels that is made smaller to fit into a request | a JPEG. A PNG stays one when the optional package `sharp` is missing | a JPEG | a JPEG |
-| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render`, and for the `mask` of `inpaint` | its first picture is used | `media-failed` | its first picture is used |
+| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, `particles`, `animate2d`, `transitionimage`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render`, and for the `mask` of `inpaint` | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with two problems, such as a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | A picture count that is far too large to be real, such as 1e300 | sent as it is | sent as it is | sent as the largest whole number it can hold |

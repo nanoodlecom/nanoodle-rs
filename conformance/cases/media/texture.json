@@ -87,6 +87,59 @@
     }
   },
   {
+    "name": "third-version",
+    "note": "a recipe of the third one, which the second network draws, with materials by number and one of the writer's own",
+    "requires": ["chrome", "ffmpeg"],
+    "killAfterMs": 120000,
+    "serial": true,
+    "apiKey": null,
+    "graph": {
+      "nodes": [
+        {
+          "id": "two",
+          "type": "upload",
+          "fields": {"texture": {"v": 3, "a": 491, "b": 520, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
+        },
+        {
+          "id": "own",
+          "type": "upload",
+          "fields": {
+            "texture": {
+              "v": 3,
+              "a": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "b": -1,
+              "pattern": 0,
+              "surface": 0,
+              "wear": 0,
+              "seed": 7,
+              "size": 256
+            }
+          }
+        },
+        {"id": "j-two", "type": "resize", "name": "Full two", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "j-own", "type": "resize", "name": "Full own", "fields": {"mode": "fit", "width": 4096, "height": 4096}},
+        {"id": "s-two", "type": "resize", "name": "Mean two", "fields": {"mode": "exact", "width": 2, "height": 2}},
+        {"id": "s-own", "type": "resize", "name": "Mean own", "fields": {"mode": "exact", "width": 2, "height": 2}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "two", "port": "image"}, "to": {"node": "j-two", "port": "image"}},
+        {"id": "2", "from": {"node": "own", "port": "image"}, "to": {"node": "j-own", "port": "image"}},
+        {"id": "3", "from": {"node": "two", "port": "image"}, "to": {"node": "s-two", "port": "image"}},
+        {"id": "4", "from": {"node": "own", "port": "image"}, "to": {"node": "s-own", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "outputs": {
+        "Full two": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Full own": {"$media": "image/jpeg", "width": 512, "height": 512},
+        "Mean two": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#685e54ff", 14], [1, 1, "#685e54ff", 14]]},
+        "Mean own": {"$media": "image/jpeg", "width": 2, "height": 2, "pixels": [[0, 0, "#7b746aff", 14], [1, 1, "#7b746aff", 14]]}
+      },
+      "costUsd": 0,
+      "requests": []
+    }
+  },
+  {
     "name": "large",
     "note": "size 1024",
     "requires": ["chrome", "ffmpeg"],

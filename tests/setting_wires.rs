@@ -55,6 +55,32 @@ fn the_list_of_models_is_asked_for_without_the_key_and_again_by_the_next_run() {
 }
 
 #[test]
+fn saved_choices_share_a_public_list_and_honor_rows_the_caller_already_has() {
+    let provider = Provider::start(|request| match request.route().as_str() {
+        LIST => json!({"data":[
+            {"id":"known","supported_parameters":{"aspect_ratio":["1:1","16:9"]}},
+            {"id":"portrait","supported_parameters":{"aspect_ratio":["1:1","3:4"]}}
+        ]}).into(),
+        _ => answer(request),
+    });
+    let mut ctx = provider.ctx();
+    ctx.catalog = Some(json!({"image":[{"id":"known","supported_parameters":{"aspect_ratio":["1:1","9:16"]}}]}));
+    let picture = |id: &str, model: &str, aspect: &str| node(id, "image", json!({"model":model,"prompt":id,"aspect":aspect}));
+    let workflow = provider.workflow(graph(&[
+        picture("a", "known", "9:16"), picture("b", "portrait", "3:4"), picture("c", "portrait", "3:4"),
+    ], &[])).with_ctx(ctx);
+    assert!(provider.requests().is_empty());
+    let result = workflow.run(RunOptions::new()).unwrap();
+    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    assert_eq!(provider.routes(), [LIST, PICTURE, PICTURE, PICTURE]);
+    let requests = provider.requests();
+    assert!(!requests[0].headers.iter().any(|(_, value)| value.contains("test-key")));
+    for request in &requests[1..] {
+        assert_eq!(request.body["aspect_ratio"], if request.body["model"] == "known" { "9:16" } else { "3:4" });
+    }
+}
+
+#[test]
 fn a_run_that_is_stopped_while_it_waits_for_the_list_sends_nothing_more() {
     let provider = Provider::start(|request| Reply { delay: Duration::from_secs(3), ..answer(request) });
     let workflow = provider.workflow(picture("text", "1:1", &["size"]));
@@ -94,7 +120,11 @@ fn a_list_that_does_not_come_refuses_the_wire_before_anything_is_paid() {
 /// JavaScript keeps half of an emoji in a text. A Rust text shows U+FFFD.
 #[test]
 fn a_text_cut_in_an_emoji_is_shown_with_a_replacement_character() {
-    let provider = Provider::start(|request| if request.route() == LIST { models().into() } else { Reply::file("audio/mpeg", "ID3") });
+    let provider = Provider::start(|request| match request.route().as_str() {
+        LIST => models().into(),
+        "GET /api/v1/audio-models" => json!([]).into(),
+        _ => Reply::file("audio/mpeg", "ID3"),
+    });
     let run = |graph: Value| {
         let graph = graph.to_string().replace("CUT", r"\ud83d");
         Workflow::from_json(&graph).unwrap().with_ctx(provider.ctx()).run(RunOptions::new())

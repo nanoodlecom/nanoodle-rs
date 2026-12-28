@@ -152,7 +152,7 @@
   },
   {
     "name": "bad-value-from-a-wire",
-    "note": "a wired value that is no number fails the step before it sends anything",
+    "note": "a wired value that is no number refuses the run",
     "graph": {
       "nodes": [
         {"id": "t", "type": "text", "fields": {"text": "hi"}},
@@ -164,7 +164,7 @@
         {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "a", "port": "timeoutMs"}}
       ]
     },
-    "expect": {"exit": 1, "statuses": {"a": "error"}, "errors": [{"nodeId": "a", "code": "invalid-timeout"}], "costUsd": 0, "costExact": true, "requests": []}
+    "expect": {"exit": 1, "runError": "invalid-timeout", "refused": "a"}
   },
   {
     "name": "blank-from-a-wire-means-no-limit",

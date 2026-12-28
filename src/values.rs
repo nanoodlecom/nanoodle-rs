@@ -38,13 +38,32 @@ pub(crate) fn number_text(x: f64) -> String {
     if !x.is_finite() {
         return if x.is_nan() { "NaN" } else if x > 0.0 { "Infinity" } else { "-Infinity" }.into();
     }
-    let shortest = format!("{x:e}");
-    let (mantissa, exponent) = shortest.split_once('e').expect("Rust writes an exponent");
-    let exponent: i32 = exponent.parse().expect("Rust writes a whole exponent");
-    if (-6..21).contains(&exponent) {
-        return format!("{x}");
+    // A diff must quote exactly the line the editor supplied. Rust's
+    // Display rounds a tie upwards. serde_json and JavaScript choose the
+    // even last digit, but use different thresholds for exponent notation.
+    let mut shortest = serde_json::Number::from_f64(x).expect("finite number").to_string();
+    let Some((mantissa, exponent)) = shortest.split_once('e') else {
+        if shortest.ends_with(".0") {
+            shortest.truncate(shortest.len() - 2);
+        }
+        return shortest;
+    };
+    let exponent: i32 = exponent.parse().expect("JSON has a whole exponent");
+    if !(-6..21).contains(&exponent) {
+        return format!("{mantissa}e{exponent:+}");
     }
-    format!("{mantissa}e{}{}", if exponent < 0 { "-" } else { "+" }, exponent.abs())
+    let sign = if x < 0.0 { "-" } else { "" };
+    let mut digits = mantissa.trim_start_matches('-').replace('.', "");
+    if exponent < 0 {
+        return format!("{sign}0.{}{digits}", "0".repeat((-1 - exponent) as usize));
+    }
+    let point = exponent as usize + 1;
+    if point < digits.len() {
+        digits.insert(point, '.');
+    } else {
+        digits.extend(std::iter::repeat_n('0', point - digits.len()));
+    }
+    format!("{sign}{digits}")
 }
 
 /// Writes numbers and half of a surrogate pair as JSON.stringify does: 5.0
@@ -310,6 +329,8 @@ mod tests {
     fn numbers_are_spelled_as_javascript_spells_them() {
         for (value, text) in [
             (json!(0), "0"), (json!(-0.0), "0"), (json!(1.0), "1"), (json!(-3.5), "-3.5"), (json!(0.1), "0.1"),
+            (json!(80.0 + 1.0 / 32768.0), "80.00003051757812"), (json!(-80.0 - 1.0 / 32768.0), "-80.00003051757812"),
+            (json!(-1.2345e-6), "-0.0000012345"), (json!(-1.2345e17), "-123450000000000000"),
             (json!(1e20), "100000000000000000000"), (json!(1e21), "1e+21"), (json!(1.5e300), "1.5e+300"),
             (json!(1e-6), "0.000001"), (json!(1.5e-7), "1.5e-7"), (json!(9_007_199_254_740_993_u64), "9007199254740992"),
             (json!(true), "true"), (json!(null), ""), (json!({"b": 5.0, "a": [1.5]}), r#"{"b":5,"a":[1.5]}"#),

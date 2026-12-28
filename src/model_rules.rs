@@ -117,6 +117,7 @@ pub(crate) const LORA_FAMILIES: &[(&[&str], Option<&str>)] = &[
     (&["z-image"], Some("zimage")),
     (&["ltx"], Some("ltx")),
     (&["minimax-h3"], Some("h3")),
+    (&["moss-image/text-to-image-lora"], Some("moss")),
     (&["anima", "lora"], Some("anima")),
     (&["qwen-image-2.1", "lora"], Some("qwen21")),
     (&["lora", "krea"], Some("krea")),
@@ -126,7 +127,7 @@ pub(crate) const LORA_FAMILIES: &[(&[&str], Option<&str>)] = &[
 /// Families that take several, as lora_url_1, lora_scale_1, … The others
 /// take one.
 pub(crate) const LORA_SLOTS: &[(&str, usize)] = &[
-    ("flux2dev", 4), ("flux2klein", 3), ("zimage", 3), ("ltx", 3), ("krea", 3), ("h3", 3), ("anima", 3), ("qwen21", 3), ("ph3", 3),
+    ("flux2dev", 4), ("flux2klein", 3), ("zimage", 3), ("ltx", 3), ("krea", 3), ("h3", 3), ("anima", 3), ("qwen21", 3), ("ph3", 3), ("moss", 3),
 ];
 
 /// A video model of a known family takes LoRAs. An image model must also be

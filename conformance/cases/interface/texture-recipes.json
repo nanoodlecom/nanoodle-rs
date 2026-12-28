@@ -31,6 +31,14 @@
           }
         },
         {
+          "id": "third",
+          "type": "upload",
+          "fields": {
+            "image": "",
+            "texture": {"v": 3, "a": 491, "b": 520, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}
+          }
+        },
+        {
           "id": "own",
           "type": "upload",
           "fields": {
@@ -111,6 +119,13 @@
             "def": {"$exact": {"v": 2, "a": 50, "b": 300, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
           },
           {
+            "nodeId": "third",
+            "field": "image",
+            "kind": "image",
+            "optional": false,
+            "def": {"$exact": {"v": 3, "a": 491, "b": 520, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
+          },
+          {
             "nodeId": "own",
             "field": "image",
             "kind": "image",
@@ -165,6 +180,11 @@
       "nodes": [
         {"id": "no-version", "type": "upload", "fields": {"texture": {"a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
         {"id": "version-3", "type": "upload", "fields": {"texture": {"v": 3, "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
+        {
+          "id": "version-4",
+          "type": "upload",
+          "fields": {"texture": {"v": 4, "a": 50, "b": 300, "pattern": 0.2, "surface": 0.8, "wear": 1.5, "seed": 7, "size": 512}}
+        },
         {"id": "version-text", "type": "upload", "fields": {"texture": {"v": "1", "a": 50, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
         {"id": "row-too-high", "type": "upload", "fields": {"texture": {"v": 1, "a": 1024, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
         {"id": "row-below", "type": "upload", "fields": {"texture": {"v": 1, "a": -1, "b": -1, "mix": 0, "seed": 1, "size": 256}}},
@@ -279,6 +299,7 @@
         "inputs": [
           {"nodeId": "no-version", "field": "image", "def": {"$none": true}},
           {"nodeId": "version-3", "field": "image", "def": {"$none": true}},
+          {"nodeId": "version-4", "field": "image", "def": {"$none": true}},
           {"nodeId": "version-text", "field": "image", "def": {"$none": true}},
           {"nodeId": "row-too-high", "field": "image", "def": {"$none": true}},
           {"nodeId": "row-below", "field": "image", "def": {"$none": true}},

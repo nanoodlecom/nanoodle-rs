@@ -67,5 +67,20 @@
     "note": "escaped and plain characters give the same text",
     "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":\"caf\\u00e9 \\ud83c\\udf5c \\\"q\\\" \\\\ \\n end\"}}]}",
     "expect": {"outputs": {"Out": "café 🍜 \"q\" \\ \n end"}}
+  },
+  {
+    "name": "too-deep",
+    "note": "100,000 lists inside each other are no workflow, so the file counts as broken",
+    "assets": {"open": {"text": "[", "repeat": 100000}, "close": {"text": "]", "repeat": 100000}},
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":{{text:open}}{{text:close}}}}],\"links\":[]}",
+    "expect": {"exit": 1, "runError": "invalid-json", "refused": true}
+  },
+  {
+    "name": "too-deep-inspect",
+    "note": "the same for inspect",
+    "command": "inspect",
+    "assets": {"open": {"text": "[", "repeat": 100000}, "close": {"text": "]", "repeat": 100000}},
+    "graphText": "{\"nodes\":[{\"id\":\"t\",\"type\":\"text\",\"name\":\"Out\",\"fields\":{\"text\":{{text:open}}{{text:close}}}}],\"links\":[]}",
+    "expect": {"exit": 1, "requests": [], "runError": "invalid-json"}
   }
 ]

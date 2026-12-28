@@ -22,7 +22,7 @@ use crate::setting_kit::SettingKit;
 use crate::setting_ports::is_setting_port;
 use crate::step::{latest, Balance, Ledger, Step};
 use crate::stop::{self, Deadline, Stop};
-use crate::values::{json_number, object, value_text, whole_number};
+use crate::values::{object, value_text};
 use crate::wired_settings::fill_wired_settings;
 use crate::wires::competing_wires;
 use crate::{json_text, quiet_wires, wired_model, Ctx, ErrorCode, Event, Link, NanoodleError, Node, Progress, Result, SkipReason};
@@ -327,14 +327,7 @@ impl<'g> Run<'_, 'g> {
         if node.ty == "decide" && (changes.contains_key("branch") || node.fields.get("branch") != routes) {
             changes.insert("branch".into(), routes.cloned());
         }
-        if node.ty == "vframes" {
-            // Applies to the final count, which a wire can set.
-            let floor = wiring.frame_floor(graph, index);
-            let frames = changes.get("frames").map_or(node.fields.get("frames"), Option::as_ref);
-            if floor > whole_number(frames, 1).max(1) {
-                changes.insert("frames".into(), Some(json_number(floor as f64)));
-            }
-        }
+        self.plan.with_wired_frames(index, &mut changes);
         let mut ready = Ready { node: with_changes(node, changes), supplied: Vec::new(), note: None };
         if brought.contains(&"model") {
             let (changes, note) = wired_model::fit(self.ctx.catalog.as_ref(), node, &ready.node, &brought);
@@ -397,6 +390,9 @@ impl<'g> Run<'_, 'g> {
         let is_cut = |link: &&Link| matches!(graph.nodes[wiring.source(link)].ty.as_str(), "trim" | "extractaudio");
         step.cuts = wiring.inbound[index].iter().map(|&link| &graph.links[link]).filter(is_cut).map(|link| link.to_port.as_str()).collect();
         step.meshes = held_meshes(self.plan, index);
+        if crate::spec::is_motion_film(&node.ty) {
+            step.sources = ready.supplied.iter().map(|(link, source)| crate::requirements::origin(link, source.node)).collect();
+        }
         step.leads_to = wiring.outbound[index].iter().map(|&link| &graph.links[link]).map(|link| (link, &graph.nodes[wiring.target(link)])).collect();
         let start = Instant::now();
         // A wire can change the limit that the preflight checked.
@@ -407,6 +403,10 @@ impl<'g> Run<'_, 'g> {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
             stop.check()?;
+            if crate::spec::is_motion_step(&node.ty) {
+                let sources = ready.supplied.iter().map(|(link, _)| (*link, self.plan.nodes[wiring.source(link)].as_ref()));
+                crate::motion_director::check_sources(node, sources, true)?;
+            }
             let inputs = self.inputs(index, ready, &step)?;
             at_home.set(node.ty == "endpoint" && is_at_home(node, &inputs));
             if let Some(note) = note {

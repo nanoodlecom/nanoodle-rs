@@ -41,6 +41,7 @@ pub(crate) fn run_node(node: &Node, inputs: &Inputs, step: &Step) -> Result<Node
     let link = |port: &str| inputs.get(port)?.as_str().and_then(Address::of);
     let meshes = |port: &str| step.meshes.iter().filter(|(wired, _)| *wired == port).map(|(_, kind)| *kind).collect();
     let given = Given {
+        sources: &step.sources,
         ports: &inputs.ports(), lists: &inputs.lists(), media: &[], link: &link, meshes: &meshes, picture: &KnownPicture::default, pending: &[], catalog: step.catalog.as_ref(),
         text_wired: step.leads_to.iter().any(|(link, _)| link.from_port == "text"), spoken: None,
     };
@@ -59,6 +60,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
     let mut outcome = match node.ty.as_str() {
         "text" | "upload" | "aupload" | "vupload" | "mupload" | "dupload" | "choice" | "join" | "split" | "compare" => basic::run(node, inputs, step),
         "llm" => llm::run_llm(node, inputs, step),
+        "motiondirector" => crate::motion_director::run(node, step),
         "vision" => llm::run_vision(node, inputs, step),
         "decide" => decide::run_decide(node, inputs, step),
         "image" => image::run_image(node, step),
@@ -76,12 +78,12 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         "videosound" => linked_sound::run_videosound(node, inputs, step, &files),
         "endpoint" => endpoint::run_endpoint(node, inputs, step),
         "slice-3d" | "sprite-stack-render" => local_media::run_sprite(node, inputs),
-        "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "mixaudio" | "trim" | "trimvideo" | "overlayvideo" | "extractaudio" | "depthshift" => {
+        "resize" | "composite" | "mask" | "vframes" | "combine" | "soundtrack" | "mixaudio" | "trim" | "trimvideo" | "transitionvideo" | "overlayvideo" | "extractaudio" | "depthshift" => {
             local_media::run(node, inputs, step)
         }
         "render3d" => render3d::run_render3d(node, inputs),
         "lettering" => page_drawing::run_lettering(node, inputs),
-        "vlettering" => local_media::vlettering::run(node, inputs, step),
+        ty if ty == "vlettering" || crate::spec::is_motion_film(ty) => local_media::film::run(node, inputs, step),
         "qr" => qr_code::run_qr(node, inputs, step),
         "inpaint" => image::run_inpaint(node, inputs, step),
         "game" => makers::run(Maker::Game, node, inputs, step),

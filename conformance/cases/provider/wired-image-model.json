@@ -283,7 +283,7 @@
   },
   {
     "name": "unknown-model",
-    "note": "a model that the catalog does not list gets everything",
+    "note": "a model that is neither in the catalog nor in the public list gets everything",
     "assets": {"wide": {"png": [64, 36, "#ff0000"]}, "tall": {"png": [36, 64, "#0000ff"]}, "photo": {"png": [40, 30, "#00ff00"]}},
     "catalog": {"image": [{"id": "old", "supported_parameters": {"max_input_images": 4, "quality": ["low", "high"]}}]},
     "graph": {
@@ -293,10 +293,34 @@
       ],
       "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
     },
-    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "routes": [{"path": "^/api/v1/image-models", "json": {"data": []}, "record": false}, {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
     "expect": {
       "statuses": {"n": "done"},
       "requests": [{"bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "n": 1, "response_format": "b64_json", "style": "ink", "quality": "high"}}]
+    }
+  },
+  {
+    "name": "asks-for-the-list",
+    "note": "a size that was saved for another model is fitted to the one that a wire names. Only the list knows its sizes, so a run without a catalog asks for it, without the key",
+    "assets": {"photo": {"png": [40, 30, "#00ff00"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "text", "fields": {"text": "new"}},
+        {"id": "n", "type": "image", "name": "Out", "fields": {"model": "old", "prompt": "a hat", "size": "1024x1024"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
+    },
+    "routes": [
+      {"path": "^/api/v1/image-models", "json": {"data": [{"id": "new", "supported_parameters": {"resolutions": ["1k", "2k"], "aspect_ratio": ["1:1", "16:9"]}}]}},
+      {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}
+    ],
+    "expect": {
+      "statuses": {"n": "done"},
+      "ordered": true,
+      "requests": [
+        {"method": "GET", "path": {"$contains": "/api/v1/image-models"}, "auth": false},
+        {"path": "/v1/images/generations", "bodyExact": {"model": "new", "prompt": "a hat", "size": "1k", "aspect_ratio": "1:1", "n": 1, "response_format": "b64_json"}}
+      ]
     }
   },
   {

@@ -1,0 +1,15 @@
+Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.
+
+{instructions}
+Output a full unified git diff into a "```diff" block.
+Return a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.
+```diff
+diff --git a/file.py b/file.py
+--- a/file.py
++++ b/file.py
+@@ -1,2 +1,2 @@
+-def old():
++def new():
+     return 42
+```
+Use --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.

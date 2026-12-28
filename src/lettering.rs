@@ -1,6 +1,6 @@
 //! What is known about a Lettering or Video lettering step without a browser.
 //! The website's own modules draw them (see [`crate::page_drawing`] and
-//! [`crate::local_media::vlettering`]) and have the last word.
+//! [`crate::local_media::film`]) and have the last word.
 
 use crate::spec::node_spec;
 use crate::unset::{js_space, js_trim};

@@ -1,6 +1,6 @@
 //! Opens one of our own pages in a local headless Chromium, for the steps
-//! that draw there: render3d, Lettering, Video lettering and Texture maker
-//! recipes. The page and what it loads come from a server on this computer.
+//! that draw there, including Animate 2D, Particle backdrop and Video
+//! lettering. The page and its files come from a server on this computer.
 //! Pages that a model wrote are in `closed`.
 
 use crate::local_media::{ffmpeg::is_program, TempDir};

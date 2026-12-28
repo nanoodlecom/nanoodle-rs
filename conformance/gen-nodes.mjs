@@ -13,7 +13,7 @@ if (!existsSync(at("../src/graph.mjs"))) {
 }
 const { RUN_IF } = await import("../src/branches.mjs");
 const { NODE_TYPES, MAX_FRAMES, isInputPort, materialize, wireIssue } = await import("../src/graph.mjs");
-const { INPUT_SPECS, SETTING_SPECS } = await import("../src/io-specs.mjs");
+const { IMAGE_TRANSITIONS, INK_DEFAULTS, INPUT_SPECS, SETTING_SPECS } = await import("../src/io-specs.mjs");
 const { SPLIT_MAX, SPLIT_NAMES } = await import("../src/split-text.mjs");
 const { MODEL3D_IMAGE_DEFAULT } = await import("../src/catalog.mjs");
 const { CLEANVOICE_DEFAULT_MODEL } = await import("../src/cleanvoice.mjs");
@@ -67,6 +67,7 @@ const REQUIRED = {
   soundtrack: [{ ports: ["video"] }, { ports: ["audio"] }],
   mixaudio: [{ ports: ["audio*"] }],
   trimvideo: [{ ports: ["video"] }],
+  transitionvideo: [{ ports: ["video"] }, { ports: ["video2"] }],
   overlayvideo: [{ ports: ["video"] }, { ports: ["top"] }],
   depthshift: [{ ports: ["image"] }, { ports: ["depth"] }],
   render3d: [{ ports: ["model"] }],
@@ -80,8 +81,10 @@ const REQUIRED = {
 
 // Programs a step cannot do without, whatever its input. Other local steps need ffmpeg only for some formats.
 const NEEDS = {
-  vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
+  vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], transitionvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
   render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
+  particles: ["chrome", "ffmpeg"], animate2d: ["chrome", "ffmpeg"],
+  transitionimage: ["chrome", "ffmpeg"],
 };
 
 // The same, but only in one case.
@@ -100,12 +103,15 @@ const NEEDS_WHEN = {
 const OUTPUT_NAMES = { split: { field: "names", default: SPLIT_NAMES, max: SPLIT_MAX } };
 
 // Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
-const NEVER_WIRED = ["onError", "branch"];
+const NEVER_WIRED = ["onError", "branch", "target"];
 
 // Used when the model field is blank. Every other paid step without a model is refused (no-model).
 const DEFAULT_MODEL = { model3d: MODEL3D_IMAGE_DEFAULT, cleanvoice: CLEANVOICE_DEFAULT_MODEL, splitsong: SONG_SPLITTER, videosound: VIDEO_SOUND_MODEL };
 
-const ALIASES = { tts: [{ type: "audio" }], decide: [{ type: "decide-branch", sets: { branch: true } }] };
+const ALIASES = {
+  tts: [{ type: "audio" }], decide: [{ type: "decide-branch", sets: { branch: true } }],
+  transitionimage: IMAGE_TRANSITIONS.map((type) => ({ type, sets: { effect: type } })),
+};
 const PORT_ALIASES = { tts: { text: "prompt" }, music: { text: "prompt" } };
 
 // Places where the contract (docs/SPEC-*.md) differs from the JS tables. Each one prints a
@@ -250,6 +256,7 @@ function verify(nodes) {
 
 const nodes = Object.fromEntries(Object.keys(NODE_TYPES).sort().map((t) => [t, describe(t)]));
 nodes["slice-3d"].presetDefaults = { character: CHARACTER_SLICE_DEFAULTS };
+nodes.transitionimage.presetDefaults = { inktransition: INK_DEFAULTS };
 for (const o of OVERRIDES) {
   const [type, key] = o.path;
   if (JSON.stringify(nodes[type][key]) === JSON.stringify(o.value)) console.error(`override ${o.path.join(".")} is no longer needed`);

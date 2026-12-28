@@ -106,7 +106,7 @@ fn with_provider_requests(replies: Vec<Reply>, check: impl FnOnce(&Ctx)) -> Vec<
                         break;
                     }
                     if let Some((name, value)) = header.split_once(':') {
-                        if route.starts_with("GET /files/") {
+                        if route.starts_with("GET /files/") || route == "GET /api/v1/audio-models" {
                             assert!(!name.eq_ignore_ascii_case("authorization"));
                             assert!(!name.eq_ignore_ascii_case("x-api-key"));
                         }
@@ -789,12 +789,20 @@ fn minimax_cover_matches_the_editor_source_field() {
             continue;
         }
         let reply = Reply::json(200, r#"{"url":"https://fixture.invalid/result.mp3"}"#);
-        let requests = with_provider_requests(vec![reply], |ctx| {
+        // MiniMax is known to read audio_url. Other cover models look up
+        // the track field first, falling back to audio without an entry.
+        let replies = if model == cover { vec![reply] } else { vec![Reply::json(200, "[]"), reply] };
+        let requests = with_provider_requests(replies, |ctx| {
             run(&graph, ctx).unwrap_or_else(|error| panic!("{}", error.message));
         });
-        assert_eq!(requests.len(), 1);
-        assert_eq!(requests[0].0, "POST /api/v1/audio/speech");
-        let body: Value = serde_json::from_slice(&requests[0].1).unwrap();
+        let (submit, lookups) = requests.split_last().unwrap();
+        if model == cover {
+            assert!(lookups.is_empty());
+        } else {
+            assert_eq!(lookups, [("GET /api/v1/audio-models".to_owned(), Vec::new())]);
+        }
+        assert_eq!(submit.0, "POST /api/v1/audio/speech");
+        let body: Value = serde_json::from_slice(&submit.1).unwrap();
         assert_eq!(body, json!({"model":model,"input":"try jazz",(field):expected}));
     }
 }

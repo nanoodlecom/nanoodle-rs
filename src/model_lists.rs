@@ -1,10 +1,7 @@
 //! The provider's lists of models. A run asks for one only when no catalog was
-//! given that has a step's model, and a text wire goes into a setting of the
-//! step, a recording into a Speech step, or a long text or recording into a
-//! step that may have to send it in parts. Without the list the text cannot be
-//! read (`wired_settings.rs`), and nothing says whether the model copies a
-//! voice (`voice_sample.rs`) or how much it takes at once. Some jobs of a video
-//! or 3D model can only be asked for as its row says.
+//! given that has a step's model, and its settings, wires or job need a row
+//! (`planned_settings.rs`). A row can also say whether the model copies a
+//! voice (`voice_sample.rs`) or how much text or audio it takes at once.
 
 use crate::client::{fetch_file, http_error, parse_json, read_error, Redirects, Request, USER_AGENT};
 use crate::once::Once;
@@ -21,7 +18,7 @@ const LIMIT: Duration = if cfg!(test) { Duration::from_millis(1500) } else { Dur
 /// NanoGPT does not run.
 pub(crate) fn list_of(ty: &str) -> Option<&'static str> {
     Some(match ty {
-        "llm" | "vision" | "game" | "draw2d" | "build3d" => "chat",
+        "llm" | "vision" | "game" | "draw2d" | "build3d" | "motiondirector" => "chat",
         "decide" => "decision",
         "image" | "edit" | "inpaint" => "image",
         "tvideo" | "ivideo" | "vedit" | "lipsync" => "video",
@@ -98,6 +95,13 @@ mod tests {
     use super::*;
     use crate::mock::{Provider, Reply};
     use std::time::Instant;
+
+    #[test]
+    fn the_motion_director_uses_chat_rows_but_never_requests_a_chat_list() {
+        assert_eq!(list_of("motiondirector"), Some("chat"));
+        assert_eq!(crate::planned_settings::missing_list("motiondirector", Some("m"), &[], None, true), None);
+        assert_eq!(crate::planned_settings::missing_list("motiondirector", None, &[], None, true), None);
+    }
 
     #[test]
     fn all_attempts_together_have_one_time_limit() {

@@ -24,6 +24,8 @@ pub(super) struct Clip {
     pub(super) size: (u32, u32),
     /// Seconds, if it says so.
     pub(super) duration: Option<f64>,
+    /// Duration of the whole clip, including sound outside the picture track.
+    pub(super) presentation: Option<f64>,
     /// Seconds from one picture to the next, on average.
     pub(super) frame: f64,
     /// Are all pictures that far apart, for certain?
@@ -94,6 +96,7 @@ impl Clip {
             // states the length of a stream.
             even: duration.is_some() && video["avg_frame_rate"] == video["r_frame_rate"],
             duration: duration.or_else(|| positive(&found["format"]["duration"])),
+            presentation: positive(&found["format"]["duration"]),
             frame: fraction(&video["avg_frame_rate"]).map_or(1.0 / 30.0, |(n, d)| d / n),
             begins: begins(video).unwrap_or(0.0),
             colors,
