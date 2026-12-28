@@ -223,7 +223,7 @@
       ],
       "links": [{"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "model"}}]
     },
-    "routes": [{"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
+    "routes": [{"path": "^/api/v1/image-models", "status": 404, "json": {"error": "no list"}, "record": false}, {"path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:photo}}"}], "cost": 0.02}}],
     "expect": {"statuses": {"n": "done"}, "warnings": ["setting-dropped"], "requests": [{"body": {"model": "new", "size": "1024x1536", "aspect_ratio": {"$absent": true}}}]}
   },
   {

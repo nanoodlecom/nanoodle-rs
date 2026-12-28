@@ -35,6 +35,7 @@
       ]
     },
     "routes": [
+      { "path": "^/api/v1/audio-models", "status": 404, "json": { "error": "no list" }, "record": false },
       { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
       { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
     ],
@@ -124,6 +125,7 @@
         {"id": "s-audio", "from": {"node": "s", "port": "text"}, "to": {"node": "n", "port": "audio"}}
       ]
     },
+    "routes": [{ "path": "^/api/v1/audio-models", "status": 404, "json": { "error": "no list" }, "record": false }],
     "expect": {
       "exit": 1,
       "runError": {"code": "missing-input", "message": {"$contains": "This model needs lyrics. Type them in the Lyrics box or connect a text."}},

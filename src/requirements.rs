@@ -16,7 +16,7 @@ use crate::music_files::check_music_files;
 use crate::nodes::{model_of, trimmed};
 use crate::nodes::decide::{image_limits, list_of, question_for};
 use crate::nodes::pictures::inline_length;
-use crate::open_options::check_each_option;
+use crate::open_options::{check_each_job, check_each_option};
 use crate::picture_sets::count_pictures;
 use crate::public_link::input_media;
 use crate::spec::{port_number, Kind, Runs};
@@ -99,8 +99,18 @@ pub(crate) fn mesh_source(model: Option<&Value>, url: Option<&Value>) -> Result<
     Ok(link.to_owned())
 }
 
+/// The receiving port, sending step, outgoing port and sending step's type.
+/// Animate 2D can pair a layout with its original Draw 2D sheet this way.
+pub(crate) type Origin<'a> = (&'a str, &'a str, &'a str, &'a str);
+
+pub(crate) fn origin<'a>(link: &'a crate::Link, source: &'a Node) -> Origin<'a> {
+    (&link.to_port, &link.from_node, &link.from_port, &source.ty)
+}
+
 /// What is known about a step's surroundings.
 pub(crate) struct Given<'a> {
+    /// Wires into Animate 2D, including those that set its layout.
+    pub sources: &'a [Origin<'a>],
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
     /// The ports that bring a list of pictures, with their number, or 0 as
@@ -130,6 +140,12 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     let Some(spec) = node.spec() else { return Ok(()) };
     let ty = node.ty.as_str();
     let check = Check { node, given };
+    if ty == "motiondirector" {
+        return crate::motion_director::check(node, |field| check.known(field));
+    }
+    if matches!(ty, "particles" | "animate2d") {
+        return crate::motion::check(node, given);
+    }
     if spec.runs == Runs::Network && !spec.has_default_model && check.known("model") && check.is_empty("model") {
         return Err(NanoodleError::with_code(ErrorCode::NoModel, format!("pick a model first (node {})", node.id)));
     }
@@ -178,7 +194,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if let Some((_, message)) = required_ports(ty).iter().find(|(port, _)| !check.has(port)) {
         return Err(missing(*message));
     }
-    if matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync") && check.known("model") && check.known("modelOpts") {
+    if matches!(ty, "tvideo" | "ivideo" | "vedit" | "lipsync") && check.known("model") {
         check.video_model()?;
     }
     let recording = ["audio", "video"].into_iter().find(|port| check.has(port)).unwrap_or("url");
@@ -432,6 +448,9 @@ impl Check<'_> {
         let id = self.model();
         let model = VideoModel::new(&self.node.ty, self.given.catalog, &id);
         let ports: Vec<&str> = self.given.ports.iter().filter(|(_, usable)| *usable).map(|(port, _)| *port).collect();
+        if !self.known("modelOpts") {
+            return check_each_job(self.row("video").unwrap_or(&Value::Null), |options| model.check_ports(options, &ports));
+        }
         let wired: Vec<(&str, Option<&str>)> = ports.iter().map(|port| (*port, self.media(port))).collect();
         check_each_option(self.node, self.given.pending, self.given.catalog, |options| {
             if self.row("video").is_none() && needs_video_list(&self.node.ty, Some(&id), options) {
@@ -675,6 +694,12 @@ pub(crate) fn stored_field(node: &Node, field: &str, defaults: bool) -> Option<O
         Some(default) => Some(Some(default.clone())),
         None => read,
     }
+}
+
+/// A bad value on such a wire can stop the step before it runs.
+pub(crate) fn may_misread(node: &Node, field: &str) -> bool {
+    node.spec().and_then(|spec| spec.reading(field)).and_then(reader).is_some() || json_reader(field).is_some()
+        || matches!(field, "extraJson" | "timeoutMs") || (field == "url" && node.ty != "endpoint")
 }
 
 /// A value arriving on a wire that sets `field`; None when it sets nothing.

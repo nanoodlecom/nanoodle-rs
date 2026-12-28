@@ -1,0 +1,686 @@
+[
+  {
+    "name": "effect",
+    "note": "the paid step is not sent when the film after it is sure to fail",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {"effect": "snow"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "effect-from-a-choice",
+    "note": "a name that is known before the run",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "c", "type": "choice", "fields": {"options": "Neon rain\nSnow", "selected": "Snow"}},
+        {"id": "n", "type": "animate2d", "fields": {"effect": "none"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "c", "port": "text"}, "to": {"node": "n", "port": "effect"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "density",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {"density": "heavy"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose light, medium or dense for the particles."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "cycles-that-are-no-number",
+    "note": "a saved value that cannot be read is not taken for the default",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {"cycles": "many"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "half-a-loop",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {"cycles": 1.5}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "seed",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {"seed": "10000"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set the pattern seed to a whole number from 0 to 9999."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "shape",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"aspect": "4:5"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a landscape, portrait or square frame."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "length",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {"duration": "30.5"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set the animation length from 1 to 30 seconds."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "backdrop",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"backdrop": "sky"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose Auto, Sea or Solid for the background."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "color",
+    "note": "a saved color needs its six digits",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"backdrop": "solid", "color": "#369"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose a six-digit background color."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-that-is-no-json",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "fields": {"text": "swim to the left"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "plan"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "The motion plan needs valid JSON."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-with-an-unknown-key",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"plan": "{\"path\":\"orbit\",\"speed\":2}"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Use a motion plan with path, x, y, size, travel, tilt, cycles, trail, effect or points."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-with-a-number-out-of-range",
+    "note": "a plan that was saved as an object",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"plan": {"path": "orbit", "trail": 9}}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set trail to a whole number from 0 to 8."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-with-points-out-of-order",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"plan": "{\"path\":\"custom\",\"points\":[[0,10,10],[50,90,90],[50,10,90]]}"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Use 2 to 16 [time %, x %, y %] points."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-that-brings-particles",
+    "note": "the plan switches the particles on, so their settings count",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"plan": "{\"effect\":\"stars\"}", "seed": -1}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Set the pattern seed"}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "plan-that-is-not-known-yet",
+    "note": "it could bring particles, so their settings have to be right",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"cycles": "9"}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "plan"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "clip-without-a-layout",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"clip": "walk"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Connect the Draw 2D layout to choose a clip."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "clip-that-the-layout-lacks",
+    "assets": {"pic": {"png": [64, 32, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {
+          "id": "n",
+          "type": "animate2d",
+          "fields": {"layout": "{\"cell\": [32, 32], \"clips\": {\"walk\": {\"row\": 0, \"frames\": 2, \"seconds\": 0.5}}}", "clip": "run"}
+        }
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Clip not found."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "layout-without-a-sheet",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"layout": "{\"cell\": [32, 32], \"clips\": {\"walk\": {\"row\": 0, \"frames\": 2, \"seconds\": 0.5}}}"}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Connect a sprite sheet with its layout."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "layout-that-is-not-known-yet-without-a-sheet",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "layout"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Connect a sprite sheet with its layout."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "sheet-without-its-layout",
+    "note": "the pictures of the whole sheet would swim by",
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "draw2d", "fields": {"model": "c1", "prompt": "a cat"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "d", "port": "sheet"}, "to": {"node": "n", "port": "image"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Connect the layout output from Draw 2D as well as the sprite sheet."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "still-picture-with-the-layout-of-its-sheet",
+    "graph": {
+      "nodes": [
+        {"id": "d", "type": "draw2d", "fields": {"model": "c1", "prompt": "a cat"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "image"}},
+        {"id": "2", "from": {"node": "d", "port": "layout"}, "to": {"node": "n", "port": "layout"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-input", "message": {"$contains": "Connect the sprite sheet output of Draw 2D to the cutout or sheet input."}},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "film-into-an-input-for-links",
+    "note": "what these steps make is a file, and this input takes only a link",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {}},
+        {"id": "c", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "n", "port": "video"}, "to": {"node": "c", "port": "video"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}},
+      "refused": "c"
+    }
+  },
+  {
+    "name": "without-chromium",
+    "hide": ["chrome"],
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-tool"},
+      "refused": "n"
+    }
+  },
+  {
+    "name": "picture-for-a-setting",
+    "note": "it would be no plan. The wire itself is refused, on whatever route it lies",
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n", "port": "plan"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-target-port", "message": {"$contains": "Connect a text output to this motion setting."}},
+      "refused": true
+    }
+  },
+  {
+    "name": "text-for-a-picture",
+    "note": "also when the text is a link",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "t", "type": "text", "fields": {"text": "https://files.example/a.png"}},
+        {"id": "n", "type": "particles", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "background"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-target-port", "message": {"$contains": "Connect a picture to this animation input."}},
+      "refused": true
+    }
+  },
+  {
+    "name": "wires-that-fit",
+    "note": "what the ports take, and one warning for each wire that does not fit",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "d", "type": "draw2d", "fields": {"model": "c1", "prompt": "a cat"}},
+        {"id": "n", "type": "animate2d", "fields": {}},
+        {"id": "p", "type": "particles", "fields": {}},
+        {"id": "m", "type": "animate2d", "fields": {}},
+        {"id": "r", "type": "decide", "fields": {"model": "c1", "branch": true, "question": "?"}},
+        {"id": "i", "type": "image", "fields": {"model": "m1", "prompt": "a cat", "variations": "2"}},
+        {"id": "k", "type": "animate2d", "fields": {}},
+        {"id": "e", "type": "endpoint", "fields": {"url": "https://api.example/v1", "mode": "image"}},
+        {"id": "v", "type": "vframes", "fields": {"frames": "3"}},
+        {"id": "l", "type": "edit", "fields": {"model": "m1", "prompt": "take it apart"}},
+        {"id": "q", "type": "animate2d", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "plan"}},
+        {"id": "2", "from": {"node": "d", "port": "layout"}, "to": {"node": "n", "port": "layout"}},
+        {"id": "3", "from": {"node": "r", "port": "yes"}, "to": {"node": "n", "port": "clip"}},
+        {"id": "4", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "effect"}},
+        {"id": "5", "from": {"node": "d", "port": "sheet"}, "to": {"node": "n", "port": "image"}},
+        {"id": "6", "from": {"node": "d", "port": "image"}, "to": {"node": "n", "port": "background"}},
+        {"id": "7", "from": {"node": "w", "port": "text"}, "to": {"node": "p", "port": "effect"}},
+        {"id": "8", "from": {"node": "w", "port": "text"}, "to": {"node": "p", "port": "runIf"}},
+        {"id": "9", "from": {"node": "d", "port": "image"}, "to": {"node": "m", "port": "runIf"}},
+        {"id": "10", "from": {"node": "r", "port": "yes"}, "to": {"node": "m", "port": "image"}},
+        {"id": "11", "from": {"node": "d", "port": "sheet"}, "to": {"node": "m", "port": "effect"}},
+        {"id": "12", "from": {"node": "w", "port": "text"}, "to": {"node": "p", "port": "plan"}},
+        {"id": "13", "from": {"node": "d", "port": "sheet"}, "to": {"node": "k", "port": "layout"}},
+        {"id": "14", "from": {"node": "i", "port": "images"}, "to": {"node": "k", "port": "clip"}},
+        {"id": "15", "from": {"node": "i", "port": "picture2"}, "to": {"node": "k", "port": "effect"}},
+        {"id": "16", "from": {"node": "d", "port": "layout"}, "to": {"node": "k", "port": "image"}},
+        {"id": "17", "from": {"node": "e", "port": "images"}, "to": {"node": "p", "port": "background"}},
+        {"id": "18", "from": {"node": "i", "port": "picture2"}, "to": {"node": "k", "port": "background"}},
+        {"id": "19", "from": {"node": "l", "port": "layers"}, "to": {"node": "q", "port": "image"}},
+        {"id": "20", "from": {"node": "v", "port": "frame2"}, "to": {"node": "q", "port": "background"}}
+      ]
+    },
+    "expect": {
+      "warnings": ["invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port", "invalid-target-port"]
+    }
+  },
+  {
+    "name": "settings-that-do-not-count",
+    "note": "without particles their settings are not looked at, and a text that stays blank leaves the scene alone. The film is not made, because the step before it says no",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "", "optional": true}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "x", "type": "text", "fields": {"text": "cat"}},
+        {"id": "n", "type": "animate2d", "fields": {"effect": "none", "cycles": "many", "seed": "x", "density": "heavy"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "x", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "n", "port": "effect"}},
+        {"id": "3", "from": {"node": "c", "port": "yes"}, "to": {"node": "n", "port": "runIf"}}
+      ]
+    },
+    "expect": {
+      "statuses": {"n": "skipped"},
+      "requests": [],
+      "errors": []
+    }
+  },
+  {
+    "name": "on-a-route-that-is-not-taken",
+    "note": "what is wrong with a step that may not run is said at its turn, which does not come here",
+    "graph": {
+      "nodes": [
+        {"id": "x", "type": "text", "fields": {"text": "cat"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "n", "type": "particles", "fields": {"effect": "snow"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "x", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"id": "2", "from": {"node": "c", "port": "yes"}, "to": {"node": "n", "port": "runIf"}}
+      ]
+    },
+    "expect": {
+      "statuses": {"n": "skipped"},
+      "requests": [],
+      "errors": []
+    }
+  },
+  {
+    "name": "plan-of-a-model-that-is-no-plan",
+    "note": "the model is paid, its answer is checked before anything is drawn, and a failure that is skipped does not end the run",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"onError": "skip"}},
+        {"id": "o", "type": "join", "name": "Out", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "plan"}},
+        {"id": "2", "from": {"node": "w", "port": "text"}, "to": {"node": "o", "port": "a"}}
+      ]
+    },
+    "routes": [{"path": "chat/completions", "say": "{\"path\":\"orbit\",\"code\":\"alert(1)\"}"}],
+    "expect": {
+      "statuses": {"w": "done", "n": "skipped", "o": "done"},
+      "errors": [{"nodeId": "n", "code": "invalid-setting", "message": {"$contains": "Use a motion plan with path"}}],
+      "costUsd": 0.01
+    }
+  },
+  {
+    "name": "settings-in-odd-ways",
+    "note": "all of these can be read, and the last step stops the run",
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n1", "type": "particles", "fields": {"seed": "0x10", "duration": " 3 ", "cycles": "2.0"}},
+        {"id": "n2", "type": "particles", "fields": {"seed": "1e1", "duration": true, "cycles": 4}},
+        {"id": "n3", "type": "particles", "fields": {"effect": " NEON rain ", "density": null, "seed": null, "cycles": null, "aspect": null, "duration": null}},
+        {"id": "n4", "type": "particles", "fields": {"effect": " ", "aspect": false, "density": "", "seed": ""}},
+        {"id": "n5", "type": "animate2d", "fields": {"effect": "none", "density": "x", "seed": "x", "cycles": "many"}},
+        {"id": "n6", "type": "animate2d", "fields": {"plan": "{\"effect\":  \"none\"}", "cycles": 9}},
+        {"id": "n7", "type": "animate2d", "fields": {"aspect": 0, "backdrop": 0, "color": false}},
+        {"id": "n8", "type": "animate2d", "fields": {"plan": " STILL ", "color": "#AaBbCc"}},
+        {"id": "n9", "type": "animate2d", "fields": {"plan": " ", "path": " Orbit "}},
+        {"id": "n10", "type": "animate2d", "fields": {"plan": "{\"x\":  20}", "path": "nowhere"}},
+        {"id": "n11", "type": "animate2d", "fields": {"plan": { "effect": "rain", "tilt": -0.5}}},
+        {"id": "n12", "type": "animate2d", "fields": {"layout": { "cell": [4,4], "clips": { "a": { "row": 0, "frames": 2, "seconds": 1}}}, "clip": " a "}},
+        {"id": "n13", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 15,\"frames\": 32,\"seconds\": 0.05,\"loop\": false}}}", "clip": null}},
+        {"id": "n14", "type": "animate2d", "fields": {"layout": " ", "clip": " "}},
+        {"id": "z", "type": "particles", "fields": {"effect": "snow"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n12", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "n13", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting", "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}},
+      "refused": "z"
+    }
+  },
+  {
+    "name": "settings-that-cannot-be-read",
+    "note": "a step that may fail is checked at its turn, before a browser starts. None of them is taken for the default",
+    "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
+    "graph": {
+      "nodes": [
+        {"id": "u", "type": "upload", "fields": {"image": "{{data:pic}}"}},
+        {"id": "n1", "type": "particles", "fields": {"effect": "none", "onError": "skip"}},
+        {"id": "n2", "type": "particles", "fields": {"effect": "Silk", "onError": "skip"}},
+        {"id": "n3", "type": "particles", "fields": {"density": "Light", "onError": "skip"}},
+        {"id": "n4", "type": "particles", "fields": {"seed": true, "onError": "skip"}},
+        {"id": "n5", "type": "particles", "fields": {"seed": "2.5", "onError": "skip"}},
+        {"id": "n6", "type": "particles", "fields": {"seed": 10000, "onError": "skip"}},
+        {"id": "n7", "type": "particles", "fields": {"cycles": 5, "onError": "skip"}},
+        {"id": "n8", "type": "particles", "fields": {"cycles": "0", "onError": "skip"}},
+        {"id": "n9", "type": "particles", "fields": {"aspect": "4:3", "onError": "skip"}},
+        {"id": "n10", "type": "particles", "fields": {"duration": " ", "onError": "skip"}},
+        {"id": "n11", "type": "particles", "fields": {"duration": 30.5, "onError": "skip"}},
+        {"id": "n12", "type": "particles", "fields": {"backdrop": "Sea", "onError": "skip"}},
+        {"id": "n13", "type": "animate2d", "fields": {"effect": "effect", "onError": "skip"}},
+        {"id": "n14", "type": "animate2d", "fields": {"color": "#abc", "onError": "skip"}},
+        {"id": "n15", "type": "animate2d", "fields": {"color": " #aabbcc", "onError": "skip"}},
+        {"id": "n16", "type": "animate2d", "fields": {"plan": 5, "onError": "skip"}},
+        {"id": "n17", "type": "animate2d", "fields": {"plan": "{\"trail\":  \"3\"}", "onError": "skip"}},
+        {"id": "n18", "type": "animate2d", "fields": {"plan": "{\"effect\":  \"Rain\"}", "onError": "skip"}},
+        {"id": "n19", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 16,\"frames\": 2,\"seconds\": 1}}}", "onError": "skip"}},
+        {"id": "n20", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 0,\"frames\": 1.5,\"seconds\": 1}}}", "onError": "skip"}},
+        {"id": "n21", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 0,\"frames\": 2,\"seconds\": 0.04}}}", "onError": "skip"}},
+        {"id": "n22", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 0,\"frames\": 2,\"seconds\": 1,\"loop\": null}}}", "onError": "skip"}},
+        {"id": "n23", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4.5],\"clips\": {\"a\": {\"row\": 0,\"frames\": 2,\"seconds\": 1}}}", "onError": "skip"}},
+        {"id": "n24", "type": "animate2d", "fields": {"layout": "{\"cell\": [4097,4],\"clips\": {\"a\": {\"row\": 0,\"frames\": 2,\"seconds\": 1}}}", "onError": "skip"}},
+        {"id": "n25", "type": "animate2d", "fields": {"layout": "[]", "onError": "skip"}},
+        {"id": "n26", "type": "animate2d", "fields": {"layout": "{\"cell\": [4,4],\"clips\": {\"a\": {\"row\": 0,\"frames\": 2,\"seconds\": 1}}}", "clip": "A", "onError": "skip"}},
+        {"id": "n27", "type": "animate2d", "fields": {"layout": "{\"cell\":  [4, 4], \"clips\":  {}}", "onError": "skip"}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "u", "port": "image"}, "to": {"node": "n19", "port": "image"}},
+        {"id": "2", "from": {"node": "u", "port": "image"}, "to": {"node": "n20", "port": "image"}},
+        {"id": "3", "from": {"node": "u", "port": "image"}, "to": {"node": "n21", "port": "image"}},
+        {"id": "4", "from": {"node": "u", "port": "image"}, "to": {"node": "n22", "port": "image"}},
+        {"id": "5", "from": {"node": "u", "port": "image"}, "to": {"node": "n23", "port": "image"}},
+        {"id": "6", "from": {"node": "u", "port": "image"}, "to": {"node": "n24", "port": "image"}},
+        {"id": "7", "from": {"node": "u", "port": "image"}, "to": {"node": "n25", "port": "image"}},
+        {"id": "8", "from": {"node": "u", "port": "image"}, "to": {"node": "n26", "port": "image"}},
+        {"id": "9", "from": {"node": "u", "port": "image"}, "to": {"node": "n27", "port": "image"}}
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "errors": [
+        {"nodeId": "n1", "code": "invalid-setting", "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}},
+        {"nodeId": "n2", "code": "invalid-setting", "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}},
+        {"nodeId": "n3", "code": "invalid-setting", "message": {"$contains": "Choose light, medium or dense for the particles."}},
+        {"nodeId": "n4", "code": "invalid-setting", "message": {"$contains": "Set the pattern seed to a whole number from 0 to 9999."}},
+        {"nodeId": "n5", "code": "invalid-setting", "message": {"$contains": "Set the pattern seed to a whole number from 0 to 9999."}},
+        {"nodeId": "n6", "code": "invalid-setting", "message": {"$contains": "Set the pattern seed to a whole number from 0 to 9999."}},
+        {"nodeId": "n7", "code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}},
+        {"nodeId": "n8", "code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}},
+        {"nodeId": "n9", "code": "invalid-setting", "message": {"$contains": "Choose a landscape, portrait or square frame."}},
+        {"nodeId": "n10", "code": "invalid-setting", "message": {"$contains": "Set the animation length from 1 to 30 seconds."}},
+        {"nodeId": "n11", "code": "invalid-setting", "message": {"$contains": "Set the animation length from 1 to 30 seconds."}},
+        {"nodeId": "n12", "code": "invalid-setting", "message": {"$contains": "Choose Auto, Sea or Solid for the background."}},
+        {"nodeId": "n13", "code": "invalid-setting", "message": {"$contains": "Choose fireflies, current, stars, aurora, petals, galaxy or rain for the particles."}},
+        {"nodeId": "n14", "code": "invalid-setting", "message": {"$contains": "Choose a six-digit background color."}},
+        {"nodeId": "n15", "code": "invalid-setting", "message": {"$contains": "Choose a six-digit background color."}},
+        {"nodeId": "n16", "code": "invalid-setting", "message": {"$contains": "Use a motion plan or a path name."}},
+        {"nodeId": "n17", "code": "invalid-setting", "message": {"$contains": "Set trail to a whole number from 0 to 8."}},
+        {"nodeId": "n18", "code": "invalid-setting", "message": {"$contains": "Set the motion plan effect to none, fireflies, current, stars, aurora, petals, galaxy or rain."}},
+        {"nodeId": "n19", "code": "invalid-setting", "message": {"$contains": "Check the row, frames, seconds and loop values in the sprite layout."}},
+        {"nodeId": "n20", "code": "invalid-setting", "message": {"$contains": "Check the row, frames, seconds and loop values in the sprite layout."}},
+        {"nodeId": "n21", "code": "invalid-setting", "message": {"$contains": "Check the row, frames, seconds and loop values in the sprite layout."}},
+        {"nodeId": "n22", "code": "invalid-setting", "message": {"$contains": "Check the row, frames, seconds and loop values in the sprite layout."}},
+        {"nodeId": "n23", "code": "invalid-setting", "message": {"$contains": "Use the layout output from Draw 2D with its sprite sheet."}},
+        {"nodeId": "n24", "code": "invalid-setting", "message": {"$contains": "The layout doesn’t fit the picture. Connect the sprite sheet and layout from the same Draw 2D step."}},
+        {"nodeId": "n25", "code": "invalid-setting", "message": {"$contains": "Use the layout output from Draw 2D with its sprite sheet."}},
+        {"nodeId": "n26", "code": "invalid-setting", "message": {"$contains": "Clip not found. Use a clip name from the layout or leave it blank for the first row."}},
+        {"nodeId": "n27", "code": "invalid-setting", "message": {"$contains": "Use the layout output from Draw 2D with its sprite sheet."}}
+      ]
+    }
+  },
+  {
+    "name": "effect-that-is-not-known-yet",
+    "note": "it could bring particles too",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "n", "type": "animate2d", "fields": {"cycles": "9"}}],
+      "links": [{"id": "1", "from": {"node": "w", "port": "text"}, "to": {"node": "n", "port": "effect"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}}, "refused": "n"}
+  },
+  {
+    "name": "blank-plan-and-an-unknown-path",
+    "note": "a blank plan leaves the word to the path, which is read like a plan",
+    "graph": {
+      "nodes": [{"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}}, {"id": "n", "type": "animate2d", "fields": {"plan": "  ", "path": "zigzag"}}],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "The motion plan needs valid JSON."}}, "refused": "n"}
+  },
+  {
+    "name": "animation-into-an-input-for-links",
+    "note": "what these steps make is a file, and this input takes only a link",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {}},
+        {"id": "c", "type": "cleanvoice", "fields": {}}
+      ],
+      "links": [{"id": "1", "from": {"node": "n", "port": "video"}, "to": {"node": "c", "port": "video"}}]
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-input", "message": {"$contains": "Clean voice needs a hosted file"}}, "refused": "c"}
+  },
+  {
+    "name": "several-wrong-settings",
+    "note": "the message is about the first in the order of the table",
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"effect": "stars", "color": "red", "duration": "0.5", "aspect": "4:3", "cycles": "9"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "invalid-setting", "message": {"$contains": "Choose 1 to 4 whole particle loops."}}, "refused": "n"}
+  }
+]

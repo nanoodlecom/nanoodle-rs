@@ -316,11 +316,11 @@ fn malformed_wires_are_reported_before_a_provider_can_use_the_fallback() {
     });
     for (name, source, target, port, diagnostic) in [
         ("missing-source", "absent", "chat", "prompt",
-            "wire absent.text → chat.prompt references missing source node \"absent\""),
+            "Wire to node \"chat\" references missing source node \"absent\". Reconnect or remove the wire."),
         ("missing-target", "source", "absent", "prompt",
-            "wire source.text → absent.prompt references missing target node \"absent\""),
+            "Wire from node \"source\" references missing target node \"absent\". Reconnect or remove the wire."),
         ("target-typo", "source", "chat", "promtp",
-            "wire source.text → chat.promtp uses undeclared target port \"promtp\" on LLM"),
+            "Node \"chat\" has no input port \"promtp\". Reconnect its wire from node \"source\"."),
     ] {
         data["links"] = json!([{
             "from": {"node":source,"port":"text"}, "to": {"node":target,"port":port},

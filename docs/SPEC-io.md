@@ -28,7 +28,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
-| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d` | `prompt` |
+| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `motiondirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
 | `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. `prompt` is optional when the catalog says that the model takes none. |
@@ -66,13 +66,13 @@ If one input is given twice, the last one counts.
 
 ## Setting names
 
-Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
+Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired, and the `path` of `animate2d` while its `plan` is. The `plan`, `layout` and `clip` of an `animate2d` step are not listed: they come from the file or a wire. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
 The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An input cannot be set with `--set`.
 
 ## How values are read
 
-These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way.
+These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way, and so are the saved and wired settings of [`particles` and `animate2d`](SPEC-engine.md#particle-backdrops-and-animate-2d).
 
 | Kind | Rule |
 | --- | --- |
@@ -81,7 +81,7 @@ These rules hold for saved values, for `--input` and `--set`, and for values tha
 | Color | `#` and six hexadecimal digits, as in `#efe6d2`, in any case. The `#` may be missing, and outer spaces are fine. |
 | Yes/no | `true`, `1`, `yes`, `on` and `false`, `0`, `no`, `off`, in any case. Outer spaces are fine. The [`gate`](SPEC-engine.md#gates-and-routes) of a `decide` step is stricter in the file and on a wire. |
 | Choice from a fixed list | One of the options, in any case. Outer spaces are fine. The step gets the option as the list spells it. Lists marked "suggested" accept other values too, and nothing is changed about them. |
-| `modelOpts`, `loras` | A JSON object, and a list. By wire they arrive as JSON text, and blank text means not set. In the file, text in their place sends nothing. |
+| `modelOpts`, `loras` | A JSON object, and a list. By wire they arrive as JSON text, and blank text means not set. In the file, text in their place sends nothing. A text with [too many](SPEC-format.md#what-the-loader-refuses) lists and objects inside each other is no JSON, here and at `extraJson`. |
 | Option of a `choice` step | Exactly one of its lines. Case and spaces count. |
 | File | A `data:` URL, an `http(s)` URL, or a file read with `@`. Other text is refused with `invalid-input`. |
 | Document | A [saved document](SPEC-format.md#documents), or a file read with `@`, whose [name says what it is](SPEC-engine.md#documents). An `http(s)` URL and other text are refused with `invalid-input`. |
@@ -141,6 +141,15 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 
 | Step | Setting | Kind | Default | Allowed |
 | --- | --- | --- | --- | --- |
+| `animate2d` | path | select | `drift` | drift, orbit, figure8, bounce, still (unless plan is set) |
+| `animate2d` | duration | number | `5` | 1 to 30 |
+| `animate2d` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
+| `animate2d` | backdrop | select | `auto` | auto, sea, solid |
+| `animate2d` | color | color | `#101522` | — |
+| `animate2d` | effect | select | `plan` | suggested: plan, none, fireflies, current, stars, aurora, petals, galaxy, rain |
+| `animate2d` | density | select | `medium` | light, medium, dense |
+| `animate2d` | cycles | number | `1` | 1 to 4 |
+| `animate2d` | seed | number | `1` | 0 to 9999 |
 | `build3d` | rounds | number | `2` | — |
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |
@@ -222,6 +231,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `mixaudio` | mode | select | `together` | together, sequence |
 | `mixaudio` | volume* | number | `100` | — (when the audio port with that number is wired) |
 | `mixaudio` | start* | number | `0` | — (when the audio port with that number is wired, and listed with when: [mode, together]) |
+| `motiondirector` | plan | textarea | — | — |
 | `music` | lyrics | textarea | — | — |
 | `music` | instrumental | boolean | — | true, false |
 | `music` | duration | number | — | — |
@@ -235,6 +245,12 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `overlayvideo` | start | number | `0` | — |
 | `overlayvideo` | ending | select | `stay` | stay, loop, leave |
 | `overlayvideo` | sound | select | `below` | below, top, both |
+| `particles` | effect | select | `fireflies` | suggested: fireflies, current, stars, aurora, petals, galaxy, rain |
+| `particles` | density | select | `medium` | light, medium, dense |
+| `particles` | cycles | number | `1` | 1 to 4 |
+| `particles` | seed | number | `1` | 0 to 9999 |
+| `particles` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
+| `particles` | duration | number | `5` | 1 to 30 |
 | `qr` | look | select | `snow` | snow, lawn, marble, walnut, velvet, cotton, plain |
 | `qr` | codeTexture | select | blank | plain, hedge, grass, moss, snow, ice, sand, slate, blackMarble, whiteMarble, paving, concrete, brick, terracotta, plaster, walnut, oak, paleWood, cork, velvet, linen, cotton, denim, wool, leather, rust |
 | `qr` | codeColor | color | blank | — |

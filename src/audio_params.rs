@@ -31,15 +31,33 @@ pub(crate) fn extra_json(node: &Node) -> Result<Map<String, Value>> {
     }
 }
 
+fn settings(node: &Node, row: Option<&Value>, extra: &Map<String, Value>) -> (Settings, Option<String>) {
+    let mut sound = Sound { node, row, supported: supported(row), extra, out: Settings::new(node) };
+    let mode = (node.ty == "remix").then(|| sound.track_mode());
+    sound.read(mode.as_deref());
+    (sound.out, mode)
+}
+
+/// The catalog can change the name of the track or format, or supply a
+/// setting the step would otherwise leave out. Validation handles bad JSON.
+pub(crate) fn needs_audio_row(node: &Node) -> bool {
+    if !matches!(node.ty.as_str(), "tts" | "music" | "remix") {
+        return false;
+    }
+    if node.ty == "remix" && !opens_track(&model_of(node), None) {
+        return true;
+    }
+    let Ok(extra) = extra_json(node) else { return false };
+    let (out, _) = settings(node, None, &extra);
+    out.needs_row() || (out.sent("response_format").is_some() && !extra.contains_key("response_format"))
+}
+
 /// What a step sends: its own settings, and `extraJson` over them. A row
 /// without supported_parameters says nothing.
 pub(crate) fn audio_params(node: &Node, inputs: &Inputs, step: &Step) -> Result<Map<String, Value>> {
     let row = step.cat_item("audio", &model_of(node));
     let extra = extra_json(node)?;
-    let mut sound = Sound { node, row, supported: supported(row), extra: &extra, out: Settings::new(node) };
-    let mode = Some(sound.track_mode()).filter(|_| node.ty == "remix");
-    sound.read(mode.as_deref());
-    let mut out = sound.out;
+    let (mut out, mode) = settings(node, row, &extra);
     let mut params = out.take_keys();
     params.extend(extra);
     if node.ty != "tts" {

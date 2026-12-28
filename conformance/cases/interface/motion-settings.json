@@ -1,0 +1,132 @@
+[
+  {
+    "name": "listed",
+    "note": "the path is not listed when there is a plan. The plan, the layout and the clip never are, and a wired setting is not either",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {"id": "t", "type": "text", "fields": {"text": "orbit"}},
+        {"id": "p", "type": "particles", "fields": {"effect": "Neon rain", "seed": 7}},
+        {"id": "n", "type": "animate2d", "fields": {"plan": {"path": "orbit"}}},
+        {"id": "m", "type": "animate2d", "fields": {"plan": "", "backdrop": "Sea"}},
+        {"id": "w", "type": "animate2d", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "plan"}},
+        {"id": "2", "from": {"node": "t", "port": "text"}, "to": {"node": "w", "port": "density"}}
+      ]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "inputs": {"$len": 1},
+        "settings": [
+          {"key": "p.effect", "kind": "select", "def": "Neon rain", "options": ["fireflies", "current", "stars", "aurora", "petals", "galaxy", "rain"], "open": true},
+          {"key": "p.density", "kind": "select", "def": "medium", "options": ["light", "medium", "dense"]},
+          {"key": "p.cycles", "kind": "number", "def": "1", "min": 1, "max": 4},
+          {"key": "p.seed", "kind": "number", "def": 7, "min": 0, "max": 9999},
+          {"key": "p.aspect", "kind": "select", "def": "16:9", "options": ["16:9", "9:16", "1:1"]},
+          {"key": "p.duration", "kind": "number", "def": "5", "min": 1, "max": 30},
+          {"key": "n.duration", "kind": "number", "def": "5", "min": 1, "max": 30},
+          {"key": "n.aspect", "kind": "select", "def": "16:9", "options": ["16:9", "9:16", "1:1"]},
+          {"key": "n.backdrop", "kind": "select", "def": "auto", "options": ["auto", "sea", "solid"]},
+          {"key": "n.color", "kind": "color", "def": "#101522"},
+          {
+            "key": "n.effect",
+            "kind": "select",
+            "def": "plan",
+            "options": ["plan", "none", "fireflies", "current", "stars", "aurora", "petals", "galaxy", "rain"],
+            "open": true
+          },
+          {"key": "n.density", "kind": "select", "def": "medium", "options": ["light", "medium", "dense"]},
+          {"key": "n.cycles", "kind": "number", "def": "1", "min": 1, "max": 4},
+          {"key": "n.seed", "kind": "number", "def": "1", "min": 0, "max": 9999},
+          {"key": "m.path", "kind": "select", "def": "drift", "options": ["drift", "orbit", "figure8", "bounce", "still"]},
+          {"key": "m.duration"},
+          {"key": "m.aspect"},
+          {"key": "m.backdrop", "kind": "select", "def": "Sea", "options": ["auto", "sea", "solid"]},
+          {"key": "m.color"},
+          {"key": "m.effect"},
+          {"key": "m.density"},
+          {"key": "m.cycles"},
+          {"key": "m.seed"},
+          {"key": "w.duration"},
+          {"key": "w.aspect"},
+          {"key": "w.backdrop"},
+          {"key": "w.color"},
+          {"key": "w.effect"},
+          {"key": "w.cycles"},
+          {"key": "w.seed"}
+        ]
+      }
+    }
+  },
+  {
+    "name": "set",
+    "note": "a value from the command line may be written as people write it. The step after the film says no, so nothing is drawn",
+    "settings": {"n.backdrop": "SEA", "n.color": " 336699 ", "n.effect": "Silk Current", "n.aspect": "1:1", "n.duration": "2.5", "n.seed": "0"},
+    "inputs": {"Word": "cat"},
+    "graph": {
+      "nodes": [
+        {"id": "x", "type": "text", "name": "Word", "fields": {"text": "fox"}},
+        {"id": "c", "type": "compare", "fields": {"op": "contains", "value": "fox"}},
+        {"id": "n", "type": "animate2d", "fields": {}}
+      ],
+      "links": [
+        {"id": "1", "from": {"node": "x", "port": "text"}, "to": {"node": "c", "port": "text"}},
+        {"id": "2", "from": {"node": "c", "port": "yes"}, "to": {"node": "n", "port": "runIf"}}
+      ]
+    },
+    "expect": {
+      "statuses": {"n": "skipped"},
+      "errors": [],
+      "requests": []
+    }
+  },
+  {
+    "name": "set-out-of-range",
+    "note": "refused before anything is sent",
+    "settings": {"n.duration": "31"},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting"},
+      "requests": []
+    }
+  },
+  {
+    "name": "set-to-another-word",
+    "settings": {"n.density": "heavy"},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "particles", "fields": {}}
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-setting"},
+      "requests": []
+    }
+  },
+  {
+    "name": "set-a-color",
+    "note": "the color is taken, so the layout is what is wrong",
+    "settings": {"n.color": " 336699 "},
+    "graph": {
+      "nodes": [
+        {"id": "w", "type": "llm", "fields": {"model": "c1", "prompt": "write"}},
+        {"id": "n", "type": "animate2d", "fields": {"layout": "{\"cell\":[8,8],\"clips\":{\"walk\":{\"row\":0,\"frames\":2,\"seconds\":1}}}"}}
+      ],
+      "links": []
+    },
+    "expect": {"exit": 1, "runError": {"code": "missing-input", "message": {"$contains": "Connect a sprite sheet with its layout."}}, "requests": []}
+  }
+]

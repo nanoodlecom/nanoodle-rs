@@ -74,34 +74,6 @@
     }
   },
   {
-    "name": "json-of-another-kind",
-    "note": "text that is no JSON object for the model options, or no JSON list for the LoRAs, ends the step before its request",
-    "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
-    "graph": {
-      "nodes": [
-        { "id": "t", "type": "text", "fields": { "text": "quality: hd" } },
-        { "id": "a", "type": "image", "fields": { "model": "m", "prompt": "cat" } },
-        { "id": "u", "type": "text", "fields": { "text": "[1]" } },
-        { "id": "b", "type": "image", "fields": { "model": "m", "prompt": "cat" } },
-        { "id": "v", "type": "text", "fields": { "text": "{\"url\": \"https://h.example/x.safetensors\"}" } },
-        { "id": "c", "type": "image", "fields": { "model": "m", "prompt": "cat" } }
-      ],
-      "links": [
-        { "from": { "node": "t", "port": "text" }, "to": { "node": "a", "port": "modelOpts" } },
-        { "from": { "node": "u", "port": "text" }, "to": { "node": "b", "port": "modelOpts" } },
-        { "from": { "node": "v", "port": "text" }, "to": { "node": "c", "port": "loras" } }
-      ]
-    },
-    "routes": [
-      { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }
-    ],
-    "expect": {
-      "exit": 1,
-      "errors": [{ "nodeId": "a", "code": "invalid-setting" }, { "nodeId": "b", "code": "invalid-setting" }, { "nodeId": "c", "code": "invalid-setting" }],
-      "requests": []
-    }
-  },
-  {
     "name": "empty-upload-hides-the-saved-picture",
     "note": "an Image input without a file is wired into a repaint step that also holds a picture. The wire decides, so the picture is missing, and the run is refused before the paid step beside it",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },

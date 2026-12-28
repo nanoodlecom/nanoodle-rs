@@ -20,7 +20,7 @@ fn provider() -> Provider {
         "/api/v1/audio/speech" => json!({ "url": "https://files.example.test/a.mp3", "cost": 0.02 }),
         "/api/v1/audio/transcriptions" => json!({ "text": "words", "cost": 0.02 }),
         "/api/v1/chat/completions" => chat("words", 0.02),
-        "/api/v1/image-models" => json!({ "data": [] }), // for a step with variations
+        "/api/v1/image-models" | "/api/v1/audio-models" => json!({ "data": [] }),
         other => panic!("unexpected {other}"),
     })
 }

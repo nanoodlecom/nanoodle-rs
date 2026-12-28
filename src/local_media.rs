@@ -10,6 +10,7 @@ mod combine;
 mod combine_tests;
 mod depthshift;
 pub(crate) mod ffmpeg;
+pub(crate) mod film;
 mod fit;
 mod frames;
 mod jpeg;
@@ -38,7 +39,6 @@ mod stills;
 mod tests;
 mod trim_video;
 mod video_overlay;
-pub(crate) mod vlettering;
 
 pub(crate) use ffmpeg::{TempDir, Tool};
 pub(crate) use fit::{fit_image_inline, model_image, picture_size, smallest_inline, Fitted, INLINE_IMAGE_BUDGET};
@@ -135,7 +135,7 @@ pub(crate) fn needed_tools(
         "render3d" if known("mode") && render3d::makes_video(node) => &[Chromium, Ffmpeg, H264],
         "render3d" | "lettering" => &[Chromium],
         "vlettering" if has("video") => &[Chromium, Ffmpeg, H264, Ffprobe],
-        "vlettering" => &[Chromium, Ffmpeg, H264],
+        "vlettering" | "animate2d" | "particles" => &[Chromium, Ffmpeg, H264],
         "qr" if known("look") && !qr_code::is_plain(node) || qr_code::has_own_sides(node, &has) => &[Chromium],
         "upload" if known("image") && node.fields.get("image").and_then(texture_recipe).is_some() => &[Chromium],
         "game" if has("vid") => &[Sandbox, Ffmpeg, Ffprobe],

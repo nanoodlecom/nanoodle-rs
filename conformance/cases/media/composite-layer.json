@@ -300,14 +300,15 @@
   },
   {
     "name": "wired-place",
-    "note": "a wire can place it, and a number that cannot be read fails the step then",
+    "note": "a wire can place it. A text that only comes while the run goes on and is no number fails the step then",
     "apiKey": null,
     "graph": {
       "nodes": [
         {"id": "a", "type": "upload", "fields": {"image": "{{data:a}}"}},
         {"id": "b", "type": "upload", "fields": {"image": "{{data:b}}"}},
         {"id": "n", "type": "text", "fields": {"text": "100"}},
-        {"id": "t", "type": "text", "fields": {"text": "right"}},
+        {"id": "r", "type": "text", "fields": {"text": "right"}},
+        {"id": "t", "type": "join", "fields": {}},
         {"id": "Out", "type": "composite", "name": "Out", "fields": {"layout": "layer"}},
         {"id": "Bad", "type": "composite", "name": "Bad", "fields": {"layout": "layer"}}
       ],
@@ -317,6 +318,7 @@
         {"from": {"node": "n", "port": "text"}, "to": {"node": "Out", "port": "x"}},
         {"from": {"node": "a", "port": "image"}, "to": {"node": "Bad", "port": "image"}},
         {"from": {"node": "b", "port": "image"}, "to": {"node": "Bad", "port": "image2"}},
+        {"from": {"node": "r", "port": "text"}, "to": {"node": "t", "port": "a"}},
         {"from": {"node": "t", "port": "text"}, "to": {"node": "Bad", "port": "x"}}
       ]
     },

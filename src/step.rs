@@ -51,6 +51,7 @@ pub(crate) struct Step<'a> {
     pub local_files: Arc<LocalFiles>,
     /// The wires that take this step's results, and the steps they lead to.
     pub leads_to: Vec<(&'a Link, &'a Node)>,
+    pub sources: Vec<crate::requirements::Origin<'a>>,
     /// The kinds of 3D file that input steps bring to its ports, "" where
     /// nobody knows.
     pub meshes: Vec<(&'a str, &'static str)>,
@@ -141,7 +142,7 @@ pub(crate) enum Expect {
 impl<'a> Step<'a> {
     pub fn new(ctx: &'a Ctx, id: &'a str, name: &'a str, report: &'a dyn Fn(Event)) -> Self {
         Step {
-            ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), meshes: Vec::new(), foreign: false, cuts: Vec::new(),
+            ctx, id, name, drawings: Arc::default(), local_files: Arc::default(), leads_to: Vec::new(), sources: Vec::new(), meshes: Vec::new(), foreign: false, cuts: Vec::new(),
             asked: &[], lists: Arc::default(), part: None, ledger: Arc::default(), warnings: RefCell::default(), refusal: RefCell::default(),
             unfetched: RefCell::default(), report,
         }

@@ -290,7 +290,7 @@ fn links_lead_somewhere_also_in_the_crate() {
     let packaged = packaged();
     let mut documents: Vec<_> = OWN_DOCS.map(str::to_owned).to_vec();
     documents.extend(packaged.iter().filter(|path| path.starts_with("docs/SPEC-")).cloned());
-    assert_eq!(documents.len(), 3 + 4);
+    assert_eq!(documents.len(), OWN_DOCS.len() + 5);
     documents.push("src/lib.rs".into()); // the front page on docs.rs
     let mut bad = Vec::new();
     let mut seen = 0;

@@ -729,7 +729,7 @@ pub(crate) fn setting_value(setting: &Setting, value: &Value, stored: Option<&Va
             Some(number) if setting.max.is_some_and(|max| number > max) => refuse(format!("at most {}", setting.max.unwrap_or_default())),
             Some(_) => Ok(text.into()),
         },
-        Kind::Color if hex_color(value).is_none() => refuse("a color such as #efe6d2".into()),
+        Kind::Color => hex_color(value).map_or_else(|| refuse("a color such as #efe6d2".into()), |color| Ok(color.into())),
         Kind::Boolean => yes_no_word(trimmed).map_or_else(|| refuse("true or false".into()), |word| Ok(word.into())),
         Kind::Select if !setting.options.is_empty() && !setting.open => setting.options.iter()
             .find(|option| is_word(trimmed, option))

@@ -181,6 +181,8 @@ pub(crate) struct NodeSpec {
     pub inputs: Vec<FieldSpec>,
     pub settings: Vec<FieldSpec>,
     pub has_default_model: bool,
+    /// The animation renderer and its preflight read the saved values directly.
+    raw_settings: bool,
     /// Text the step reads that is neither an input nor a setting.
     unlisted_text: &'static [&'static str],
     input_ports: Vec<&'static str>,
@@ -217,6 +219,7 @@ impl NodeSpec {
             inputs: fields("inputs"),
             settings: fields("settings"),
             has_default_model: node["defaultModel"].is_string(),
+            raw_settings: matches!(ty, "animate2d" | "particles"),
             unlisted_text: match ty {
                 "choice" => &["options", "selected"],
                 "edit" => &["negativePrompt"],
@@ -282,7 +285,7 @@ impl NodeSpec {
     /// and lists that only suggest have none.
     pub fn readable_fields(&self) -> impl Iterator<Item = (&'static str, Reading<'_>)> {
         // A gate stops everything below it, so only true and "true" switch it on.
-        let listed = self.inputs.iter().chain(&self.settings).filter(|spec| spec.field != "gate");
+        let listed = self.inputs.iter().chain(&self.settings).filter(|spec| !self.raw_settings && spec.field != "gate");
         self.unlisted_text.iter().map(|&field| (field, Reading::Text)).chain(listed.filter_map(|spec| Some((spec.field, spec.reading()?))))
     }
 
@@ -420,7 +423,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 51);
+        assert_eq!(node_type_names().len(), 54);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -477,7 +480,7 @@ mod coverage {
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
-                | "mixaudio" | "trimvideo" | "overlayvideo" => true,
+                | "mixaudio" | "trimvideo" | "overlayvideo" | "animate2d" | "particles" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
                 | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

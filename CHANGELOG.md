@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 (unreleased)
+
+- **Animate 2D** (`animate2d`) draws a moving picture or a sprite sheet. **Particle backdrop** (`particles`) draws one of seven looping scenes. Both render locally with Chromium and FFmpeg and need no key.
+- **Motion director** (`motiondirector`) turns a request into an edit to a motion plan. It uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
+- The executor checks wires to these steps and validates known plans, sprite layouts and particle settings before any paid step runs. Diagnostics for broken wires name the nodes to reconnect.
+- Motion plans and other JSON sent to models match the editor’s number formatting, including ties in the last decimal place.
+- Image inputs can draw version 3 texture recipes. MOSS Image accepts up to three LoRAs.
+- Saved settings and text wires can trigger a model list lookup before the run. Known invalid settings on wires now stop the run early. Video requests use the sound switch named by the model.
+
 ## 0.8.0 (2026-12-27)
 
 The steps `animate2d`, `motiondirector` and `particles` of the editor are not in this version.

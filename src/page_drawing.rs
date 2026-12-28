@@ -1,8 +1,8 @@
 //! What `page-assets/page.html` makes in Chromium. With the website's own
 //! drawing modules: the words of a Lettering step cut from cloth, a QR code
 //! grown from two materials, and the picture of a Texture maker recipe. By
-//! itself: an SVG as pixels. The films of Video lettering are in
-//! [`crate::local_media::vlettering`].
+//! itself: an SVG as pixels. The films of Video lettering, Animate 2D and
+//! Particle backdrop are in [`crate::local_media::film`].
 
 use crate::chromium::{assets, with_chromium, Answer, File, Page, Session, Site};
 use crate::inputs::Inputs;
@@ -19,7 +19,9 @@ use serde_json::{json, Map, Value};
 static PAGE: Site = Site {
     assets: assets!("page-assets":
         "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs",
-        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "qr/qr.mjs",
+        "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "texture/texture-net-2.json", "qr/qr.mjs",
+        "film-out.mjs", "motion.mjs", "motion/card.mjs", "motion/plan.mjs", "motion/director.mjs", "motion/particles.mjs", "motion/sea.mjs",
+        "motion/aurora.mjs", "motion/current.mjs", "motion/galaxy.mjs", "motion/meadow.mjs", "motion/petals.mjs", "motion/rain.mjs", "motion/stars.mjs",
         "lettering/film/aurora.json", "lettering/film/candycane.json", "lettering/film/chrome.json", "lettering/film/cloud.json",
         "lettering/film/fire.json", "lettering/film/fireflies.json", "lettering/film/fireworks.json", "lettering/film/glitch.json",
         "lettering/film/gold.json", "lettering/film/koi.json", "lettering/film/lightpen.json", "lettering/film/marquee.json",
@@ -270,6 +272,54 @@ mod tests {
         }
         let good = read.iter().filter(|recipe| **recipe != "null").count();
         assert!(good > 50 && good < read.len() / 2, "{good} of {} recipes are good", read.len());
+    }
+
+    /// No browser is needed for the checks before a run. Compare them
+    /// here with the motion cards that will actually draw the film.
+    #[test]
+    fn motion_settings_are_read_as_the_cards_read_them() {
+        if chromium::missing().is_some() { return; }
+        let given = crate::requirements::Given {
+            sources: &[], ports: &[("image", true)], lists: &[], media: &[], link: &|_| None,
+            meshes: &|_| Vec::new(), picture: &crate::known_picture::KnownPicture::default,
+            pending: &[], catalog: None, text_wired: false, spoken: None,
+        };
+        let values = json!([
+            null, false, true, "", " ", [], [1], {}, -1, 0, 1, 1.5, 4, 5, 30, 31, 9999, 10000, "0x3", "2.0", "2x",
+            "9:16", "sea", "#1234ab", ["#1234ab"], "none", "plan", "dense", "Spiral galaxy", " rain ", "toString", "orbit",
+            {"effect":"rain"}, {"cell":[1, 1], "clips":{"fly":{"frames":1,"row":0,"seconds":1}}}
+        ]);
+        let mut cases = Vec::new();
+        for ty in ["particles", "animate2d"] {
+            for field in ["aspect", "duration", "backdrop", "color", "effect", "density", "seed", "cycles", "path", "plan", "clip", "layout"] {
+                for value in values.as_array().unwrap() {
+                    cases.push(json!({ "id": "n", "type": ty, "fields": { (field): value } }));
+                }
+            }
+        }
+        let read = with_chromium("test", |session| {
+            let folder = TempDir::new()?;
+            session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(
+                "import('./motion/card.mjs').then(({{ blocked }}) => {{
+                    const loadMedia = async () => ({{ media: {{ animationReady() {{}} }} }});
+                    const links = [{{from: {{node:'u', port:'image'}}, to: {{node:'n', port:'image'}}}}];
+                    return Promise.all({}.map(async n => {{
+                        const nodes = [{{id:'u', type:'upload'}}, n];
+                        return (await blocked({{nodes, links}}, new Set(['n']), {{loadMedia}}))?.message ?? null;
+                    }}));
+                }})", Value::from(cases.clone())
+            ))
+        }).unwrap();
+        let read = read.as_array().unwrap();
+        assert_eq!(read.len(), cases.len());
+        for (case, expected) in cases.iter().zip(read) {
+            let node = Node {
+                id: "n".into(), ty: case["type"].as_str().unwrap().into(), name: None,
+                fields: case["fields"].as_object().unwrap().clone(), unknown: false,
+            };
+            let text = crate::motion::check(&node, &given).err().map(|error| error.message);
+            assert_eq!(text.as_deref(), expected.as_str(), "{case}");
+        }
     }
 
     #[test]

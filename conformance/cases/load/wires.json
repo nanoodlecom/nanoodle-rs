@@ -353,5 +353,57 @@
       "warnings": ["missing-wire-node", "missing-wire-node"],
       "report": {"warnings": [{"message": {"$not": {"$re": "null|undefined|None"}}}, {"message": {"$not": {"$re": "null|undefined|None"}}}]}
     }
+  },
+  {
+    "name": "message-for-a-missing-target",
+    "note": "the message names both steps and says what to do",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "fields": {"text": "hi"}, "name": "Out"}],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "gone", "port": "a"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-wire-node", "message": {"$contains": "Wire from node \"t\" references missing target node \"gone\". Reconnect or remove the wire."}},
+      "refused": true
+    }
+  },
+  {
+    "name": "message-for-a-missing-source",
+    "note": "the same the other way round",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "fields": {"text": "hi"}, "name": "Out"}],
+      "links": [{"from": {"node": "gone", "port": "text"}, "to": {"node": "p", "port": "prompt"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "missing-wire-node", "message": {"$contains": "Wire to node \"p\" references missing source node \"gone\". Reconnect or remove the wire."}},
+      "refused": true
+    }
+  },
+  {
+    "name": "message-for-a-port-to-leave",
+    "note": "a wire from a port that the step does not have",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "fields": {"text": "hi"}, "name": "Out"}],
+      "links": [{"from": {"node": "t", "port": "txt"}, "to": {"node": "p", "port": "prompt"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-source-port", "message": {"$contains": "Node \"t\" has no output port \"txt\". Reconnect its wire to node \"p\"."}},
+      "refused": true
+    }
+  },
+  {
+    "name": "message-for-a-port-to-enter",
+    "note": "a wire to a port that the step does not have",
+    "graph": {
+      "nodes": [{"id": "p", "type": "llm", "fields": {"model": "m", "prompt": "paid"}}, {"id": "t", "type": "text", "fields": {"text": "hi"}, "name": "Out"}],
+      "links": [{"from": {"node": "t", "port": "text"}, "to": {"node": "p", "port": "promtp"}}]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": {"code": "invalid-target-port", "message": {"$contains": "Node \"p\" has no input port \"promtp\". Reconnect its wire from node \"t\"."}},
+      "refused": true
+    }
   }
 ]

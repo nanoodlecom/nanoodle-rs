@@ -4,23 +4,9 @@
 import * as lettering from "./lettering/lettering.mjs";
 import * as film from "./lettering/film.mjs";
 import * as card from "./lettering/card.mjs";
-
-const send = async (path, body, more) => {
-  const answer = await fetch(path, { method: "POST", body, ...more });
-  if (!answer.ok) throw new Error(`the executor answered ${path} with ${answer.status}`);
-  return answer;
-};
+import { alive, hand, send } from "./film-out.mjs";
 
 /* ---------- the film ---------- */
-
-/** Send one picture. On a busy computer Chromium now and then drops a request before its body is out, so that one is sent again. */
-async function hand(path, picture) {
-  try { return await send(path, picture); }
-  catch (e) {
-    if (!(e instanceof TypeError)) throw e; // the executor has answered
-    return send(path, picture);
-  }
-}
 
 // film.mjs only says that the browser can't save the video.
 let broke;
@@ -33,16 +19,15 @@ class Pictures {
   count = 0;
   sent = Promise.resolve();
   constructor({ output, error }) { Object.assign(this, { output, error }); }
-  configure({ width, height, framerate }) { this.path = `film?width=${width}&height=${height}&fps=${framerate}`; }
+  configure({ width, height, framerate }) { this.size = { width, height, fps: framerate }; }
   encode(frame, { keyFrame }) {
-    const { timestamp } = frame, copy = frame.clone(), path = `${this.path}&picture=${this.count++}`;
+    const { timestamp } = frame, copy = frame.clone(), picture = this.count++;
     this.encodeQueueSize++;
     this.sent = this.sent.then(async () => {
       const pixels = new Uint8Array(copy.allocationSize({ format: "RGBA" }));
       await copy.copyTo(pixels, { format: "RGBA" });
       copy.close();
-      // As a Blob, because Playwright takes a copy of any other body.
-      await hand(path, new Blob([pixels]));
+      await hand(this.size, picture, pixels);
       this.encodeQueueSize--;
       this.output({ timestamp, type: keyFrame ? "key" : "delta", byteLength: 0, copyTo() {} }, { decoderConfig: { description: new ArrayBuffer(1) } });
       this.ondequeue?.();
@@ -220,16 +205,6 @@ function setUp(clip) {
   const { setTimeout } = globalThis;
   globalThis.setTimeout = (done, ms) => (ms >= 200 ? 0 : setTimeout(done, ms));
   drawQuicker();
-}
-
-let told = -Infinity, percent = 0;
-/** The executor gives up after two quiet minutes. This tells it that work goes on: at most once a second, and at every tenth of the film. */
-function alive(done) {
-  const more = done >= percent + 10;
-  if (!more && performance.now() < told + 1000) return;
-  told = performance.now();
-  if (more) percent = done;
-  send(more ? `alive?percent=${percent}` : "alive").catch(() => {});
 }
 
 /** An SVG with HTML inside makes everything unreadable that film.mjs draws it on. A canvas that shows its data: URL stays readable. */

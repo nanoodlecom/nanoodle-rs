@@ -42,7 +42,7 @@ The library, in your project:
 cargo add nanoodle
 ```
 
-This page describes 0.8.0. `nanoodle-rs --version` shows which version you have, and the
+This page describes 0.9.0. `nanoodle-rs --version` shows which version you have, and the
 [changelog](https://github.com/nanoodlecom/nanoodle-rs/blob/main/CHANGELOG.md) says what each one added. For work that is not on crates.io
 yet, install the current source:
 
@@ -122,11 +122,16 @@ Look at its inputs and models first. This is free:
 nanoodle-rs inspect workflow.json
 ```
 
-Each video model has its own names for length, resolution and frame rate. Save
-[NanoGPT’s list](https://nano-gpt.com/api/v1/video-models) as `video-models.json` and
-pass it along. Without it the resolution and the frame rate are left out, and the provider
-may use a more expensive one. Most settings of pictures and sound, such as `aspect` and the
-language of speech, need the image and the audio list in the same way. [More about these lists](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#catalogs).
+Each video model has its own names for length, resolution and frame rate. When a saved
+setting needs the model’s entry, the run [asks NanoGPT for the list](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-engine.md#when-a-run-asks-for-a-list)
+before the first paid request. This lookup is free and sends no key. It also covers
+picture and sound settings such as `aspect` and the language of speech.
+
+You can supply a list yourself. For the example below, save
+[NanoGPT’s video list](https://nano-gpt.com/api/v1/video-models) as `video-models.json`,
+or omit `--catalog video-models.json` to use the automatic lookup. Your entries take
+precedence. If a model is missing from both lists, watch for `setting-dropped` warnings.
+The model may use a more expensive default.
 
 With the list, a model that cannot work with what you wired is also refused before anything is
 paid: one that takes no reference, fewer pictures, or only a public link, or one that
@@ -152,8 +157,8 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
-| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
-| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶ |
+| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, animate2d, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
+| NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, motiondirector |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
 **composite** joins several pictures into one, **mask** makes a black and white one for inpaint, and
@@ -175,8 +180,6 @@ Transcribe as a link.
 A saved graph can name a file that is online in the `url` of an image, audio or video input.
 The link has to start with `https://`, and it must not lead to your own computer or network.
 
-Three steps of the editor are not in this version: Animate 2D (`animate2d`), Motion director
-(`motiondirector`) and Particle backdrop (`particles`).
 [Every step with its ports, fields and needs](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-format.md#node-types-and-ports).
 
 - † **Local media:** PNG pictures, trimming of PCM WAV and joining of matching MP4 files
@@ -194,9 +197,22 @@ Three steps of the editor are not in this version: Animate 2D (`animate2d`), Mot
 - ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
   The step runs it in Chromium and lets the model improve it. See below.
 
-**render3d**, **lettering**, **vlettering**, **qr** in another `look` than `plain`, **game**,
+**render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **qr** in another `look` than `plain`, **game**,
 **draw2d**, **build3d** and an image input that holds a recipe of the editor's Texture maker need
 Chromium. Set `NANOODLE_CHROME` when it is not found.
+
+### Animate a picture
+
+`animate2d` makes a looping MP4 locally with Chromium and FFmpeg. Connect a picture to
+`image` and choose a path such as `orbit`. For a moving sprite, connect `sheet` and `layout`
+from the same Draw 2D step to `image` and `layout`. Both `animate2d` and `particles`
+can draw effects such as fireflies, petals and rain over an optional `background` picture.
+`particles` makes a backdrop on its own. Neither step needs a model or a key.
+
+For a custom movement, set `plan` to [a motion plan](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-motion-diff.md#the-plan)
+or wire the `text` output of `motiondirector` to `plan`. Motion director sends your
+instructions and starting plan in one paid chat request. Rust applies the edit in memory.
+If the edit fails, the report keeps the cost and the step makes no second request.
 
 ### Long recordings and texts
 

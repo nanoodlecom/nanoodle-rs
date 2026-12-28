@@ -56,6 +56,8 @@ cargo run --locked -- run examples/greeting.json --json
 | `src/setting_ports.rs`, `src/wired_settings.rs`, `src/planned_settings.rs`, `src/more_image_settings.rs` | Text wires into settings |
 | `src/local_media/`, `src/render3d.rs`, `src/page_drawing.rs` | Steps that work on this computer |
 | `src/makers.rs`, `src/makers/` | Game, Draw 2D and Build 3D: answers the page that holds their loop |
+| `src/motion_director.rs`, `src/motion_diff.rs`, `src/motion_plan.rs` | Motion director, in-memory edits and plan validation |
+| `src/motion.rs`, `src/local_media/film.rs` | Animate 2D and Particle backdrop checks and local rendering |
 | `src/step.rs`, `src/client.rs` | Billed requests, polling, prices, redirects |
 | `src/cli/` | The command line. `src/cli/plain.rs` is the older report without `--json` |
 | `docs/DESIGN.md` | How this crate works, all modules, library options |

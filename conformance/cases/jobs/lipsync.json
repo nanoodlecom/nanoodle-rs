@@ -20,6 +20,7 @@
     },
     "assets": {"clip": {"base64": "AAAAGGZ0eXBpc29tAAAAAGlzb21tcDQyAAAACG1kYXQ=", "mime": "video/mp4"}},
     "routes": [
+      {"path": "^/api/v1/video-models", "status": 404, "json": {"error": "no list"}, "record": false},
       {"method": "POST", "path": "^/api/generate-video$", "json": {"runId": "run-1", "cost": 0.5}},
       {"path": "^/api/video/status", "json": {"data": {"status": "COMPLETED", "output": {"video": {"url": "{{other}}/v.mp4"}}}}},
       {"origin": "other", "path": "^/v\\.mp4$", "asset": "clip", "record": false}

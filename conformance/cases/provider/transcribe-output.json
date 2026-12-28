@@ -545,6 +545,7 @@
       "links": [{ "id": "1", "from": { "node": "a", "port": "audio" }, "to": { "node": "t", "port": "audio" } }]
     },
     "routes": [
+      {"path": "^/api/v1/audio-models", "status": 404, "json": {"error": "no list"}, "record": false},
       {
         "method": "POST",
         "path": "^/api/v1/audio/transcriptions$",

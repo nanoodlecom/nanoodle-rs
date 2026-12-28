@@ -1,0 +1,233 @@
+[
+  {
+    "name": "inspect",
+    "note": "the prompt is an input, the model and the starting plan are settings",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": "orbit"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          {
+            "key": "Plan",
+            "nodeId": "a",
+            "field": "prompt",
+            "def": "a: three turns"
+          }
+        ],
+        "settings": [
+          {
+            "key": "a.model",
+            "def": "m"
+          },
+          {
+            "key": "a.plan",
+            "def": "orbit"
+          }
+        ],
+        "outputs": [
+          {
+            "key": "Plan",
+            "type": "motiondirector"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "inspect-plan-object",
+    "note": "a plan that is saved as an object is shown as text",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "plan": {
+              "path": "orbit",
+              "x": 50
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": {
+          "$contains": {
+            "key": "a.plan",
+            "def": "{\"path\":\"orbit\",\"x\":50}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "input-and-settings",
+    "note": "all three can be given for one run",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "",
+            "prompt": "",
+            "plan": "{"
+          }
+        }
+      ],
+      "links": []
+    },
+    "inputs": {
+      "Plan": "a: three turns"
+    },
+    "settings": {
+      "a.model": "m",
+      "a.plan": "@{{file:plan}}"
+    },
+    "assets": {
+      "plan": {
+        "text": "{\"path\": \"orbit\"}\n",
+        "ext": "json"
+      }
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Plan": "{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "a: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "setting-is-checked",
+    "note": "a plan that is given for one run is checked before anything is paid",
+    "graph": {
+      "nodes": [
+        {
+          "id": "e",
+          "type": "image",
+          "fields": {
+            "model": "m1",
+            "prompt": "cat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "settings": {
+      "a.plan": "{\"size\": 0}"
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a"
+    }
+  },
+  {
+    "name": "locked",
+    "note": "a locked step keeps what is saved in it",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "locked": true
+          }
+        }
+      ],
+      "links": []
+    },
+    "settings": {
+      "a.plan": "orbit"
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "locked",
+      "refused": "a"
+    }
+  },
+  {
+    "name": "locked-runs",
+    "note": "and runs with it",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "locked": true
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "outputs": {
+        "Plan": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      }
+    }
+  }
+]

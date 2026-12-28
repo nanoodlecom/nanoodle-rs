@@ -105,7 +105,7 @@ let workflow = Workflow::load("film.json")?.with_ctx(ctx);
 | Field of `Ctx` | Default | Meaning |
 | --- | --- | --- |
 | `base_url`, `api_key` | the arguments of `Ctx::new` | Provider address and key |
-| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). Downloaded only when a model is not in it, for a [text wire into a setting](SPEC-engine.md#text-wires-into-settings), a [voice sample](SPEC-engine.md#a-voice-sample), a set of pictures, a long text or a long recording. |
+| `catalog` | `None` | JSON object with [lists of models](SPEC-engine.md#catalogs). If a model is missing and a saved setting, wire, job or long input [needs its entry](SPEC-engine.md#when-a-run-asks-for-a-list), the run requests that public list without a key. Entries supplied here take precedence. |
 | `request_timeout` | 30 minutes | Longest wait for the answer to one request that can bill, or to a custom endpoint |
 | `parts` | in memory | Where the [paid parts](SPEC-engine.md#paid-parts) of a long text or recording wait for the next run. `PaidParts::in_folder(path, on_failure)` keeps them for other processes too. `sending()` counts the parts whose answer is still awaited after a stop: a program that ends before that loses them. |
 | `polling.video_interval` | 5 s | Wait between two status checks of a video or 3D job |
@@ -176,10 +176,12 @@ Source, by task:
 | `workflow`, `preflight`, `engine`, `branches`, `run_only_if`, `result`, `progress`, `stop` | Prepare a run, schedule steps, routes, gates and "run only if", results, events, time limits |
 | `graph`, `share`, `spec`, `wires`, `shared_inputs`, `picture_lists` | Load graphs and links, the step types, check wires, find two that always bring a value into one input, and say which inputs take a whole list of pictures |
 | `quiet_wires`, `wired_model` | Wires that leave a typed field alone, and what of a saved step fits a model on a wire |
-| `setting_ports`, `setting_kit`, `wired_settings`, `planned_settings`, `model_lists` | Text wires into settings: which ports take one, what the model offers there, how a text is read, what is known before the run, and the lists of models that it takes |
+| `setting_ports`, `setting_kit`, `wired_settings`, `planned_settings`, `model_lists` | Which settings accept text wires, how to read the text, and when saved or wired settings need a model list before the run |
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `more_image_settings`, `own_mask`, `music_files`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
+| `motion_director`, `motion-director.txt`, `motion_diff` | [Motion director](SPEC-motion-diff.md) sends one chat request, then applies the reply to one file in memory |
+| `motion_plan`, `motion` | Validate the motion plan, the matching sprite sheet and layout, and the particle settings before a run |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `documents`, `split_text`, `compare` | Reading and checking the file of a Document input, what a Split text step takes out of a text, and what a Compare answers |
@@ -194,7 +196,7 @@ Source, by task:
 | `once` | What several steps need and one of them makes |
 | `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video, Video lettering and sprites, and making a picture fit for a model and small enough for a request |
 | `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
-| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and Video lettering, and passes on what the page sends. Pages for `makers` reach nothing |
+| `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and local films, and passes on what the page sends. Pages for `makers` reach nothing |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |
 | `drawing_turns` | Lets the pictures of `page_drawing` be drawn [one at a time](SPEC-engine.md#local-media) |
 | `saved_drawing` | Whether a picture is one of Draw 2D, which holds its code |

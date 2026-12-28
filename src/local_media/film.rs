@@ -1,6 +1,6 @@
-//! Video lettering. The website's own modules draw the pictures in Chromium
-//! (`page-assets/vlettering.mjs`), and ffmpeg reads the clip behind the words
-//! and writes the film. Pictures only pass through, one at a time.
+//! Video lettering, Particle backdrop and Animate 2D. The website's own
+//! modules draw in Chromium. ffmpeg writes the film, and for Video lettering
+//! also reads the clip behind the words. Pictures pass through one at a time.
 //! `page-assets/README.md` describes what the page sends.
 
 use super::combine::{Part, AAC, MP4};
@@ -32,14 +32,20 @@ const TOGETHER_SECONDS: f64 = 0.05;
 const TICK: Duration = Duration::from_millis(10);
 
 pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
-    let film = with_chromium("vlettering", |session| draw(session, &node.fields, inputs, step))?;
+    let name = match node.ty.as_str() {
+        "particles" => "particles",
+        "animate2d" => "animate2d",
+        "vlettering" => "vlettering",
+        _ => unreachable!("not a film step"),
+    };
+    let film = with_chromium(name, |session| draw(session, node, inputs, step))?;
     Ok(NodeOutcome::Done(object("video", film)))
 }
 
-/// Ask the website's modules before the run whether a film can be made, as
+/// Ask before a run whether a Video lettering film can be made, as
 /// the editor does. `fields` are the settings that are known by now, and
 /// `wired` the ports that a wire fills later.
-pub(crate) fn check(fields: Map<String, Value>, wired: Vec<String>) -> Result<()> {
+pub(crate) fn check_lettering(fields: Map<String, Value>, wired: Vec<String>) -> Result<()> {
     let checked = with_chromium("vlettering", |session| {
         Drawer::open(session, Vec::new(), None)?.run("vletteringCheck", json!({ "fields": fields, "wired": wired }))
     });
@@ -202,7 +208,7 @@ fn add(reel: &Mutex<Reel>, picture: u32, bytes: u64, body: &mut impl Read) -> io
 
 /// Answers the page. `song` is where a wired song goes that the page has cut
 /// and faded: raw samples.
-fn answers(wishes: Sender<Wish>, reel: Arc<Mutex<Reel>>, song: PathBuf) -> Answer {
+fn answers(wishes: Sender<Wish>, reel: Arc<Mutex<Reel>>, clip: bool, song: Option<PathBuf>) -> Answer {
     fn wait<T>(wishes: &Sender<Wish>, wish: impl FnOnce(SyncSender<T>) -> Wish) -> io::Result<T> {
         let (give, given) = sync_channel(1);
         let over = || io::Error::other("the step is over");
@@ -217,12 +223,13 @@ fn answers(wishes: Sender<Wish>, reel: Arc<Mutex<Reel>>, song: PathBuf) -> Answe
                     let _ = wishes.send(Wish::Tell(format!("drawing… {percent}%")));
                 }
             }
-            "/clip" => {
+            "/clip" if clip => {
                 let fps = asked("fps")?;
                 return wait(&wishes, |give| Wish::Clip { fps, give }).map(Some);
             }
             "/sound" => {
-                io::copy(&mut sent.body, &mut File::create(&song)?)?;
+                let path = song.as_ref().ok_or(io::ErrorKind::NotFound)?;
+                io::copy(&mut sent.body, &mut File::create(path)?)?;
             }
             "/film" => {
                 let (size, fps, picture) = ((asked("width")?, asked("height")?), asked("fps")?, asked("picture")?);
@@ -315,30 +322,38 @@ fn with_sound(dir: &TempDir, silent: PathBuf, seconds: f64, clip: Option<&Clip>,
 }
 
 /// The film of a step, as the `data:` URL of an MP4.
-fn draw(session: &Session, fields: &Map<String, Value>, inputs: &Inputs, step: &Step) -> Result<String> {
+fn draw(session: &Session, node: &Node, inputs: &Inputs, step: &Step) -> Result<String> {
     let dir = TempDir::new()?;
     // Said before anything is drawn.
     h264_args(&Encode { crf: 18, preset: None, size: (1280, 720), fps: 30.0, bits: Bits::Free })?;
-    let clip = inputs.text("video").map(|url| Clip::open(&dir, url)).transpose()?;
-    let mut input = object("fields", fields.clone());
+    let mut input = object("fields", node.fields.clone());
     let mut files = Vec::new();
-    if let Some(clip) = &clip {
-        input.insert("clip".into(), clip.facts.clone());
-    }
-    let song = match inputs.text("audio") {
-        Some(url) => {
-            files.push(("/audio".into(), "audio/wav", open_song(&dir, url)?));
-            input.insert("audio".into(), "/audio".into());
-            Some(dir.path("song.f32"))
+    let (job, clip, song) = if node.ty == "vlettering" {
+        let clip = inputs.text("video").map(|url| Clip::open(&dir, url)).transpose()?;
+        if let Some(clip) = &clip {
+            input.insert("clip".into(), clip.facts.clone());
         }
-        None => None,
+        let song = match inputs.text("audio") {
+            Some(url) => {
+                files.push(("/audio".into(), "audio/wav", open_song(&dir, url)?));
+                input.insert("audio".into(), "/audio".into());
+                Some(dir.path("song.f32"))
+            }
+            None => None,
+        };
+        let background = inputs.text("background").filter(|_| clip.is_none());
+        pictures_for(session, [("background", background), ("material", inputs.text("material"))], &mut files, &mut input)?;
+        ("vlettering", clip, song)
+    } else {
+        input.insert("type".into(), node.ty.clone().into());
+        let pictures = ["image", "background"].map(|port| (port, inputs.text(port)));
+        pictures_for(session, pictures, &mut files, &mut input)?;
+        ("motion", None, None)
     };
-    let background = inputs.text("background").filter(|_| clip.is_none());
-    pictures_for(session, [("background", background), ("material", inputs.text("material"))], &mut files, &mut input)?;
 
     let reel = Arc::new(Mutex::new(Reel::default()));
     let (wishes, wished) = channel();
-    let mut drawer = Drawer::open(session, files, Some(answers(wishes, reel.clone(), dir.path("song.f32"))))?;
+    let mut drawer = Drawer::open(session, files, Some(answers(wishes, reel.clone(), clip.is_some(), song.clone())))?;
     let silent = dir.path("silent.mp4");
     // Dropped before the page, which waits for its threads.
     let mut programs = Programs { wished, clip: clip.as_ref(), out: &silent, step, encoder: None, why: None, readers: Vec::new() };
@@ -346,7 +361,7 @@ fn draw(session: &Session, fields: &Map<String, Value>, inputs: &Inputs, step: &
     std::thread::scope(|scope| {
         let drawing = scope.spawn(|| {
             let _current = stop::enter(stop);
-            drawer.run("vlettering", input)
+            drawer.run(job, input)
         });
         while !drawing.is_finished() {
             if let Err(e) = programs.go_on() {

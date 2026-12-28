@@ -13,6 +13,147 @@
  ],
  "maxFrames": 48,
  "nodes": {
+  "animate2d": {
+   "title": "Animate 2D",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background",
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "backdrop",
+    "clip",
+    "color",
+    "cycles",
+    "density",
+    "duration",
+    "effect",
+    "layout",
+    "path",
+    "plan",
+    "seed",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "path",
+     "label": "Path",
+     "kind": "select",
+     "options": [
+      "drift",
+      "orbit",
+      "figure8",
+      "bounce",
+      "still"
+     ],
+     "unlessSet": [
+      "plan"
+     ],
+     "default": "drift"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "5"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "backdrop",
+     "label": "Background (when none is wired)",
+     "kind": "select",
+     "options": [
+      "auto",
+      "sea",
+      "solid"
+     ],
+     "default": "auto"
+    },
+    {
+     "field": "color",
+     "label": "Background color (when nothing else is behind the picture)",
+     "kind": "color",
+     "default": "#101522"
+    },
+    {
+     "field": "effect",
+     "label": "Particles",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "plan",
+      "none",
+      "fireflies",
+      "current",
+      "stars",
+      "aurora",
+      "petals",
+      "galaxy",
+      "rain"
+     ],
+     "default": "plan"
+    },
+    {
+     "field": "density",
+     "label": "Density",
+     "kind": "select",
+     "options": [
+      "light",
+      "medium",
+      "dense"
+     ],
+     "default": "medium"
+    },
+    {
+     "field": "cycles",
+     "label": "Particle loops",
+     "kind": "number",
+     "min": 1,
+     "max": 4,
+     "default": "1"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    }
+   ]
+  },
   "aupload": {
    "title": "Audio input",
    "runs": "local",
@@ -2053,6 +2194,51 @@
     }
    ]
   },
+  "motiondirector": {
+   "title": "Motion director",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "plan",
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "text",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "How should it move?",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "plan",
+     "label": "Starting plan",
+     "kind": "textarea"
+    }
+   ]
+  },
   "mupload": {
    "title": "3D input",
    "runs": "local",
@@ -2292,6 +2478,105 @@
       "both"
      ],
      "default": "below"
+    }
+   ]
+  },
+  "particles": {
+   "title": "Particle backdrop",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "background"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "cycles",
+    "density",
+    "duration",
+    "effect",
+    "seed",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "effect",
+     "label": "Particles",
+     "kind": "select",
+     "open": true,
+     "options": [
+      "fireflies",
+      "current",
+      "stars",
+      "aurora",
+      "petals",
+      "galaxy",
+      "rain"
+     ],
+     "default": "fireflies"
+    },
+    {
+     "field": "density",
+     "label": "Density",
+     "kind": "select",
+     "options": [
+      "light",
+      "medium",
+      "dense"
+     ],
+     "default": "medium"
+    },
+    {
+     "field": "cycles",
+     "label": "Particle loops",
+     "kind": "number",
+     "min": 1,
+     "max": 4,
+     "default": "1"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "5"
     }
    ]
   },

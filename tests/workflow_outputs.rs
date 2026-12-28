@@ -180,7 +180,7 @@ fn invalid_source_wire_warns_and_stops_before_requesting_a_provider() {
                     "to": {"node": "sink", "port": "mode"},
                 }],
             })).unwrap();
-            let diagnostic = "wire source.obsoletePort → sink.mode uses undeclared source port \"obsoletePort\" on Text";
+            let diagnostic = "Node \"source\" has no output port \"obsoletePort\". Reconnect its wire to node \"sink\".";
             assert_eq!(graph.links[0].from_port, "obsoletePort");
             assert_eq!(graph.warnings, [diagnostic]);
             let failure = run(&graph, &Ctx::new(&base, "offline-fixture")).unwrap_err();
@@ -255,7 +255,7 @@ fn source_wire_validation_checks_current_canonical_frame_ports() {
     for port in ["frame0", "frame01", "frame+1", "frame49"] {
         graph.links[0].from_port = port.into();
         let failure = run(&graph, &Ctx::new("", "")).unwrap_err();
-        assert!(failure.message.contains(&format!("undeclared source port {port:?}")));
+        assert!(failure.message.contains(&format!("has no output port {port:?}")));
         assert!(failure.result.is_none());
     }
 }

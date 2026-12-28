@@ -1723,7 +1723,7 @@
   },
   {
     "name": "for-one-run",
-    "note": "the settings can be given for one run and by wire, and a wired number that cannot be read fails the step",
+    "note": "the settings can be given for one run and by wire, and a number that another step writes fails the step when it cannot be read",
     "hide": ["ffmpeg"],
     "apiKey": null,
     "assets": {
@@ -1739,6 +1739,7 @@
         {"id": "n", "type": "text", "fields": {"text": "100"}},
         {"id": "w", "type": "mask", "name": "Wired", "fields": {}},
         {"id": "t", "type": "text", "fields": {"text": "a lot"}},
+        {"id": "j", "type": "join", "fields": {}},
         {"id": "b", "type": "mask", "name": "Bad", "fields": {}}
       ],
       "links": [
@@ -1746,7 +1747,8 @@
         {"from": {"node": "a", "port": "image"}, "to": {"node": "w", "port": "image"}},
         {"from": {"node": "n", "port": "text"}, "to": {"node": "w", "port": "level"}},
         {"from": {"node": "a", "port": "image"}, "to": {"node": "b", "port": "image"}},
-        {"from": {"node": "t", "port": "text"}, "to": {"node": "b", "port": "grow"}}
+        {"from": {"node": "t", "port": "text"}, "to": {"node": "j", "port": "a"}},
+        {"from": {"node": "j", "port": "text"}, "to": {"node": "b", "port": "grow"}}
       ]
     },
     "expect": {

@@ -82,6 +82,7 @@ const REQUIRED = {
 const NEEDS = {
   vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
   render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
+  particles: ["chrome", "ffmpeg"], animate2d: ["chrome", "ffmpeg"],
 };
 
 // The same, but only in one case.

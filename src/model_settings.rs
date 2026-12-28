@@ -20,6 +20,8 @@ pub(crate) struct Settings {
     model: String,
     keys: Map<String, Value>,
     warnings: Vec<String>,
+    /// At least one choice was left out solely for want of a catalog row.
+    needs_row: bool,
 }
 
 impl Settings {
@@ -28,7 +30,7 @@ impl Settings {
     }
 
     pub fn of_model(model: String) -> Self {
-        Settings { model, keys: Map::new(), warnings: Vec::new() }
+        Settings { model, keys: Map::new(), warnings: Vec::new(), needs_row: false }
     }
 
     pub fn put(&mut self, key: &str, value: impl Into<Value>) {
@@ -77,8 +79,14 @@ impl Settings {
         self.warnings.len() < said
     }
 
+    /// Should the run look for a row before sending these settings?
+    pub fn needs_row(&self) -> bool {
+        self.needs_row
+    }
+
     /// Nothing says that the model takes the setting.
     pub fn left_out(&mut self, field: &str, chosen: &Value) {
+        self.needs_row = true;
         self.warnings.push(format!(
             "{field} was not sent, because nothing says that {} takes it. Pass a model catalog that has this model with --catalog.{}",
             self.model, by_hand(field, chosen)
@@ -386,7 +394,8 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
 
     // The shape of the picture takes the place of a chosen one.
     let (mut chosen_size, mut chosen_aspect) = (chosen("size"), aspect.as_ref());
-    if node.fields.get("matchSource") == Some(&Value::Bool(true)) && node.ty != "image" {
+    let follows = node.fields.get("matchSource") == Some(&Value::Bool(true)) && node.ty != "image";
+    if follows {
         let (listed, now) = match &shapes {
             Some(shapes) => (shapes, shape.as_ref().or(taken.get("aspect_ratio"))),
             None => (&sizes, Some(&size)),
@@ -408,6 +417,9 @@ pub(crate) fn image_settings(node: &Node, row: Option<&Value>, taken: &Map<Strin
         (None, Some(shape)) => out.put("aspect_ratio", shape),
         (Some(chosen), None) if supported.is_none() && !copied && mask.is_none() => out.left_out("aspect", chosen),
         _ => {}
+    }
+    if follows && supported.is_none() && mask.is_none() {
+        out.left_out("matchSource", &Value::Bool(true));
     }
     out.overrule(taken);
     if let Some(mask) = mask {
@@ -628,7 +640,7 @@ mod tests {
 
     #[test]
     fn a_value_that_goes_out_as_chosen_gives_no_warning() {
-        let mut settings = Settings { model: "m".into(), keys: Map::new(), warnings: Vec::new() };
+        let mut settings = Settings::of_model("m".into());
         settings.choose("size", "size", &json!(" 4K "), json!(" 4K "));
         settings.choose("aspect", "aspect_ratio", &json!(" 3:2"), json!("3:2"));
         assert!(settings.warnings.is_empty(), "{:?}", settings.warnings);

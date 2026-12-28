@@ -422,6 +422,7 @@
     "note": "without a catalog a language goes only to the models that are known to take one, with a warning for the others",
     "graph": { "nodes": [{ "id": "n", "type": "tts", "name": "Out", "fields": { "model": "m", "prompt": "hi", "language": "French" } }], "links": [] },
     "routes": [
+      {"path": "^/api/v1/audio-models", "status": 404, "json": {"error": "no list"}, "record": false},
       { "method": "POST", "path": "^/api/v1/audio/speech$", "json": { "url": "{{other}}/a.mp3", "cost": 0.03 } },
       { "path": "^/a\\.mp3$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": { "content-type": "audio/mpeg" } }
     ],

@@ -158,6 +158,7 @@
     "note": "unnamed bytes have the format that was asked for",
     "graph": {"nodes": [{"id": "n", "type": "tts", "name": "Out", "fields": {"model": "m", "prompt": "hi", "response_format": "wav"}}], "links": []},
     "routes": [
+      {"path": "^/api/v1/audio-models", "status": 404, "json": {"error": "no list"}, "record": false},
       {"method": "POST", "path": "^/api/v1/audio/speech$", "base64": "AAAA", "headers": {"content-type": "application/octet-stream", "x-cost": "0.2"}},
       {"path": "^/a\\.(mp3|wav)$", "origin": "other", "record": false, "base64": "SUQzBAAAAAAAAAAA", "headers": {"content-type": "audio/mpeg"}}
     ],

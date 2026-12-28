@@ -365,7 +365,7 @@
     "note": "an aspect left from another model is not sent",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "aspect": "16:9" } }], "links": [] },
-    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "routes": [{"path": "^/api/v1/image-models", "status": 404, "json": {"error": "no list"}, "record": false}, { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
     "expect": {
       "statuses": { "n": "done" },
       "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]
@@ -376,7 +376,7 @@
     "note": "an ordinary model gets no negative prompt",
     "assets": { "pic": { "png": [8, 6, "#ff0000"] } },
     "graph": { "nodes": [{ "id": "n", "type": "image", "name": "Out", "fields": { "model": "m", "prompt": "cat", "negativePrompt": "blur" } }], "links": [] },
-    "routes": [{ "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
+    "routes": [{"path": "^/api/v1/image-models", "status": 404, "json": {"error": "no list"}, "record": false}, { "method": "POST", "path": "^/v1/images/generations$", "json": { "data": [{ "b64_json": "{{b64:pic}}" }], "cost": 0.02 } }],
     "expect": {
       "statuses": { "n": "done" },
       "requests": [{ "path": "/v1/images/generations", "bodyExact": { "model": "m", "prompt": "cat", "size": "1024x1024", "n": 1, "response_format": "b64_json" } }]

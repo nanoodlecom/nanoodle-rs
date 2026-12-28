@@ -18,7 +18,7 @@ use crate::spec::{node_spec, port_number};
 use crate::unset::{js_parse_float, js_trim};
 use crate::values::{compact_json, is_hosted, js_string, number, object, truthy, value_text};
 use crate::video::{input_mods, parameters};
-use crate::video_jobs::{default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, option_values, talk_key, value_now, JOB_KEYS};
+use crate::video_jobs::{default_of, is_alias, is_layout_job, is_other_talk, is_set, is_shown, is_sound_job, name_sound_switch, option_values, talk_key, value_now, JOB_KEYS};
 use crate::wording::{enabled_name, follows, is_word, joint_limit, most_files, most_images, named_modes, says, shared_limit, starts_word};
 use crate::{cat_item, ErrorCode, Kind, NanoodleError, Node, Result};
 use serde_json::{Map, Value};
@@ -608,6 +608,7 @@ impl<'c> VideoModel<'c> {
     /// bring something.
     pub fn options_for(&self, mut saved: Map<String, Value>, wired: &[&str]) -> Map<String, Value> {
         if let Some(row) = self.row {
+            name_sound_switch(row, &mut saved);
             saved.retain(|key, value| match key.as_str() {
                 "task" => truthy(Some(value)).is_none_or(|task| self.can_do("task", &js_string(task))),
                 "mode" | "generation_mode" => !is_other_talk(row, key, value),

@@ -1,0 +1,1414 @@
+[
+  {
+    "name": "request",
+    "note": "the whole request: the instructions, the prompt without its outer spaces, the plan with every setting, and temperature 0",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": " \na: three turns\n "
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```",
+        "cost": 0.0123
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "costUsd": 0.0123,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "a: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "instructions-twice",
+    "note": "a model of the family Gemini gets the instructions in the user message too",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "a",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "a: three turns"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "name": "b",
+          "fields": {
+            "model": "google/gemini",
+            "prompt": "b: three turns"
+          }
+        },
+        {
+          "id": "c",
+          "type": "motiondirector",
+          "name": "c",
+          "fields": {
+            "model": "gemini-4",
+            "prompt": "c: three turns"
+          }
+        },
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "models/gemini-x",
+            "prompt": "d: three turns"
+          }
+        },
+        {
+          "id": "e",
+          "type": "motiondirector",
+          "name": "e",
+          "fields": {
+            "model": "google/geminis",
+            "prompt": "e: three turns"
+          }
+        },
+        {
+          "id": "f",
+          "type": "motiondirector",
+          "name": "f",
+          "fields": {
+            "model": "x/google/gemini-4",
+            "prompt": "f: three turns"
+          }
+        },
+        {
+          "id": "g",
+          "type": "motiondirector",
+          "name": "g",
+          "fields": {
+            "model": "Google/gemini-4",
+            "prompt": "g: three turns"
+          }
+        },
+        {
+          "id": "h",
+          "type": "motiondirector",
+          "name": "h",
+          "fields": {
+            "model": "moonshotai/kimi-k3.1-pro",
+            "prompt": "h: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done",
+        "b": "done",
+        "c": "done",
+        "d": "done",
+        "e": "done",
+        "f": "done",
+        "g": "done",
+        "h": "done"
+      },
+      "requests": [
+        {
+          "body": {
+            "model": "google/gemini-4-helium",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\na: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "google/gemini",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nb: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "gemini-4",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nc: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "models/gemini-x",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nd: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "google/geminis",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "e: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "x/google/gemini-4",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "f: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "Google/gemini-4",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "g: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "model": "moonshotai/kimi-k3.1-pro",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "h: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "model-without-a-temperature",
+    "note": "a model with a fixed temperature gets none",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "google/gemini-4-carbon",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "google/gemini-4-carbon",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\na: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "other-settings-stay-here",
+    "note": "settings of an LLM step mean nothing to this one, and the model goes out without its outer spaces",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": " m ",
+            "prompt": "a: three turns",
+            "temperature": "0.7",
+            "maxTokens": "99",
+            "system": "Be brief",
+            "reasoningEffort": "high",
+            "format": "JSON",
+            "showThinking": true
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```",
+        "reasoning": "Three turns, so cycles is 3."
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Motion director": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "requests": [
+        {
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "a: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "starting-plans",
+    "note": "how a plan is read, and that it goes out with every setting, in one order and one spelling",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p1",
+          "type": "motiondirector",
+          "name": "nothing",
+          "fields": {
+            "model": "m",
+            "prompt": "p1: three turns"
+          }
+        },
+        {
+          "id": "p2",
+          "type": "motiondirector",
+          "name": "blanks",
+          "fields": {
+            "model": "m",
+            "prompt": "p2: three turns",
+            "plan": " \n "
+          }
+        },
+        {
+          "id": "p3",
+          "type": "motiondirector",
+          "name": "a name",
+          "fields": {
+            "model": "m",
+            "prompt": "p3: three turns",
+            "plan": "orbit"
+          }
+        },
+        {
+          "id": "p4",
+          "type": "motiondirector",
+          "name": "a name with spaces, in capitals",
+          "fields": {
+            "model": "m",
+            "prompt": "p4: three turns",
+            "plan": " Figure8\n"
+          }
+        },
+        {
+          "id": "p5",
+          "type": "motiondirector",
+          "name": "some keys in another order",
+          "fields": {
+            "model": "m",
+            "prompt": "p5: three turns",
+            "plan": "{\"trail\": 1, \"path\": \"bounce\"}"
+          }
+        },
+        {
+          "id": "p6",
+          "type": "motiondirector",
+          "name": "an empty object",
+          "fields": {
+            "model": "m",
+            "prompt": "p6: three turns",
+            "plan": "{}"
+          }
+        },
+        {
+          "id": "p7",
+          "type": "motiondirector",
+          "name": "a fence",
+          "fields": {
+            "model": "m",
+            "prompt": "p7: three turns",
+            "plan": "```json\n{\"size\": 30}\n```"
+          }
+        },
+        {
+          "id": "p8",
+          "type": "motiondirector",
+          "name": "a fence without a name",
+          "fields": {
+            "model": "m",
+            "prompt": "p8: three turns",
+            "plan": "```{\"size\": 30}```"
+          }
+        },
+        {
+          "id": "p9",
+          "type": "motiondirector",
+          "name": "a fence in capitals",
+          "fields": {
+            "model": "m",
+            "prompt": "p9: three turns",
+            "plan": "```JSON {\"size\": 30}\n\n```"
+          }
+        },
+        {
+          "id": "p10",
+          "type": "motiondirector",
+          "name": "an object in the graph",
+          "fields": {
+            "model": "m",
+            "prompt": "p10: three turns",
+            "plan": {
+              "path": "still",
+              "tilt": -12.5
+            }
+          }
+        },
+        {
+          "id": "p11",
+          "type": "motiondirector",
+          "name": "numbers in odd spelling",
+          "fields": {
+            "model": "m",
+            "prompt": "p11: three turns",
+            "plan": "{\"x\": 5.0e1, \"y\": 12.500, \"tilt\": -0.0, \"travel\": 1e-7, \"cycles\": 2.0}"
+          }
+        },
+        {
+          "id": "p12",
+          "type": "motiondirector",
+          "name": "a key twice",
+          "fields": {
+            "model": "m",
+            "prompt": "p12: three turns",
+            "plan": "{\"size\": 10, \"size\": 30}"
+          }
+        },
+        {
+          "id": "p13",
+          "type": "motiondirector",
+          "name": "a key in escapes",
+          "fields": {
+            "model": "m",
+            "prompt": "p13: three turns",
+            "plan": "{\"s\\u0069ze\": 30}"
+          }
+        },
+        {
+          "id": "p14",
+          "type": "motiondirector",
+          "name": "points",
+          "fields": {
+            "model": "m",
+            "prompt": "p14: three turns",
+            "plan": "{\"path\":\"custom\",\"points\":[[0,20,30],[50,60.25,70]]}"
+          }
+        },
+        {
+          "id": "p15",
+          "type": "motiondirector",
+          "name": "null",
+          "fields": {
+            "model": "m",
+            "prompt": "p15: three turns",
+            "plan": null
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"effect\": \"none\",\n+  \"effect\": \"rain\",\n```"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "p1": "done",
+        "p2": "done",
+        "p3": "done",
+        "p4": "done",
+        "p5": "done",
+        "p6": "done",
+        "p7": "done",
+        "p8": "done",
+        "p9": "done",
+        "p10": "done",
+        "p11": "done",
+        "p12": "done",
+        "p13": "done",
+        "p14": "done",
+        "p15": "done"
+      },
+      "outputs": {
+        "nothing": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "blanks": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a name": "{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a name with spaces, in capitals": "{\n  \"path\": \"figure8\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "some keys in another order": "{\n  \"path\": \"bounce\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 1,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "an empty object": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a fence": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a fence without a name": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a fence in capitals": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "an object in the graph": "{\n  \"path\": \"still\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": -12.5,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "numbers in odd spelling": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 12.5,\n  \"size\": 42,\n  \"travel\": 1e-7,\n  \"tilt\": 0,\n  \"cycles\": 2,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a key twice": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "a key in escapes": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}",
+        "points": "{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": [\n    [\n      0,\n      20,\n      30\n    ],\n    [\n      50,\n      60.25,\n      70\n    ]\n  ]\n}",
+        "null": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"rain\",\n  \"points\": []\n}"
+      },
+      "requests": [
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p1: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p2: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p3: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p4: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"figure8\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p5: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"bounce\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 1,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p6: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p7: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p8: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p9: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p10: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"still\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": -12.5,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p11: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 12.5,\n  \"size\": 42,\n  \"travel\": 1e-7,\n  \"tilt\": 0,\n  \"cycles\": 2,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p12: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p13: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 30,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p14: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"custom\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": [\n    [\n      0,\n      20,\n      30\n    ],\n    [\n      50,\n      60.25,\n      70\n    ]\n  ]\n}"
+              }
+            ]
+          }
+        },
+        {
+          "body": {
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "p15: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "wired",
+    "note": "the prompt, the plan and the model come over wires. A plan that a model wrote may stand in a fence",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": "write"
+          }
+        },
+        {
+          "id": "p",
+          "type": "text",
+          "fields": {
+            "text": "a: three turns"
+          }
+        },
+        {
+          "id": "m",
+          "type": "text",
+          "fields": {
+            "text": "m2"
+          }
+        },
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "old",
+            "prompt": "old",
+            "plan": "{"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "name": "Again",
+          "fields": {
+            "model": "m",
+            "prompt": "b: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "w-a-plan",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "plan"
+          }
+        },
+        {
+          "id": "p-a-prompt",
+          "from": {
+            "node": "p",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "prompt"
+          }
+        },
+        {
+          "id": "m-a-model",
+          "from": {
+            "node": "m",
+            "port": "text"
+          },
+          "to": {
+            "node": "a",
+            "port": "model"
+          }
+        },
+        {
+          "id": "a-b-plan",
+          "from": {
+            "node": "a",
+            "port": "text"
+          },
+          "to": {
+            "node": "b",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```json\n{\"path\":\"orbit\"}\n```",
+        "match": "\"model\":\"w\""
+      },
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```",
+        "match": "\"model\":\"m2\""
+      },
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"trail\": 0,\n+  \"trail\": 2,\n```",
+        "match": "\"model\":\"m\""
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "w": "done",
+        "a": "done",
+        "b": "done"
+      },
+      "outputs": {
+        "Again": "{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 2,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "costUsd": 0.03,
+      "requests": [
+        {
+          "body": {
+            "model": "w"
+          }
+        },
+        {
+          "bodyExact": {
+            "model": "m2",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "a: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 1,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        },
+        {
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\npath is drift (sway and bank), orbit (clockwise), figure8, bounce (vertical), still or custom.\nx and y set the center in percent across and down the frame, 0 to 100. size is 1 to 100 percent of the shorter side. Leave room around the subject.\ntravel is the distance from center in percent, 0 to 45. tilt is clockwise degrees, -360 to 360. cycles is 1 to 6 whole repeats per movie. trail is 0 to 8 whole afterimages.\neffect selects particles behind the subject. Use none, fireflies (a twilight meadow), current (silk ribbons of light), stars (star trails), aurora (northern lights over a lake), petals (cherry blossoms), galaxy (spiral galaxy) or rain (neon rain over a city). Change it only when asked.\nFor custom, keep x, y and travel in the file. Movement comes from points, a list of 2 to 16 [timePercent, xPercent, yPercent] triples. Start time at 0 and increase it strictly below 100. The path returns to the first point at 100. Coordinates range from 0 to 100. For every other path, points must be [].\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "b: three turns\nFile: motion.json\nContent:\n{\n  \"path\": \"orbit\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "one-request-only",
+    "note": "an answer that does not fit is paid, fails the step and is not asked for again. The route has one answer only",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        },
+        {
+          "id": "b",
+          "type": "llm",
+          "fields": {
+            "model": "w",
+            "system": " ",
+            "prompt": ""
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "a-b-prompt",
+          "from": {
+            "node": "a",
+            "port": "text"
+          },
+          "to": {
+            "node": "b",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "",
+        "turns": [
+          {
+            "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 2,\n+  \"cycles\": 3,\n```",
+            "cost": 0.0123
+          }
+        ]
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "empty-result",
+      "statuses": {
+        "a": "error",
+        "b": "error"
+      },
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "empty-result",
+          "message": "Motion director could not apply this edit. Try a smaller change."
+        },
+        {
+          "nodeId": "b",
+          "code": "upstream-failed"
+        }
+      ],
+      "costUsd": 0.0123,
+      "costExact": true,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "a-million-characters",
+    "note": "an answer of a million characters is refused as too long, and stays paid",
+    "assets": {
+      "long": {
+        "text": "🚀+",
+        "repeat": 333333
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```\n{{text:long}}"
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "empty-result",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "empty-result",
+          "message": "Motion director needs a text reply of at most 16,384 characters. Try a smaller change."
+        }
+      ],
+      "costUsd": 0.01,
+      "costExact": true,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "answer-as-a-list",
+    "note": "an answer that comes as a list of texts is read as one",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "```diff\n--- a/motion.json\n+++ b/motion.j"
+                  },
+                  {
+                    "type": "text",
+                    "text": "son\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```"
+                  }
+                ]
+              }
+            }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "costUsd": 0.01
+    }
+  },
+  {
+    "name": "failed-requests",
+    "note": "a request that the provider refuses is not sent again, and neither is one whose answer has no text",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "b: three turns"
+          }
+        },
+        {
+          "id": "c",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "c: three turns"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "chat",
+        "match": "\"a: ",
+        "status": 503,
+        "json": {
+          "error": "busy"
+        }
+      },
+      {
+        "path": "chat",
+        "match": "\"b: ",
+        "status": 402,
+        "json": {
+          "error": "no funds"
+        }
+      },
+      {
+        "path": "chat",
+        "match": "\"c: ",
+        "json": {
+          "choices": [
+            {
+              "message": {
+                "content": null
+              }
+            }
+          ],
+          "cost": 0.01
+        }
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "http",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "http"
+        },
+        {
+          "nodeId": "b",
+          "code": "funds"
+        },
+        {
+          "nodeId": "c",
+          "code": "empty-result"
+        }
+      ],
+      "costUsd": 0.01,
+      "costExact": false,
+      "requestCount": 3
+    }
+  },
+  {
+    "name": "skipped-failure",
+    "note": "with onError skip an answer that does not fit ends its branch and keeps its price",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "still here"
+          }
+        },
+        {
+          "id": "j",
+          "type": "join",
+          "name": "Out",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "a-j-a",
+          "from": {
+            "node": "a",
+            "port": "text"
+          },
+          "to": {
+            "node": "j",
+            "port": "a"
+          }
+        },
+        {
+          "id": "t-j-b",
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "j",
+            "port": "b"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "no diff"
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "a": "skipped",
+        "j": "done"
+      },
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "empty-result"
+        }
+      ],
+      "outputs": {
+        "Out": "still here"
+      },
+      "costUsd": 0.01,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "time-limit",
+    "note": "an answer that does not come in time fails the step, and is not asked for again",
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns",
+            "timeoutMs": 2000
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "chat",
+        "hang": true
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "timeout",
+      "errors": [
+        {
+          "nodeId": "a",
+          "code": "timeout"
+        }
+      ],
+      "costUsd": 0,
+      "costExact": false,
+      "requestCount": 1
+    }
+  },
+  {
+    "name": "stopped-while-it-asks",
+    "note": "a stop ends the wait for the answer. What was finished stays, and nobody knows what the open request costs",
+    "interrupt": {
+      "requests": 2,
+      "delayMs": 1500
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "a: three turns"
+          }
+        },
+        {
+          "id": "b",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "b: three turns",
+            "onError": "skip"
+          }
+        },
+        {
+          "id": "c",
+          "type": "motiondirector",
+          "fields": {
+            "model": "m",
+            "prompt": "c: three turns"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "b-c-plan",
+          "from": {
+            "node": "b",
+            "port": "text"
+          },
+          "to": {
+            "node": "c",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\n--- a/motion.json\n+++ b/motion.json\n@@\n-  \"cycles\": 1,\n+  \"cycles\": 3,\n```",
+        "match": "\"a: "
+      },
+      {
+        "path": "chat",
+        "match": "\"b: ",
+        "hang": true
+      }
+    ],
+    "expect": {
+      "exit": 130,
+      "runError": "cancelled",
+      "statuses": {
+        "a": "done",
+        "b": "error",
+        "c": "error"
+      },
+      "outputs": {
+        "Plan": "{\n  \"path\": \"drift\",\n  \"x\": 50,\n  \"y\": 50,\n  \"size\": 42,\n  \"travel\": 18,\n  \"tilt\": 0,\n  \"cycles\": 3,\n  \"trail\": 0,\n  \"effect\": \"none\",\n  \"points\": []\n}"
+      },
+      "errors": [
+        {
+          "nodeId": "b",
+          "code": "cancelled"
+        },
+        {
+          "nodeId": "c",
+          "code": "cancelled"
+        }
+      ],
+      "costUsd": 0.01,
+      "costExact": false,
+      "requestCount": 2
+    },
+    "killAfterMs": 20000
+  }
+]

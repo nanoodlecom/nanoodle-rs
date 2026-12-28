@@ -122,7 +122,7 @@
   },
   {
     "name": "wired-not-a-number",
-    "note": "words on the steps wire fail the step before the paid request",
+    "note": "words on the steps wire refuse the run",
     "graph": {
       "nodes": [
         {"id": "s", "type": "text", "fields": {"text": "many"}},
@@ -141,15 +141,7 @@
         {"id": "moss-image", "supported_parameters": {"resolutions": ["1024x1024", "512x512"], "max_input_images": 2, "negative_prompt": true, "num_inference_steps": {"min": 1, "max": 100, "default": 50}, "guidance_scale": {"min": 0, "max": 10, "default": 3}, "enable_prompt_expansion": {"default": true}}}
       ]
     },
-    "expect": {
-      "exit": 1,
-      "statuses": {"a": "error"},
-      "errors": [
-        {"nodeId": "a", "code": "invalid-setting"}
-      ],
-      "requests": [],
-      "costUsd": 0
-    }
+    "expect": {"exit": 1, "runError": "invalid-setting", "refused": "a"}
   },
   {
     "name": "set",
@@ -247,6 +239,7 @@
     },
     "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
     "routes": [
+      {"path": "^/api/v1/image-models", "status": 404, "json": {"error": "no list"}, "record": false},
       {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
     ],
     "expect": {
@@ -268,6 +261,7 @@
     },
     "assets": {"pic": {"png": [8, 8, "#ff0000"]}},
     "routes": [
+      {"path": "^/api/v1/image-models", "status": 404, "json": {"error": "no list"}, "record": false},
       {"method": "POST", "path": "^/v1/images/generations$", "json": {"data": [{"b64_json": "{{b64:pic}}"}], "cost": 0.01}}
     ],
     "catalog": {
