@@ -3,8 +3,9 @@
 ## 0.9.0 (unreleased)
 
 - **Animate 2D** (`animate2d`) draws a moving picture or a sprite sheet. **Particle backdrop** (`particles`) draws one of seven looping scenes. Both render locally with Chromium and FFmpeg and need no key.
-- **Motion director** (`motiondirector`) turns a request into an edit to a motion plan. It uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
-- The executor checks wires to these steps and validates known plans, sprite layouts and particle settings before any paid step runs. Diagnostics for broken wires name the nodes to reconnect.
+- **Particle morph** (`particlemorph`) turns a picture into sparks that form a word or another picture. **Ink transition** (`inktransition`) reveals one picture through another. Both make a silent MP4 locally, either one way or in a loop.
+- **Motion director** (`motiondirector`) edits a motion plan for Animate 2D, Particle morph or Ink transition. Set `target` to match the receiving step. It uses one chat request and applies the diff in memory. A rejected edit keeps the reported cost.
+- The executor checks wires to these steps and validates known plans, sprite layouts, particle settings and transitions before any paid step runs. Diagnostics for broken wires name the nodes to reconnect.
 - Motion plans and other JSON sent to models match the editor’s number formatting, including ties in the last decimal place.
 - Image inputs can draw version 3 texture recipes. MOSS Image accepts up to three LoRAs.
 - Saved settings and text wires can trigger a model list lookup before the run. Known invalid settings on wires now stop the run early. Video requests use the sound switch named by the model.

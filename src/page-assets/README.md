@@ -6,16 +6,16 @@ These are nanoodle.com's own drawing modules, run in a local headless Chromium. 
 | --- | --- |
 | `page.html` | Written for the executors. Starts one drawing and hands back a picture or an error text. Also [turns an SVG into pixels](#an-svg-as-pixels) |
 | `vlettering.mjs` | Written for the executors. Connects the film of Video lettering with ffmpeg: [the addresses](#a-film-of-moving-letters) |
-| `motion.mjs` | Written for the executors. Draws the films of [Particle backdrop and Animate 2D](#a-particle-backdrop-or-a-picture-that-moves) |
+| `motion.mjs` | Written for the executors. Draws the films of [animations and transitions](#animations-and-transitions) |
 | `film-out.mjs` | Written for the executors. How the pages of all these films hand over their pictures |
 | `lettering/`, `righteous/` | Lettering, Video lettering (`card.mjs`, `film.mjs`, `film/`) and their fonts |
-| `motion/` | Particle backdrops and Animate 2D (`card.mjs`, `director.mjs`), the seven scenes, and `plan.mjs`, which reads motion plans and sprite layouts |
+| `motion/` | Particle backdrop, Animate 2D, Particle morph and Ink transition (`card.mjs`, `director.mjs`), the seven scenes, and `plan.mjs`, which reads motion plans and sprite layouts |
 | `qr/` | QR codes out of two colors, pictures, or materials that `texture/` grows: [the job](#a-qr-code). The executors draw the black and white look themselves |
 | `texture/` | The Texture maker, its recipes and its two small networks: `texture-net.json` draws recipes of `v` 1 and 2, `texture-net-2.json` those of `v` 3 |
 | `image-settings.json` | Settings of picture models that the catalog leaves out, made from `scripts/lib/image-settings.js` of the website. How to read it: "Settings that the catalog leaves out" in `docs/SPEC-engine.md` |
 
 Everything except `page.html`, `vlettering.mjs`, `motion.mjs`, `film-out.mjs`, `image-settings.json` and this file is a byte-identical copy from `vendor/` in https://github.com/nanoodlecom/nanoodle,
-commit `da754378`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
+commit `35227dca`. Do not edit the copies. In nanoodle-js, `node scripts/page-assets.mjs CHECKOUT` takes them again from a
 checkout of that repository, and `--check` compares them. nanoodle-py and nanoodle-rs get this folder from
 `conformance/sync.mjs` in nanoodle-js.
 
@@ -74,12 +74,13 @@ And this for the moving letters:
 - The sound of the clip never passes through the page. It is up to the executor.
 - `film.mjs` slows down much without a graphics chip. `vlettering.mjs` replaces two pieces of its shader by faster ones with the same result. When the website changes those pieces, a test in nanoodle-js fails.
 
-## A particle backdrop or a picture that moves
+## Animations and transitions
 
-The job `motion` draws the film of a `particles` or an `animate2d` step, and answers with `{ value }` or `{ error, code }` as above. It sends `alive` and `film`.
+The job `motion` draws the film of a `particles`, `animate2d`, `particlemorph` or `inktransition` step. It answers with `{ value }` or `{ error, code }` as above. It sends `alive` and `film`.
 
-- `input` is `{ type, fields, image, background }`: the type of the step, its settings as they were saved or brought by a wire, and where wired the addresses of the pictures on this server. An SVG is a `data:` URL, as above.
-- What the executor refuses before the run comes from the same modules: `readParticles` in `motion/particles.mjs`, `readPlan` and `readLayout` in `motion/plan.mjs`, and `movie` and `blocked` in `motion/card.mjs`. They need no page.
+- `input` has the step `type`, its settings in `fields`, and the addresses of its wired pictures on this server. An SVG is a `data:` URL, as above.
+- For transitions, `image` is the start and `image2` is the destination. Each can be omitted independently. For Animate 2D, `image` is the subject. Animate 2D and Particle backdrop can take a `background` picture.
+- What the executor refuses before the run comes from the same modules: `readParticles` in `motion/particles.mjs`, `readPlan`, `readTransitionPlan` and `readLayout` in `motion/plan.mjs`, and `movie` and `blocked` in `motion/card.mjs`. They need no page.
 - `motion.mjs` has every canvas painted by the processor. Chromium otherwise paints as if there was a graphics chip, and without one a picture takes seconds. The pictures are the same.
 
 ## Licences

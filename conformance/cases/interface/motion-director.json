@@ -1,7 +1,7 @@
 [
   {
     "name": "inspect",
-    "note": "the prompt is an input, the model and the starting plan are settings",
+    "note": "The prompt is an input. The model, target animation and starting plan are settings.",
     "command": "inspect",
     "graph": {
       "nodes": [
@@ -32,6 +32,16 @@
           {
             "key": "a.model",
             "def": "m"
+          },
+          {
+            "key": "a.target",
+            "kind": "select",
+            "def": "animate2d",
+            "options": [
+              "animate2d",
+              "particlemorph",
+              "inktransition"
+            ]
           },
           {
             "key": "a.plan",

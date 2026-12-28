@@ -1,9 +1,9 @@
-//! The checks made before a Particle backdrop or Animate 2D step runs.
+//! The checks made before a local animation or transition runs.
 //! They mirror the editor's motion modules in page-assets. Settled settings
 //! can be checked without Chromium, even before an earlier step is paid for.
 //! The page checks the sheet against its actual picture when it draws.
 
-use crate::motion_plan::{parse_json, read, EFFECTS};
+use crate::motion_plan::{longer_than, parse_json, read, transition, EFFECTS};
 use crate::requirements::Given;
 use crate::unset::{js_number, js_trim};
 use crate::values::{compact_json, js_string, number, truthy};
@@ -21,6 +21,9 @@ fn missing(message: &str) -> NanoodleError {
 /// A plan or an effect that an earlier step still has to write could bring
 /// particles. Only an explicit "none" always overrides a plan.
 pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
+    if matches!(node.ty.as_str(), "particlemorph" | "inktransition") {
+        return check_transition(node, given);
+    }
     let known = |name: &str| !given.pending.contains(&name);
     let field = |name: &str| node.fields.get(name).filter(|value| known(name) && !value.is_null());
     let alone = node.ty == "particles";
@@ -42,9 +45,7 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
             return Err(invalid("Choose 1 to 4 whole particle loops."));
         }
     }
-    if truthy(field("aspect")).is_some_and(|v| !matches!(v.as_str(), Some("16:9" | "9:16" | "1:1"))) {
-        return Err(invalid("Choose a landscape, portrait or square frame."));
-    }
+    check_aspect(field("aspect"))?;
     // The editor reads duration with Number(), including true as one, but
     // keeps the default for the empty string.
     let seconds = match field("duration") {
@@ -59,12 +60,7 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
     if truthy(field("backdrop")).is_some_and(|v| !matches!(v.as_str(), Some("auto" | "sea" | "solid"))) {
         return Err(invalid("Choose Auto, Sea or Solid for the background."));
     }
-    if let Some(color) = truthy(field("color")) {
-        let text = js_string(color);
-        if !text.strip_prefix('#').is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
-            return Err(invalid("Choose a six-digit background color."));
-        }
-    }
+    check_color(field("color"))?;
     if alone {
         return Ok(());
     }
@@ -85,6 +81,75 @@ pub(crate) fn check(node: &Node, given: &Given) -> Result<()> {
         return Err(missing("Connect the layout output from Draw 2D as well as the sprite sheet."));
     }
     Ok(())
+}
+
+fn check_aspect(aspect: Option<&Value>) -> Result<()> {
+    if truthy(aspect).is_some_and(|v| !matches!(v.as_str(), Some("16:9" | "9:16" | "1:1"))) {
+        return Err(invalid("Choose a landscape, portrait or square frame."));
+    }
+    Ok(())
+}
+
+fn check_color(color: Option<&Value>) -> Result<()> {
+    if let Some(color) = truthy(color) {
+        let text = js_string(color);
+        if !text.strip_prefix('#').is_some_and(|s| s.len() == 6 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
+            return Err(invalid("Choose a six-digit background color."));
+        }
+    }
+    Ok(())
+}
+
+/// A director supplies every motion setting. A Text, Choice or other
+/// source may only replace some of them, so check the others now.
+fn check_transition(node: &Node, given: &Given) -> Result<()> {
+    let mut plans = given.sources.iter().filter(|source| source.0 == "plan").peekable();
+    let directed = given.pending.contains(&"plan") && plans.peek().is_some() && plans.all(|source| source.3 == "motiondirector");
+    let settled;
+    let fields = if given.pending.is_empty() {
+        &node.fields
+    } else {
+        settled = node.fields.iter().filter(|(key, _)| !given.pending.contains(&key.as_str()))
+            .map(|(key, value)| (key.clone(), value.clone())).collect();
+        &settled
+    };
+    if !directed {
+        transition(&node.ty, fields.get("plan"), fields)?;
+    }
+    check_aspect(fields.get("aspect"))?;
+    check_color(fields.get("color"))?;
+    if node.ty == "inktransition" {
+        if truthy(fields.get("fit")).is_some_and(|v| !matches!(v.as_str(), Some("cover" | "contain"))) {
+            return Err(invalid("Choose Fill frame or Fit picture."));
+        }
+        return Ok(());
+    }
+
+    if !given.pending.contains(&"mode") {
+        let end = given.ports.contains(&("image2", true));
+        let mode = truthy(fields.get("mode"));
+        if mode.is_none_or(|v| *v == "morph") {
+            if !end && fields.get("word").is_some_and(|v| !v.is_null() && !v.as_str().is_some_and(valid_word)) {
+                return Err(invalid("Use one line of up to 64 characters for the end word."));
+            }
+        } else if !matches!(mode.and_then(Value::as_str), Some("scatter" | "gather")) {
+            return Err(invalid("Choose Morph, Scatter or Gather."));
+        } else if end {
+            return Err(invalid("Only Morph uses an end image. Choose Morph or disconnect that picture."));
+        }
+    }
+    if truthy(fields.get("backdrop")).is_some_and(|v| !matches!(v.as_str(), Some("night" | "solid"))) {
+        return Err(invalid("Choose Night sky or Solid."));
+    }
+    Ok(())
+}
+
+/// The card limits the stored word in UTF-16 units and the visible line
+/// in Unicode code points. It trims before looking for a line break.
+fn valid_word(word: &str) -> bool {
+    if longer_than(word, 256) { return false; }
+    let line = js_trim(word);
+    line.chars().count() <= 64 && !line.contains(['\r', '\n'])
 }
 
 /// An effect can be named by its key or by the words on the card.

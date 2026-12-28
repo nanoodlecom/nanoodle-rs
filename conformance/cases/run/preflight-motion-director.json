@@ -787,7 +787,7 @@
       "runError": {
         "code": "invalid-input",
         "message": {
-          "$contains": "Motion director takes text. Connect the picture to Animate 2D."
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
         }
       },
       "refused": "a"
@@ -822,7 +822,7 @@
       "runError": {
         "code": "invalid-input",
         "message": {
-          "$contains": "Motion director takes text. Connect the picture to Animate 2D."
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
         }
       },
       "refused": "a"
@@ -857,7 +857,7 @@
       "runError": {
         "code": "invalid-setting",
         "message": {
-          "$contains": "Motion director takes text. Connect the picture to Animate 2D."
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
         }
       },
       "refused": "a"
@@ -1019,7 +1019,7 @@
       "runError": {
         "code": "invalid-input",
         "message": {
-          "$contains": "Motion director takes text. Connect the picture to Animate 2D."
+          "$contains": "Motion director takes text. Connect the picture to the animation step."
         }
       },
       "refused": "a"
@@ -1483,7 +1483,7 @@
           "nodeId": "a",
           "code": "invalid-input",
           "message": {
-            "$contains": "Motion director takes text. Connect the picture to Animate 2D."
+            "$contains": "Motion director takes text. Connect the picture to the animation step."
           }
         }
       ],

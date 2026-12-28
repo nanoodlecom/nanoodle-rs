@@ -1,4 +1,4 @@
-// Makes the films of the editor's Particle backdrop and Animate 2D for the executors. motion/card.mjs checks the step and paints every
+// Makes the editor's animations and transitions for the executors. motion/card.mjs checks the step and paints every
 // picture, as in the editor. Here the pictures go to the executor, which writes the film with ffmpeg, so Chromium needs no video encoder.
 import { animate } from "./motion/card.mjs";
 import { alive, hand } from "./film-out.mjs";
@@ -33,11 +33,11 @@ async function animateFrames(size, draw) {
 }
 
 /** The pictures of a film go to the executor on the way, so there is no value. */
-export async function makeMotion({ type, fields, image, background }) {
+export async function makeMotion({ type, fields, image, image2, background }) {
   try {
-    await animate({ type, fields }, { image, background }, { media: { animationReady() {}, readPicture, animateFrames } });
+    await animate({ type, fields }, { image, image2, background }, { media: { animationReady() {}, readPicture, animateFrames } });
   } catch ({ message }) {
-    // The executor has checked the settings. Only here a layout meets its picture.
+    // The executor has checked the settings. Only rendering can check the image and whether the end word is visible.
     throw Object.assign(new Error(message), { code: message.startsWith("The layout") ? "invalid-setting" : "media-failed" });
   }
 }

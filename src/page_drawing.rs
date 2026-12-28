@@ -1,8 +1,8 @@
 //! What `page-assets/page.html` makes in Chromium. With the website's own
 //! drawing modules: the words of a Lettering step cut from cloth, a QR code
 //! grown from two materials, and the picture of a Texture maker recipe. By
-//! itself: an SVG as pixels. The films of Video lettering, Animate 2D and
-//! Particle backdrop are in [`crate::local_media::film`].
+//! itself: an SVG as pixels. Video lettering and local motion steps share
+//! the renderer in [`crate::local_media::film`].
 
 use crate::chromium::{assets, with_chromium, Answer, File, Page, Session, Site};
 use crate::inputs::Inputs;
@@ -21,6 +21,7 @@ static PAGE: Site = Site {
         "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs",
         "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "texture/texture-net-2.json", "qr/qr.mjs",
         "film-out.mjs", "motion.mjs", "motion/card.mjs", "motion/plan.mjs", "motion/director.mjs", "motion/particles.mjs", "motion/sea.mjs",
+        "motion/butterfly.mjs", "motion/ink.mjs", "motion/morph.mjs",
         "motion/aurora.mjs", "motion/current.mjs", "motion/galaxy.mjs", "motion/meadow.mjs", "motion/petals.mjs", "motion/rain.mjs", "motion/stars.mjs",
         "lettering/film/aurora.json", "lettering/film/candycane.json", "lettering/film/chrome.json", "lettering/film/cloud.json",
         "lettering/film/fire.json", "lettering/film/fireflies.json", "lettering/film/fireworks.json", "lettering/film/glitch.json",
@@ -290,13 +291,26 @@ mod tests {
             {"effect":"rain"}, {"cell":[1, 1], "clips":{"fly":{"frames":1,"row":0,"seconds":1}}}
         ]);
         let mut cases = Vec::new();
-        for ty in ["particles", "animate2d"] {
-            for field in ["aspect", "duration", "backdrop", "color", "effect", "density", "seed", "cycles", "path", "plan", "clip", "layout"] {
+        for ty in ["particles", "animate2d", "particlemorph", "inktransition"] {
+            let fields: &[&str] = if matches!(ty, "particlemorph" | "inktransition") {
+                &["aspect", "duration", "backdrop", "color", "seed", "plan", "mode", "word", "fit", "direction", "detail", "scatter", "playback", "hold"]
+            } else {
+                &["aspect", "duration", "backdrop", "color", "effect", "density", "seed", "cycles", "path", "plan", "clip", "layout"]
+            };
+            for &field in fields {
                 for value in values.as_array().unwrap() {
                     cases.push(json!({ "id": "n", "type": ty, "fields": { (field): value } }));
                 }
             }
         }
+        for fields in [
+            json!({"word": "🌸".repeat(64)}), json!({"word": "🌸".repeat(65)}), json!({"word": " A\nB "}),
+            json!({"word": " ".repeat(256)}), json!({"word": " ".repeat(257)}), json!({"mode":"gather", "word": false}),
+            json!({"plan": {"scatter": 0, "playback": "once"}, "scatter": "bad", "backdrop": "night"}),
+        ] {
+            cases.push(json!({"id":"n", "type":"particlemorph", "fields":fields}));
+        }
+        cases.push(json!({"id":"n", "type":"inktransition", "fields":{"plan":{"direction":"center"}, "direction":"bad", "fit":"contain"}}));
         let read = with_chromium("test", |session| {
             let folder = TempDir::new()?;
             session.open(&folder, &PAGE, Vec::new(), None)?.evaluate_promise(&format!(

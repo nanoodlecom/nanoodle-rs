@@ -203,7 +203,12 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
         ));
     }
     let spec = target.spec()?;
-    if is_never_wired(&link.to_port) && (link.to_port != "branch" || target.ty == "decide") {
+    let controls_planning = match link.to_port.as_str() {
+        "branch" => target.ty == "decide",
+        "target" => target.ty == "motiondirector",
+        field => is_never_wired(field),
+    };
+    if controls_planning {
         return issue(ErrorCode::UnsupportedTargetPort, format!(
             "{link} uses unsupported target port \"{}\" — it has to be fixed in the graph and cannot come from a wire", link.to_port
         ));
@@ -214,9 +219,9 @@ pub(crate) fn wire_issue(graph: &Graph, wiring: &Wiring, link: &Link) -> Option<
         ));
     }
     let output = source.spec()?;
-    if matches!(target.ty.as_str(), "motiondirector" | "animate2d" | "particles") && !is_run_if(link) {
+    if crate::spec::is_motion_step(&target.ty) && !is_run_if(link) {
         let (kind, message) = match link.to_port.as_str() {
-            "image" | "background" => (Kind::Image, "Connect a picture to this animation input."),
+            "image" | "image2" | "background" => (Kind::Image, "Connect a picture to this animation input."),
             _ => (Kind::Text, "Connect a text output to this motion setting."),
         };
         if motion_output(source, output, &link.from_port) != Some(kind) {
@@ -396,7 +401,7 @@ fn read_node(raw: Value) -> std::result::Result<(Node, String), &'static str> {
     if let Some(Value::Object(implied)) = implied {
         fields.extend(implied.clone());
     }
-    if ty == "motiondirector" {
+    if matches!(ty, "motiondirector" | "particlemorph" | "inktransition") {
         if let Some(plan) = fields.get_mut("plan").filter(|value| value.is_object()) {
             *plan = compact_json(plan).into();
         }

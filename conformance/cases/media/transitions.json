@@ -1,0 +1,587 @@
+[
+  {
+    "name": "images",
+    "note": "Both pictures are local. A wired plan replaces broken text. The second picture replaces the word. A loop returns to red, while a one-way ink wipe ends on red and preserves the margins.",
+    "requires": [
+      "chrome",
+      "ffmpeg",
+      "h264"
+    ],
+    "killAfterMs": 150000,
+    "serial": true,
+    "apiKey": null,
+    "assets": {
+      "red": {
+        "png": [
+          64,
+          64,
+          "#e02020"
+        ]
+      },
+      "blue": {
+        "png": [
+          64,
+          64,
+          "#2040e0"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "r",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:red}}"
+          }
+        },
+        {
+          "id": "b",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:blue}}"
+          }
+        },
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "{\"duration\":1,\"scatter\":0,\"seed\":9999}"
+          }
+        },
+        {
+          "id": "p",
+          "type": "particlemorph",
+          "name": "Sparks",
+          "fields": {
+            "plan": "{",
+            "word": "invalid\nword",
+            "scatter": "44",
+            "backdrop": "solid",
+            "color": "#103020",
+            "aspect": "1:1"
+          }
+        },
+        {
+          "id": "i",
+          "type": "inktransition",
+          "name": "Paper",
+          "fields": {
+            "plan": {
+              "duration": 1,
+              "playback": "once",
+              "seed": 0
+            },
+            "duration": "31",
+            "direction": "down",
+            "fit": "contain",
+            "aspect": "9:16",
+            "color": "#103020"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "r-p-image",
+          "from": {
+            "node": "r",
+            "port": "image"
+          },
+          "to": {
+            "node": "p",
+            "port": "image"
+          }
+        },
+        {
+          "id": "b-p-image2",
+          "from": {
+            "node": "b",
+            "port": "image"
+          },
+          "to": {
+            "node": "p",
+            "port": "image2"
+          }
+        },
+        {
+          "id": "s-p-plan",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "p",
+            "port": "plan"
+          }
+        },
+        {
+          "id": "b-i-image",
+          "from": {
+            "node": "b",
+            "port": "image"
+          },
+          "to": {
+            "node": "i",
+            "port": "image"
+          }
+        },
+        {
+          "id": "r-i-image2",
+          "from": {
+            "node": "r",
+            "port": "image"
+          },
+          "to": {
+            "node": "i",
+            "port": "image2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "statuses": {
+        "p": "done",
+        "i": "done"
+      },
+      "costUsd": 0,
+      "costExact": true,
+      "requests": [],
+      "outputs": {
+        "Sparks": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [
+            [
+              480,
+              480,
+              "#e02020ff",
+              24,
+              0
+            ],
+            [
+              480,
+              480,
+              "#2040e0ff",
+              24,
+              12
+            ],
+            [
+              480,
+              480,
+              "#e02020ff",
+              24,
+              23
+            ],
+            [
+              24,
+              24,
+              "#103020ff",
+              24,
+              0
+            ]
+          ]
+        },
+        "Paper": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 720,
+          "height": 1280,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [
+            [
+              360,
+              640,
+              "#2040e0ff",
+              24,
+              0
+            ],
+            [
+              360,
+              640,
+              "#e02020ff",
+              24,
+              23
+            ],
+            [
+              360,
+              24,
+              "#103020ff",
+              24,
+              0
+            ],
+            [
+              360,
+              24,
+              "#103020ff",
+              24,
+              23
+            ]
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "directed",
+    "note": "A complete Ink transition plan replaces all hidden controls. Halfway through the one-way wipe the right side has changed to blue and the left is still red.",
+    "requires": [
+      "chrome",
+      "ffmpeg",
+      "h264"
+    ],
+    "killAfterMs": 150000,
+    "serial": true,
+    "assets": {
+      "red": {
+        "png": [
+          64,
+          64,
+          "#e02020"
+        ]
+      },
+      "blue": {
+        "png": [
+          64,
+          64,
+          "#2040e0"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "r",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:red}}"
+          }
+        },
+        {
+          "id": "b",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:blue}}"
+          }
+        },
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Move the ink from right to left.",
+            "target": "inktransition",
+            "plan": {
+              "duration": 1,
+              "hold": 0,
+              "detail": 0,
+              "playback": "once"
+            }
+          }
+        },
+        {
+          "id": "i",
+          "type": "inktransition",
+          "name": "Reveal",
+          "fields": {
+            "plan": "{",
+            "duration": 31,
+            "hold": -1,
+            "detail": 151,
+            "direction": "down"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "r-i-image",
+          "from": {
+            "node": "r",
+            "port": "image"
+          },
+          "to": {
+            "node": "i",
+            "port": "image"
+          }
+        },
+        {
+          "id": "b-i-image2",
+          "from": {
+            "node": "b",
+            "port": "image"
+          },
+          "to": {
+            "node": "i",
+            "port": "image2"
+          }
+        },
+        {
+          "id": "d-i-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "i",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -3 +3 @@\n-  \"direction\": \"right\",\n+  \"direction\": \"left\",",
+        "cost": 0.0123
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "d": "done",
+        "i": "done"
+      },
+      "costUsd": 0.0123,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\nInk transition. detail controls the roughness of the ink edge, 0 to 150 percent. direction is right, left, up, down or center (spread out from the center).\nduration is the entire clip length in seconds, 1 to 30. playback is once (first image to last) or loop (there and back).\nhold is the percentage of each pass to pause at EACH end, 0 to 40. seed is a whole number from 0 to 9999. Change seed only to request a new pattern. Keep numbers numeric. The artwork is supplied separately.\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Move the ink from right to left.\nFile: motion.json\nContent:\n{\n  \"detail\": 0,\n  \"direction\": \"right\",\n  \"duration\": 1,\n  \"playback\": \"once\",\n  \"hold\": 0,\n  \"seed\": 42\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ],
+      "outputs": {
+        "Reveal": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 1280,
+          "height": 720,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [
+            [
+              640,
+              360,
+              "#e02020ff",
+              24,
+              0
+            ],
+            [
+              80,
+              360,
+              "#e02020ff",
+              24,
+              12
+            ],
+            [
+              1200,
+              360,
+              "#2040e0ff",
+              24,
+              12
+            ],
+            [
+              640,
+              360,
+              "#2040e0ff",
+              24,
+              23
+            ]
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "directed-morph",
+    "note": "A wired word replaces invalid text and a matching Particle morph plan sets playback to once. The last frame has a gold letter on green.",
+    "requires": [
+      "chrome",
+      "ffmpeg",
+      "h264"
+    ],
+    "killAfterMs": 150000,
+    "serial": true,
+    "assets": {
+      "red": {
+        "png": [
+          64,
+          64,
+          "#e02020"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "r",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:red}}"
+          }
+        },
+        {
+          "id": "w",
+          "type": "text",
+          "fields": {
+            "text": "  I  "
+          }
+        },
+        {
+          "id": "d",
+          "type": "motiondirector",
+          "name": "d",
+          "fields": {
+            "model": "m",
+            "prompt": "Make it one-way.",
+            "target": "particlemorph",
+            "plan": "{\"duration\":1,\"scatter\":22,\"seed\":0}"
+          }
+        },
+        {
+          "id": "p",
+          "type": "particlemorph",
+          "name": "Title",
+          "fields": {
+            "word": "broken\nword",
+            "backdrop": "solid",
+            "color": "#103020",
+            "aspect": "1:1",
+            "scatter": -1,
+            "plan": "{"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "r-p-image",
+          "from": {
+            "node": "r",
+            "port": "image"
+          },
+          "to": {
+            "node": "p",
+            "port": "image"
+          }
+        },
+        {
+          "id": "w-p-word",
+          "from": {
+            "node": "w",
+            "port": "text"
+          },
+          "to": {
+            "node": "p",
+            "port": "word"
+          }
+        },
+        {
+          "id": "d-p-plan",
+          "from": {
+            "node": "d",
+            "port": "text"
+          },
+          "to": {
+            "node": "p",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -4 +4 @@\n-  \"playback\": \"loop\",\n+  \"playback\": \"once\",",
+        "cost": 0.0123
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "d": "done",
+        "p": "done"
+      },
+      "costUsd": 0.0123,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\nParticle morph. scatter controls the spread of the particles, 0 to 150 percent.\nduration is the entire clip length in seconds, 1 to 30. playback is once (first image to last) or loop (there and back).\nhold is the percentage of each pass to pause at EACH end, 0 to 40. seed is a whole number from 0 to 9999. Change seed only to request a new pattern. Keep numbers numeric. The artwork is supplied separately.\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Make it one-way.\nFile: motion.json\nContent:\n{\n  \"scatter\": 22,\n  \"duration\": 1,\n  \"playback\": \"loop\",\n  \"hold\": 10,\n  \"seed\": 0\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ],
+      "outputs": {
+        "Title": {
+          "$media": "video/mp4",
+          "codec": "h264",
+          "pixfmt": "yuv420p",
+          "width": 960,
+          "height": 960,
+          "frames": 24,
+          "seconds": 1,
+          "audio": false,
+          "pixels": [
+            [
+              480,
+              480,
+              "#e02020ff",
+              24,
+              0
+            ],
+            [
+              480,
+              480,
+              "#ff9b55ff",
+              66,
+              23
+            ],
+            [
+              24,
+              24,
+              "#103020ff",
+              24,
+              23
+            ]
+          ]
+        }
+      }
+    }
+  }
+]

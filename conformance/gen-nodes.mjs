@@ -83,6 +83,7 @@ const NEEDS = {
   vframes: ["ffmpeg"], extractaudio: ["ffmpeg"], soundtrack: ["ffmpeg"], mixaudio: ["ffmpeg"], trimvideo: ["ffmpeg"], overlayvideo: ["ffmpeg"], depthshift: ["ffmpeg"],
   render3d: ["chrome"], game: ["chrome"], draw2d: ["chrome"], build3d: ["chrome"], lettering: ["chrome"], vlettering: ["chrome", "ffmpeg"],
   particles: ["chrome", "ffmpeg"], animate2d: ["chrome", "ffmpeg"],
+  particlemorph: ["chrome", "ffmpeg"], inktransition: ["chrome", "ffmpeg"],
 };
 
 // The same, but only in one case.
@@ -101,7 +102,7 @@ const NEEDS_WHEN = {
 const OUTPUT_NAMES = { split: { field: "names", default: SPLIT_NAMES, max: SPLIT_MAX } };
 
 // Settings of the run itself, which never take a wire. A wire to one is refused with unsupported-target-port.
-const NEVER_WIRED = ["onError", "branch"];
+const NEVER_WIRED = ["onError", "branch", "target"];
 
 // Used when the model field is blank. Every other paid step without a model is refused (no-model).
 const DEFAULT_MODEL = { model3d: MODEL3D_IMAGE_DEFAULT, cleanvoice: CLEANVOICE_DEFAULT_MODEL, splitsong: SONG_SPLITTER, videosound: VIDEO_SOUND_MODEL };

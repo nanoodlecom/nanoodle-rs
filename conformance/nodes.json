@@ -9,7 +9,8 @@
  ],
  "neverWired": [
   "onError",
-  "branch"
+  "branch",
+  "target"
  ],
  "maxFrames": 48,
  "nodes": {
@@ -1351,6 +1352,135 @@
     }
    ]
   },
+  "inktransition": {
+   "title": "Ink transition",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image",
+    "image2"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "color",
+    "detail",
+    "direction",
+    "duration",
+    "fit",
+    "hold",
+    "plan",
+    "playback",
+    "seed",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "direction",
+     "label": "Ink direction",
+     "kind": "select",
+     "options": [
+      "right",
+      "left",
+      "up",
+      "down",
+      "center"
+     ],
+     "default": "right"
+    },
+    {
+     "field": "detail",
+     "label": "Edge detail (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 150,
+     "default": "74"
+    },
+    {
+     "field": "fit",
+     "label": "Picture fit",
+     "kind": "select",
+     "options": [
+      "cover",
+      "contain"
+     ],
+     "default": "cover"
+    },
+    {
+     "field": "color",
+     "label": "Background color",
+     "kind": "color",
+     "default": "#0a1320"
+    },
+    {
+     "field": "playback",
+     "label": "Playback",
+     "kind": "select",
+     "options": [
+      "loop",
+      "once"
+     ],
+     "default": "loop"
+    },
+    {
+     "field": "hold",
+     "label": "Hold each end (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 40,
+     "default": "6"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "8"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "42"
+    },
+    {
+     "field": "plan",
+     "label": "Motion plan",
+     "kind": "textarea"
+    }
+   ]
+  },
   "inpaint": {
    "title": "Inpaint",
    "runs": "network",
@@ -2233,6 +2363,17 @@
      "kind": "model"
     },
     {
+     "field": "target",
+     "label": "Animation",
+     "kind": "select",
+     "options": [
+      "animate2d",
+      "particlemorph",
+      "inktransition"
+     ],
+     "default": "animate2d"
+    },
+    {
      "field": "plan",
      "label": "Starting plan",
      "kind": "textarea"
@@ -2478,6 +2619,148 @@
       "both"
      ],
      "default": "below"
+    }
+   ]
+  },
+  "particlemorph": {
+   "title": "Particle morph",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image",
+    "image2"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "aspect",
+    "backdrop",
+    "color",
+    "duration",
+    "hold",
+    "mode",
+    "plan",
+    "playback",
+    "scatter",
+    "seed",
+    "timeoutMs",
+    "word"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "video",
+     "type": "video"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome",
+    "ffmpeg"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "mode",
+     "label": "Action",
+     "kind": "select",
+     "options": [
+      "morph",
+      "scatter",
+      "gather"
+     ],
+     "default": "morph"
+    },
+    {
+     "field": "word",
+     "label": "End word",
+     "kind": "text",
+     "when": [
+      "mode",
+      "morph"
+     ],
+     "default": "BLOOM"
+    },
+    {
+     "field": "scatter",
+     "label": "Scatter (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 150,
+     "default": "83"
+    },
+    {
+     "field": "backdrop",
+     "label": "Background",
+     "kind": "select",
+     "options": [
+      "night",
+      "solid"
+     ],
+     "default": "night"
+    },
+    {
+     "field": "color",
+     "label": "Background color",
+     "kind": "color",
+     "when": [
+      "backdrop",
+      "solid"
+     ],
+     "default": "#101522"
+    },
+    {
+     "field": "playback",
+     "label": "Playback",
+     "kind": "select",
+     "options": [
+      "loop",
+      "once"
+     ],
+     "default": "loop"
+    },
+    {
+     "field": "hold",
+     "label": "Hold each end (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 40,
+     "default": "10"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 1,
+     "max": 30,
+     "default": "8"
+    },
+    {
+     "field": "aspect",
+     "label": "Shape",
+     "kind": "select",
+     "options": [
+      "16:9",
+      "9:16",
+      "1:1"
+     ],
+     "default": "16:9"
+    },
+    {
+     "field": "seed",
+     "label": "Pattern seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "plan",
+     "label": "Motion plan",
+     "kind": "textarea"
     }
    ]
   },

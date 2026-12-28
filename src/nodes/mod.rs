@@ -83,7 +83,7 @@ fn dispatch(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutcome> {
         }
         "render3d" => render3d::run_render3d(node, inputs),
         "lettering" => page_drawing::run_lettering(node, inputs),
-        "vlettering" | "animate2d" | "particles" => local_media::film::run(node, inputs, step),
+        ty if ty == "vlettering" || crate::spec::is_motion_film(ty) => local_media::film::run(node, inputs, step),
         "qr" => qr_code::run_qr(node, inputs, step),
         "inpaint" => image::run_inpaint(node, inputs, step),
         "game" => makers::run(Maker::Game, node, inputs, step),

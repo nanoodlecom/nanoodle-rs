@@ -68,11 +68,13 @@ If one input is given twice, the last one counts.
 
 Settings are listed as `nodeId.field`. You can also use the step's name and field (`Poster.size`), its title and field (`Image.size`) when it has no name, or the field alone when only one step has it. A wired setting is not in the list. `x` and `y` of `overlayvideo` are listed only when the workflow holds a value for them that is not blank, and its `place` only while one of the two is neither set nor wired, because an exact position takes over from the place. For the same reason the `place` of `vlettering` is listed only while its `y` is neither set nor wired, and the `path` of `animate2d` while its `plan` is. The `plan`, `layout` and `clip` of an `animate2d` step are not listed: they come from the file or a wire. `x` and `y` of `lettering` are listed with `when: ["backing", "color"]`, and without it when `background` is wired. A `mixaudio` step has a volume and a start for each port with a sound: `volume` and `start` for `audio`, `volume2` and `start2` for `audio2`. Each `start` is listed with `when: ["mode", "together"]`. A `vedit` step has a time for each wired keyframe: `keyframeTime` for `keyframe`, `keyframeTime2` for `keyframe2`. A locked step's settings are listed with `locked: true` and cannot be changed.
 
+On `particlemorph` and `inktransition`, `plan` is a text area. A saved object appears as compact JSON. A [transition plan](SPEC-motion-diff.md#transition-plans) can replace individual controls. Those controls stay in the list unless wired. On `particlemorph`, `word` is listed with `when: ["mode", "morph"]` and `color` with `when: ["backdrop", "solid"]`. An end picture on `image2` hides `word` unless an optional Image input can leave that port empty. The director's `target` can be set with `--set` and cannot be wired.
+
 The codes are `unknown-setting`, `ambiguous-name`, `wired` and `locked`. An input cannot be set with `--set`.
 
 ## How values are read
 
-These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way, and so are the saved and wired settings of [`particles` and `animate2d`](SPEC-engine.md#particle-backdrops-and-animate-2d).
+These rules hold for saved values, for `--input` and `--set`, and for values that arrive by wire. A text on a wire into a [setting that a model offers](SPEC-engine.md#text-wires-into-settings), the `start` or `length` of a cut, the size of a `resize`, a place in percent or the `temperature` of an `llm`, is read in another way, and so are the saved and wired settings of [`particles` and `animate2d`](SPEC-engine.md#particle-backdrops-and-animate-2d) and [`particlemorph` and `inktransition`](SPEC-engine.md#particle-morph-and-ink-transition).
 
 | Kind | Rule |
 | --- | --- |
@@ -195,6 +197,16 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `image` | guidance | number | — | — |
 | `image` | promptExpansion | boolean | — | true, false |
 | `image` | customCivitaiAir | text | blank | — (when model is custom-civitai) |
+| `inktransition` | direction | select | `right` | right, left, up, down, center |
+| `inktransition` | detail | number | `74` | 0 to 150 |
+| `inktransition` | fit | select | `cover` | cover, contain |
+| `inktransition` | color | color | `#0a1320` | — |
+| `inktransition` | playback | select | `loop` | loop, once |
+| `inktransition` | hold | number | `6` | 0 to 40 |
+| `inktransition` | duration | number | `8` | 1 to 30 |
+| `inktransition` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
+| `inktransition` | seed | number | `42` | 0 to 9999 |
+| `inktransition` | plan | textarea | — | — |
 | `inpaint` | size | select | `1024x1024` | suggested: 1024x1024, 1024x1536, 1536x1024, auto |
 | `inpaint` | aspect | select | blank | — |
 | `inpaint` | variations | number | `1` | — |
@@ -231,6 +243,7 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `mixaudio` | mode | select | `together` | together, sequence |
 | `mixaudio` | volume* | number | `100` | — (when the audio port with that number is wired) |
 | `mixaudio` | start* | number | `0` | — (when the audio port with that number is wired, and listed with when: [mode, together]) |
+| `motiondirector` | target | select | `animate2d` | animate2d, particlemorph, inktransition |
 | `motiondirector` | plan | textarea | — | — |
 | `music` | lyrics | textarea | — | — |
 | `music` | instrumental | boolean | — | true, false |
@@ -245,6 +258,17 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `overlayvideo` | start | number | `0` | — |
 | `overlayvideo` | ending | select | `stay` | stay, loop, leave |
 | `overlayvideo` | sound | select | `below` | below, top, both |
+| `particlemorph` | mode | select | `morph` | morph, scatter, gather |
+| `particlemorph` | word | text | `BLOOM` | — (when mode is morph) |
+| `particlemorph` | scatter | number | `83` | 0 to 150 |
+| `particlemorph` | backdrop | select | `night` | night, solid |
+| `particlemorph` | color | color | `#101522` | — (when backdrop is solid) |
+| `particlemorph` | playback | select | `loop` | loop, once |
+| `particlemorph` | hold | number | `10` | 0 to 40 |
+| `particlemorph` | duration | number | `8` | 1 to 30 |
+| `particlemorph` | aspect | select | `16:9` | 16:9, 9:16, 1:1 |
+| `particlemorph` | seed | number | `1` | 0 to 9999 |
+| `particlemorph` | plan | textarea | — | — |
 | `particles` | effect | select | `fireflies` | suggested: fireflies, current, stars, aurora, petals, galaxy, rain |
 | `particles` | density | select | `medium` | light, medium, dense |
 | `particles` | cycles | number | `1` | 1 to 4 |

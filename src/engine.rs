@@ -390,7 +390,7 @@ impl<'g> Run<'_, 'g> {
         let is_cut = |link: &&Link| matches!(graph.nodes[wiring.source(link)].ty.as_str(), "trim" | "extractaudio");
         step.cuts = wiring.inbound[index].iter().map(|&link| &graph.links[link]).filter(is_cut).map(|link| link.to_port.as_str()).collect();
         step.meshes = held_meshes(self.plan, index);
-        if node.ty == "animate2d" {
+        if crate::spec::is_motion_film(&node.ty) {
             step.sources = ready.supplied.iter().map(|(link, source)| crate::requirements::origin(link, source.node)).collect();
         }
         step.leads_to = wiring.outbound[index].iter().map(|&link| &graph.links[link]).map(|link| (link, &graph.nodes[wiring.target(link)])).collect();
@@ -403,6 +403,10 @@ impl<'g> Run<'_, 'g> {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
             stop.check()?;
+            if crate::spec::is_motion_step(&node.ty) {
+                let sources = ready.supplied.iter().map(|(link, _)| (*link, self.plan.nodes[wiring.source(link)].as_ref()));
+                crate::motion_director::check_sources(node, sources)?;
+            }
             let inputs = self.inputs(index, ready, &step)?;
             at_home.set(node.ty == "endpoint" && is_at_home(node, &inputs));
             if let Some(note) = note {

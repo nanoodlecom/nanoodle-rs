@@ -1,0 +1,287 @@
+[
+  {
+    "name": "particlemorph",
+    "note": "The wired plan takes precedence over the card. Only scatter changes. One request includes the editor's full Particle morph instructions.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "{\"duration\":1.5,\"hold\":5,\"playback\":\"once\",\"seed\":253}"
+          }
+        },
+        {
+          "id": "Plan",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "m",
+            "prompt": "  Draw the sparks closer.\n",
+            "target": "particlemorph",
+            "plan": "{"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-Plan-plan",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "Plan",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -2 +2 @@\n-  \"scatter\": 83,\n+  \"scatter\": 33,",
+        "cost": 0.0123
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "Plan": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"scatter\": 33,\n  \"duration\": 1.5,\n  \"playback\": \"once\",\n  \"hold\": 5,\n  \"seed\": 253\n}"
+      },
+      "costUsd": 0.0123,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "m",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\nParticle morph. scatter controls the spread of the particles, 0 to 150 percent.\nduration is the entire clip length in seconds, 1 to 30. playback is once (first image to last) or loop (there and back).\nhold is the percentage of each pass to pause at EACH end, 0 to 40. seed is a whole number from 0 to 9999. Change seed only to request a new pattern. Keep numbers numeric. The artwork is supplied separately.\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Draw the sparks closer.\nFile: motion.json\nContent:\n{\n  \"scatter\": 83,\n  \"duration\": 1.5,\n  \"playback\": \"once\",\n  \"hold\": 5,\n  \"seed\": 253\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "inktransition",
+    "note": "Changing Animation for one run selects the Ink transition plan. Gemini gets the instructions in the user message too.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "Plan",
+          "type": "motiondirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Spread from the center.",
+            "target": "animate2d"
+          }
+        }
+      ],
+      "links": []
+    },
+    "settings": {
+      "Plan.target": "inktransition"
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -3 +3 @@\n-  \"direction\": \"right\",\n+  \"direction\": \"center\",",
+        "cost": 0.0123
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "Plan": "done"
+      },
+      "outputs": {
+        "Plan": "{\n  \"detail\": 74,\n  \"direction\": \"center\",\n  \"duration\": 8,\n  \"playback\": \"loop\",\n  \"hold\": 6,\n  \"seed\": 42\n}"
+      },
+      "costUsd": 0.0123,
+      "costExact": true,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/api/v1/chat/completions",
+          "auth": true,
+          "bodyExact": {
+            "model": "google/gemini-4-helium",
+            "messages": [
+              {
+                "role": "system",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\nInk transition. detail controls the roughness of the ink edge, 0 to 150 percent. direction is right, left, up, down or center (spread out from the center).\nduration is the entire clip length in seconds, 1 to 30. playback is once (first image to last) or loop (there and back).\nhold is the percentage of each pass to pause at EACH end, 0 to 40. seed is a whole number from 0 to 9999. Change seed only to request a new pattern. Keep numbers numeric. The artwork is supplied separately.\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n"
+              },
+              {
+                "role": "user",
+                "content": "Edit only motion.json, the plan for one 2D animation. Return a unified diff with headers --- a/motion.json and +++ b/motion.json. Quote removed lines exactly. Keep every key and leave every unrequested setting unchanged. Keep the file valid JSON. Never add code or links.\n\nInk transition. detail controls the roughness of the ink edge, 0 to 150 percent. direction is right, left, up, down or center (spread out from the center).\nduration is the entire clip length in seconds, 1 to 30. playback is once (first image to last) or loop (there and back).\nhold is the percentage of each pass to pause at EACH end, 0 to 40. seed is a whole number from 0 to 9999. Change seed only to request a new pattern. Keep numbers numeric. The artwork is supplied separately.\nOutput a full unified git diff into a \"```diff\" block.\nReturn a unified diff that git apply can read. Use relative paths, both file headers and accurate hunk counts. Include unchanged context when available.\n```diff\ndiff --git a/file.py b/file.py\n--- a/file.py\n+++ b/file.py\n@@ -1,2 +1,2 @@\n-def old():\n+def new():\n     return 42\n```\nUse --- /dev/null to create a file and +++ /dev/null to delete one. A deletion must remove the entire original file. Preserve unrelated text and final newlines.\n\nSpread from the center.\nFile: motion.json\nContent:\n{\n  \"detail\": 74,\n  \"direction\": \"right\",\n  \"duration\": 8,\n  \"playback\": \"loop\",\n  \"hold\": 6,\n  \"seed\": 42\n}"
+              }
+            ],
+            "temperature": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "bad-edits",
+    "note": "An edit cannot exceed a limit, repeat or remove a setting, or introduce a setting of the other target. Every paid request counts and none is retried.",
+    "graph": {
+      "nodes": [
+        {
+          "id": "scatter",
+          "type": "motiondirector",
+          "name": "scatter",
+          "fields": {
+            "model": "m",
+            "prompt": "scatter: change the plan",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "detail",
+          "type": "motiondirector",
+          "name": "detail",
+          "fields": {
+            "model": "m",
+            "prompt": "detail: change the plan",
+            "target": "inktransition"
+          }
+        },
+        {
+          "id": "direction",
+          "type": "motiondirector",
+          "name": "direction",
+          "fields": {
+            "model": "m",
+            "prompt": "direction: change the plan",
+            "target": "inktransition"
+          }
+        },
+        {
+          "id": "repeat",
+          "type": "motiondirector",
+          "name": "repeat",
+          "fields": {
+            "model": "m",
+            "prompt": "repeat: change the plan",
+            "target": "particlemorph"
+          }
+        },
+        {
+          "id": "remove",
+          "type": "motiondirector",
+          "name": "remove",
+          "fields": {
+            "model": "m",
+            "prompt": "remove: change the plan",
+            "target": "inktransition"
+          }
+        },
+        {
+          "id": "foreign",
+          "type": "motiondirector",
+          "name": "foreign",
+          "fields": {
+            "model": "m",
+            "prompt": "foreign: change the plan",
+            "target": "particlemorph"
+          }
+        }
+      ],
+      "links": []
+    },
+    "routes": [
+      {
+        "path": "chat",
+        "match": "\"scatter: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -2 +2 @@\n-  \"scatter\": 83,\n+  \"scatter\": 151,",
+        "cost": 0.01
+      },
+      {
+        "path": "chat",
+        "match": "\"detail: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -2 +2 @@\n-  \"detail\": 74,\n+  \"detail\": -1,",
+        "cost": 0.01
+      },
+      {
+        "path": "chat",
+        "match": "\"direction: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -3 +3 @@\n-  \"direction\": \"right\",\n+  \"direction\": \"orbit\",",
+        "cost": 0.01
+      },
+      {
+        "path": "chat",
+        "match": "\"repeat: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -2 +2,2 @@\n-  \"scatter\": 83,\n+  \"scatter\": 33,\n+  \"hold\": 4,",
+        "cost": 0.01
+      },
+      {
+        "path": "chat",
+        "match": "\"remove: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -3 +3,0 @@\n-  \"direction\": \"right\",",
+        "cost": 0.01
+      },
+      {
+        "path": "chat",
+        "match": "\"foreign: ",
+        "say": "--- a/motion.json\n+++ b/motion.json\n@@ -2 +2,2 @@\n-  \"scatter\": 83,\n+  \"scatter\": 33,\n+  \"detail\": 5,",
+        "cost": 0.01
+      }
+    ],
+    "expect": {
+      "exit": 1,
+      "runError": "empty-result",
+      "statuses": {
+        "scatter": "error",
+        "detail": "error",
+        "direction": "error",
+        "repeat": "error",
+        "remove": "error",
+        "foreign": "error"
+      },
+      "errors": [
+        {
+          "nodeId": "scatter",
+          "code": "empty-result"
+        },
+        {
+          "nodeId": "detail",
+          "code": "empty-result"
+        },
+        {
+          "nodeId": "direction",
+          "code": "empty-result"
+        },
+        {
+          "nodeId": "repeat",
+          "code": "empty-result"
+        },
+        {
+          "nodeId": "remove",
+          "code": "empty-result"
+        },
+        {
+          "nodeId": "foreign",
+          "code": "empty-result"
+        }
+      ],
+      "requestCount": 6,
+      "costUsd": 0.06,
+      "costExact": true
+    }
+  }
+]

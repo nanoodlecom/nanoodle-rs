@@ -181,7 +181,7 @@ Source, by task:
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `more_image_settings`, `own_mask`, `music_files`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
 | `motion_director`, `motion-director.txt`, `motion_diff` | [Motion director](SPEC-motion-diff.md) sends one chat request, then applies the reply to one file in memory |
-| `motion_plan`, `motion` | Validate the motion plan, the matching sprite sheet and layout, and the particle settings before a run |
+| `motion_plan`, `motion` | Validate animation and transition plans, sprite pairs, particle settings and the end word before a run |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
 | `nodes/` | Text, choice, join, chat, pictures and Decide, and how the pictures of a step share a request |
 | `documents`, `split_text`, `compare` | Reading and checking the file of a Document input, what a Split text step takes out of a text, and what a Compare answers |
@@ -194,7 +194,7 @@ Source, by task:
 | `local_links`, `local_links/` | Which links lead to this computer or its network, and which of them are opened, and for whom |
 | `public_link` | The public link of an Image, Audio or Video input |
 | `once` | What several steps need and one of them makes |
-| `media`, `local_media`, `local_media/` | Files, the local steps for pictures, sound, video, Video lettering and sprites, and making a picture fit for a model and small enough for a request |
+| `media`, `local_media`, `local_media/` | Read files, fit pictures to model limits and process pictures, sound, video and sprites locally. Stream frames from the bundled editor to FFmpeg for Animate 2D, Particle backdrop, Particle morph, Ink transition and Video lettering |
 | `render3d`, `render3d-assets/`, `mesh_file` | Render 3D, and telling the kinds of 3D files apart |
 | `chromium`, `chromium/` | Opens one of our pages in a local Chromium, for `render3d`, `page_drawing` and local films, and passes on what the page sends. Pages for `makers` reach nothing |
 | `page_drawing`, `lettering`, `texture_recipe`, `page-assets/` | Lettering, QR codes in a material and Texture maker recipes, drawn by the website's own modules, and SVG as pixels |

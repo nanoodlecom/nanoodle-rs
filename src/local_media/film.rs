@@ -1,4 +1,4 @@
-//! Video lettering, Particle backdrop and Animate 2D. The website's own
+//! Video lettering and the four local motion steps. The website's own
 //! modules draw in Chromium. ffmpeg writes the film, and for Video lettering
 //! also reads the clip behind the words. Pictures pass through one at a time.
 //! `page-assets/README.md` describes what the page sends.
@@ -35,6 +35,8 @@ pub(crate) fn run(node: &Node, inputs: &Inputs, step: &Step) -> Result<NodeOutco
     let name = match node.ty.as_str() {
         "particles" => "particles",
         "animate2d" => "animate2d",
+        "particlemorph" => "particlemorph",
+        "inktransition" => "inktransition",
         "vlettering" => "vlettering",
         _ => unreachable!("not a film step"),
     };
@@ -346,7 +348,7 @@ fn draw(session: &Session, node: &Node, inputs: &Inputs, step: &Step) -> Result<
         ("vlettering", clip, song)
     } else {
         input.insert("type".into(), node.ty.clone().into());
-        let pictures = ["image", "background"].map(|port| (port, inputs.text(port)));
+        let pictures = ["image", "image2", "background"].map(|port| (port, inputs.text(port)));
         pictures_for(session, pictures, &mut files, &mut input)?;
         ("motion", None, None)
     };

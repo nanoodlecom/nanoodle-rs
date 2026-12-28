@@ -70,7 +70,7 @@ A wire goes from an output port to an input port:
 - The target can be an input port or a field. A wire into a field replaces the saved value for the run. A blank value that arrives by wire counts as blank. The saved value does not come back. [Two kinds of wire](SPEC-engine.md#wires-that-leave-a-field-alone) leave the field alone. A text for a [setting of a model](SPEC-engine.md#text-wires-into-settings) is read as a person would read it. When the wire brings nothing at all, because its step was skipped, the saved value is read as if there were no wire. One that cannot be read then counts as unset.
 - One input takes one wire. Two wires into one input are refused when both are sure to deliver. They are allowed when a [route or gate](SPEC-engine.md#gates-and-routes) can switch one of them off, or when a source port can stay empty.
 - `runIf` is an input port of every type but `text`, `choice`, `upload`, `aupload`, `vupload`, `mupload`, `dupload` and `comment`. It only decides [whether the step runs](SPEC-engine.md#run-only-if), so it takes any number of wires, from any output port but the `document` of a `dupload`. It is no field.
-- `onError` and `branch` cannot be wired.
+- `onError`, `branch` and the Motion director's `target` cannot be wired.
 
 ### Files in the graph
 
@@ -161,8 +161,8 @@ These problems are warnings on load, so that you can inspect and repair the file
 | A wire from a port that the type does not have | `invalid-source-port` |
 | A wire to a port that the type does not have | `invalid-target-port` |
 | A wire from `document` of a `dupload` to a port that is not called `document`, or one to `document` of an `llm` from anything else | `invalid-target-port` |
-| A wire that does not bring a text into a setting of `motiondirector`, `animate2d` or `particles`, or one that does not bring a picture to `image` or `background` of `animate2d` and `particles`. `yes`, `no` and `decision` count as text. A wire to `runIf` may bring anything | `invalid-target-port` |
-| A wire into `onError` or into `branch` of a Decide | `unsupported-target-port` |
+| A wire of the wrong kind into `motiondirector`, `animate2d`, `particles`, `particlemorph` or `inktransition`. Their `image`, `image2` and `background` ports require pictures. The other ports require text, including `yes`, `no` and `decision`. A wire to `runIf` may bring anything | `invalid-target-port` |
+| A wire into `onError`, into `branch` of a Decide or into `target` of a Motion director | `unsupported-target-port` |
 | Two wires that are sure to compete for one input | `competing-input-wires` |
 
 The messages for a wire that leads nowhere have the ids of both steps, `{from}` and `{to}`, and `(missing)` for a name that is not there:
@@ -207,7 +207,7 @@ How to read the tables:
 - `img1…` stands for `img1`, `img2`, `img3` and so on. The number decides the order. Gaps are fine. The number may be missing for the first one (`img`).
 - `image2…` starts at 2. The first port is `image`.
 - `modelOpts.<key>` stands for one option of the model, such as `modelOpts.quality`. It is a target for wires only. The file keeps the option inside `modelOpts`.
-- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime*`, `matchSource`, `names` and `op`.
+- Every name under **Fields** can also be the target of a wire, except `branch`, `keyframeTime*`, `matchSource`, `names`, `op` and the Motion director's `target`.
 - [`runIf`](#a-wire), an input port of almost every type, is not in the tables.
 - A model may return fewer files than there are output ports.
 - **Needs** says what must be wired or filled in. A run without it is refused with `missing-input`.
@@ -246,6 +246,8 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `lettering` | Lettering | material, background | image | text, font, finish, x, y, color, backing, backgroundColor, shape | text |
 | `vlettering` | Video lettering | video, background, audio, material | video | text, finish, font, color, backgroundColor, size, place, x, y, start, ending, aspect, duration | text |
 | `particles` | Particle backdrop | background | video | effect, density, cycles, seed, aspect, duration | — |
+| `particlemorph` | Particle morph | image, image2 | video | mode, word, scatter, backdrop, color, playback, hold, duration, aspect, seed, plan | — |
+| `inktransition` | Ink transition | image, image2 | video | direction, detail, fit, color, playback, hold, duration, aspect, seed, plan | — |
 | `animate2d` | Animate 2D | image, background | video | path, plan, layout, clip, duration, aspect, backdrop, color, effect, density, cycles, seed | — |
 | `depthshift` | Depth Shift | image, depth | video | shiftX, shiftY, frames, fps | image, depth |
 | `comment` | Comment | — | — | — | — |
@@ -264,7 +266,7 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | `game` | Game | image, image2…, mesh, mesh2…, vid1, vid2…, audio, game | game, image, map, cast, report | model, prompt, rounds, reasoningEffort, game | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `draw2d` | Draw 2D | image, image2…, drawing | image, sheet, layout, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
-| `motiondirector` | Motion director | — | text | model, prompt, plan | prompt |
+| `motiondirector` | Motion director | — | text | model, prompt, target, plan | prompt |
 | `vision` | Vision | image | text | model, q | image |
 | `decide` | Decide | text, img1… | text, image, yes, no, decision | model, mode, question, options, levels, gate, branch | see [Decide](SPEC-engine.md#decide) |
 | `image` | Image | — | image, images, picture1…picture99 | model, prompt, size, variations, seed, sel, aspect, negativePrompt, steps, guidance, promptExpansion, customCivitaiAir, loraUrl, loraStrength, loras, modelOpts, modelOpts.<key> | prompt |

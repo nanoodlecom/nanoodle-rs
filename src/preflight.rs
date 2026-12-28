@@ -701,8 +701,8 @@ impl Plan<'_> {
     fn brings_early(&self, index: usize, fields: &[&Link]) -> Result<Changes> {
         let node = &*self.nodes[index];
         let text_of = |link: &Link| self.sure_text(link);
-        let looks_ahead = matches!(node.ty.as_str(),
-            "vlettering" | "particles" | "animate2d" | "motiondirector" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
+        let looks_ahead = crate::spec::is_motion_step(&node.ty)
+            || matches!(node.ty.as_str(), "vlettering" | "upload" | "aupload" | "vupload" | "dupload" | "split" | "compare");
         let is_blank_text = |port: &str| matches!(brought_to(port, fields, &text_of), Brought::Text(text) if js_trim(&text).is_empty());
         let early: Vec<&Link> = fields.iter().copied().filter(|link| {
             looks_ahead || may_misread(node, &link.to_port) || is_blank_text(&link.to_port)
@@ -835,7 +835,9 @@ impl Plan<'_> {
                 self.check_written_links(index, &filled, &users).map_err(at_node)?;
             }
             let spoken = Some(self.spoken(index)).filter(|_| node.ty == "tts").and_then(Brought::text);
-            let origins: Vec<_> = if node.ty == "animate2d" {
+            let origins: Vec<_> = if crate::spec::is_motion_step(&node.ty) {
+                let sure = self.wires(index).filter(|link| self.certain[self.wiring.source(link)]);
+                crate::motion_director::check_sources(own, sure.map(|link| (link, self.source(link)))).map_err(at_node)?;
                 self.wires(index).map(|link| crate::requirements::origin(link, self.source(link))).collect()
             } else {
                 Vec::new()

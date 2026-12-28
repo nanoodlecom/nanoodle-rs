@@ -1,0 +1,419 @@
+[
+  {
+    "name": "defaults",
+    "note": "The two local films have optional pictures, different defaults and a video output. A saved plan object is exposed as JSON text.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "particlemorph",
+          "fields": {}
+        },
+        {
+          "id": "i",
+          "type": "inktransition",
+          "fields": {
+            "plan": {
+              "direction": "up"
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "inputs": [],
+        "settings": [
+          {
+            "key": "p.mode",
+            "kind": "select",
+            "def": "morph",
+            "options": [
+              "morph",
+              "scatter",
+              "gather"
+            ]
+          },
+          {
+            "key": "p.word",
+            "def": "BLOOM",
+            "kind": "text",
+            "when": [
+              "mode",
+              "morph"
+            ]
+          },
+          {
+            "key": "p.scatter",
+            "kind": "number",
+            "def": "83",
+            "min": 0,
+            "max": 150
+          },
+          {
+            "key": "p.backdrop",
+            "kind": "select",
+            "def": "night",
+            "options": [
+              "night",
+              "solid"
+            ]
+          },
+          {
+            "key": "p.color",
+            "kind": "color",
+            "def": "#101522",
+            "when": [
+              "backdrop",
+              "solid"
+            ]
+          },
+          {
+            "key": "p.playback",
+            "kind": "select",
+            "def": "loop",
+            "options": [
+              "loop",
+              "once"
+            ]
+          },
+          {
+            "key": "p.hold",
+            "kind": "number",
+            "def": "10",
+            "min": 0,
+            "max": 40
+          },
+          {
+            "key": "p.duration",
+            "kind": "number",
+            "def": "8",
+            "min": 1,
+            "max": 30
+          },
+          {
+            "key": "p.aspect",
+            "kind": "select",
+            "def": "16:9",
+            "options": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ]
+          },
+          {
+            "key": "p.seed",
+            "kind": "number",
+            "def": "1",
+            "min": 0,
+            "max": 9999
+          },
+          {
+            "key": "p.plan",
+            "kind": "textarea"
+          },
+          {
+            "key": "i.direction",
+            "kind": "select",
+            "def": "right",
+            "options": [
+              "right",
+              "left",
+              "up",
+              "down",
+              "center"
+            ]
+          },
+          {
+            "key": "i.detail",
+            "kind": "number",
+            "def": "74",
+            "min": 0,
+            "max": 150
+          },
+          {
+            "key": "i.fit",
+            "kind": "select",
+            "def": "cover",
+            "options": [
+              "cover",
+              "contain"
+            ]
+          },
+          {
+            "key": "i.color",
+            "kind": "color",
+            "def": "#0a1320"
+          },
+          {
+            "key": "i.playback",
+            "kind": "select",
+            "def": "loop",
+            "options": [
+              "loop",
+              "once"
+            ]
+          },
+          {
+            "key": "i.hold",
+            "kind": "number",
+            "def": "6",
+            "min": 0,
+            "max": 40
+          },
+          {
+            "key": "i.duration",
+            "kind": "number",
+            "def": "8",
+            "min": 1,
+            "max": 30
+          },
+          {
+            "key": "i.aspect",
+            "kind": "select",
+            "def": "16:9",
+            "options": [
+              "16:9",
+              "9:16",
+              "1:1"
+            ]
+          },
+          {
+            "key": "i.seed",
+            "kind": "number",
+            "def": "42",
+            "min": 0,
+            "max": 9999
+          },
+          {
+            "key": "i.plan",
+            "kind": "textarea",
+            "def": "{\"direction\":\"up\"}"
+          }
+        ],
+        "outputs": [
+          {
+            "key": "Particle morph",
+            "type": "particlemorph",
+            "ports": [
+              {
+                "name": "video",
+                "type": "video"
+              }
+            ]
+          },
+          {
+            "key": "Ink transition",
+            "type": "inktransition",
+            "ports": [
+              {
+                "name": "video",
+                "type": "video"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "hidden",
+    "note": "A fixed end picture replaces the word. Wired settings are omitted.",
+    "command": "inspect",
+    "assets": {
+      "red": {
+        "png": [
+          64,
+          64,
+          "#e02020"
+        ]
+      }
+    },
+    "graph": {
+      "nodes": [
+        {
+          "id": "r",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:red}}"
+          }
+        },
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "{\"duration\":1}"
+          }
+        },
+        {
+          "id": "p",
+          "type": "particlemorph",
+          "fields": {}
+        },
+        {
+          "id": "i",
+          "type": "inktransition",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "r-p-image2",
+          "from": {
+            "node": "r",
+            "port": "image"
+          },
+          "to": {
+            "node": "p",
+            "port": "image2"
+          }
+        },
+        {
+          "id": "s-i-plan",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "i",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": [
+          {
+            "key": "p.mode"
+          },
+          {
+            "key": "p.scatter"
+          },
+          {
+            "key": "p.backdrop"
+          },
+          {
+            "key": "p.color"
+          },
+          {
+            "key": "p.playback"
+          },
+          {
+            "key": "p.hold"
+          },
+          {
+            "key": "p.duration"
+          },
+          {
+            "key": "p.aspect"
+          },
+          {
+            "key": "p.seed"
+          },
+          {
+            "key": "p.plan"
+          },
+          {
+            "key": "i.direction"
+          },
+          {
+            "key": "i.detail"
+          },
+          {
+            "key": "i.fit"
+          },
+          {
+            "key": "i.color"
+          },
+          {
+            "key": "i.playback"
+          },
+          {
+            "key": "i.hold"
+          },
+          {
+            "key": "i.duration"
+          },
+          {
+            "key": "i.aspect"
+          },
+          {
+            "key": "i.seed"
+          }
+        ],
+        "outputs": [
+          {
+            "key": "Particle morph",
+            "type": "particlemorph",
+            "ports": [
+              {
+                "name": "video",
+                "type": "video"
+              }
+            ]
+          },
+          {
+            "key": "Ink transition",
+            "type": "inktransition",
+            "ports": [
+              {
+                "name": "video",
+                "type": "video"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "optional",
+    "note": "An optional end picture can be missing, so the word remains a setting.",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "r",
+          "type": "upload",
+          "fields": {
+            "optional": true
+          }
+        },
+        {
+          "id": "p",
+          "type": "particlemorph",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "r-p-image2",
+          "from": {
+            "node": "r",
+            "port": "image"
+          },
+          "to": {
+            "node": "p",
+            "port": "image2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "warnings": [],
+      "report": {
+        "settings": {
+          "$contains": {
+            "key": "p.word",
+            "def": "BLOOM"
+          }
+        }
+      }
+    }
+  }
+]

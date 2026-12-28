@@ -421,10 +421,16 @@ pub(crate) fn derive_settings(graph: &Graph) -> Vec<Setting> {
         let ports = wired.get(node.id.as_str());
         let is_wired = |field: &str| ports.is_some_and(|ports| ports.contains(field));
         let preset = node.field_str("preset");
+        // A second picture replaces the end word, unless the upload can be left empty.
+        let fixed_end = node.ty == "particlemorph" && wiring.inbound[index].iter().any(|&i| {
+            let link = &graph.links[i];
+            let source = &graph.nodes[wiring.source(link)];
+            link.to_port == "image2" && !(source.ty == "upload" && source.optional())
+        });
         let is_set = |field: &str| stored(field).is_some();
         let is_replaced = |by: &[&str]| !by.is_empty() && by.iter().all(|field| is_set(field) || is_wired(field));
         for item in spec.settings.iter().filter(|item| !is_wired(item.field)) {
-            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) {
+            if item.only_set && !is_set(item.field) || is_replaced(&item.unless_set) || fixed_end && item.field == "word" {
                 continue;
             }
             // The number of stills may not drop below the highest wired one.

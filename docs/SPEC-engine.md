@@ -45,6 +45,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 | Words for `lettering` that are [too many](#lettering-and-texture-maker-recipes), or a text that is too long for a [`qr`](#qr-codes) | `invalid-input` |
 | Words for `vlettering` that all [start after the film ends](#video-lettering) | `invalid-input` |
 | A setting, plan or sprite layout of `particles` or `animate2d` that [the editor refuses](#particle-backdrops-and-animate-2d) | `invalid-setting`, `missing-input` |
+| A [transition](#particle-morph-and-ink-transition) with an invalid control, plan or end word, an end image that the action cannot use, or a Motion director connected to the wrong step or field | `invalid-setting`, `invalid-input` |
 | A `finish` of `vlettering` that does not exist, or a texture for a [`qr`](#qr-codes) that is no whole recipe | `invalid-setting` |
 | A plan, a prompt or a model that [Motion director](SPEC-motion-diff.md#before-the-request) cannot take | `invalid-setting`, `invalid-input`, `missing-input`, `no-model` |
 | A Choice without options, a pick with fewer than two pictures, fewer than two labels or levels | `missing-input` |
@@ -68,7 +69,7 @@ These stop the run with exit code 1, no request and a cost of 0. When one step i
 
 A wire decides, also when it brings a blank. Blank is a text of nothing but white space, and white space is everywhere what JavaScript's `\s` matches, U+00A0 and U+FEFF included. So an `upload` without a file that is marked `optional` leaves the port it is wired to empty: `image` and `mask` of `inpaint` and `image` of `model3d` are then missing, although the step holds a picture of its own. That is known before the run, and the run is refused before an earlier step is paid. The same goes for a blank `text` that is marked `optional`. A wire that brings nothing is over no limit, fills no place that a model needs, and brings no lyrics.
 
-**What a wire brings** is known when it comes from a `text`, a `choice` or the `text` of a `dupload` without a wire of its own, and no other wire into its port brings something else. The `document` of such a `dupload` is known too. That counts for the `model` of every step, which is then checked as if it was saved there, [fitted](#settings-when-a-wire-names-the-model), for the [settings of a model](#text-wires-into-settings), and for [`vlettering`](#video-lettering), [`particles`, `animate2d`](#particle-backdrops-and-animate-2d), [`motiondirector`](#motion-director), [`dupload`](#documents), [`split`](#split-text) and [`compare`](#compare). It also counts for every field of a step that holds a number, a color or JSON, such as `width`, `maxTokens`, `modelOpts`, `extraJson` and `timeoutMs`, and for the `url` of `transcribe` and `cleanvoice`. A text that leaves the field [alone](#wires-that-leave-a-field-alone) does not count as a wire. A blank one leaves any other field that takes text empty, so a step that needs a prompt is refused.
+**What a wire brings** is known when it comes from a `text`, a `choice` or the `text` of a `dupload` without a wire of its own, and no other wire into its port brings something else. The `document` of such a `dupload` is known too. That counts for the `model` of every step, which is then checked as if it was saved there, [fitted](#settings-when-a-wire-names-the-model), for the [settings of a model](#text-wires-into-settings), and for [`vlettering`](#video-lettering), [`particles`, `animate2d`](#particle-backdrops-and-animate-2d), [`particlemorph`, `inktransition`](#particle-morph-and-ink-transition), [`motiondirector`](#motion-director), [`dupload`](#documents), [`split`](#split-text) and [`compare`](#compare). It also counts for every field of a step that holds a number, a color or JSON, such as `width`, `maxTokens`, `modelOpts`, `extraJson` and `timeoutMs`, and for the `url` of `transcribe` and `cleanvoice`. A text that leaves the field [alone](#wires-that-leave-a-field-alone) does not count as a wire. A blank one leaves any other field that takes text empty, so a step that needs a prompt is refused.
 
 Not checked in advance, because the step may never run or the value is not known yet:
 
@@ -738,7 +739,7 @@ The prompts, the checks and the repairs are the same code in every executor. nan
 
 ### Motion director
 
-`motiondirector` sends one chat request, with `temperature` 0, for a change to a motion plan. The answer is a diff, which is applied to the plan here, and the new plan is `text`. An answer that cannot be used fails the step with `empty-result` and its price, and is never asked for again. What is sent, what a plan may hold and how the answer is read is on [a page of its own](SPEC-motion-diff.md).
+`motiondirector` sends one chat request, with `temperature` 0, for a change to a motion plan. The director's `target` selects the plan for `animate2d` (the default), `particlemorph` or `inktransition`. Patchling applies the returned diff locally. The `text` output is the complete new plan for the selected step. An unusable answer fails the step with `empty-result` and its price. There is no paid repair. See [plan formats and diff rules](SPEC-motion-diff.md) and [matching a director with its destination](#particle-morph-and-ink-transition).
 
 ### Decide
 
@@ -839,7 +840,7 @@ The provider opens some files itself, so these inputs take a public link and no 
 Which wires are sure to bring a file is known before the run. Such a run is refused before it starts:
 
 - An `upload`, `aupload`, `vupload` or `mupload` that holds a file, a texture recipe or a link to the user's own network. One that holds another link in the place of the file, or no file and a [`url`](SPEC-format.md#public-links), brings a link. A [known](#checks-before-a-run) text on a wire into the step counts like a saved value.
-- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
+- These steps always make a file: `trim`, `extractaudio`, `mixaudio`, `soundtrack`, `combine`, `overlayvideo`, `vlettering`, `particles`, `animate2d`, `particlemorph`, `inktransition`, `vframes`, `resize`, `mask`, `composite`, `lettering`, `qr`, `draw2d`, `build3d`, `game`, `render3d`, `slice-3d`, `sprite-stack-render`, `depthshift` and `videosound`.
 - `trimvideo` hands on a link as it came when nothing has to be cut. It is sure to make a file when its `start` is known and 0.01 or more, or when its own clip is sure to be a file. The `start` is known when it is saved and no wire decides it, or when a [known](#checks-before-a-run) text does. An optional `text` that is blank decides nothing.
 - The port `image` of `decide` hands on one of its pictures: in the mode `pick` any of them, in the other modes the first by number that arrives. A picture is sure to arrive when its step is sure to run and to stop the run when it fails, unless the step can finish without it: `endpoint`, `vframes`, `render3d`, `game`, the pictures beside the model of `model3d`, and the `layers` of `edit` and `inpaint`. So the port is sure to bring a file when all pictures up to the first sure one are files. For a `pick`, and while a wire still has to say the mode, all have to be.
 - `tts` makes a file when its text is [known](#checks-before-a-run) before the run and goes out [in more than one part](#a-long-text-to-speak), because the sounds are joined here.
@@ -1560,7 +1561,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `render3d` | Chromium or Chrome. For a video also `ffmpeg` and an H.264 encoder. |
 | `lettering`, and `qr` unless its `look` is `plain` and it has [no side of its own](#qr-codes) | Chromium or Chrome |
 | `vlettering` | Chromium or Chrome, `ffmpeg`, an H.264 encoder. With a clip also `ffprobe`. |
-| `particles`, `animate2d` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
+| `particles`, `animate2d`, `particlemorph`, `inktransition` | Chromium or Chrome, `ffmpeg`, an H.264 encoder |
 | `upload` whose picture is a Texture maker recipe | Chromium or Chrome |
 | `resize`, `mask`, `qr`, `composite`, `depthshift` and every step that sends pictures to the provider, with an [SVG](#svg) | Chromium or Chrome |
 | `game`, `draw2d`, `build3d` | Chromium or Chrome, with its sandbox. For a `game` with a video also `ffmpeg` and `ffprobe`. |
@@ -1618,6 +1619,7 @@ PNG pictures, PCM WAV sound of any length and matching MP4 clips (`combine` with
 | `lettering` | Words cut from one material and sewn on another. A JPEG of 1024 × 1024 pixels, unless it takes [the shape of its background](#lettering-and-texture-maker-recipes), or a PNG of the words alone. |
 | `vlettering` | [Words that move](#video-lettering), alone or over a clip or a picture. An MP4 of at most 3 minutes. |
 | `particles`, `animate2d` | A [loop of moving lights](#particle-backdrops-and-animate-2d), and a picture or a sprite sheet that moves along a path. An MP4 of 1 to 30 seconds without sound. |
+| `particlemorph`, `inktransition` | A [transition](#particle-morph-and-ink-transition) made with sparks or spreading ink. A silent MP4 of 1 to 30 seconds, one way or there and back. |
 | `upload` | Hands on its picture. A Texture maker recipe is drawn first: a JPEG of 1024 × 1024 pixels for `size` 1024, otherwise of 512 × 512. |
 
 #### The quality of a cut sound
@@ -1635,9 +1637,9 @@ More than two channels become two. Without ffmpeg, a WAV file that has more beco
 
 The rotation that a camera stored in a picture or clip is applied, as in a browser. The one in a WebP is not, because browsers ignore it. The pixel shape of a clip counts in `vframes` and `combine`: pixels come out square. Of an animation, the first picture is used. A file that cannot be read, a video without sound and a start past the end have the code `media-failed`. So has a playlist (HLS, DASH or ffconcat) in place of a file, because ffmpeg would open the files and addresses that it lists.
 
-A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering`, `particles` and `animate2d` get two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
+A step's time limit, the run's limit and Ctrl-C stop the programs that a step started. However a step ends, no program of it keeps running and its temporary files are removed, also the folder that Chrome leaves in the temporary folder when it is killed. A step that draws in Chromium also ends after two minutes, with `timeout`. `vlettering`, `particles`, `animate2d`, `particlemorph` and `inktransition` get two more minutes with each picture. When the executor itself is killed, its Chromium ends too, and only that folder is left.
 
-Without a graphics chip Chromium draws on the processor, and a single picture can keep every core busy for a minute. Several at once would all run out of time. So these are drawn one at a time in a process, for all its runs together: `lettering`, the `qr` that needs Chromium, and the picture of a Texture maker recipe. The first that is ready comes first. The two minutes count from the turn of a step, and what it reads for the drawing counts too. A turn ends when its Chromium is gone. A stop and the time limit of the step or the run end the wait at once, without a start of Chromium, and leave the others in their order. Equal recipes in one run are still drawn once. `vlettering`, `particles`, `animate2d`, `render3d`, an SVG that becomes pixels and the pages of `game`, `draw2d` and `build3d` do not wait.
+Without a graphics chip Chromium draws on the processor, and a single picture can keep every core busy for a minute. Several at once would all run out of time. So these are drawn one at a time in a process, for all its runs together: `lettering`, the `qr` that needs Chromium, and the picture of a Texture maker recipe. The first that is ready comes first. The two minutes count from the turn of a step, and what it reads for the drawing counts too. A turn ends when its Chromium is gone. A stop and the time limit of the step or the run end the wait at once, without a start of Chromium, and leave the others in their order. Equal recipes in one run are still drawn once. `vlettering`, `particles`, `animate2d`, `particlemorph`, `inktransition`, `render3d`, an SVG that becomes pixels and the pages of `game`, `draw2d` and `build3d` do not wait.
 
 ### Files from links
 
@@ -2032,6 +2034,49 @@ A wire of the wrong kind is refused with `invalid-target-port`, on whatever rout
 **Pictures.** An SVG is drawn by Chromium itself. One that cannot be read is `media-failed`.
 
 **Time.** As for [Video lettering](#video-lettering), two minutes without a new picture end the step. Chromium paints a canvas as if there was a graphics chip, and without one a picture can take seconds. So `motion.mjs` has the processor paint from the start, also in a computer with a graphics chip. On 4 cores of a very busy computer a second of film takes 4 to 7 seconds with any scene.
+
+### Particle morph and Ink transition
+
+`particlemorph` and `inktransition` take optional pictures on `image` (start) and `image2` (end). Either may be given alone. Both return `video`, a silent H.264 MP4 drawn locally by the editor's own modules in Chromium and encoded by ffmpeg. The [frame sizes, picture loading and two-minute limit between frames](#particle-backdrops-and-animate-2d) are the same as for Animate 2D.
+
+#### Plans and wires
+
+Both steps take a [transition plan](SPEC-motion-diff.md#transition-plans) as JSON on `plan`. Each key replaces the corresponding setting, even when the setting underneath it is invalid. For example, `{"direction":"center","hold":15}` changes only the direction and pauses of an Ink transition. The other controls keep their values. In a control, a missing value, `null` or an empty string uses the default. Numeric controls also take nonblank numeric strings. Numeric values in a plan must be numbers.
+
+- `image` and `image2` accept picture outputs only. A text containing a URL is still a text. Other ports except `runIf` need text outputs. These are [structural wire checks](SPEC-format.md#what-the-loader-refuses) on every route.
+- A direct wire from a Motion director's `text` to `plan` must match its destination. The source's `target` must equal the destination type, or the destination's own `target` when chaining two directors. Apply setting overrides before comparing. A mismatch is `invalid-setting` with `Choose the matching animation in Motion director before running.`
+- Connecting a director to `word`, `effect`, `layout` or `clip` on a motion step is `invalid-input` with `Connect Motion director to Motion plan.`
+- Before a paid request, check the eligible wires between steps certain to run, plus saved settings and [known texts](#checks-before-a-run). When all sources of a pending plan are directors, a complete plan will replace all its controls. Skip their saved values. Another source may give a partial plan, so check the fallback controls. Defer an unknown word and a word whose mode is still unknown. Check again with the values and sources that actually arrived before drawing the film.
+
+#### Picture and word settings
+
+**Particle morph.** The start picture is centered and scaled to fit, with a margin on each side. Without one the step draws a butterfly. The particles sample the visible parts of the artwork. `scatter` sets their spread and `seed` determines their paths.
+
+- In `morph` the sparks form the end picture. Without one they form the trimmed `word`, or `BLOOM` for a blank word. When an end picture arrives, the word is ignored.
+- In `scatter` the start picture disperses. In `gather` the sparks assemble into that picture. Both actions ignore `word` and refuse an end picture.
+- The `night` backdrop is a night sky. `solid` fills the frame with `color`, by default `#101522`.
+
+**Ink transition.** Spreading ink reveals the second picture through the first. Each missing picture has its own default, falling petals at the start and an aurora at the end. The pictures are centered. `fit` set to `cover` fills the frame, cropping the edges as needed. `contain` keeps the whole picture visible. Empty space and transparent areas show `color`, by default `#0a1320`. The direction is the direction of travel, or `center` for an outward spread. `detail` controls the roughness of the ink edge.
+
+After the plan, check the following in order. Each failure is `invalid-setting`.
+
+| Setting | Accepted | Message |
+| --- | --- | --- |
+| `aspect` | `16:9`, `9:16`, `1:1` | `Choose a landscape, portrait or square frame.` |
+| `color`, even behind a night sky | `#` and six hexadecimal digits | `Choose a six-digit background color.` |
+| Ink transition, `fit` | `cover`, `contain` | `Choose Fill frame or Fit picture.` |
+| Particle morph, `mode` | `morph`, `scatter`, `gather` | `Choose Morph, Scatter or Gather.` |
+| `image2` on Particle morph | Only in `morph` | `Only Morph uses an end image. Choose Morph or disconnect that picture.` |
+| `word` when used | Text up to 256 UTF-16 units before trimming and 64 Unicode code points after trimming, with no CR or LF left | `Use one line of up to 64 characters for the end word.` |
+| Particle morph, `backdrop` | `night`, `solid` | `Choose Night sky or Solid.` |
+
+The renderer also checks that Particle morph has visible pixels to sample. A fully transparent picture gives `The image is fully transparent.` A word that draws no visible letters gives `Use a word with visible letters.` Both failures have code `media-failed`.
+
+#### Playback
+
+The film has `N = round(duration × 24)` frames at 24 frames a second. Count frames from `i = 0` to `N − 1`. A half rounds up. For `once`, progress is `i / (N − 1)` so the last frame reaches the destination. For `loop`, let `T = round(N / 2)`. Use `i / T` through frame `T` and `(N − i) / (N − T)` on the return. With no hold, the first frame is not repeated at the join.
+
+`hold` pauses at **each** end of **each** pass. With `h = hold / 100`, clamp `(progress − h) / (1 − 2h)` to the range 0 to 1. Particle morph uses this value `p` directly. Ink transition uses `p² × (3 − 2p)`.
 
 ### QR codes
 

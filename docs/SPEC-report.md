@@ -430,7 +430,7 @@ These cost nothing when they stop the run before it starts. A step behind a gate
 | `missing-wire-node` | A wire names a step that does not exist. | Fix the wire. |
 | `invalid-source-port` | A wire leaves a port that the step does not have. | Fix the wire. |
 | `invalid-target-port` | A wire enters a port that the step does not have, or a [document, a picture or a text](SPEC-format.md#what-the-loader-refuses) goes where none belongs. | Fix the wire. |
-| `unsupported-target-port` | A wire enters `onError` or `branch`, which decide how the run is planned. | Remove the wire. |
+| `unsupported-target-port` | A wire enters `onError`, `branch` of a Decide or `target` of a Motion director, which decide how the run is planned. | Remove the wire and set the field on the step. |
 | `competing-input-wires` | Two wires supply one input. | Remove one. |
 | `unknown-input` | No input has that name. | Use a name from the message. |
 | `unknown-setting` | No setting has that name. | Use a name from the message. |
@@ -554,7 +554,7 @@ This is the only list. Anything else that differs is a bug.
 | The `image` of a `model3d` that the list of inputs leaves out, named without its step, as in `--input image=@a.png` | `unknown-input` | taken, when no input in the list has that name | `unknown-input` |
 | A local step with a good link on one port, and on another a link that cannot be one, such as `http://` | it may download the first before it fails | it may fail at once | it may fail at once |
 | A picture without see-through pixels that is made smaller to fit into a request | a JPEG. A PNG stays one when the optional package `sharp` is missing | a JPEG | a JPEG |
-| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, `particles`, `animate2d`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render`, and for the `mask` of `inpaint` | its first picture is used | `media-failed` | its first picture is used |
+| A video wired where a picture belongs, in a local step other than `lettering`, `vlettering`, `particles`, `animate2d`, `particlemorph`, `inktransition`, a `qr` that Chromium draws and the `sheet` of `sprite-stack-render`, and for the `mask` of `inpaint` | its first picture is used | `media-failed` | its first picture is used |
 | Line breaks inside an uploaded form field | sent as CRLF | sent as they are | sent as they are |
 | A Slice 3D step with two problems, such as a bad model and a bad palette | either problem may be named first | either problem may be named first | either problem may be named first |
 | A picture count that is far too large to be real, such as 1e300 | sent as it is | sent as it is | sent as the largest whole number it can hold |

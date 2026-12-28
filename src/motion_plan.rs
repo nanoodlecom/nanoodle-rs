@@ -1,13 +1,13 @@
-//! The data shared by Animate 2D and Motion director. A manually supplied
+//! The plans shared by Motion director and the animation steps. A manually supplied
 //! plan can omit settings. An edit must keep them all, in any order. The
 //! text given to the model and to the next step always uses the order below.
 
 use crate::json_text;
 use crate::step::empty_result;
-use crate::unset::js_trim;
-use crate::values::pretty_json;
+use crate::unset::{js_number, js_trim};
+use crate::values::{json_number, pretty_json};
 use crate::{ErrorCode, NanoodleError, Result};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 
 pub(crate) const EFFECTS: &[&str] = &["fireflies", "current", "stars", "aurora", "petals", "galaxy", "rain"];
 const PATHS: &[&str] = &["drift", "orbit", "figure8", "bounce", "still", "custom"];
@@ -24,15 +24,19 @@ fn invalid(message: impl Into<String>) -> NanoodleError {
 }
 
 /// The editor counts UTF-16 units. A stored half-pair is one such unit.
-pub(crate) fn too_long(text: &str) -> bool {
-    if text.len() <= 16_384 {
+pub(crate) fn longer_than(text: &str, limit: usize) -> bool {
+    if text.len() <= limit {
         return false;
     }
     let mut units = 0;
     text.chars().any(|c| {
         units += if json_text::half(c).is_some() { 1 } else { c.len_utf16() };
-        units > 16_384
+        units > limit
     })
+}
+
+pub(crate) fn too_long(text: &str) -> bool {
+    longer_than(text, 16_384)
 }
 
 /// Plan and sprite layout text can come from a model in one Markdown fence.
@@ -105,16 +109,90 @@ fn valid_points(points: &[Value]) -> bool {
     })
 }
 
+/// A transition can be supplied as a partial plan on top of the card's
+/// controls. Only controls accept strings for numbers. An explicit plan
+/// value always wins, even when the underlying control is unreadable.
+pub(crate) fn transition(ty: &str, value: Option<&Value>, fields: &Map<String, Value>) -> Result<Value> {
+    let (mut plan, keys) = match ty {
+        "particlemorph" => (
+            json!({ "scatter": 83, "duration": 8, "playback": "loop", "hold": 10, "seed": 1 }),
+            "Use scatter, duration, playback, hold or seed for Particle morph.",
+        ),
+        "inktransition" => (
+            json!({ "detail": 74, "direction": "right", "duration": 8, "playback": "loop", "hold": 6, "seed": 42 }),
+            "Use detail, direction, duration, playback, hold or seed for Ink transition.",
+        ),
+        _ => return Err(invalid("Choose Animate 2D, Particle morph or Ink transition.")),
+    };
+    let parsed;
+    let input = match value {
+        None | Some(Value::Null) => None,
+        Some(Value::String(text)) if js_trim(text).is_empty() => None,
+        Some(Value::String(text)) => {
+            parsed = parse_json(js_trim(text), "The motion plan")?;
+            Some(&parsed)
+        }
+        Some(value) => Some(value),
+    };
+    if input.is_some_and(|v| v.as_object().is_none_or(|map| map.keys().any(|key| plan.get(key).is_none()))) {
+        return Err(invalid(keys));
+    }
+    for (key, setting) in plan.as_object_mut().unwrap() {
+        if let Some(value) = input.and_then(|v| v.get(key)) {
+            *setting = value.clone();
+        } else if let Some(value) = fields.get(key).filter(|v| !v.is_null() && *v != "") {
+            *setting = match value {
+                Value::String(text) if setting.is_number() && !js_trim(text).is_empty() => json_number(js_number(text)),
+                value => value.clone(),
+            };
+        }
+    }
+
+    let within = |field: &str, min, max| plan[field].as_f64().is_some_and(|number| (min..=max).contains(&number));
+    if !within("duration", 1.0, 30.0) {
+        return Err(invalid("Set the animation length from 1 to 30 seconds."));
+    }
+    if !matches!(plan["playback"].as_str(), Some("loop" | "once")) {
+        return Err(invalid("Choose one way or a return loop."));
+    }
+    if !within("hold", 0.0, 40.0) {
+        return Err(invalid("Set the hold at each end from 0 to 40 percent."));
+    }
+    if !within("seed", 0.0, 9999.0) || !plan["seed"].as_f64().is_some_and(|n| n.fract() == 0.0) {
+        return Err(invalid("Set the pattern seed to a whole number from 0 to 9999."));
+    }
+    if ty == "particlemorph" {
+        if !within("scatter", 0.0, 150.0) {
+            return Err(invalid("Set scatter from 0 to 150 percent."));
+        }
+    } else {
+        if !within("detail", 0.0, 150.0) {
+            return Err(invalid("Set edge detail from 0 to 150 percent."));
+        }
+        if !matches!(plan["direction"].as_str(), Some("right" | "left" | "up" | "down" | "center")) {
+            return Err(invalid("Choose an ink direction or spread from the center."));
+        }
+    }
+    Ok(plan)
+}
+
+pub(crate) fn director(target: &str, value: Option<&Value>) -> Result<Value> {
+    match target {
+        "animate2d" => read(value),
+        _ => transition(target, value, &Map::new()),
+    }
+}
+
 /// An edit is already billed when it is checked. Any problem with the
 /// model's answer is an empty result, even a bad setting in a valid diff.
-pub(crate) fn changed(before: &str, candidate: &str) -> Result<String> {
+pub(crate) fn changed(target: &str, before: &str, candidate: &str) -> Result<String> {
     let value = json_text::parse(candidate).map_err(|_| empty_result("Motion director returned invalid JSON. Try a smaller change."))?;
-    let original = defaults();
+    let original = director(target, None)?;
     let keys = original.as_object().unwrap().keys();
     if keys.clone().any(|key| value.get(key).is_none()) {
         return Err(empty_result("Motion director removed a setting. Try a smaller change."));
     }
-    let plan = read(Some(&value)).map_err(|error| empty_result(error.message))?;
+    let plan = director(target, Some(&value)).map_err(|error| empty_result(error.message))?;
     // Validation excludes colons from every value. This catches repeated
     // keys even when their spellings differ by a JSON escape.
     if candidate.matches(':').count() != keys.len() {
@@ -166,6 +244,50 @@ mod tests {
     }
 
     #[test]
+    fn a_partial_transition_plan_overrides_only_the_named_controls() {
+        let fields = json!({
+            "detail": "stale", "duration": " 1.25 ", "playback": "once", "seed": "0x10",
+            "direction": "left", "hold": "", "color": "#111111"
+        });
+        let partial = json!({"detail": 150, "direction": "center"});
+        let plan = transition("inktransition", Some(&partial), fields.as_object().unwrap()).unwrap();
+        assert_eq!(pretty_json(&plan), "{\n  \"detail\": 150,\n  \"direction\": \"center\",\n  \"duration\": 1.25,\n  \"playback\": \"once\",\n  \"hold\": 6,\n  \"seed\": 16\n}");
+        assert!(transition("inktransition", None, fields.as_object().unwrap()).is_err());
+        let blank = json!({"scatter": " "});
+        assert!(transition("particlemorph", None, blank.as_object().unwrap()).is_err());
+    }
+
+    #[test]
+    fn transition_plans_reject_cross_target_fields_and_require_numeric_values() {
+        let valid = json!({"hold": 40, "seed": 9999, "duration": 30, "scatter": 0});
+        assert!(director("particlemorph", Some(&valid)).is_ok());
+        assert!(director("inktransition", Some(&valid)).is_err());
+        for bad in [
+            json!({"word": "END"}), json!({"seed": 1.25}), json!({"hold": 40.1}),
+            json!({"duration": "8"}), json!({"playback": "repeat"}), json!({"scatter": 151}),
+            json!("null"), json!("orbit"), json!([]),
+        ] {
+            assert_eq!(director("particlemorph", Some(&bad)).unwrap_err().code, Some(ErrorCode::InvalidSetting));
+        }
+    }
+
+    #[test]
+    fn an_edit_must_keep_exactly_the_settings_of_its_transition() {
+        for target in ["particlemorph", "inktransition"] {
+            let before = pretty_json(&director(target, None).unwrap());
+            let edited = before.replace("\"duration\": 8", "\"duration\": 5");
+            assert_eq!(changed(target, &before, &edited).unwrap(), edited);
+            for bad in [
+                edited.replace("  \"duration\": 5,\n", ""),
+                edited.replace("\"duration\": 5", "\"duration\": 5, \"duration\": 6"),
+                edited.replace("\"duration\": 5", "\"duration\": 0"),
+            ] {
+                assert_eq!(changed(target, &before, &bad).unwrap_err().code, Some(ErrorCode::EmptyResult));
+            }
+        }
+    }
+
+    #[test]
     fn manual_defaults_and_repeated_keys_cannot_hide_a_bad_edit() {
         let before = pretty_json(&defaults());
         for (candidate, diagnostic) in [
@@ -175,7 +297,7 @@ mod tests {
             (before.replace("\"x\": 50", "\"x\": \"2\""), "Set x to a number"),
             (before.replace("\"x\": 50", "\"x\":  "), "invalid JSON"),
         ] {
-            let error = changed(&before, &candidate).unwrap_err();
+            let error = changed("animate2d", &before, &candidate).unwrap_err();
             assert_eq!(error.code, Some(ErrorCode::EmptyResult));
             assert!(error.message.contains(diagnostic), "{}", error.message);
         }

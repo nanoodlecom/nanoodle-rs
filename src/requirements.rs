@@ -109,7 +109,7 @@ pub(crate) fn origin<'a>(link: &'a crate::Link, source: &'a Node) -> Origin<'a> 
 
 /// What is known about a step's surroundings.
 pub(crate) struct Given<'a> {
-    /// Wires into Animate 2D, including those that set its layout.
+    /// Animation wires, including those that supply a layout or a complete plan.
     pub sources: &'a [Origin<'a>],
     /// The data ports a wire reaches, and whether each carries a usable value.
     pub ports: &'a [(&'a str, bool)],
@@ -143,7 +143,7 @@ pub(crate) fn check_requirements(node: &Node, given: &Given) -> Result<()> {
     if ty == "motiondirector" {
         return crate::motion_director::check(node, |field| check.known(field));
     }
-    if matches!(ty, "particles" | "animate2d") {
+    if crate::spec::is_motion_film(ty) {
         return crate::motion::check(node, given);
     }
     if spec.runs == Runs::Network && !spec.has_default_model && check.known("model") && check.is_empty("model") {

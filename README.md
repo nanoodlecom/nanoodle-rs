@@ -157,7 +157,7 @@ nanoodle-rs run workflow.json --catalog video-models.json --out ./results --json
 |---|---|
 | local | text, upload (image/audio/video), mupload (3D asset), dupload (PDF or text file), choice, join, split, compare, comment |
 | local 3D rendering | slice-3d, sprite-stack-render, render3d |
-| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, animate2d, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
+| local media† | resize, composite, mask, depthshift, qr, lettering, vlettering, particles, animate2d, particlemorph, inktransition, vframes, combine, trimvideo, overlayvideo, soundtrack, trim, extractaudio, mixaudio |
 | NanoGPT | llm (incl. picture, sound, video and document input), image, edit, inpaint* (all three also make several pictures at once), vision, decide‖, tvideo and ivideo (also from a list of shots), model3d‡, vedit (also new lips for a clip and films from a 3D layout), lipsync, music (also from a picture or a video by public link), remix, tts (also in the voice of a recording), transcribe, cleanvoice§, splitsong§, videosound§, game¶, draw2d¶, build3d¶, motiondirector |
 | custom URL | endpoint (POST to a URL in the graph; no NanoGPT key) |
 
@@ -197,22 +197,38 @@ The link has to start with `https://`, and it must not lead to your own computer
 - ¶ **game, draw2d, build3d:** a chat model writes a browser game, a drawing or a 3D model as code.
   The step runs it in Chromium and lets the model improve it. See below.
 
-**render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **qr** in another `look` than `plain`, **game**,
+**render3d**, **lettering**, **vlettering**, **particles**, **animate2d**, **particlemorph**,
+**inktransition**, **qr** in another `look` than `plain`, **game**,
 **draw2d**, **build3d** and an image input that holds a recipe of the editor's Texture maker need
 Chromium. Set `NANOODLE_CHROME` when it is not found.
 
 ### Animate a picture
 
-`animate2d` makes a looping MP4 locally with Chromium and FFmpeg. Connect a picture to
-`image` and choose a path such as `orbit`. For a moving sprite, connect `sheet` and `layout`
-from the same Draw 2D step to `image` and `layout`. Both `animate2d` and `particles`
-can draw effects such as fireflies, petals and rain over an optional `background` picture.
-`particles` makes a backdrop on its own. Neither step needs a model or a key.
+These four steps make a silent MP4 on the `video` output. They use Chromium and FFmpeg
+with an H.264 encoder. No model or key is needed. Set `duration` to 1–30 seconds.
 
-For a custom movement, set `plan` to [a motion plan](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-motion-diff.md#the-plan)
-or wire the `text` output of `motiondirector` to `plan`. Motion director sends your
-instructions and starting plan in one paid chat request. Rust applies the edit in memory.
-If the edit fails, the report keeps the cost and the step makes no second request.
+- **Animate 2D** (`animate2d`) moves an `image` along a path such as `orbit`. For a moving sprite,
+  connect `sheet` and `layout` from the same Draw 2D step to `image` and `layout`.
+- **Particle backdrop** (`particles`) draws a looping scene such as fireflies, petals or rain.
+  Both `particles` and `animate2d` can draw lights over an optional `background` picture.
+- **Particle morph** (`particlemorph`) turns the first picture (`image`) into sparks that form
+  a word (`word`) or a second picture (`image2`). With no inputs a butterfly becomes BLOOM.
+  For just the first picture breaking apart or coming together, set `mode` to `scatter` or
+  `gather` and leave `image2` disconnected.
+- **Ink transition** (`inktransition`) reveals `image2` through `image`. Try `direction` set to
+  `center` to spread from the middle and `fit` set to `contain` to keep the whole picture in view.
+  Empty inputs show cherry blossoms and an aurora.
+
+Both transitions return to the start by default. Set `playback` to `once` for a one-way
+film. A partial JSON `plan` overrides just the settings it names. For example,
+`{"hold":15,"playback":"once"}` holds each end for 15% of the film.
+
+To edit [a motion plan](https://github.com/nanoodlecom/nanoodle-rs/blob/main/docs/SPEC-motion-diff.md#the-plan)
+with **Motion director** (`motiondirector`), set its `target` to `animate2d` (the default),
+`particlemorph` or `inktransition` and wire `text` to the matching step’s `plan`.
+The director sends your instructions and starting plan in one paid chat request.
+Rust applies the edit in memory. If it fails, the report keeps the cost and the step
+makes no second request.
 
 ### Long recordings and texts
 

@@ -219,7 +219,7 @@ impl NodeSpec {
             inputs: fields("inputs"),
             settings: fields("settings"),
             has_default_model: node["defaultModel"].is_string(),
-            raw_settings: matches!(ty, "animate2d" | "particles"),
+            raw_settings: is_motion_film(ty),
             unlisted_text: match ty {
                 "choice" => &["options", "selected"],
                 "edit" => &["negativePrompt"],
@@ -351,11 +351,20 @@ fn table() -> &'static Table {
     })
 }
 
+/// Animation and transition steps that share the editor's film controls.
+pub(crate) fn is_motion_film(ty: &str) -> bool {
+    matches!(ty, "animate2d" | "particles" | "particlemorph" | "inktransition")
+}
+
+pub(crate) fn is_motion_step(ty: &str) -> bool {
+    ty == "motiondirector" || is_motion_film(ty)
+}
+
 pub(crate) fn node_spec(ty: &str) -> Option<&'static NodeSpec> {
     table().types.get(ty)
 }
 
-/// Is this a field that takes no wire? Only a Decide has a `branch`.
+/// Fields that determine how to prepare the graph before wires arrive.
 pub(crate) fn is_never_wired(field: &str) -> bool {
     table().never_wired.contains(&field)
 }
@@ -423,7 +432,7 @@ mod tests {
 
     #[test]
     fn the_shared_table_loads_and_knows_old_names() {
-        assert_eq!(node_type_names().len(), 54);
+        assert_eq!(node_type_names().len(), 56);
         assert_eq!(current_type("audio").0, "tts");
         assert_eq!(current_type("decide-branch"), ("decide", Some(&serde_json::json!({"branch": true}))));
         let slicer = node_spec("slice-3d").unwrap();
@@ -480,7 +489,7 @@ mod coverage {
             let needs = !local_media::needed_tools(&graph.nodes[0], |_| true, |_| true, None, None).is_empty();
             let expected = match ty {
                 "extractaudio" | "soundtrack" | "vframes" | "depthshift" | "combine" | "render3d" | "lettering" | "vlettering" | "qr"
-                | "mixaudio" | "trimvideo" | "overlayvideo" | "animate2d" | "particles" => true,
+                | "mixaudio" | "trimvideo" | "overlayvideo" | "animate2d" | "particles" | "particlemorph" | "inktransition" => true,
                 "aupload" | "choice" | "compare" | "composite" | "dupload" | "join" | "mask" | "mupload" | "resize" | "slice-3d" | "split"
                 | "sprite-stack-render" | "text" | "trim" | "upload" | "vupload" => false,
                 other => panic!("does {other} need a program? Add it to needed_tools and here"),

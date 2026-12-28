@@ -1,0 +1,157 @@
+[
+  {
+    "name": "unwired-target",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "inktransition"
+          }
+        },
+        {
+          "id": "n",
+          "type": "motiondirector",
+          "name": "n",
+          "fields": {
+            "model": "m",
+            "prompt": "Change the motion.",
+            "target": "particlemorph"
+          }
+        }
+      ],
+      "links": [
+        {
+          "id": "s-n-target",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "target"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "unsupported-target-port",
+      "refused": true
+    }
+  },
+  {
+    "name": "picture-for-word",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "particlemorph",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-word",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "word"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
+  },
+  {
+    "name": "picture-for-plan",
+    "graph": {
+      "nodes": [
+        {
+          "id": "p",
+          "type": "image",
+          "fields": {
+            "model": "m",
+            "prompt": "Draw a star."
+          }
+        },
+        {
+          "id": "n",
+          "type": "inktransition",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "p-n-plan",
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "n",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
+  },
+  {
+    "name": "text-for-second-picture",
+    "graph": {
+      "nodes": [
+        {
+          "id": "s",
+          "type": "text",
+          "fields": {
+            "text": "Hello"
+          }
+        },
+        {
+          "id": "n",
+          "type": "inktransition",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "id": "s-n-image2",
+          "from": {
+            "node": "s",
+            "port": "text"
+          },
+          "to": {
+            "node": "n",
+            "port": "image2"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-target-port",
+      "refused": true
+    }
+  }
+]
