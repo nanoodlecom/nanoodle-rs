@@ -84,7 +84,8 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     let kind = ports.iter().find(|port| port.name == main).map(|port| port.kind);
     // The mode of a custom endpoint can change its port.
     let is_text = kind.map_or(main == "text", |kind| kind == Kind::Text);
-    let mut results = vec![StepResult { is_text, is_main: true, ..file(main, main_value) }];
+    let is_json = node.ty == "artdirector" && main == "plan";
+    let mut results = vec![StepResult { is_text, is_json, is_main: true, ..file(main, main_value) }];
     if node.ty == "split" {
         let others = ports.iter().filter(|port| port.name != main);
         results.extend(others.filter_map(|port| Some(StepResult { is_text: true, ..file(&port.name, record.out.get(&port.name)?) })));
@@ -114,7 +115,9 @@ pub fn step_results<'a>(node: &Node, record: &'a NodeRecord) -> Vec<StepResult<'
     }
     results.extend((2..).zip(pictures).map(|(number, picture)| file(&format!("image{number}"), picture)));
 
-    let texts = ["text", "layout", "report", "layers", "assets", "decision", "controls", "cues"].into_iter().filter(|port| *port != main);
+    // Both Living Worlds and Game return a map. Only the island map is text.
+    let texts = ["text", "layout", "report", "layers", "assets", "decision", "controls", "cues", "dna", "plan", "map"]
+        .into_iter().filter(|port| *port != main && (*port != "map" || node.ty == "livingworlds"));
     results.extend(texts.filter_map(|port| {
         let text = Cow::Owned(value_text(filled(port)?).into());
         Some(StepResult { port: port.to_owned(), value: text, is_text: true, is_json: !matches!(port, "text" | "report"), is_main: false })

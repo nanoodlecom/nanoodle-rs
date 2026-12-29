@@ -403,9 +403,11 @@ impl<'g> Run<'_, 'g> {
             let _current = stop::enter(stop.clone());
             step.report(Event::NodeStart);
             stop.check()?;
+            let sources = ready.supplied.iter().map(|(link, _)| (*link, self.plan.nodes[wiring.source(link)].as_ref()));
             if crate::spec::is_motion_step(&node.ty) {
-                let sources = ready.supplied.iter().map(|(link, _)| (*link, self.plan.nodes[wiring.source(link)].as_ref()));
                 crate::motion_director::check_sources(node, sources, true)?;
+            } else if crate::asset_design::is_step(&node.ty) {
+                crate::asset_design::check_sources(node, sources)?;
             }
             let inputs = self.inputs(index, ready, &step)?;
             at_home.set(node.ty == "endpoint" && is_at_home(node, &inputs));

@@ -1,5 +1,7 @@
 //! Game, Draw 2D and Build 3D play and repair a generated program. Animated
-//! edits and checks keyframes. The shared loop is nanoodle's code, which runs
+//! edits and checks keyframes. Art Director edits a design plan. Three
+//! local makers use that plan to draw a creature, spell or island.
+//! The shared loop is Nanoodle's code, which runs
 //! in a page of its own ([`loop_page`]). What it needs from outside, it asks
 //! for here.
 
@@ -39,6 +41,10 @@ pub(crate) enum Maker {
     Animated,
     FaceRig,
     LipSync3d,
+    CreatureBreeder,
+    SpellForge,
+    LivingWorlds,
+    ArtDirector,
 }
 
 impl Maker {
@@ -51,7 +57,15 @@ impl Maker {
             Maker::Animated => "Animated",
             Maker::FaceRig => "Face Rig",
             Maker::LipSync3d => "Lip Sync 3D",
+            Maker::CreatureBreeder => "Creature Breeder",
+            Maker::SpellForge => "Spell Forge",
+            Maker::LivingWorlds => "Living Worlds",
+            Maker::ArtDirector => "Art Director",
         }
+    }
+
+    fn draws_asset(self) -> bool {
+        matches!(self, Maker::CreatureBreeder | Maker::SpellForge | Maker::LivingWorlds)
     }
 
     /// The rounds of a step that sets none, and the most.
@@ -111,7 +125,11 @@ pub(crate) fn run(maker: Maker, node: &Node, inputs: &Inputs, step: &Step) -> Re
 }
 
 fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step) -> (Job, StepHost<'a>) {
-    let wired = inputs.filled().into_iter().filter(|(port, _)| brings_file(port));
+    let wired = inputs.filled().into_iter().filter(|(port, _)| match maker {
+        Maker::ArtDirector => false,
+        m if m.draws_asset() => *port == "image",
+        _ => brings_file(port),
+    });
     let (mut files, mut ports) = (BTreeMap::<_, Vec<_>>::new(), Vec::new());
     for (port, file) in wired.chain(kept_game(node, inputs).map(|game| ("game", game))) {
         let own = files.entry(port).or_default();
@@ -128,7 +146,16 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
         "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
         "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
     });
-    let most_chats = if maker == Maker::FaceRig {
+    let most_chats = if maker.draws_asset() || maker == Maker::ArtDirector {
+        // Only the registered settings for this node belong in the maker job.
+        // A director never receives the palette image or parental DNA.
+        for field in node.spec().into_iter().flat_map(|spec| &spec.settings).map(|item| item.field) {
+            if field != "model" {
+                if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+            }
+        }
+        usize::from(maker == Maker::ArtDirector)
+    } else if maker == Maker::FaceRig {
         1
     } else if maker == Maker::LipSync3d {
         for field in ["take", "strength", "expression", "blink", "dialogue", "cues"] {
@@ -191,7 +218,9 @@ impl Host for StepHost<'_> {
     }
 
     fn chat(&self, messages: Value, repair: bool, effort: &str, hear: Option<Hear>) -> Result<String> {
-        let (model, options) = if repair {
+        let (model, options) = if self.maker == Maker::ArtDirector {
+            (&*self.model, ChatOptions { temperature: Some(0.0), reasoning_effort: Some("low".into()), ..ChatOptions::default() })
+        } else if repair {
             (REPAIR_MODEL, ChatOptions { temperature: Some(0.0), reasoning_effort: Some("none".into()), ..ChatOptions::default() })
         } else {
             (&*self.model, ChatOptions::of(self.node, Some(effort).filter(|effort| !effort.is_empty()).map(Value::from)))

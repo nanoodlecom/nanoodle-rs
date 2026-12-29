@@ -162,7 +162,7 @@ These problems are warnings on load, so that you can inspect and repair the file
 | A wire to a port that the type does not have | `invalid-target-port` |
 | A wire from `document` of a `dupload` to a port that is not called `document`, or one to `document` of an `llm` from anything else | `invalid-target-port` |
 | A wire of the wrong kind into `motiondirector`, `animate2d`, `particles`, `transitionimage` or `transitionvideo`. Their `image`, `image2` and `background` ports require pictures. The `video` and `video2` ports require video. The other ports require text, including `yes`, `no` and `decision`. A wire to `runIf` may bring anything | `invalid-target-port` |
-| A wire into `onError`, into `branch` of a Decide or into `target` of a Motion director | `unsupported-target-port` |
+| A wire into `onError`, into `branch` of a Decide or into `target` of a Motion director or Art Director | `unsupported-target-port` |
 | Two wires that are sure to compete for one input | `competing-input-wires` |
 
 The messages for a wire that leads nowhere have the ids of both steps, `{from}` and `{to}`, and `(missing)` for a name that is not there:
@@ -241,6 +241,9 @@ These run on your computer and cost nothing. Some need [another program](SPEC-en
 | `extractaudio` | Extract audio | video | audio | start, length | video |
 | `slice-3d` | Slice 3D | model, paletteImage | sheet, layout, image | preset, clip, frames, slices, resolution, palette, outline, upAxis | model |
 | `sprite-stack-render` | Sprite stack render | sheet | image, video | yaw, pitch, spacing, scale, turntable, duration, fps, yawStart, yawEnd | sheet |
+| `creaturebreeder` | Creature Breeder | image | model, image, sheet, dna, plan, report | family, seed, parentA, parentB, blend, mutation, ears, color, plan | Chromium |
+| `spellforge` | Spell Forge | image | image, sheet, layout, plan, report | spell, blendWith, blend, intensity, seed, duration, frames, color, plan | Chromium |
+| `livingworlds` | Living Worlds | image | model, image, sheet, map, plan, report | biome, seed, relief, forest, village, river, color, plan | Chromium |
 | `lipsync3d` | Lip Sync 3D | mesh, audio | model, image, sheet, controls, report, audio, cues | take, strength, expression, blink, dialogue, cues | mesh (fitted GLB), audio, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `render3d` | Render 3D | model | image, video | mode, width, height, background, azimuth, elevation, distance, turntable, duration, fps, clipAxis, clipPos, clipSweep, explode, isolate, animClip, animTime | model |
 | `composite` | Composite images | image, image2… | image | layout, scale, x, y, scale*, x*, y*, z*, gap, background | two pictures |
@@ -271,6 +274,7 @@ These call NanoGPT and can cost money. Except for `model3d`, `cleanvoice`, `spli
 | `build3d` | Build 3D | image, image2…, mesh | model, image, sheet, report | model, prompt, rounds, reasoningEffort | prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `facerig` | Face Rig | mesh | model, image, sheet, controls, report | model, prompt, reasoningEffort | mesh (GLB), [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
 | `animated` | Animated | mesh, image, image2… | model, image, sheet, report | model, prompt, clip, duration, loop, rounds, reasoningEffort | mesh (GLB), prompt, [Chromium](SPEC-engine.md#programs-that-local-steps-need) |
+| `artdirector` | Art Director | — | plan | model, prompt, target, plan | prompt, Chromium in Python and Rust |
 | `motiondirector` | Motion director | — | text | model, prompt, target, plan | prompt |
 | `vision` | Vision | image | text | model, q | image |
 | `decide` | Decide | text, img1… | text, image, yes, no, decision | model, mode, question, options, levels, gate, branch | see [Decide](SPEC-engine.md#decide) |

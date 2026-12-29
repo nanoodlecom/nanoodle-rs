@@ -57,8 +57,12 @@ pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a 
         "transitionimage" => Some(crate::motion::image_effect(node)?),
         ty => Some(ty),
     };
-    let mut mismatch = false;
-    for (link, source) in sources.filter(|(_, source)| source.ty == "motiondirector") {
+    let (mut mismatch, mut design) = (false, false);
+    for (link, source) in sources {
+        if source.ty != "motiondirector" {
+            design |= link.to_port == "plan" && link.from_port == "plan" && crate::asset_design::is_step(&source.ty);
+            continue;
+        }
         match link.to_port.as_str() {
             "word" | "effect" | "layout" | "clip" => {
                 return Err(NanoodleError::with_code(ErrorCode::InvalidInput, "Connect Motion director to Motion plan."));
@@ -67,6 +71,7 @@ pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a 
             _ => {}
         }
     }
+    if design { return Err(crate::asset_design::mismatched_plan()); }
     if mismatch {
         return Err(NanoodleError::with_code(ErrorCode::InvalidSetting, "Choose the matching animation in Motion director before running."));
     }

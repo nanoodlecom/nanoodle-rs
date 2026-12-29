@@ -50,6 +50,7 @@
 #![warn(missing_docs)]
 
 mod air;
+mod asset_design;
 mod audio;
 mod audio_params;
 mod branches;

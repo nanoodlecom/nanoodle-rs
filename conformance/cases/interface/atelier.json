@@ -1,0 +1,158 @@
+[
+  {
+    "name": "complete-plan-hides-knobs",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17.",
+            "target": "spellforge"
+          }
+        },
+        {
+          "id": "s",
+          "type": "spellforge",
+          "name": "Fog",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "s",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "report": {
+        "inputs": [
+          {
+            "key": "Plan",
+            "nodeId": "d",
+            "field": "prompt",
+            "def": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17."
+          }
+        ],
+        "settings": [
+          {
+            "key": "d.model",
+            "def": "google/gemini-4-helium"
+          },
+          {
+            "key": "d.target",
+            "def": "spellforge",
+            "options": [
+              "creaturebreeder",
+              "spellforge",
+              "livingworlds"
+            ]
+          },
+          {
+            "key": "d.plan"
+          }
+        ],
+        "outputs": [
+          {
+            "key": "Fog",
+            "type": "spellforge"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "object-plan",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "w",
+          "type": "livingworlds",
+          "fields": {
+            "plan": {
+              "river": 12
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "report": {
+        "settings": {
+          "$contains": {
+            "key": "w.plan",
+            "def": "{\"river\":12}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "parents-stay-visible",
+    "command": "inspect",
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        },
+        {
+          "id": "s",
+          "type": "creaturebreeder",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "s",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "report": {
+        "settings": [
+          {
+            "key": "d.model"
+          },
+          {
+            "key": "d.target"
+          },
+          {
+            "key": "d.plan"
+          },
+          {
+            "key": "s.parentA"
+          },
+          {
+            "key": "s.parentB"
+          }
+        ]
+      }
+    }
+  }
+]

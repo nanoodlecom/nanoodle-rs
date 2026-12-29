@@ -1,0 +1,267 @@
+[
+  {
+    "name": "creature-and-dna",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "creaturebreeder",
+          "name": "Result",
+          "fields": {
+            "family": "storm",
+            "seed": 23,
+            "blend": 50,
+            "mutation": 20,
+            "ears": 85,
+            "color": "#f4a261"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Result": {
+          "$media": "model/gltf-binary"
+        }
+      },
+      "requestCount": 0,
+      "costUsd": 0,
+      "report": {
+        "extraOutputs": {
+          "a": {
+            "sheet": {
+              "$media": "image/png"
+            },
+            "image": {
+              "$media": "image/png"
+            },
+            "dna": {
+              "$contains": "\"kind\":\"creature\""
+            },
+            "plan": "{\n  \"family\": \"storm\",\n  \"seed\": 23,\n  \"blend\": 50,\n  \"mutation\": 20,\n  \"ears\": 85,\n  \"color\": \"#f4a261\"\n}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "spell-and-layout",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "spellforge",
+          "name": "Result",
+          "fields": {
+            "plan": {
+              "frames": 5,
+              "duration": 1.25,
+              "spell": "nova"
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Result": {
+          "$media": "image/png"
+        }
+      },
+      "requestCount": 0,
+      "costUsd": 0,
+      "report": {
+        "extraOutputs": {
+          "a": {
+            "sheet": {
+              "$media": "image/png"
+            },
+            "layout": {
+              "$contains": "\"frames\":5,\"seconds\":1.25"
+            },
+            "plan": {
+              "$contains": "\"spell\": \"nova\""
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "world-and-map",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        {
+          "id": "a",
+          "type": "livingworlds",
+          "name": "Result",
+          "fields": {
+            "biome": "sakura",
+            "seed": 31,
+            "relief": 55,
+            "forest": 80,
+            "village": 30,
+            "river": 80,
+            "color": "#c85a32"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "statuses": {
+        "a": "done"
+      },
+      "outputs": {
+        "Result": {
+          "$media": "model/gltf-binary"
+        }
+      },
+      "requestCount": 0,
+      "costUsd": 0,
+      "report": {
+        "extraOutputs": {
+          "a": {
+            "sheet": {
+              "$media": "image/png"
+            },
+            "image": {
+              "$media": "image/png"
+            },
+            "map": {
+              "$contains": "\"tiles\""
+            },
+            "plan": "{\n  \"biome\": \"sakura\",\n  \"seed\": 31,\n  \"relief\": 55,\n  \"forest\": 80,\n  \"village\": 30,\n  \"river\": 80,\n  \"color\": \"#c85a32\"\n}"
+          }
+        }
+      }
+    }
+  },
+  {
+    "name": "one-edit-and-a-local-palette",
+    "requires": [
+      "chrome"
+    ],
+    "killAfterMs": 240000,
+    "serial": true,
+    "graph": {
+      "nodes": [
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17.",
+            "target": "spellforge"
+          }
+        },
+        {
+          "id": "p",
+          "type": "upload",
+          "fields": {
+            "image": "{{data:pic}}"
+          }
+        },
+        {
+          "id": "s",
+          "type": "spellforge",
+          "name": "Gate",
+          "fields": {
+            "frames": 99
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "s",
+            "port": "plan"
+          }
+        },
+        {
+          "from": {
+            "node": "p",
+            "port": "image"
+          },
+          "to": {
+            "node": "s",
+            "port": "image"
+          }
+        }
+      ]
+    },
+    "assets": {
+      "pic": {
+        "png": [
+          8,
+          8,
+          "#ef7634"
+        ]
+      }
+    },
+    "routes": [
+      {
+        "path": "^/api/v1/chat/completions$",
+        "say": "```diff\ndiff --git a/design.json b/design.json\n--- a/design.json\n+++ b/design.json\n@@ -1,10 +1,10 @@\n {\n   \"spell\": \"portal\",\n-  \"blendWith\": \"void\",\n-  \"blend\": 0,\n-  \"intensity\": 65,\n-  \"seed\": 1,\n+  \"blendWith\": \"lightning\",\n+  \"blend\": 20,\n+  \"intensity\": 82,\n+  \"seed\": 17,\n   \"duration\": 2,\n-  \"frames\": 16,\n-  \"color\": \"\"\n+  \"frames\": 24,\n+  \"color\": \"#2ee6d6\"\n }\n```",
+        "cost": 0.005
+      }
+    ],
+    "expect": {
+      "statuses": {
+        "d": "done",
+        "p": "done",
+        "s": "done"
+      },
+      "outputs": {
+        "Gate": {
+          "$media": "image/png"
+        }
+      },
+      "costUsd": 0.005,
+      "requestCount": 1,
+      "report": {
+        "extraOutputs": {
+          "s": {
+            "layout": {
+              "$contains": "\"frames\":24"
+            },
+            "plan": {
+              "$contains": "#ef7634"
+            },
+            "sheet": {
+              "$media": "image/png"
+            }
+          }
+        }
+      }
+    }
+  }
+]

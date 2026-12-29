@@ -1,14 +1,20 @@
 # Changelog
 
-## 0.13.1 (2026-12-29)
+## 0.14.1 (2026-12-29)
 
 - Resize / crop now keeps the position chosen in the editor with `focusX` and `focusY`. Older workflows still crop the center.
 - Overlay video honors `fitInside` when a clip would extend beyond the frame. The default still allows clipping.
-- Composite images respects each overlay's size, position and stack order, even with an empty optional upload. Use `--set` to edit individual layers by their picture number.
+- The Composite images step respects each overlay's size, position and stack order, even with an empty optional upload. Use `--set` to edit individual layers by their picture number.
 - The report schema accepts Document inputs and outputs. The conformance runner checks each JSON report against that schema.
 - Video edit lists a keyframe time once even when several saved wire names refer to it.
 - Choice no longer asks callers for a selection that a wire already supplies.
 - Video edit and Avatar accept `size`, `aspect` and `duration` through `--set`. Omitting them still leaves the choice to the source and model.
+
+## 0.14.0 (2026-12-29)
+
+### Added
+- **Creature Breeder**, **Spell Forge** and **Living Worlds** run locally in Chromium. Connect a palette image, edit the settings or replay a JSON plan. Feed creature DNA to another breeder, use the spell sheet and layout in Animate 2D, or load the island GLB in Game.
+- **Art Director** edits a matching design plan with one paid chat request and Patchling. Checks catch incompatible targets, invalid settings and bad parent DNA before a known failure can cost money.
 
 ## 0.13.0 (2026-12-29)
 

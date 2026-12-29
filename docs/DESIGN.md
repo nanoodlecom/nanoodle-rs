@@ -180,6 +180,7 @@ Source, by task:
 | `io`, `inputs`, `values`, `unset`, `errors` | Inputs, outputs, settings, how values are read, error codes |
 | `requirements`, `known_picture`, `model_settings`, `source_shape`, `image_options`, `more_image_settings`, `own_mask`, `music_files`, `model_rules`, `prompt_caps`, `air`, `lora` | What a step needs, and what single models need |
 | `model_needs`, `link_only`, `open_options` | What stops a step before anything is paid: an input that the model needs and the step has no port for, more files than it takes, a file where only a public link will do, and all of this while an earlier step still writes an option of the model |
+| `asset_design` | Check design settings, parent DNA, compatible plans and the Art Director brief before a paid step runs |
 | `motion_director`, `motion-director.txt`, `motion_diff` | [Motion director](SPEC-motion-diff.md) sends one chat request, then applies the reply to one file in memory |
 | `motion_plan`, `motion` | Validate animation and transition plans, sprite pairs, particle settings and the end word before a run |
 | `makers`, `makers/`, `chat_stream` | [Game, Draw 2D and Build 3D](#game-draw-2d-and-build-3d), and streamed answers of chat models |
@@ -213,6 +214,8 @@ The prompts, checks, repairs and finished files of these steps are nanoodle-js's
 
 - [`makers.rs`](../src/makers.rs) makes the job and answers with files, pictures, plays and chat requests. [`makers/loop_page.rs`](../src/makers/loop_page.rs) drives the page and refuses what it may not ask for. [`makers/plays.rs`](../src/makers/plays.rs) plays pages, up to four side by side.
 - There are two Chromiums, both from [`chromium/closed.rs`](../src/chromium/closed.rs): one for the page, and one for what a model wrote. That one is hostile. It has a sandbox, no network and none of our keys, and nothing it returns is trusted. Once it is gone, a play fails with the code `media-failed`, and the page asks for no more repairs.
+- Creature Breeder, Spell Forge and Living Worlds can open the local renderer, read the wired palette image and call `palette` and `preview`. They cannot ask for a model. Living Worlds returns its map as text. Game returns a picture on the same port name.
+- Art Director only uses the sealed loop page. It can send one non-streaming text request at low reasoning effort. Patchling edits `design.json` in memory. The input and output plans are checked against the target’s settings, and parent DNA lives outside the plan.
 - The driver stays on the thread of the step. While it waits for the first browser, a play or a chat answer, a stop is noticed at once, and dropping the browsers ends them and deletes their folders.
 - A model's text can hold half of an emoji. [`json_text.rs`](../src/json_text.rs) keeps it, and all JSON for the page is ASCII.
 - The steps cannot be changed here. Change nanoodle-js, make the page there with `node scripts/makers-page.mjs`, and sync.

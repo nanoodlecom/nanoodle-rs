@@ -287,6 +287,73 @@
     }
    ]
   },
+  "artdirector": {
+   "title": "Art Director",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "model",
+    "plan",
+    "prompt",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "plan",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "prompt"
+     ],
+     "fields": [
+      "prompt"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "Design brief",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "target",
+     "label": "Design for",
+     "kind": "select",
+     "options": [
+      "creaturebreeder",
+      "spellforge",
+      "livingworlds"
+     ],
+     "default": "creaturebreeder"
+    },
+    {
+     "field": "plan",
+     "label": "Starting plan",
+     "kind": "textarea"
+    }
+   ]
+  },
   "aupload": {
    "title": "Audio input",
    "runs": "local",
@@ -760,6 +827,132 @@
      "label": "Image * · Stack order",
      "kind": "number",
      "when": "there are multiple overlay ports"
+    }
+   ]
+  },
+  "creaturebreeder": {
+   "title": "Creature Breeder",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "blend",
+    "color",
+    "ears",
+    "family",
+    "mutation",
+    "parentA",
+    "parentB",
+    "plan",
+    "seed",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "dna",
+     "type": "text"
+    },
+    {
+     "name": "plan",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "family",
+     "label": "Family",
+     "kind": "select",
+     "options": [
+      "grove",
+      "reef",
+      "ember",
+      "frost",
+      "dusk",
+      "storm"
+     ],
+     "default": "grove"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "parentA",
+     "label": "Parent A DNA",
+     "kind": "textarea"
+    },
+    {
+     "field": "parentB",
+     "label": "Parent B DNA",
+     "kind": "textarea"
+    },
+    {
+     "field": "blend",
+     "label": "Parent B (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "50"
+    },
+    {
+     "field": "mutation",
+     "label": "Mutation (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "20"
+    },
+    {
+     "field": "ears",
+     "label": "Ear length (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "50"
+    },
+    {
+     "field": "color",
+     "label": "Accent color",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "field": "plan",
+     "label": "Design plan",
+     "kind": "textarea"
     }
    ]
   },
@@ -2254,6 +2447,129 @@
     }
    ]
   },
+  "livingworlds": {
+   "title": "Living Worlds",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "biome",
+    "color",
+    "forest",
+    "plan",
+    "relief",
+    "river",
+    "seed",
+    "timeoutMs",
+    "village"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "map",
+     "type": "text"
+    },
+    {
+     "name": "plan",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "biome",
+     "label": "Biome",
+     "kind": "select",
+     "options": [
+      "meadow",
+      "alpine",
+      "sakura",
+      "ember",
+      "lagoon",
+      "frost"
+     ],
+     "default": "meadow"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "relief",
+     "label": "Relief (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "55"
+    },
+    {
+     "field": "forest",
+     "label": "Forest (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "55"
+    },
+    {
+     "field": "village",
+     "label": "Village (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "55"
+    },
+    {
+     "field": "river",
+     "label": "River (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "55"
+    },
+    {
+     "field": "color",
+     "label": "Accent color",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "field": "plan",
+     "label": "Design plan",
+     "kind": "textarea"
+    }
+   ]
+  },
   "llm": {
    "title": "LLM",
    "runs": "network",
@@ -3699,6 +4015,144 @@
       true
      ],
      "default": "100"
+    }
+   ]
+  },
+  "spellforge": {
+   "title": "Spell Forge",
+   "runs": "local",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "image"
+   ],
+   "inputPortFamilies": [],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "blend",
+    "blendWith",
+    "color",
+    "duration",
+    "frames",
+    "intensity",
+    "plan",
+    "seed",
+    "spell",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "layout",
+     "type": "text"
+    },
+    {
+     "name": "plan",
+     "type": "text"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [],
+   "settings": [
+    {
+     "field": "spell",
+     "label": "Spell",
+     "kind": "select",
+     "options": [
+      "portal",
+      "fireball",
+      "lightning",
+      "bloom",
+      "frost",
+      "nova",
+      "void",
+      "tide"
+     ],
+     "default": "portal"
+    },
+    {
+     "field": "blendWith",
+     "label": "Second spell",
+     "kind": "select",
+     "options": [
+      "portal",
+      "fireball",
+      "lightning",
+      "bloom",
+      "frost",
+      "nova",
+      "void",
+      "tide"
+     ],
+     "default": "void"
+    },
+    {
+     "field": "blend",
+     "label": "Second spell (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "0"
+    },
+    {
+     "field": "intensity",
+     "label": "Intensity (%)",
+     "kind": "number",
+     "min": 0,
+     "max": 100,
+     "default": "65"
+    },
+    {
+     "field": "seed",
+     "label": "Seed",
+     "kind": "number",
+     "min": 0,
+     "max": 9999,
+     "default": "1"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 0.5,
+     "max": 8,
+     "default": "2"
+    },
+    {
+     "field": "frames",
+     "label": "Frames",
+     "kind": "number",
+     "min": 4,
+     "max": 32,
+     "default": "16"
+    },
+    {
+     "field": "color",
+     "label": "Accent color",
+     "kind": "text",
+     "default": ""
+    },
+    {
+     "field": "plan",
+     "label": "Design plan",
+     "kind": "textarea"
     }
    ]
   },

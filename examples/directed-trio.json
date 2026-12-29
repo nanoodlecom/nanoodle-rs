@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "nid": 7,
+  "lid": 4,
+  "nodes": [
+    {
+      "id": "n1", "type": "artdirector", "name": "Creature brief", "x": 40, "y": 40,
+      "fields": {
+        "model": "google/gemini-4-helium", "target": "creaturebreeder",
+        "prompt": "Give the keeper reef dragon gills.",
+        "plan": {"ears": 70, "seed": 48}
+      }
+    },
+    {"id": "n4", "type": "creaturebreeder", "x": 640, "y": 40, "fields": {}},
+    {
+      "id": "n2", "type": "artdirector", "name": "Spell brief", "x": 40, "y": 1040,
+      "fields": {
+        "model": "google/gemini-4-helium", "target": "spellforge",
+        "prompt": "Turn the portal into a tide.",
+        "plan": {"intensity": 88, "duration": 1.75, "frames": 8}
+      }
+    },
+    {"id": "n5", "type": "spellforge", "x": 640, "y": 1040, "fields": {}},
+    {
+      "id": "n3", "type": "artdirector", "name": "Island brief", "x": 40, "y": 2040,
+      "fields": {
+        "model": "google/gemini-4-helium", "target": "livingworlds",
+        "prompt": "Move this island to a lagoon.",
+        "plan": {"seed": 37, "river": 80, "village": 25, "forest": 64}
+      }
+    },
+    {"id": "n6", "type": "livingworlds", "x": 640, "y": 2040, "fields": {}}
+  ],
+  "links": [
+    {"id": "l1", "from": {"node": "n1", "port": "plan"}, "to": {"node": "n4", "port": "plan"}},
+    {"id": "l2", "from": {"node": "n2", "port": "plan"}, "to": {"node": "n5", "port": "plan"}},
+    {"id": "l3", "from": {"node": "n3", "port": "plan"}, "to": {"node": "n6", "port": "plan"}}
+  ]
+}

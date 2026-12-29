@@ -1,0 +1,732 @@
+[
+  {
+    "name": "brief-required",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "artdirector",
+          "fields": {
+            "model": "chat",
+            "prompt": "  "
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "missing-input",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "unknown-target",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "artdirector",
+          "fields": {
+            "model": "chat",
+            "prompt": "change",
+            "target": "world"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "blank-target",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "artdirector",
+          "fields": {
+            "model": "chat",
+            "prompt": "change",
+            "target": ""
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "seed-limits",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "creaturebreeder",
+          "fields": {
+            "seed": 10000
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "integer-ears",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "creaturebreeder",
+          "fields": {
+            "ears": 1.1
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "reject-bad-parent",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "creaturebreeder",
+          "fields": {
+            "parentB": "{\"kind\":\"creature\",\"traits\":[]}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "unknown-spell",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "spellforge",
+          "fields": {
+            "spell": "moon"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "frames-min",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "spellforge",
+          "fields": {
+            "frames": 3
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "seconds-max",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "spellforge",
+          "fields": {
+            "duration": 8.1
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "strict-types-in-json",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "livingworlds",
+          "fields": {
+            "plan": {
+              "village": "7"
+            }
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "duplicate-key",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "livingworlds",
+          "fields": {
+            "plan": "{\"seed\": 2, \"seed\": 3}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "color-hex",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "livingworlds",
+          "fields": {
+            "color": "rgb(255,0,0)"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "parents-outside-patch",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "artdirector",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder",
+            "plan": "{\"parentA\": \"unknown\"}"
+          }
+        }
+      ],
+      "links": []
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "a",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "text-known-before-charge",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "t",
+          "type": "text",
+          "fields": {
+            "text": "{}"
+          }
+        },
+        {
+          "id": "b",
+          "type": "creaturebreeder",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "t",
+            "port": "text"
+          },
+          "to": {
+            "node": "b",
+            "port": "parentA"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "b",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "different-design-types",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Design a lush Japanese cherry blossom island for the fox to explore. A prominent river should run from the hills past a small village. Make the forest denser than the village. Give the roofs a warm terracotta accent. Use seed 31.",
+            "target": "livingworlds"
+          }
+        },
+        {
+          "id": "b",
+          "type": "spellforge",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "b",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "b",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "different-directors",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        },
+        {
+          "id": "b",
+          "type": "artdirector",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Make a portal for a fox to jump through. Weave a little lightning around the rim, use a bright turquoise accent and set intensity to 82. Make the loop two seconds long with 24 frames. Use seed 17.",
+            "target": "spellforge"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "b",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "b",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "no-dna-in-brief",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "a",
+          "type": "creaturebreeder",
+          "fields": {}
+        },
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "a",
+            "port": "dna"
+          },
+          "to": {
+            "node": "d",
+            "port": "prompt"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "d",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "whole-plan-only",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        },
+        {
+          "id": "b",
+          "type": "creaturebreeder",
+          "fields": {}
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "b",
+            "port": "seed"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-input",
+      "refused": "b",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "motion-to-design",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "x",
+          "type": "motiondirector",
+          "fields": {
+            "model": "chat",
+            "prompt": "turn"
+          }
+        },
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "x",
+            "port": "text"
+          },
+          "to": {
+            "node": "d",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "d",
+      "requestCount": 0
+    }
+  },
+  {
+    "name": "design-to-motion",
+    "graph": {
+      "nodes": [
+        {
+          "id": "before",
+          "type": "llm",
+          "fields": {
+            "prompt": "stay quiet",
+            "model": "chat"
+          }
+        },
+        {
+          "id": "d",
+          "type": "artdirector",
+          "name": "Plan",
+          "fields": {
+            "model": "google/gemini-4-helium",
+            "prompt": "Breed a tiny storm fox with the ears of a snow hare. Keep both parents equally represented. Give the child long ears, a touch of mutation from the storm family and a warm apricot coat. Use seed 23.",
+            "target": "creaturebreeder"
+          }
+        },
+        {
+          "id": "x",
+          "type": "motiondirector",
+          "fields": {
+            "model": "chat",
+            "prompt": "turn"
+          }
+        }
+      ],
+      "links": [
+        {
+          "from": {
+            "node": "d",
+            "port": "plan"
+          },
+          "to": {
+            "node": "x",
+            "port": "plan"
+          }
+        }
+      ]
+    },
+    "expect": {
+      "exit": 1,
+      "runError": "invalid-setting",
+      "refused": "x",
+      "requestCount": 0
+    }
+  }
+]
