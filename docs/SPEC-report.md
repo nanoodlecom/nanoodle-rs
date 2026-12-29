@@ -135,7 +135,7 @@ A step can return more than its main output, and all of it was paid for. So ever
 | `compare` | `decision` |
 | `game` | `image`, `map`, `cast`, `report` |
 | `draw2d` | `sheet`, `layout`, `report` |
-| `build3d` | `image`, `sheet`, `report` |
+| `build3d`, `animated` | `image`, `sheet`, `report` |
 | `dupload` | `text`. A PDF has none. |
 | `split` | its other [names](SPEC-format.md#split-text), also those with an empty text |
 | `vframes` | `frame2`, `frame3`, … For an output step they are in `frameFiles` instead. |

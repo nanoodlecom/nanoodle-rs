@@ -74,7 +74,7 @@ pub(crate) fn check_sources<'a>(node: &Node, sources: impl Iterator<Item = (&'a 
 }
 
 /// A Join can put the file right after the last word without a space.
-fn inline_file(text: &str) -> bool {
+pub(crate) fn inline_file(text: &str) -> bool {
     text.as_bytes().windows(5).enumerate().any(|(offset, word)| {
         word.eq_ignore_ascii_case(b"blob:") || word.eq_ignore_ascii_case(b"data:")
             && text[offset + 5..].chars().find(|&c| matches!(c, ',' | ':') || js_space(c)) == Some(',')

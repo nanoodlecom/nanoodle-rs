@@ -28,7 +28,7 @@ A field is an input when callers are meant to fill it and no wire feeds it. A wi
 | `upload`, `aupload`, `vupload`, `mupload` | `image`, `audio`, `video`, `model`. The `url` of a `mupload` is the default of its `model`. |
 | `dupload` | `document` |
 | `llm` | `prompt`, and `system`, which is optional |
-| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `motiondirector` | `prompt` |
+| `image`, `music`, `remix`, `tts`, `draw2d`, `build3d`, `animated`, `motiondirector` | `prompt` |
 | `tvideo` | `prompt`. Optional when `multi_prompt` is wired and the catalog says that the model takes the [shots in place of the prompt](SPEC-engine.md#a-list-of-shots). |
 | `game` | `prompt`, and `game`, the text of a saved game to change, which is optional |
 | `inpaint` | `prompt`, `image` and `mask`. White in the mask marks what to repaint. `prompt` is optional when the catalog says that the model takes none. |
@@ -164,6 +164,11 @@ The aspect of a picture, the size of a video, `negativePrompt`, `steps`, `guidan
 | `animate2d` | density | select | `medium` | light, medium, dense |
 | `animate2d` | cycles | number | `1` | 1 to 4 |
 | `animate2d` | seed | number | `1` | 0 to 9999 |
+| `animated` | clip | text | `Motion` | — |
+| `animated` | duration | number | `2` | 0.25 to 30 |
+| `animated` | loop | boolean | `true` | true, false |
+| `animated` | rounds | number | `2` | 0 to 6 |
+| `animated` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `build3d` | rounds | number | `2` | — |
 | `build3d` | reasoningEffort | select | `low` | suggested: default, low, medium, high |
 | `cleanvoice` | url | text | — | — |

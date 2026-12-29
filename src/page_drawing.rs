@@ -20,7 +20,7 @@ static PAGE: Site = Site {
     assets: assets!("page-assets":
         "page.html", "vlettering.mjs", "lettering/lettering.mjs", "lettering/card.mjs", "lettering/film.mjs", "lettering/picker.mjs",
         "texture/texture.mjs", "texture/recipe.mjs", "texture/texture-net.json", "texture/texture-net-2.json", "qr/qr.mjs",
-        "film-out.mjs", "motion.mjs", "motion/card.mjs", "motion/plan.mjs", "motion/director.mjs", "motion/particles.mjs", "motion/sea.mjs",
+        "film-out.mjs", "motion.mjs", "motion/card.mjs", "motion/plan.mjs", "motion/director.mjs", "motion/patch.mjs", "motion/particles.mjs", "motion/sea.mjs",
         "motion/butterfly.mjs", "motion/ink.mjs", "motion/morph.mjs",
         "motion/aurora.mjs", "motion/current.mjs", "motion/galaxy.mjs", "motion/meadow.mjs", "motion/petals.mjs", "motion/rain.mjs", "motion/stars.mjs",
         "lettering/film/aurora.json", "lettering/film/candycane.json", "lettering/film/chrome.json", "lettering/film/cloud.json",

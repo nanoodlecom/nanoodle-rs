@@ -1,12 +1,16 @@
-# The loop page of Game, Draw 2D and Build 3D
+# The loop page of Game, Draw 2D, Build 3D and Animated
 
-In these steps a chat model writes a program, the step plays it, and the model repairs it. All of that logic is in `page.html`:
+In Game, Draw 2D and Build 3D a chat model writes a program, the step plays it, and the model repairs it. All of that logic is in `page.html`:
 the prompts, the playtests, the repairs, the report and the finished files. nanoodle-js runs the same code directly. An executor
 in another language runs the page and answers its questions.
 
 `page.html` is written by `node scripts/makers-page.mjs` in nanoodle-js, from `src/makers-page.mjs` and what it imports. Do not
 edit it. `--check` says whether it is current. nanoodle-py and nanoodle-rs get this folder from `conformance/sync.mjs`.
 `tests/harness/loop-page.mjs` in nanoodle-js is a complete driver, with every check described here.
+
+Animated uses the same runner to edit a JSON keyframe file with Patchling. The page that
+plays this step runs only the kit, with the GLB and keyframes as data. It checks the
+exported file for motion and asks for another edit only if a check fails.
 
 ## Two browsers
 
@@ -60,10 +64,11 @@ Several questions can be open at once. An executor may answer them one after the
 
 | Key | Value |
 | --- | --- |
-| `type` | `game`, `draw2d` or `build3d` |
+| `type` | `game`, `draw2d`, `build3d` or `animated` |
 | `model` | The chat model of the step |
 | `prompt` | The wired text, else the field, without spaces around it |
 | `rounds` | The setting as a number, `null` when it is empty or no number. The page applies the default and the limits |
+| `clip`, `duration`, `loop` | Animated only. The requested name, seconds and loop setting, defaulting to `Motion`, 2 and true |
 | `effort` | The setting `reasoningEffort` as it stands in the step, or `null` |
 | `sees` | Whether the model takes pictures: `false` only when the catalog says so |
 | `ports` | The ports that bring a file: `image`, `image2`…; `mesh`, `mesh2`…; `vid1`, `vid2`…; `audio`, `game`, `drawing`. A saved game in the field `game` counts as the port `game`, unless one is wired |
@@ -83,7 +88,7 @@ Each has an `id`, a whole number. Answer with `{ "value": … }` or `{ "error": 
 
 **Play.** `page.text` is a number for the page in base64. The same number is the same page: keep the two newest, so that a game travels once. Open the page as described above, wait until `window.__kit` is there, and evaluate `Promise.resolve(__kit[method](...args)).then(JSON.stringify)`, here without `allowUnsafeEvalBlockedByCSP`, as nanoodle-js does. Pass the text on as it is, and do not trust it. After 120 seconds the play has failed: close its context and answer `{ "error": { "code": null, "message": "the page stopped answering (an endless loop?)" } }`. This is the only question whose error has a `message`, because the chat model is told of it. A `code` says that the fault is not in the page, and the loop then asks for no more repairs: send `media-failed` when the browser itself has ended, also for each later play, and `null` for all that a page can do wrong. When the played page throws, the message is `exceptionDetails.exception.description`, or `exceptionDetails.text` without one. It must not hold an address or a path of yours. The page is 1100 × 700, without the bars of a full Chrome (`Emulation.setDeviceMetricsOverride`).
 
-**Chat.** `model` is `step` for the model of the step, and `repair` for `tencent/hy4-flash`. The bodies are in `docs/SPEC-engine.md`, "The chat requests of Game, Draw 2D and Build 3D". `effort` is what to send as `reasoning_effort`, `null` for none: the page has read the setting. For `repair` it does not count. With `stream`, ask for a streamed answer if you can, and call `hear` with all of the text and all of the model's thinking so far, at most five times a second. Call `next(false)` after it when you do one thing at a time: it brings the live reports. Without streaming, only give the answer.
+**Chat.** `model` is `step` for the model of the step, and `repair` for `tencent/hy4-flash`. The bodies are in `docs/SPEC-engine.md`, "The chat requests of Game, Draw 2D, Build 3D and Animated". `effort` is what to send as `reasoning_effort`, `null` for none: the page has read the setting. For `repair` it does not count. With `stream`, ask for a streamed answer if you can, and call `hear` with all of the text and all of the model's thinking so far, at most five times a second. Call `next(false)` after it when you do one thing at a time: it brings the live reports. Without streaming, only give the answer.
 
 ### The remarks
 
@@ -112,12 +117,12 @@ The page is our code. It also reads what models wrote, so do not trust it either
 | Messages | Only the types above, with values of these types. Other keys are ignored. At most 100,000 in a step, and each piece of a long text counts as one |
 | Files | Only ports from `ports`, each one once. `picture` only for `image`, `image2`… Never an address or a path |
 | `open` | Once, and before any play or chat. None of them follows one that failed |
-| Methods | `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`. `build3d`: `sculpture`, `survey` |
-| Chats | One at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here |
+| Methods | `game`: `info`, `basics`, `view`, `play`, `replay`, `sheet`, `survey`. `draw2d`: `drawing`. `build3d`: `sculpture`, `survey`. `animated`: `survey`, `animate` |
+| Chats | One at a time, and in all at most 1 + 2 × rounds. Rounds are the setting within its limits (default 3 and at most 8 for `game`, 2 and 6 for the others), and at least 1 here. For `animated`, at most 1 + rounds, allowing 0 rounds, on the step model only |
 | Chat body | Only `messages` and `effort` come from the page. `effort` is the setting of the step as it stands, or one word of at most 20 letters, digits, `-` and `_`. A message has `role` (`system`, `user` or `assistant`) and `content`: text, or a list of `{ "type": "text", "text" }` and `{ "type": "image_url", "image_url": { "url" } }`. The `url` is a `data:` URL, so that nobody is sent to an address |
 | Videos | A `data:` URL |
 | Long texts | At most 536,870,912 characters, more than a page can hold in one. `take` gives exactly `length` characters |
-| Outputs | `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d`: `model`, `image`, `sheet`, `report`. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`) or `image/png` and `image/jpeg` |
+| Outputs | `game`: `game`, `image`, `map`, `cast`, `report`. `draw2d`: `image`, `sheet`, `layout`, `report`. `build3d` and `animated`: `model`, `image`, `sheet`, `report`. Files are base64 `data:` URLs of the type `text/html` (`game`), `model/gltf-binary` (`model`) or `image/png` and `image/jpeg` |
 
 ## Stills of a video
 

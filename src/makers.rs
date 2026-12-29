@@ -1,5 +1,5 @@
-//! Game, Draw 2D and Build 3D: a chat model writes a program, Chromium plays
-//! it, and the model repairs it. That loop is nanoodle's own code, which runs
+//! Game, Draw 2D and Build 3D play and repair a generated program. Animated
+//! edits and checks keyframes. The shared loop is nanoodle's code, which runs
 //! in a page of its own ([`loop_page`]). What it needs from outside, it asks
 //! for here.
 
@@ -36,6 +36,7 @@ pub(crate) enum Maker {
     Game,
     Draw2d,
     Build3d,
+    Animated,
 }
 
 impl Maker {
@@ -45,6 +46,7 @@ impl Maker {
             Maker::Game => "game",
             Maker::Draw2d => "Draw 2D",
             Maker::Build3d => "Build 3D",
+            Maker::Animated => "Animated",
         }
     }
 
@@ -118,16 +120,19 @@ fn prepare<'a>(maker: Maker, node: &'a Node, inputs: &'a Inputs, step: &'a Step)
     let effort = node.fields.get("reasoningEffort");
     let rounds = node.fields.get("rounds").and_then(number);
     let (usual, most) = maker.rounds();
-    let job = Job {
-        maker,
-        value: json!({
-            "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
-            "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
-        }),
-        ports,
-        effort: Effort::of(effort),
-        most_chats: 1 + 2 * rounds.map_or(usual, |rounds| rounds.trunc().clamp(1.0, most)) as usize,
+    let mut value = json!({
+        "type": node.ty, "model": model, "prompt": prompt_of(node), "rounds": rounds, "effort": effort,
+        "sees": chat_model_can(step.catalog.as_ref(), &model, "vision"), "ports": ports,
+    });
+    let most_chats = if maker == Maker::Animated {
+        for field in ["clip", "duration", "loop"] {
+            if let Some(setting) = node.fields.get(field) { value[field] = setting.clone(); }
+        }
+        1 + rounds.unwrap_or(usual).trunc().clamp(0.0, most) as usize
+    } else {
+        1 + 2 * rounds.unwrap_or(usual).trunc().clamp(1.0, most) as usize
     };
+    let job = Job { maker, value, ports, effort: Effort::of(effort), most_chats };
     (job, StepHost { step, node, maker, model, files, plays: OnceCell::new() })
 }
 

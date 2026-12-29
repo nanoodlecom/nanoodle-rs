@@ -254,9 +254,10 @@ impl Track {
     }
 }
 
-pub(super) struct Clip {
+pub(in super::super) struct Clip {
     pub name: String,
-    pub start: f64,
+    pub times: Vec<f64>,
+    pub looping: bool,
     pub duration: f64,
     tracks: Vec<Track>,
 }
@@ -324,10 +325,14 @@ impl Clip {
                 "glTF clip has zero duration. Use frames=1 to sample its first pose.",
             ));
         }
+        let looping = !(anim["extras"]["nanoodleAnimated"] == true && anim["extras"]["loop"] == false);
+        let intervals = if looping { frames } else { (frames - 1).max(1) };
+        let duration = end - start;
         Ok(Some(Self {
             name: names[i].clone(),
-            start,
-            duration: end - start,
+            times: (0..frames).map(|i| start + duration * i as f64 / intervals as f64).collect(),
+            duration,
+            looping,
             tracks,
         }))
     }

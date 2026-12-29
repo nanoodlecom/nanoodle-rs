@@ -339,10 +339,8 @@ impl Scene {
         })
     }
 
-    pub(in super::super) fn clip(&self) -> Option<(&str, f64, f64)> {
-        self.clip
-            .as_ref()
-            .map(|c| (c.name.as_str(), c.start, c.duration))
+    pub(in super::super) fn clip(&self) -> Option<&Clip> {
+        self.clip.as_ref()
     }
 
     pub(in super::super) fn pose(&self, f: usize) -> Result<Vec<Mesh>> {
@@ -352,10 +350,7 @@ impl Scene {
         let mut worlds = vec![IDENTITY; self.defaults.len()];
         let mut poses = self.defaults.clone();
         if let Some(clip) = &self.clip {
-            clip.apply(
-                clip.start + clip.duration * f as f64 / self.frames as f64,
-                &mut poses,
-            )?;
+            clip.apply(clip.times[f], &mut poses)?;
         }
         for &(i, parent) in &self.order {
             let local = poses[i].as_ref().unwrap().local();

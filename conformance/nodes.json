@@ -170,6 +170,123 @@
     }
    ]
   },
+  "animated": {
+   "title": "Animated",
+   "runs": "network",
+   "aliases": [],
+   "portAliases": {},
+   "inputPorts": [
+    "mesh"
+   ],
+   "inputPortFamilies": [
+    "^image\\d*$"
+   ],
+   "unsupportedInputPorts": [],
+   "wireableFields": [
+    "clip",
+    "duration",
+    "loop",
+    "model",
+    "prompt",
+    "reasoningEffort",
+    "rounds",
+    "timeoutMs"
+   ],
+   "runIf": true,
+   "outputs": [
+    {
+     "name": "model",
+     "type": "model3d"
+    },
+    {
+     "name": "image",
+     "type": "image"
+    },
+    {
+     "name": "sheet",
+     "type": "image"
+    },
+    {
+     "name": "report",
+     "type": "text"
+    }
+   ],
+   "extraOutputPorts": [],
+   "outputPortFamilies": [],
+   "required": [
+    {
+     "ports": [
+      "mesh"
+     ]
+    },
+    {
+     "ports": [
+      "prompt"
+     ],
+     "fields": [
+      "prompt"
+     ]
+    }
+   ],
+   "needs": [
+    "chrome"
+   ],
+   "inputs": [
+    {
+     "field": "prompt",
+     "label": "How should it move?",
+     "kind": "textarea"
+    }
+   ],
+   "settings": [
+    {
+     "field": "model",
+     "label": "Model",
+     "kind": "model"
+    },
+    {
+     "field": "clip",
+     "label": "Clip name",
+     "kind": "text",
+     "default": "Motion"
+    },
+    {
+     "field": "duration",
+     "label": "Length (s)",
+     "kind": "number",
+     "min": 0.25,
+     "max": 30,
+     "default": "2"
+    },
+    {
+     "field": "loop",
+     "label": "Loop",
+     "kind": "boolean",
+     "default": true
+    },
+    {
+     "field": "rounds",
+     "label": "Repairs at most",
+     "kind": "number",
+     "min": 0,
+     "max": 6,
+     "default": "2"
+    },
+    {
+     "field": "reasoningEffort",
+     "label": "Reasoning effort",
+     "kind": "select",
+     "options": [
+      "default",
+      "low",
+      "medium",
+      "high"
+     ],
+     "open": true,
+     "default": "low"
+    }
+   ]
+  },
   "aupload": {
    "title": "Audio input",
    "runs": "local",
